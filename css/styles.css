@@ -290,9 +290,12 @@ a:focus-visible, button:focus-visible, .logo:focus-visible {
 }
 .hero-cols {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: 1fr 1fr;
   gap: 0.9rem;
   align-items: stretch;
+  max-width: 52rem;
+  margin-left: auto;
+  margin-right: auto;
 }
 .hero-cols figure {
   margin: 0;
@@ -413,8 +416,11 @@ a:focus-visible, button:focus-visible, .logo:focus-visible {
 }
 .cards {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 1rem;
+  max-width: 52rem;
+  margin-left: auto;
+  margin-right: auto;
 }
 .card {
   background: var(--bg-card);
@@ -826,7 +832,7 @@ a:focus-visible, button:focus-visible, .logo:focus-visible {
 /* The Oddity Gallery */
 .gallery-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 1rem;
   margin: 1rem 0 0.5rem;
 }
