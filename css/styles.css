@@ -933,6 +933,13 @@ a:focus-visible, button:focus-visible, .logo:focus-visible {
   font-weight: 700;
 }
 
+@media (max-width: 900px) {
+  /* Re-assert after .gallery-grid, which is declared after the earlier 900px rule */
+  .gallery-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* StillComp official profile media — additive only, Nov 29 2026 */
 .card-avatar,
 .account-avatar,
