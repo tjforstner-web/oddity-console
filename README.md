@@ -2,7 +2,7 @@
 
 A static first draft of **Oddity Console**, the dashboard and transparency hub for **Compile Oddity**.
 
-**Compile Oddity** is the parent project (“Different by design.”). **Oddity Console** is the dashboard and transparency hub for Compile Oddity (“Three identities. Two accounts. One evolving story.”). The three identities are StillComp (The Process), DoublePenny (The Growth), and CHOMP (The Watchdog).
+**Compile Oddity** is the parent project (“Different by design.”). **Oddity Console** is the dashboard and transparency hub for Compile Oddity (“Two identities. Two accounts. One evolving story.”). The two identities are StillComp (The Process) and DoublePenny (The Growth).
 
 The project folder lives at `/workspace/project/oddity-console-site/`. The public site files are in `site/`. A symlink at `/workspace/project/compile-hq-site` points at this project folder so older paths still work. This is a private draft on the shared computer. **Do not publish, deploy, or post it until the user approves.**
 
@@ -15,15 +15,15 @@ Planned hosting, once accounts are connected and the user approves: a **private 
 | Path | Purpose |
 |---|---|
 | `site/` | Publish directory (the only files Netlify should serve) |
-| `site/index.html` | Home: static three-column hero, identity cards, live story counter, transparency link |
-| `site/projects.html` | StillComp, DoublePenny, CHOMP |
+| `site/index.html` | Home: static two-column hero, identity cards, live story counter, transparency link |
+| `site/projects.html` | StillComp, DoublePenny |
 | `site/gallery.html` | The Oddity Gallery: original mascots, oddity variants, and shared-universe scenes |
 | `site/story.html` | How the identities connect |
 | `site/updates.html` | Dated public posts and on-chain events |
 | `site/disclosure.html` | Risk wording, disclosure, and the Transparency section |
 | `site/faq.html` | Common questions |
 | `site/404.html` | Custom not-found page (wired in `netlify.toml`) |
-| `site/css/`, `site/js/`, `site/fonts/`, `site/images/` | Styles, JS, self-hosted fonts, hero stills, CHOMP art, icons |
+| `site/css/`, `site/js/`, `site/fonts/`, `site/images/` | Styles, JS, self-hosted fonts, hero stills, icons |
 | `site/robots.txt` | Currently disallows all crawlers |
 | `scripts/launch.sh` | Flip to live mode, or `scripts/launch.sh revert` to restore the draft |
 | `scripts/test-counter.mjs` | Checks the story-counter formula against the Day 1 and Day 7 posts |
@@ -32,7 +32,7 @@ Planned hosting, once accounts are connected and the user approves: a **private 
 | `screenshots/` | Desktop and mobile captures (not in the publish dir) |
 | `README.md` | This file (not in the publish dir) |
 
-CHOMP art is copied from `/workspace/chomp/` (token v2, background removed). The StillComp CRT still is cropped from the archived source clip. The DoublePenny still is a single coin stack and plaque from that clip, without a growth arrow or rising chart.
+The StillComp CRT still is cropped from the archived source clip. The DoublePenny still is a single coin stack and plaque from that clip, without a growth arrow or rising chart.
 
 ## DoublePenny story counter
 
@@ -118,15 +118,15 @@ The two public mints are already filled in:
 
 ## Hero
 
-The Home hero is a static three-column still: the StillComp CRT, a neutral single-stack $DBLPENNY plaque (no arrow and no rising chart), and official CHOMP art. The live story counter sits under the DoublePenny still and again on the $DBLPENNY identity card.
+The Home hero is a static two-column still: the StillComp CRT, and a neutral single-stack $DBLPENNY plaque (no arrow and no rising chart). The live story counter sits under the DoublePenny still and again on the $DBLPENNY identity card.
 
 The original 6-second clip is archived at `archive/hero-source.mp4` and is **not** used on the site. It could not be cleaned up cleanly: a growth arrow and label move across a large, changing part of the frame, the $DBLPENNY footer tile has a rising-chart icon, and the baked-in footer line does not match the official tagline. Covering those areas with boxes would have hidden the coins or the CRT. A checked source frame is in `screenshots/hero-source-frame-checked.jpg`.
 
-The official hub line on the hero is **Three identities. Two accounts. One evolving story.** The site footer is **// PROCESS. BUILD. COMPILE. REPEAT. //**
+The official hub line on the hero is **Two identities. Two accounts. One evolving story.** The site footer is **// PROCESS. BUILD. COMPILE. REPEAT. //**
 
 ## Copy rules (do not relax)
 
-In all site copy, including alt text and meta tags, follow the project copy limits in `/workspace/project/README.md` and `DECISIONS.md`. Do not promise price or returns. Do not promise that any token will never be rugged. CHOMP may call rugging stealing, but must not vouch for any token.
+In all site copy, including alt text and meta tags, follow the project copy limits in `/workspace/project/README.md` and `DECISIONS.md`. Do not promise price or returns. Do not promise that any token will never be rugged.
 
 Never print the user’s full wallet address. Use only a short prefix such as `9ZwDsyEB…` or `DBRs5LZJ…`. The two public token mints may be shown in full:
 
