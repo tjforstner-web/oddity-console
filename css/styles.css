@@ -1037,3 +1037,70 @@ a:focus-visible, button:focus-visible, .logo:focus-visible {
   .error-grid, .format-grid { grid-template-columns: minmax(0, 1fr); }
   .log-entry { grid-template-columns: minmax(0, 1fr); }
 }
+
+.wip-hero-avatar {
+  display: block;
+  width: 96px;
+  height: 96px;
+  max-width: 96px;
+  margin: 0 auto 0.75rem;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid var(--line-strong);
+  box-shadow: var(--shadow);
+}
+.wip-queue { margin: 0 0 0.55rem; }
+.wip-currently {
+  margin: 0.5rem 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.98rem;
+  letter-spacing: 0.03em;
+  color: var(--text);
+}
+.wip-pinned {
+  display: grid;
+  grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
+  gap: 1.2rem;
+  align-items: start;
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 1.1rem;
+  background: var(--bg-card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.wip-pinned img { width: 100%; height: auto; border-radius: 8px; }
+.wip-pinned-body p { margin: 0 0 0.5rem; line-height: 1.55; }
+.wip-pinned .wip-never { margin: 0.35rem 0 0.7rem; font-size: clamp(1rem, 2.2vw, 1.35rem); }
+.wip-pinned-foot { margin: 0.8rem 0 0; color: var(--muted); font-size: 0.9rem; }
+.wip-pinned-foot cite { font-style: normal; font-family: var(--font-mono); }
+.wip-pinned-foot a { color: var(--neon-bright); font-weight: 600; }
+@media (max-width: 900px) {
+  .wip-pinned { grid-template-columns: minmax(0, 1fr); }
+}
+
+.wip-secondary-cta {
+  margin: 0.45rem 0 0;
+  text-align: center;
+}
+.wip-secondary-cta a { font-weight: 600; }
+.wip-secondary .terminal-box { margin-top: 0.2rem; }
+.wip-secondary .quick-links {
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+.wip-compact-note {
+  text-align: center;
+  color: var(--muted);
+  max-width: 720px;
+  margin: 1.1rem auto 0;
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+@media (max-width: 600px) {
+  .hero-copy h1.wip-title {
+    font-size: clamp(1.4rem, 8vw, 2.1rem);
+    letter-spacing: 0.03em;
+    line-height: 1.15;
+  }
+}
