@@ -989,9 +989,22 @@ a:focus-visible, button:focus-visible, .logo:focus-visible {
   max-width: 64px;
 }
 
-/* === @WIPOperator direction (Status Log, home hero) ===================== */
+/* === @ApexVoidX direction (Status Log, home hero) ===================== */
 .wip-hero .hero-inner { display: grid; gap: 1.6rem; }
-.wip-title { font-family: var(--font-mono); letter-spacing: 0.02em; }
+.hero-copy h1.wip-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-style: normal;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  color: var(--gold-bright);
+  text-shadow: none;
+  text-transform: none;
+  font-size: clamp(1.55rem, 4.2vw, 2.55rem);
+  margin: 0.15rem 0 0.7rem;
+}
+.wip-hero .wip-kicker { margin: 0 0 0.35rem; }
+.wip-hero .oddity-tag { text-transform: none; letter-spacing: 0.08em; }
 .wip-title .wip-label { display: block; font-size: 0.45em; color: var(--gold-bright); letter-spacing: 0.12em; margin-bottom: 0.3rem; }
 .wip-never { font-family: var(--font-hud); font-weight: 800; color: var(--gold-bright); letter-spacing: 0.08em; font-size: clamp(1.1rem, 2.6vw, 1.6rem); margin: 0.6rem 0 1rem; }
 .wip-not-launched { max-width: 640px; margin-left: auto; margin-right: auto; text-align: left; }
