@@ -1,153 +1,163 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Oddity Console — ApexVoidX™</title>
-  <meta name="description" content="Oddity Console is home base for @ApexVoidX, ApexVoidX™. Everything has a limit. Nothing doesn’t™ Technology. Creativity. Absurdity. Built in Canada. $STILLCOMP has not launched.">
-  <meta property="og:title" content="Oddity Console — ApexVoidX™">
-  <meta property="og:description" content="Oddity Console is home base for @ApexVoidX, ApexVoidX™. Everything has a limit. Nothing doesn’t™ Technology. Creativity. Absurdity. Built in Canada. $STILLCOMP has not launched.">
-  <meta property="og:image" content="https://tjforstner-web.github.io/oddity-console/images/og-apexvoidx.jpg">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta property="og:url" content="https://tjforstner-web.github.io/oddity-console/">
-  <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Oddity Console">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:site" content="@ApexVoidX">
-  <meta name="twitter:image" content="https://tjforstner-web.github.io/oddity-console/images/og-apexvoidx.jpg">
-  <link rel="icon" href="images/favicon.svg" type="image/svg+xml">
-  <link rel="icon" href="images/favicon-32.png" sizes="32x32" type="image/png">
-  <link rel="apple-touch-icon" href="images/apple-touch.png">
-  <link rel="stylesheet" href="css/fonts.css">
-  <link rel="stylesheet" href="css/styles.css">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ApexVoidX · Oddity Console</title>
+  <meta name="description" content="Oddity Console is the record for ApexVoidX. Technology, creativity, and absurdity. Built in Canada. This site is not a token." />
+  <link rel="canonical" href="https://tjforstner-web.github.io/oddity-console/" />
+  <meta property="og:title" content="ApexVoidX" />
+  <meta property="og:description" content="Oddity Console is the record for ApexVoidX. This site is not a token." />
+  <meta property="og:image" content="https://tjforstner-web.github.io/oddity-console/images/og-apexvoidx.jpg" />
+  <meta property="og:url" content="https://tjforstner-web.github.io/oddity-console/" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:site" content="@ApexVoidX" />
+  <link rel="icon" href="images/favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Great+Vibes&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root { --bg:#070705; --surface:#12110c; --fg:#f6f1e6; --muted:#a89f8c; --gold:#d4b06a; --line:#2c281e; --cream:#efe6d4; }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--fg); font-family:Outfit,system-ui,sans-serif; font-size:1rem; line-height:1.55; }
+    a { color:inherit; }
+    img { max-width:100%; height:auto; display:block; }
+    .wrap { width:min(72rem, calc(100% - 2rem)); margin-inline:auto; }
+    header { position:sticky; top:0; z-index:20; border-bottom:1px solid var(--line); background:rgba(7,7,5,.95); backdrop-filter:blur(12px); }
+    .bar { display:flex; align-items:center; gap:1rem; padding:.75rem 0; }
+    .brand { display:flex; align-items:center; gap:.75rem; text-decoration:none; min-width:0; }
+    .brand img { width:2.75rem; height:2.75rem; border-radius:.4rem; border:1px solid var(--line); object-fit:cover; }
+    .brand strong { display:block; font-family:"Cormorant Garamond",Georgia,serif; font-size:1.35rem; letter-spacing:.03em; }
+    .brand span { display:block; color:var(--muted); font-size:.8rem; letter-spacing:.14em; text-transform:uppercase; }
+    nav { margin-left:auto; display:flex; align-items:center; gap:.15rem; }
+    nav a, .menu > button { color:var(--cream); text-decoration:none; background:transparent; border:0; font:500 1rem Outfit,sans-serif; padding:.55rem .75rem; border-radius:.4rem; cursor:pointer; }
+    nav a:hover, .menu > button:hover { color:var(--fg); }
+    .menu { position:relative; }
+    .menu ul { display:none; position:absolute; top:100%; left:0; min-width:16rem; margin:.25rem 0 0; padding:.35rem; list-style:none; background:var(--surface); border:1px solid var(--line); border-radius:.7rem; }
+    .menu.open ul { display:block; }
+    .menu li a { display:block; padding:.65rem .75rem; }
+    .menu small { display:block; color:var(--muted); font-size:.8rem; }
+    .burger { display:none; margin-left:.5rem; height:2.75rem; padding:0 .8rem; border-radius:.4rem; border:1px solid var(--line); background:transparent; color:var(--fg); }
+    .glow { position:relative; }
+    .glow::after { content:""; position:absolute; left:14%; right:14%; bottom:6%; height:4rem; background:radial-gradient(ellipse at center, rgba(212,176,106,.38), transparent 70%); filter:blur(12px); pointer-events:none; }
+    .glow img { position:relative; z-index:1; margin-inline:auto; }
+    .center { max-width:40rem; margin:2rem auto 0; text-align:center; }
+    .kicker { color:var(--gold); letter-spacing:.16em; text-transform:uppercase; font-size:.8rem; }
+    h1, h2 { font-family:"Cormorant Garamond",Georgia,serif; font-weight:500; }
+    h1 { font-size:clamp(1.6rem, 3vw, 2rem); line-height:1.25; margin:.6rem 0 0; }
+    h2 { font-size:clamp(2rem, 4vw, 2.6rem); margin:.4rem 0 0; }
+    .muted { color:var(--muted); }
+    .note { text-align:left; border:1px solid rgba(212,176,106,.4); background:var(--surface); border-radius:.7rem; padding:.8rem 1rem; margin:1.25rem auto 0; max-width:36rem; }
+    .note strong { color:var(--gold); font-weight:500; }
+    .actions { display:flex; flex-wrap:wrap; gap:.75rem; justify-content:center; margin-top:1.4rem; }
+    .btn { display:inline-flex; align-items:center; height:2.75rem; padding:0 1rem; border-radius:.4rem; text-decoration:none; font-size:.95rem; }
+    .btn.gold { background:var(--gold); color:var(--bg); font-weight:500; }
+    .btn.line { border:1px solid var(--line); color:var(--fg); }
+    section { padding:3rem 0; }
+    .rule { border-top:1px solid var(--line); }
+    .cards { display:grid; gap:.75rem; margin-top:1.4rem; }
+    .cards a { display:block; text-decoration:none; border:1px solid var(--line); background:var(--surface); border-radius:.7rem; padding:1rem; }
+    .cards a:hover { border-color:var(--gold); }
+    .cards span { display:block; color:var(--muted); font-size:.92rem; margin-top:.25rem; }
+    footer { border-top:1px solid var(--line); padding:2.5rem 0 3rem; }
+    .creed { font-family:"Cormorant Garamond",Georgia,serif; font-size:1.8rem; line-height:1.3; color:var(--gold); max-width:36rem; }
+    .sign { font-family:"Great Vibes",cursive; font-size:3rem; color:var(--gold); margin:2rem 0 0; line-height:1; }
+    @media (min-width:700px) { .cards { grid-template-columns:1fr 1fr; } }
+    @media (min-width:1024px) { .cards { grid-template-columns:repeat(4,1fr); } }
+    @media (max-width:860px) {
+      nav { display:none; }
+      nav.open { display:flex; flex-direction:column; align-items:stretch; position:absolute; left:0; right:0; top:100%; background:var(--bg); border-bottom:1px solid var(--line); padding:.5rem 1rem 1rem; }
+      .burger { display:inline-flex; align-items:center; justify-content:center; margin-left:auto; }
+      .menu ul { position:static; display:block; border:0; background:transparent; padding:0; }
+    }
+  </style>
 </head>
 <body>
-  <header class="site-header">
-    <a class="logo" href="index.html">
-      <span class="logo-mark">&lt;/&gt;</span>
-      <span class="logo-text">
-        <span class="logo-name">ODDITY CONSOLE</span>
-        <span class="logo-project">Compile Oddity</span>
-      </span>
-    </a>
-    <button class="nav-toggle" type="button" aria-expanded="false" aria-label="Open menu"><span></span></button>
-    <nav class="site-nav" aria-label="Primary">
-      <a href="index.html" aria-current="page">Home</a>
-      <a href="log.html">Status Log</a>
-      <a href="projects.html">Projects</a>
-      <a href="gallery.html">Gallery</a>
-      <a href="story.html">The Story</a>
-      <a href="updates.html">Updates</a>
-      <a href="disclosure.html">Disclosure</a>
-      <a href="faq.html">FAQ</a>
-    </nav>
-    <div class="follow-wrap">
-      <button class="follow-btn" type="button" aria-expanded="false" aria-haspopup="true"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M18.244 2H21.5l-7.5 8.57L22.5 22h-6.53l-5.11-6.68L5.1 22H1.84l8.03-9.17L1.5 2h6.7l4.62 6.12L18.244 2zm-1.15 18h1.81L7 3.91H5.06L17.094 20z"/></svg> Follow</button>
-      <div class="follow-menu" role="menu">
-        <a href="https://x.com/ApexVoidX" target="_blank" rel="noopener noreferrer"><strong>@ApexVoidX</strong><small>StillComp — The Process</small></a>
-        <a href="https://x.com/DBLPENNY" target="_blank" rel="noopener noreferrer"><strong>@DBLPENNY</strong><small>DoublePenny — The Growth</small></a>
-      </div>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="index.html">
+        <img src="images/apexvoidx-avatar.jpg" width="400" height="400" alt="" />
+        <div><strong>ApexVoidX</strong><span>Oddity Console</span></div>
+      </a>
+      <nav id="nav" aria-label="Primary">
+        <a href="log.html">Status log</a>
+        <a href="story.html">The story</a>
+        <a href="disclosure.html">Disclosure</a>
+        <a href="faq.html">FAQ</a>
+        <div class="menu" id="projects">
+          <button type="button" aria-expanded="false">Projects</button>
+          <ul>
+            <li><a href="projects.html">StillComp <small>Not launched</small></a></li>
+            <li><a href="projects.html">DoublePenny <small>On file</small></a></li>
+            <li><a href="gallery.html">Gallery <small>Finished marks</small></a></li>
+          </ul>
+        </div>
+      </nav>
+      <button class="burger" type="button" aria-label="Open menu" id="burger">Menu</button>
     </div>
   </header>
-
-  <main>
-    <section class="hero wip-hero" aria-labelledby="hero-title">
-      <div class="hero-inner">
-        <div class="hero-copy">
-          <img class="wip-hero-avatar" src="images/apexvoidx-avatar.jpg" width="400" height="400" alt="Profile picture for ApexVoidX™: a faceted gold crystal, pointed at the top, on a black background, with a thin glowing gold ring around it and a faint reflection below.">
-          <p class="oddity-tag">ApexVoidX™ · @ApexVoidX</p>
-          <p class="wip-kicker">SYSTEM STATUS: STILL COMPILING…</p>
-          <h1 id="hero-title" class="wip-title">Everything has a limit. Nothing doesn’t™</h1>
-          <p class="hero-sub">Technology. Creativity. Absurdity.</p>
-          <p class="hero-sub">Built in Canada.</p>
-          <p class="risk-callout wip-not-launched"><strong>$STILLCOMP has not launched. No contract exists.</strong> If you see a mint using this name or ticker, it is not from this project.</p>
-          <p class="wip-ctas">
-            <a class="btn" href="https://x.com/ApexVoidX" target="_blank" rel="noopener noreferrer">Follow @ApexVoidX on X</a>
-          </p>
+  <main id="content">
+    <section>
+      <div class="wrap">
+        <div class="glow">
+          <img src="images/apexvoidx-hero.jpg" width="1500" height="844" alt="ApexVoidX wordmark in gold serif type on black, with a faceted gold crystal and a glowing ring." />
         </div>
-        <img class="wip-hero-banner" src="images/apexvoidx-hero.jpg" width="1500" height="844" alt="Banner for ApexVoidX™: the name ApexVoidX with a trademark mark in gold serif type on a black background, and a faceted gold crystal with a glowing ring on the right.">
-      </div>
-    </section>
-
-    <section class="panel" aria-labelledby="pinned-title">
-      <div class="wip-section-head">
-        <p class="wip-kicker">Pinned on @ApexVoidX · Nov 28, 2026, 6:33 PM ET</p>
-        <h2 id="pinned-title">SYSTEM STATUS: ONLINE</h2>
-      </div>
-      <blockquote class="wip-pinned">
-        <img src="images/status-online.jpg" width="1200" height="675" alt="STILLCOMP workshop scene with a maple leaf sign, a CRT reading SYSTEM STATUS: ONLINE with a WIP sticky note, and the words NEVER STOP BUILDING.">
-        <div class="wip-pinned-body">
-          <p>Built in Canada. Dedicated to builders everywhere.</p>
-          <p>To everyone who keeps pushing forward despite the setbacks.</p>
-          <p>We’re all still compiling.</p>
-          <p class="wip-never">NEVER STOP BUILDING.</p>
-          <p>$STILLCOMP has not launched. No contract exists.</p>
-          <p class="wip-pinned-foot"><cite>@ApexVoidX</cite> · <a href="https://x.com/ApexVoidX/status/2126821719038210164" target="_blank" rel="noopener noreferrer">View the pinned post on X →</a></p>
+        <div class="center">
+          <p class="kicker">System status · Still compiling</p>
+          <h1>Everything has a limit. <span style="white-space:nowrap">Nothing doesn’t.<sup style="font-family:Outfit,sans-serif;font-size:.45em">™</sup></span></h1>
+          <p class="muted">Oddity Console is the record for ApexVoidX. Technology, creativity, and absurdity. Built in Canada. This site is not a token.</p>
+          <p class="note"><strong>$STILLCOMP has not launched.</strong> No contract exists. A mint using this name is not from this project.</p>
+          <div class="actions">
+            <a class="btn gold" href="https://x.com/ApexVoidX" target="_blank" rel="noopener noreferrer">Follow @ApexVoidX</a>
+            <a class="btn line" href="log.html">Read the status log</a>
+          </div>
         </div>
-      </blockquote>
+      </div>
     </section>
-
-    <section class="panel" aria-labelledby="now-running">
-      <div class="wip-section-head">
-        <p class="wip-kicker">Now running · Satire</p>
-        <h2 id="now-running">The Polite Annexation 🇨🇦🇺🇸</h2>
-        <p>A bilateral software malfunction, filed one ERROR at a time on @ApexVoidX. Satire. We love you, America. Sorry in advance.</p>
+    <section>
+      <div class="wrap">
+        <p class="kicker" style="color:var(--muted)">Pinned · 28 Nov 2026, 6:33 PM ET</p>
+        <h2>System status: online</h2>
+        <p>Built in Canada. Dedicated to builders everywhere.</p>
+        <p>To everyone who keeps pushing forward despite the setbacks.</p>
+        <p>We’re all still compiling.</p>
+        <p class="creed" style="margin-top:1rem">Never stop building.</p>
+        <p><a href="https://x.com/ApexVoidX/status/2126821719038210164" style="color:var(--gold)" target="_blank" rel="noopener noreferrer">View the pinned post</a></p>
       </div>
-      <div class="error-grid">
-        <a class="error-card" href="https://x.com/ApexVoidX/status/2126755544937443333" target="_blank" rel="noopener noreferrer">
-          <img src="images/annexation-error-002.jpg" width="1200" height="1200" loading="lazy" alt="Satire poster, The Polite Annexation: a CRT reading ERROR 002, Canada accidentally nationalized the Super Bowl, halftime has been extended to accommodate the apology.">
-          <span class="error-meta">ERROR 002 · Nov 28, 2026</span>
-          <span class="error-line">Canada accidentally nationalized the Super Bowl. Halftime has been extended to accommodate the apology.</span>
-          <span class="error-link">View on X →</span>
-        </a>
-        <a class="error-card" href="https://x.com/ApexVoidX/status/2127091666209116549" target="_blank" rel="noopener noreferrer">
-          <img src="images/annexation-error-003.jpg" width="1200" height="1200" loading="lazy" alt="Satire poster, The Polite Annexation: a dialog box reading ERROR 003, NiagaraFalls.exe already exists. Overwrite? Neither country will click YES, with YES and NO buttons over Niagara Falls.">
-          <span class="error-meta">ERROR 003 · Nov 29, 2026</span>
-          <span class="error-line">NiagaraFalls.exe already exists. Overwrite? Neither country will click YES.</span>
-          <span class="error-link">View on X →</span>
-        </a>
-        <a class="error-card" href="https://x.com/ApexVoidX/status/2126441745185751452" target="_blank" rel="noopener noreferrer">
-          <img src="images/annexation-error-004.jpg" width="1200" height="1200" loading="lazy" alt="Satire poster, The Polite Annexation: a beaver in a red Mountie-style coat beside a CRT reading ERROR 004: Apology accepted. Annexation still pending. Still compiling.">
-          <span class="error-meta">ERROR 004 · Nov 27, 2026</span>
-          <span class="error-line">Democracy has encountered a software error. Apology accepted. Annexation still pending.</span>
-          <span class="error-link">View on X →</span>
-        </a>
-      </div>
-      <p class="wip-satire-note">The Polite Annexation is satire. No countries, leagues, or waterfalls were harmed.</p>
     </section>
-
-    <section class="panel wip-secondary" aria-label="Next steps">
-      <div class="wip-section-head">
-        <p class="wip-kicker">The log</p>
-        <h2 id="formats">How @ApexVoidX reports in</h2>
-        <p>@ApexVoidX reports in with SYSTEM STATUS posts, The Polite Annexation satire, and the Thank You Log. Every entry is filed in the <a href="log.html">Status Log</a>, linked to its post on X.</p>
+    <section class="rule">
+      <div class="wrap">
+        <h2>What are you still compiling?</h2>
+        <p class="muted" style="max-width:36rem">Post your status on X and tag @ApexVoidX. Projects stay in the Projects menu.</p>
+        <div class="cards">
+          <a href="log.html">Status log <span>Every report, linked to the post.</span></a>
+          <a href="story.html">The story <span>How the two accounts connect.</span></a>
+          <a href="disclosure.html">Disclosure <span>Launches, wallets, and limits.</span></a>
+          <a href="faq.html">FAQ <span>Short answers, no extra names.</span></a>
+        </div>
       </div>
-
-      <div class="terminal-box">
-        <p class="terminal-line">&gt; SYSTEM STATUS: YOUR TURN</p>
-        <h2 id="your-turn">What are you still compiling?</h2>
-        <p>Post your status on X and tag <a href="https://x.com/ApexVoidX" target="_blank" rel="noopener noreferrer">@ApexVoidX</a>. We’re all still compiling.</p>
-        <p class="terminal-line terminal-cursor">still compiling…</p>
-      </div>
-
-      <nav class="quick-links" aria-label="Further reading">
-        <a href="log.html"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="m7 9 3 2-3 2M12 14h5"/></svg><span><strong>Status Log</strong><span>Every SYSTEM STATUS, filed</span></span></a>
-        <a href="projects.html"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span><strong>Projects</strong><span>StillComp and $DBLPENNY</span></span></a>
-        <a href="story.html"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m8 8-5 4 5 4M16 8l5 4-5 4M13 6l-2 12"/></svg><span><strong>The Story</strong><span>How it all connects</span></span></a>
-        <a href="disclosure.html#transparency"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span><strong>Transparency</strong><span>Contracts, wallets, and purchases</span></span></a>
-        <a href="updates.html"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 4c3 1 6 5 7 9-3 0-6-1-8-3l-6 6-3 .5.5-3 6-6c-2-2-3-5-3-8 4 1 8 4 9 7z"/><path d="M5 16.5 3 21l4.5-2"/></svg><span><strong>Updates</strong><span>Latest posts and progress</span></span></a>
-      </nav>
-
-      <p class="wip-compact-note"><a href="projects.html#dblpenny">$DBLPENNY</a> is a 30-day fictional doubling story told on <a href="https://x.com/DBLPENNY" target="_blank" rel="noopener noreferrer">@DBLPENNY</a>. The counter is a story device, not the token’s price, and is unrelated to token performance.</p>
     </section>
   </main>
-  <footer class="site-footer">
-    <p class="tagline">// Process. Build. Compile.<wbr> Repeat. //</p>
-    <p>Oddity Console is the dashboard and transparency hub for Compile Oddity. It is not a token.</p>
-    <p class="oddity-line">Compile Oddity — Different by design.</p>
-    <p class="legal">Meme coins have no utility. You may lose your entire purchase.</p>
+  <footer>
+    <div class="wrap">
+      <p class="creed">Process, then build, then compile. Scan for bugs, test, and rescan. Launch. Repeat for the next project.</p>
+      <p class="muted" style="max-width:36rem">Oddity Console is the dashboard for Compile Oddity. It is not a token. Meme coins have no utility. You may lose your entire purchase.</p>
+      <p class="sign">Tyson Forstner</p>
+      <p class="kicker" style="color:var(--muted)">Signed · ApexVoidX</p>
+    </div>
   </footer>
-  <script src="js/main.js"></script>
+  <script>
+    var burger = document.getElementById("burger");
+    var nav = document.getElementById("nav");
+    var projects = document.getElementById("projects");
+    burger.addEventListener("click", function () {
+      var open = nav.classList.toggle("open");
+      burger.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+    });
+    projects.querySelector("button").addEventListener("click", function () {
+      var open = projects.classList.toggle("open");
+      this.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+  </script>
 </body>
 </html>
