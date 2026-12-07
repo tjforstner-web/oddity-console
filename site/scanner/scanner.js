@@ -702,7 +702,7 @@
     scores.forEach(function (s) { bins[Math.min(9, Math.floor(s / 10))]++; });
     var mx = Math.max.apply(null, bins), W = 400, H = 150, bw = 32, gap = 8, NS = 'http://www.w3.org/2000/svg';
     var svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 ' + W + ' ' + (H + 22));
-    var colors = function (b) { return b >= 8 ? '#39ff7a' : b >= 6.5 ? '#4de2ff' : b >= 5 ? '#ffc23d' : '#ff5470'; };
+    var colors = function (b) { return b >= 8 ? '#d4b06a' : b >= 6.5 ? '#f6e7c4' : b >= 5 ? '#a89f8c' : '#8a7344'; };
     bins.forEach(function (n, b) {
       var x = 4 + b * (bw + gap), h = mx ? n / mx * (H - 22) : 0;
       var r = document.createElementNS(NS, 'rect');
