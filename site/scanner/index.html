@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>ApexVoidX™ — Early Discovery Intelligence (DRAFT)</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="avx-body">
+<!--
+  DROP-IN NOTE: everything inside <main class="avx" id="apexvoidx"> plus styles.css and scanner.js
+  is self-contained. To embed in Oddity Console, copy this folder (or just those three pieces) into
+  the site and keep the element ids. See README.md.
+-->
+<main class="avx" id="apexvoidx">
+
+  <div class="avx-draft" role="note">Draft — not linked from Oddity Console · thresholds and scoring are proposed, not backtested</div>
+
+  <header class="avx-head">
+    <div class="avx-brand">APEXVOIDX<sup>™</sup></div>
+    <div class="avx-tag">Early Discovery Intelligence</div>
+    <div class="avx-sub">Solana · DEX Screener public API · runs in your browser</div>
+  </header>
+
+  <section class="avx-status" aria-live="polite">
+    <div class="avx-status-main">
+      <span class="avx-dot" id="avx-dot"></span>
+      <span id="avx-status-text">Booting…</span>
+    </div>
+    <div class="avx-status-meta">
+      <span id="avx-countdown">—</span>
+      <span id="avx-rate">API: —</span>
+      <span id="avx-lastscan">Last scan: —</span>
+    </div>
+    <div class="avx-controls">
+      <button type="button" id="avx-btn-scan">Scan now</button>
+      <button type="button" id="avx-btn-toggle">Pause continuous</button>
+      <button type="button" id="avx-btn-clear" class="avx-ghost">Clear history</button>
+    </div>
+    <div class="avx-errors" id="avx-errors" hidden></div>
+  </section>
+
+  <details class="avx-panel" id="avx-config" open>
+    <summary>Scanner configuration <span class="avx-dim">(all money in USD · saved in this browser)</span></summary>
+    <form id="avx-form" class="avx-form" autocomplete="off">
+      <label>Max pair age
+        <select id="cfg-maxAgeH">
+          <option value="1">1 hour</option>
+          <option value="6">6 hours</option>
+          <option value="12">12 hours</option>
+          <option value="24">24 hours</option>
+          <option value="72">72 hours</option>
+        </select>
+      </label>
+      <label>Min market cap ($)
+        <input type="number" id="cfg-minMcap" min="0" step="1000" inputmode="numeric">
+      </label>
+      <label>Max market cap ($)
+        <input type="number" id="cfg-maxMcap" min="0" step="1000" inputmode="numeric">
+      </label>
+      <label>Min liquidity ($)
+        <input type="number" id="cfg-minLiq" min="0" step="1000" inputmode="numeric">
+      </label>
+      <label>Min 1h volume ($)
+        <input type="number" id="cfg-minVol1h" min="0" step="1000" inputmode="numeric">
+      </label>
+      <label>Min buy/sell ratio (1h txns, ×)
+        <input type="number" id="cfg-minBsr" min="0" step="0.1" inputmode="decimal">
+      </label>
+      <label>Snapshot interval
+        <select id="cfg-intervalSec">
+          <option value="30">30 s</option>
+          <option value="45">45 s</option>
+          <option value="60">60 s</option>
+        </select>
+      </label>
+      <label>Metas to expand (top N)
+        <select id="cfg-metaTop">
+          <option value="0">0 (off)</option>
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="5">5</option>
+        </select>
+      </label>
+      <label>Holder distribution (15 pts)
+        <select id="cfg-holderMode">
+          <option value="rescale">Exclude &amp; rescale to 100</option>
+          <option value="zero">Count as 0 (max 85)</option>
+        </select>
+      </label>
+      <label>Sparkline shows
+        <select id="cfg-sparkMetric">
+          <option value="price">Price (USD)</option>
+          <option value="mcap">Market cap</option>
+          <option value="m5v">5m volume</option>
+          <option value="score">Score</option>
+        </select>
+      </label>
+      <label>Deep checks (RugCheck / RPC / Helius)
+        <select id="cfg-deep">
+          <option value="on">On — passed tokens only</option>
+          <option value="off">Off</option>
+        </select>
+      </label>
+      <label>Helius trade analysis
+        <select id="cfg-heliusTrades">
+          <option value="on">On (needs Helius key)</option>
+          <option value="off">Off</option>
+        </select>
+      </label>
+      <label>PumpPortal live feed
+        <select id="cfg-pumpportal">
+          <option value="on">On (1 WebSocket)</option>
+          <option value="off">Off</option>
+        </select>
+      </label>
+      <div class="avx-form-actions">
+        <button type="button" id="avx-btn-reset" class="avx-ghost">Reset to defaults</button>
+      </div>
+    </form>
+    <div class="avx-helius">
+      <label for="avx-helius-key">Helius API key <span class="avx-dim">(optional, free tier works)</span></label>
+      <div class="avx-helius-row">
+        <input type="password" id="avx-helius-key" placeholder="paste key — stays in this browser only" autocomplete="off" spellcheck="false">
+        <button type="button" id="avx-helius-save">Save key</button>
+        <button type="button" id="avx-helius-remove" class="avx-ghost" hidden>Remove</button>
+      </div>
+      <p class="avx-note" id="avx-helius-state">Helius not connected — Helius checks are skipped.</p>
+      <p class="avx-note">The key is kept only in this browser's localStorage and is sent only to Helius. Don't paste a key on a shared device.</p>
+    </div>
+    <p class="avx-note" id="avx-holder-note"></p>
+  </details>
+
+  <section class="avx-grid2">
+    <div class="avx-panel">
+      <h2>New launches <span class="avx-dim">(PumpPortal live)</span></h2>
+      <p class="avx-note" id="avx-pp-status">PumpPortal: —</p>
+      <div id="avx-ticker" class="avx-ticker"></div>
+    </div>
+    <div class="avx-panel">
+      <h2>Source health</h2>
+      <div id="avx-health" class="avx-health"></div>
+      <p class="avx-note" id="avx-helius-credits"></p>
+    </div>
+  </section>
+
+  <section class="avx-grid2">
+    <div class="avx-panel">
+      <h2>Pipeline funnel <span class="avx-dim">(this scan)</span></h2>
+      <div id="avx-funnel" class="avx-funnel"></div>
+    </div>
+    <div class="avx-panel">
+      <h2>Score distribution <span class="avx-dim">(tokens that passed filters)</span></h2>
+      <div id="avx-dist" class="avx-dist"></div>
+    </div>
+  </section>
+
+  <section class="avx-panel">
+    <h2>Ranked candidates <span class="avx-dim" id="avx-ranked-count"></span></h2>
+    <p class="avx-note">Classification bands are <strong>proposed, not backtested</strong>:
+      80–100 Priority research candidate · 65–79 Active watchlist · 50–64 Insufficient confirmation · 0–49 Reject.
+      These label research priority only; they do not vouch for any token.</p>
+    <div id="avx-ranked" class="avx-results"></div>
+  </section>
+
+  <section class="avx-panel">
+    <h2>Near-misses <span class="avx-dim" id="avx-near-count"></span></h2>
+    <p class="avx-note">Tokens that failed exactly one filter, with the filter that stopped them.</p>
+    <div id="avx-near" class="avx-results"></div>
+  </section>
+
+  <section class="avx-panel avx-limits" id="avx-limitations">
+    <h2>Limitations</h2>
+    <p><strong>Now partly covered</strong> (only for tokens that pass the DEX Screener filters, and only when the source answers — see the chips on each row and the Source health panel):</p>
+    <ul>
+      <li>Earliest bonding-curve stage: PumpPortal's free feed shows new launches and migrations as they happen. Trade-level data on the curve needs a paid PumpPortal key and is not used.</li>
+      <li>Mint / freeze authority, supply, Token-2022 extensions: read from Solana RPC, cross-checked with RugCheck (and Helius when connected).</li>
+      <li>Top-holder concentration and insider flags: from RugCheck's top-20 holders (RPC fallback has no insider data). It is a snapshot of the top 20 accounts, not a full holder map.</li>
+      <li>LP locked / burned: RugCheck's reported percentage. It is a third-party reading, not an on-chain proof checked here.</li>
+      <li>Unique buyers vs repeat wallets, and sniper clusters (first 3 slots): a sample estimate from Helius parsed transactions, available only with a Helius key.</li>
+    </ul>
+    <p><strong>Still not reliably verifiable:</strong></p>
+    <ul>
+      <li>Sniper wallets, bundled purchases and insider ownership beyond what RugCheck flags and the first-slots sample shows.</li>
+      <li>Organic engagement versus wash trading (repeat-wallet checks only hint at it).</li>
+      <li>Actual token creation time versus trading pair creation time (PumpPortal only covers tokens seen while this page is open).</li>
+      <li>Whether any LP lock is real beyond RugCheck's report.</li>
+      <li>Social traction here means a website / X / Telegram link exists on the profile — presence, not proof of real engagement.</li>
+    </ul>
+    <p>Paid promotion (boosts, paid profile orders) is shown as a flag and is never counted as a positive.
+      Scoring thresholds are starting assumptions, not statistically validated predictors. Public RPC endpoints are rate-limited and may fail; failures show as red chips and the check is skipped, never guessed.</p>
+  </section>
+
+  <footer class="avx-foot">
+    <p class="avx-disclaimer">Not financial advice. Research tool only. A high score does not mean a token will hold up — any token can collapse.
+      The aim is better discovery and risk filtering, not returns.</p>
+    <p class="avx-dim">ApexVoidX™ · part of Compile Oddity · // PROCESS. BUILD. COMPILE. REPEAT. //</p>
+  </footer>
+</main>
+<script src="sources.js"></script>
+<script src="scanner.js"></script>
+</body>
+</html>
