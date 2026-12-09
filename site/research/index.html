@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#070705">
+  <title>ApexVoidX™ research workspace · milestone 032 onward</title>
+  <meta name="description" content="Private research log and evidence-review workspace. Local only, works offline.">
+  <link rel="icon" type="image/svg+xml" href="media/favicon.svg">
+  <!-- Fonts and theme are local copies: no request leaves this machine. -->
+  <link rel="stylesheet" href="css/fonts.css">
+  <link rel="stylesheet" href="css/styles-Cj09lGWE.css">
+  <link rel="stylesheet" href="css/workspace.css">
+</head>
+<body class="min-h-screen bg-bg text-fg">
+  <a href="#content" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:bg-gold focus:px-3 focus:py-2 focus:text-bg" data-skip>Skip to content</a>
+
+  <header class="sticky top-0 z-40 border-b border-line bg-bg/95 backdrop-blur-md">
+    <div class="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3 sm:px-6">
+      <a class="flex min-w-0 items-center gap-3 no-underline" href="#/" aria-label="ApexVoidX research workspace home">
+        <img src="media/mark.svg" alt="" width="760" height="760" class="h-11 w-11 shrink-0 rounded-md border border-line object-cover">
+        <span class="min-w-0 leading-tight">
+          <span class="block truncate font-display text-xl font-semibold tracking-wide text-fg">ApexVoidX</span>
+          <span class="block text-xs uppercase tracking-widest text-muted">Research workspace</span>
+        </span>
+      </a>
+      <nav class="ml-auto hidden items-center gap-1 lg:flex" aria-label="Primary" id="nav-desktop"></nav>
+      <div class="ml-auto flex items-center gap-2 lg:ml-2">
+        <button type="button" class="inline-flex h-11 items-center gap-2 rounded-md border border-line bg-surface px-3 text-sm text-fg" aria-expanded="false" aria-controls="site-search" id="btn-search">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search size-4 text-gold" aria-hidden="true"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg>
+          <span class="hidden sm:inline">Search</span>
+        </button>
+        <button type="button" class="inline-flex size-11 items-center justify-center rounded-md border border-line text-fg lg:hidden" aria-expanded="false" aria-label="Open menu" id="btn-menu">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-menu size-5" aria-hidden="true"><path d="M4 12h16"></path><path d="M4 18h16"></path><path d="M4 6h16"></path></svg>
+        </button>
+      </div>
+    </div>
+    <nav class="border-t border-line px-4 py-2 lg:hidden" aria-label="Primary" id="nav-mobile" hidden></nav>
+    <div id="site-search" class="border-t border-line bg-surface" hidden>
+      <div class="mx-auto max-w-6xl px-4 py-4 sm:px-6">
+        <label for="search-input" class="sr-only">Search the log</label>
+        <input id="search-input" placeholder="Search milestones, findings, lists" class="w-full rounded-md border border-line bg-bg px-3 py-3 text-fg" autocomplete="off">
+        <p class="mt-2 text-xs text-muted">Searches the seeded record and your own entries on this device.</p>
+        <ul class="mt-3" id="search-results"></ul>
+      </div>
+    </div>
+  </header>
+
+  <p class="avx-draft-note" role="note">Draft — not linked from Oddity Console</p>
+
+  <div class="avx-ribbon" id="ribbon"></div>
+
+  <main id="content" class="avx-main" tabindex="-1"></main>
+
+  <footer class="border-t border-line avx-footer">
+    <div class="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+      <p class="max-w-xl font-display text-3xl leading-snug text-gold">Process, then build, then compile. Scan for bugs, test, and rescan. Launch. Repeat for the next project.</p>
+      <p class="mt-3 max-w-xl text-sm text-muted">Research record only. Nothing here is advice, a signal or a pick, and nothing is posted or sent anywhere. Entries stay in this browser until you export them.</p>
+      <p class="mt-4 text-sm"><a href="https://tjforstner-web.github.io/oddity-console/" rel="noreferrer noopener" class="text-gold">Oddity Console home ↗</a> <span class="text-muted">(opens the public site; this workspace itself never connects to it)</span></p>
+      <p class="mt-8 font-sign text-5xl leading-none text-gold">Tyson Forstner</p>
+      <p class="mt-1 text-xs uppercase tracking-widest text-muted">Signed · ApexVoidX</p>
+    </div>
+  </footer>
+
+  <nav class="avx-tabbar" id="tabbar" aria-label="Sections"></nav>
+
+  <dialog id="sheet" class="avx-sheet" aria-labelledby="sheet-title"></dialog>
+  <div id="toast" class="avx-toast" role="status" aria-live="polite" hidden></div>
+
+  <noscript><p style="padding:1rem">This workspace needs JavaScript.</p></noscript>
+  <script src="data/seed.js"></script>
+  <script src="js/lib.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/views.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
