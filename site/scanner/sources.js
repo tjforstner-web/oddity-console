@@ -255,8 +255,12 @@
           var nf = x.state.newerTransferFee || {}; feeBps = Math.max(feeBps, num(nf.transferFeeBasisPoints) || 0);
         }
       });
+      var owner = v && v.owner;
+      var standard = 'unknown';
+      if (owner === 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA') standard = 'SPL';
+      else if (owner === 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb') standard = 'Token-2022';
       return { mintActive: !!info.mintAuthority, freezeActive: !!info.freezeAuthority, supply: num(info.supply), decimals: num(info.decimals),
-        ext: ext, feeBps: feeBps, from: 'RPC (' + r.via + ')' };
+        ext: ext, feeBps: feeBps, standard: standard, program: owner, from: 'RPC (' + r.via + ')' };
     });
   }
   function rpcHolders(mint, pairAddress, supply) {

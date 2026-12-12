@@ -548,6 +548,7 @@
       if (mi.mintActive) { out.hard.push('mint authority not revoked'); f('mint authority NOT revoked', 'hi'); }
       if (mi.freezeActive) { out.hard.push('freeze authority not revoked'); f('freeze authority NOT revoked', 'hi'); }
       if (!mi.mintActive && !mi.freezeActive) f('mint + freeze revoked [' + mi.from + ']', 'info');
+      if (mi.standard && mi.standard !== 'unknown') f(mi.standard + ' token', 'info');
       (mi.ext || []).forEach(function (x) {
         if (x === 'permanentDelegate') { out.hard.push('Token-2022 permanent delegate'); f('Token-2022 permanent delegate', 'hi'); }
         if (x === 'transferHook') f('Token-2022 transfer hook', 'hi');
@@ -660,6 +661,9 @@
   function sourceChips(m) {
     var w = el('div', 'avx-chips');
     var d = m.deep;
+    if (d && d.mint && d.mint.standard && d.mint.standard !== 'unknown') {
+      w.appendChild(el('span', 'avx-chip', d.mint.standard));
+    }
     var items = [['RC', 'rugcheck', 'RugCheck'], ['RPC', 'rpc', 'Solana RPC'], ['HEL', 'helius', 'Helius']];
     items.forEach(function (it) {
       var st = d ? d.src[it[1]] : null, cls = 'avx-chip';
