@@ -848,7 +848,11 @@
       r.appendChild(el('span', 'avx-tk', it.k));
       r.appendChild(el('span', 'avx-tage', Math.max(0, Math.round((now - it.t) / 1000)) + 's'));
       r.appendChild(el('span', 'avx-tname', (it.name || 'unnamed') + (it.symbol ? ' $' + it.symbol : '')));
-      r.appendChild(el('code', '', trunc(it.mint)));
+      var ca = el('span', 'avx-ca');
+      var code = el('code', '', trunc(it.mint)); code.title = 'Contract address';
+      var cb = el('button', 'avx-copy', 'copy'); cb.type = 'button'; cb.setAttribute('aria-label', 'Copy contract address');
+      cb.addEventListener('click', function () { copyText(it.mint, cb); });
+      ca.appendChild(code); ca.appendChild(cb); r.appendChild(ca);
       var info = [];
       if (it.l && it.l.mcapSol != null) info.push('mcap ' + it.l.mcapSol.toFixed(1) + ' SOL');
       if (it.l && it.l.devBuySol != null) info.push('dev buy ' + it.l.devBuySol.toFixed(2) + ' SOL');
