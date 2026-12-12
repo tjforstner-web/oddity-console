@@ -19,4 +19,8 @@ window.AVX_ELITE = [
   { handle: "AltcoinDailyio", name: "Altcoin Daily", tier: "mid" },
   { handle: "WatcherGuru", name: "Watcher Guru", tier: "mid" },
   { handle: "WhaleAlert", name: "Whale Alert", tier: "mid" }
+  { handle: "EarlyChad_", name: "EarlyChad", tier: "call" },
+  { handle: "CipherEdgeCalls", name: "Cipher Edge", tier: "call" },
+  { handle: "TwingoR2", name: "Solana Insider", tier: "call" },
+  { handle: "AlphaPulsevw", name: "AlphaPulse", tier: "call" },
 ];

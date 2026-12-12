@@ -116,6 +116,17 @@
   function lsSet(k, v) {
     try { localStorage.setItem(LS_PREFIX + k, JSON.stringify(v)); return true; } catch (e) { return false; }
   }
+
+  function eliteHitsGet() { return lsGet('eliteHits', {}); }
+  function eliteHitsSet(hits) { lsSet('eliteHits', hits); }
+  function isEliteHit(addr) { return !!eliteHitsGet()[addr]; }
+  function toggleEliteHit(addr) {
+    var hits = eliteHitsGet();
+    if (hits[addr]) delete hits[addr]; else hits[addr] = Date.now();
+    eliteHitsSet(hits);
+    return !!hits[addr];
+  }
+
   function copyText(text, btn) {
     function done() {
       var old = btn.textContent; btn.textContent = 'copied'; btn.classList.add('ok');
@@ -720,6 +731,19 @@
       xdet.appendChild(xul); box.appendChild(xdet);
     }
 
+    // Confirm elite hit button
+    var hitBtn = el('button', 'avx-copy', isEliteHit(m.addr) ? 'elite hit ✓' : 'confirm elite hit');
+    hitBtn.type = 'button';
+    hitBtn.style.marginTop = '6px';
+    hitBtn.addEventListener('click', function () {
+      var now = toggleEliteHit(m.addr);
+      hitBtn.textContent = now ? 'elite hit ✓' : 'confirm elite hit';
+      // Simple re-render trigger by re-running last scan display if available
+      if (window.ApexVoidX && window.ApexVoidX.refresh) window.ApexVoidX.refresh();
+    });
+    box.appendChild(hitBtn);
+
+
     sc.appendChild(box); tr.appendChild(sc);
 
     var fl = td('Risk flags'); var fw = el('div', 'avx-flags');
@@ -742,7 +766,15 @@
     var thead = el('thead'), hr = el('tr');
     ['Token', 'Contract', 'Age', 'MCap', 'Liquidity', '1h vol', 'Buy/sell', 'Score', 'Risk flags', 'Trend', 'Chart'].forEach(function (h) { hr.appendChild(el('th', '', h)); });
     thead.appendChild(hr); tbl.appendChild(thead);
-    var tb = el('tbody'); list.forEach(function (m, i) { tb.appendChild(renderRow(m, opts.near ? 0 : i + 1, opts)); });
+    var tb = el('tbody'); if (!opts.near) {
+      list.sort(function (a, b) {
+        var ha = isEliteHit(a.addr) ? 1 : 0;
+        var hb = isEliteHit(b.addr) ? 1 : 0;
+        if (ha !== hb) return hb - ha;
+        return (b.scoreInfo && b.scoreInfo.score || 0) - (a.scoreInfo && a.scoreInfo.score || 0);
+      });
+    }
+    list.forEach(function (m, i) { tb.appendChild(renderRow(m, opts.near ? 0 : i + 1, opts)); });
     tbl.appendChild(tb); wrap.appendChild(tbl); host.appendChild(wrap);
   }
 
@@ -1053,6 +1085,7 @@
   }
 
   window.ApexVoidX = {
+    refresh: function () { if (state.last) render(state.last); },
     version: '0.2.0-draft', config: function () { return config; }, state: state, scan: runScan,
     _internals: { scoreToken: scoreToken, classify: classify, DEFAULTS: DEFAULTS, WEIGHTS: WEIGHTS }
   };
