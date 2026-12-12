@@ -420,6 +420,34 @@
     return { pts: pts, text: text, handles: hits };
   }
 
+  function keywordCandidates(m) {
+    var raw = ((m.name || "") + " " + (m.symbol || "")).toLowerCase();
+    var words = raw.replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(function (w) {
+      return w.length >= 4 && w.length <= 20 && !/^(the|and|for|with|coin|token|sol|pump)$/.test(w);
+    });
+    var uniq = [];
+    words.forEach(function (w) { if (uniq.indexOf(w) === -1) uniq.push(w); });
+    return uniq.slice(0, 5);
+  }
+
+  function eliteXSearchLinks(m) {
+    var kws = keywordCandidates(m);
+    var elites = (window.AVX_ELITE || []).slice(0, 8); // top elites for link generation
+    var links = [];
+    kws.forEach(function (kw) {
+      elites.forEach(function (e) {
+        var q = encodeURIComponent(kw + " (from:" + e.handle + " OR to:" + e.handle + ")");
+        links.push({
+          kw: kw,
+          handle: e.handle,
+          url: "https://x.com/search?q=" + q + "&src=typed_query&f=live"
+        });
+      });
+    });
+    return links.slice(0, 12); // keep UI light
+  }
+
+
   function scoreToken(m, hist, c) {
     var parts = [];
     // 1) Volume acceleration (25): 5m pace vs hourly baseline (70%) + vs prior snapshots (30%, once history exists)
@@ -676,6 +704,22 @@
     ul.appendChild(el('li', '', 'Total ' + s.raw.toFixed(1) + ' of ' + s.denom + (s.denom === 85 ? ' → rescaled (holder pts excluded)' : '')));
     if (s.capped) ul.appendChild(el('li', 'avx-fail', 'Score capped at 64 because: ' + s.hard.join('; ')));
     det.appendChild(ul); box.appendChild(det);
+
+    // Elite-targeted X search links (keyword from token, from/to elite)
+    var xlinks = eliteXSearchLinks(m);
+    if (xlinks.length) {
+      var xdet = el('details', 'avx-bdetails');
+      xdet.appendChild(el('summary', '', 'elite X keyword searches'));
+      var xul = el('ul');
+      xlinks.forEach(function (l) {
+        var li = el('li');
+        var a = el('a', '', l.kw + ' · ' + l.handle);
+        a.href = l.url; a.target = '_blank'; a.rel = 'noopener';
+        li.appendChild(a); xul.appendChild(li);
+      });
+      xdet.appendChild(xul); box.appendChild(xdet);
+    }
+
     sc.appendChild(box); tr.appendChild(sc);
 
     var fl = td('Risk flags'); var fw = el('div', 'avx-flags');
