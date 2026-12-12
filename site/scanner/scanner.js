@@ -404,6 +404,22 @@
     return { pts: 0, text: 'not in an expanded trending meta' };
   }
 
+  function eliteSignal(m) {
+    var list = window.AVX_ELITE || [];
+    if (!list.length) return { pts: 0, text: "no elite list", handles: [] };
+    var hay = ((m.name || "") + " " + (m.symbol || "") + " " + (m.desc || "")).toLowerCase();
+    var hits = [];
+    list.forEach(function (e) {
+      var h = (e.handle || "").toLowerCase();
+      var n = (e.name || "").toLowerCase();
+      if (h && hay.indexOf(h) !== -1) hits.push(e.handle);
+      else if (n && n.length > 3 && hay.indexOf(n) !== -1) hits.push(e.handle);
+    });
+    var pts = Math.min(10, hits.length * 4);
+    var text = hits.length ? ("elite co-occurrence: " + hits.slice(0, 3).join(", ")) : "no elite co-occurrence in name/desc";
+    return { pts: pts, text: text, handles: hits };
+  }
+
   function scoreToken(m, hist, c) {
     var parts = [];
     // 1) Volume acceleration (25): 5m pace vs hourly baseline (70%) + vs prior snapshots (30%, once history exists)
@@ -451,6 +467,8 @@
     // 6) Narrative (10)
     var nr = narrativeFor(m);
     parts.push({ key: 'narr', label: 'Narrative', pts: nr.pts, max: WEIGHTS.narr, text: nr.text });
+    var es = eliteSignal(m);
+    if (es.pts) parts.push({ key: 'elite', label: 'Elite co-occurrence', pts: es.pts, max: 10, text: es.text });
 
     var raw = parts.reduce(function (a, p) { return a + p.pts; }, 0);
     var anyHolder = parts[3] && !parts[3].unchecked;
