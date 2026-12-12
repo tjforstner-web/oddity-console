@@ -308,3 +308,11 @@
   padding: 0.1rem 0.4rem;
   border-radius: 0.25rem;
 }
+
+/* Clamp long token names so rows stay compact */
+.avx-name, .avx-tname {
+  max-width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

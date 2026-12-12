@@ -32,7 +32,7 @@
     maxMcap: 500000,    // USD
     minLiq: 20000,      // USD
     minVol1h: 10000,    // USD
-    minBsr: 1.5,        // buys / sells (1h txns)
+    minBsr: 1.2,        // buys / sells (1h txns) — lowered so defaults are not empty
     intervalSec: 45,    // 30–60
     metaTop: 3,         // how many trending metas to expand via /metas/meta/v1/{slug}
     holderMode: 'rescale', // 'rescale' = exclude holder pts and rescale to 100; 'zero' = count as 0 (max 85)
@@ -89,7 +89,7 @@
   function el(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
-    if (text != null) e.textContent = clean(text);
+    if (text != null) e.textContent = text; // do not mask third-party names
     return e;
   }
   function fmtUsd(n) {
@@ -334,7 +334,7 @@
     pairs.forEach(function (pr) {
       var liq = (pr.liquidity && num(pr.liquidity.usd)) || 0;
       var q = pr.quoteToken && String(pr.quoteToken.symbol || '').toUpperCase();
-      var key = liq + (QUOTE_OK[q] ? 1e12 : 0);
+      var key = liq * 1000 + (QUOTE_OK[q] ? 1 : 0); // liquidity primary, preferred quote only as tiebreak
       if (key > bestKey) { bestKey = key; best = pr; }
     });
     return best;
@@ -701,7 +701,7 @@
     });
 
     var sc = td('Score', 'avx-td-score'); var box = el('div');
-    box.appendChild(el('div', 'avx-score', String(s.score)));
+    box.appendChild(el('div', 'avx-score', String(s.score) + (s.denom === 85 ? ' ( /85→100)' : '')));
     var cls = opts.near ? { key: 'out', label: 'Filtered out' } : s.cls;
     box.appendChild(el('span', 'avx-badge avx-c-' + cls.key, cls.label));
     var bar = el('div', 'avx-bar'); bar.title = 'Score breakdown (each segment = points earned' + (s.denom === 85 ? ', rescaled from /85' : '') + ')';
