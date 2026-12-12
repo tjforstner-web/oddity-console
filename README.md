@@ -1,155 +1,42 @@
-# Oddity Console (draft)
+# Oddity Console
 
-A static first draft of **Oddity Console**, the dashboard and transparency hub for **Compile Oddity**.
+Oddity Console is the public record for ApexVoidX. The static site source is `site/`; GitHub Pages serves the root of the `gh-pages` branch. The current published site is mirrored from `site/`, with no build step.
 
-**Compile Oddity** is the parent project (“Different by design.”). **Oddity Console** is the dashboard and transparency hub for Compile Oddity (“Two identities. Two accounts. One evolving story.”). The two identities are StillComp (The Process) and DoublePenny (The Growth).
+## Homepage scanner
 
-The project folder lives at `/workspace/project/oddity-console-site/`. The public site files are in `site/`. A symlink at `/workspace/project/compile-hq-site` points at this project folder so older paths still work. This is a private draft on the shared computer. **Do not publish, deploy, or post it until the user approves.**
+The homepage at `site/index.html` contains the Oddity Scanner drawer. `site/assets/console.js` implements its four modes, local telemetry, status-log lookup, and browser-local history. History can be exported to or imported from JSON and cleared from the drawer.
 
-Every page currently includes `<meta name="robots" content="noindex, nofollow">`, and `site/robots.txt` disallows all crawlers. Draft notices are on. Use `scripts/launch.sh` when you are actually ready to go live — do not run it yet.
+X modes create public X search links; they do not scrape X or claim access to private data. Copycat checks compare text only with the bundled `site/data/status-log.json` records. Neither feature verifies tokens, contracts, or investment claims. **$STILLCOMP has not launched and no contract exists.**
 
-Planned hosting, once accounts are connected and the user approves: a **private GitHub repository** for the code, and **Netlify** (free tier) for hosting. This folder is prepared for that. No remote has been added, and nothing has been pushed or deployed.
+The old `/scanner/` URL redirects to the integrated homepage. Its previous standalone scanner scripts are no longer part of the site.
 
-## Folder layout
+## Site files
 
 | Path | Purpose |
 |---|---|
-| `site/` | Publish directory (the only files Netlify should serve) |
-| `site/index.html` | Home: static two-column hero, identity cards, live story counter, transparency link |
-| `site/projects.html` | StillComp, DoublePenny |
-| `site/gallery.html` | The Oddity Gallery: original mascots, oddity variants, and shared-universe scenes |
-| `site/story.html` | How the identities connect |
-| `site/updates.html` | Dated public posts and on-chain events |
-| `site/disclosure.html` | Risk wording, disclosure, and the Transparency section |
-| `site/faq.html` | Common questions |
-| `site/404.html` | Custom not-found page (wired in `netlify.toml`) |
-| `site/css/`, `site/js/`, `site/fonts/`, `site/images/` | Styles, JS, self-hosted fonts, hero stills, icons |
-| `site/robots.txt` | Currently disallows all crawlers |
-| `scripts/launch.sh` | Flip to live mode, or `scripts/launch.sh revert` to restore the draft |
-| `scripts/test-counter.mjs` | Checks the story-counter formula against the Day 1 and Day 7 posts |
-| `netlify.toml` | Publish dir `site`, no build command, 404, security and cache headers |
-| `archive/hero-source.mp4` | Original hero clip (not used on the site, not in the publish dir) |
-| `screenshots/` | Desktop and mobile captures (not in the publish dir) |
-| `README.md` | This file (not in the publish dir) |
+| `site/index.html` | Homepage, hero, scanner drawer, and navigation |
+| `site/assets/console.css` | Homepage and scanner styles |
+| `site/assets/console.js` | Navigation, scanner modes, telemetry, and history |
+| `site/data/status-log.json` | Searchable public status-log records |
+| `site/scanner/index.html` | Redirect to the homepage scanner |
+| `site/media/` | ApexVoidX marks and hero art |
+| `site/log/`, `site/story/`, `site/disclosure/`, `site/faq/`, `site/projects/` | Static site sections |
+| `site/` | Complete static publish artifact |
 
-The StillComp CRT still is cropped from the archived source clip. The DoublePenny still is a single coin stack and plaque from that clip, without a growth arrow or rising chart.
+## Preview and checks
 
-## DoublePenny story counter
+From the repository root:
 
-The day and amount are computed in the browser from one config value in `site/js/counter.js`:
-
-```js
-var DBLPENNY_DAY1_DATE = "2026-11-18";
+```sh
+python3 -m http.server 8080 --directory site
 ```
 
-That is the calendar date of Day 1 in **America/Toronto** (ET). The formula is:
+Open <http://localhost:8080/>. The scanner loads its status data from the relative path `data/status-log.json`.
 
-**amount = $0.01 × 2^(day − 1)**
+Run the existing story-counter check with `node scripts/test-counter.mjs`. Check scanner JavaScript syntax with `node --check site/assets/console.js` and validate the status data with `python3 -m json.tool site/data/status-log.json`.
 
-Day is 1 plus the number of ET calendar days since 2026-11-18. The counter caps at **Day 30** (2026-12-17 ET, $5,368,709.12). After that it shows “Story complete / Future chapters are undecided” and does not keep doubling.
+## Publishing
 
-This is a fictional story counter, not the token’s price. That wording sits next to the number. Pages that show the counter also include a `<noscript>` fallback so the date, the disclaimer, and a prompt to enable JavaScript still appear if scripts are off.
+`site/` is the canonical source. To update the current GitHub Pages deployment, mirror its contents to the root of `gh-pages` and confirm the Pages build-and-deployment Actions run succeeds. Keep the two trees in sync; the repository-root `index.html` is not the Pages entry point.
 
-The formula was checked against public @DBLPENNY posts:
-
-- Day 1 post (Nov 18, 2026, 9:50 PM ET): “Day 1 of 30. One penny — $0.01.”
-- Day 7 post (Nov 24, 2026, 12:24 PM ET): “DAY 7… $0.64.” ($0.01 × 2^6 = $0.64)
-
-Because the math runs in the browser, the displayed day can change at midnight ET without a new deploy.
-
-To change the start date later, edit only `DBLPENNY_DAY1_DATE` and keep the `YYYY-MM-DD` form. Run `node scripts/test-counter.mjs` to re-check the known data points.
-
-Dated Update entries (for example the Day 7 post itself) stay as historical records and are not live counters.
-
-## Draft notices and the launch switch
-
-Every page currently shows a draft banner and a draft sentence in the footer (both use the class `draft-notice`). The notices are **on**. The CSS switch in `site/css/styles.css` is still commented:
-
-```css
-/* .draft-notice { display: none !important; } */
-```
-
-When the user approves a public launch, run this from the project folder (not yet):
-
-```bash
-scripts/launch.sh
-```
-
-That script:
-
-1. Uncomments the `.draft-notice { display: none !important; }` rule so the banner and footer sentence are hidden.
-2. Removes `body.draft-on` from every page.
-3. Removes the `noindex, nofollow` meta tag from every page.
-4. Changes `site/robots.txt` so crawlers are allowed.
-
-To put the draft markings back:
-
-```bash
-scripts/launch.sh revert
-```
-
-The script only edits local files. It does not deploy, push, or sign in to anything.
-
-## Preview
-
-From the **`site/`** folder:
-
-```bash
-cd site
-python3 -m http.server 8080 --bind 127.0.0.1
-```
-
-Then open <http://127.0.0.1:8080/>.
-
-No build step. Plain HTML, CSS, and a little JavaScript.
-
-## Placeholders the user must fill
-
-There are no remaining fill-in placeholders on the site.
-
-Wallets are shown only in truncated form, never in full: `DBRs5LZJ…` is the creator of $DBLPENNY; `9ZwDsyEB…` is the creator of $CHOMP and the creator’s trading wallet (it buys and sells $DBLPENNY and $CHOMP). The user confirmed both are theirs.
-
-$STILLCOMP is not launched, so its contract is marked “Not launched, no contract,” its creator wallet is marked “Not launched, no wallet yet,” its trading wallet is marked “Not applicable,” and its initial purchase is marked “Not launched. No purchase.” Those are facts, not placeholders.
-
-The two public mints are already filled in:
-
-- $DBLPENNY: `ERnmvq4trQicjf7w8bBEWBbthBJwubFP5gShfAcepump`
-- $CHOMP: `6mTjRgytN55oxrE67MyYXDd7oeNBbgpGFP6Z8QP9pump`
-
-## Hero
-
-The Home hero is a static two-column still: the StillComp CRT, and a neutral single-stack $DBLPENNY plaque (no arrow and no rising chart). The live story counter sits under the DoublePenny still and again on the $DBLPENNY identity card.
-
-The original 6-second clip is archived at `archive/hero-source.mp4` and is **not** used on the site. It could not be cleaned up cleanly: a growth arrow and label move across a large, changing part of the frame, the $DBLPENNY footer tile has a rising-chart icon, and the baked-in footer line does not match the official tagline. Covering those areas with boxes would have hidden the coins or the CRT. A checked source frame is in `screenshots/hero-source-frame-checked.jpg`.
-
-The official hub line on the hero is **Two identities. Two accounts. One evolving story.** The site footer is **// PROCESS. BUILD. COMPILE. REPEAT. //**
-
-## Copy rules (do not relax)
-
-In all site copy, including alt text and meta tags, follow the project copy limits in `/workspace/project/README.md` and `DECISIONS.md`. Do not promise price or returns. Do not promise that any token will never be rugged.
-
-Never print the user’s full wallet address. Use only a short prefix such as `9ZwDsyEB…` or `DBRs5LZJ…`. The two public token mints may be shown in full:
-
-- $DBLPENNY: `ERnmvq4trQicjf7w8bBEWBbthBJwubFP5gShfAcepump`
-- $CHOMP: `6mTjRgytN55oxrE67MyYXDd7oeNBbgpGFP6Z8QP9pump`
-
-$STILLCOMP is not launched; no contract exists.
-
-## Git and Netlify (after approval only)
-
-Do not deploy this draft as-is: draft notices are still on, and the pages are marked `noindex`.
-
-The intended setup is a **private GitHub repo** for the code and **Netlify** for hosting, connected later. This project has a local git history only — no remote. Never upload wallet private keys or recovery phrases to either platform.
-
-`netlify.toml` is already set up:
-
-- Publish directory: `site` (screenshots, the archived hero clip, scripts, and this README stay out of the deploy)
-- No build command
-- Unknown paths serve `404.html` with a 404 status
-- Security headers (frame denial, nosniff, referrer policy, a same-origin CSP) and short cache on HTML so copy changes show up quickly. The story counter updates in the browser, so it does not need a daily deploy.
-
-When the user approves a public version: connect GitHub and Netlify, run `scripts/launch.sh`, commit that live-mode change, then deploy. Use `scripts/launch.sh revert` if you need the draft markings back first. A custom domain can be connected later, once it is purchased.
-
-## Screenshots
-
-Desktop and mobile captures live in `screenshots/`, outside the publish directory.
+Never publish private keys, recovery phrases, or full user wallet addresses. Do not promise token prices or returns. Meme coins have no utility, and buyers may lose their entire purchase.

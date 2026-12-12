@@ -1,0 +1,454 @@
+(function () {
+  "use strict";
+
+  var HISTORY_KEY = "oddity-console-scanner-history-v1";
+  var HISTORY_LIMIT = 100;
+  var MODES = ["x_high_profile", "x_trending_phrase", "copycat_check", "log_lookup"];
+  var PROFILES = ["ApexVoidX", "DBLPENNY", "elonmusk", "VitalikButerin", "cz_binance"];
+  var statusEntries = [];
+  var statusLogReady = false;
+  var history = [];
+  var elements = {};
+
+  function byId(id) {
+    return document.getElementById(id);
+  }
+
+  function terminal(message, level) {
+    var stamp = new Date().toLocaleTimeString();
+    var prefix = level ? "[" + level + "] " : "[INFO] ";
+    var lines = (elements.terminal.textContent + "\n[" + stamp + "] " + prefix + String(message)).trim().split("\n");
+    elements.terminal.textContent = lines.slice(-80).join("\n");
+    elements.terminal.scrollTop = elements.terminal.scrollHeight;
+  }
+
+  function setStatusSource(text) {
+    elements.source.textContent = text;
+  }
+
+  function safeText(value, maxLength) {
+    return typeof value === "string" ? value.slice(0, maxLength || 1000) : "";
+  }
+
+  function validLogEntry(entry) {
+    return entry && typeof entry === "object" &&
+      typeof entry.id === "string" &&
+      typeof entry.date === "string" &&
+      typeof entry.category === "string" &&
+      typeof entry.title === "string" &&
+      typeof entry.summary === "string" &&
+      typeof entry.url === "string" &&
+      /^https:\/\/x\.com\/ApexVoidX\/status\/\d+$/.test(entry.url);
+  }
+
+  async function loadStatusLog() {
+    try {
+      var response = await fetch(new URL("data/status-log.json", document.baseURI), { cache: "no-cache" });
+      if (!response.ok) throw new Error("Status log request failed (HTTP " + response.status + ").");
+      var payload = await response.json();
+      if (!payload || payload.schemaVersion !== 1 || !Array.isArray(payload.entries) ||
+          !payload.entries.every(validLogEntry)) {
+        throw new Error("Status log has an invalid data shape.");
+      }
+      statusEntries = payload.entries;
+      statusLogReady = true;
+      elements.logCount.textContent = String(statusEntries.length);
+      setStatusSource("Loaded");
+      terminal("Loaded " + statusEntries.length + " status-log records from data/status-log.json.");
+    } catch (error) {
+      statusEntries = [];
+      statusLogReady = false;
+      elements.logCount.textContent = "Unavailable";
+      setStatusSource("Error");
+      terminal(error.message || "Could not load the status log.", "ERROR");
+    }
+  }
+
+  function readHistory() {
+    try {
+      var stored = localStorage.getItem(HISTORY_KEY);
+      if (!stored) return [];
+      var parsed = JSON.parse(stored);
+      if (!Array.isArray(parsed)) throw new Error("Saved history is not a list.");
+      return parsed.filter(validHistoryEntry).slice(0, HISTORY_LIMIT);
+    } catch (error) {
+      terminal("Could not read local history: " + error.message, "ERROR");
+      return [];
+    }
+  }
+
+  function validHistoryEntry(entry) {
+    return entry && typeof entry === "object" &&
+      typeof entry.id === "string" &&
+      typeof entry.scannedAt === "string" &&
+      !Number.isNaN(Date.parse(entry.scannedAt)) &&
+      MODES.indexOf(entry.mode) !== -1 &&
+      typeof entry.query === "string" &&
+      typeof entry.summary === "string";
+  }
+
+  function saveHistory() {
+    try {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+      renderHistory();
+      updateTelemetry();
+      return true;
+    } catch (error) {
+      terminal("Could not save local history: " + error.message, "ERROR");
+      return false;
+    }
+  }
+
+  function updateTelemetry() {
+    elements.scanCount.textContent = String(history.length);
+    elements.lastScan.textContent = history.length
+      ? new Date(history[0].scannedAt).toLocaleString()
+      : "Never";
+  }
+
+  function renderHistory() {
+    elements.historyList.textContent = "";
+    if (!history.length) {
+      var empty = document.createElement("li");
+      empty.className = "empty-state";
+      empty.textContent = "No scans saved yet.";
+      elements.historyList.appendChild(empty);
+      return;
+    }
+    history.forEach(function (item) {
+      var row = document.createElement("li");
+      var label = document.createElement("span");
+      var date = document.createElement("small");
+      label.textContent = item.mode + " · " + (item.query || "recent log records");
+      date.textContent = new Date(item.scannedAt).toLocaleString() + " — " + item.summary;
+      row.append(label, date);
+      elements.historyList.appendChild(row);
+    });
+  }
+
+  function renderResults(items, emptyMessage) {
+    elements.results.textContent = "";
+    if (!items.length) {
+      var empty = document.createElement("p");
+      empty.className = "empty-state";
+      empty.textContent = emptyMessage;
+      elements.results.appendChild(empty);
+      return;
+    }
+    items.forEach(function (item) {
+      var article = document.createElement("article");
+      var heading = document.createElement("h4");
+      var summary = document.createElement("p");
+      var meta = document.createElement("p");
+      var link = document.createElement("a");
+      article.className = "result-item";
+      heading.textContent = safeText(item.title, 180);
+      summary.textContent = safeText(item.summary, 500);
+      meta.textContent = safeText(item.date || item.source || "", 100);
+      link.href = item.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = item.linkLabel || "Open result";
+      article.append(heading, summary, meta, link);
+      elements.results.appendChild(article);
+    });
+  }
+
+  function logLookup(query) {
+    var terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+    var matches = statusEntries.filter(function (entry) {
+      var searchable = [entry.category, entry.title, entry.summary, entry.date, (entry.tags || []).join(" ")]
+        .join(" ").toLowerCase();
+      return !terms.length || terms.every(function (term) { return searchable.indexOf(term) !== -1; });
+    }).slice(0, 12);
+    return {
+      results: matches.map(function (entry) {
+        return {
+          title: entry.title,
+          summary: entry.summary,
+          date: entry.date + " · " + entry.category,
+          url: entry.url,
+          linkLabel: "Open status-log post on X"
+        };
+      }),
+      summary: matches.length + " status-log match" + (matches.length === 1 ? "" : "es")
+    };
+  }
+
+  function makeXSearch(query, profile) {
+    var xQuery = profile ? "from:" + profile + " " + query : query;
+    var url = new URL("https://x.com/search");
+    url.searchParams.set("q", xQuery);
+    url.searchParams.set("src", "typed_query");
+    url.searchParams.set("f", "live");
+    return {
+      title: profile ? "Search @" + profile + " for “" + query + "”" : "Search X for “" + query + "”",
+      summary: "Live public search link. X controls the results and may require sign-in.",
+      date: "X search · not fetched by Oddity Console",
+      url: url.toString(),
+      linkLabel: "Open live X search"
+    };
+  }
+
+  function copycatMatches(query) {
+    var words = query.toLowerCase().match(/[a-z0-9$@]{3,}/g) || [];
+    var queryWords = Array.from(new Set(words));
+    if (queryWords.length < 2) return [];
+    return statusEntries.map(function (entry) {
+      var recordWords = new Set((entry.title + " " + entry.summary + " " + (entry.tags || []).join(" "))
+        .toLowerCase().match(/[a-z0-9$@]{3,}/g) || []);
+      var shared = queryWords.filter(function (word) { return recordWords.has(word); });
+      return { entry: entry, shared: shared };
+    }).filter(function (match) {
+      return match.shared.length >= 2 && match.shared.length / queryWords.length >= 0.35;
+    }).sort(function (a, b) { return b.shared.length - a.shared.length; }).slice(0, 8);
+  }
+
+  function runMode(mode, query, profile) {
+    if (!MODES.includes(mode)) throw new Error("Choose a supported scanner mode.");
+    if (mode === "log_lookup") {
+      var logResult = logLookup(query);
+      return { results: logResult.results, summary: logResult.summary };
+    }
+    if (!query) throw new Error("Enter a phrase before running this scan.");
+    if (mode === "x_high_profile") {
+      if (!PROFILES.includes(profile)) throw new Error("Choose a supported public profile.");
+      var xResult = makeXSearch(query, profile);
+      return { results: [xResult], summary: "Prepared a live X search for @" + profile + "." };
+    }
+    if (mode === "x_trending_phrase") {
+      var trending = makeXSearch(query, "");
+      trending.title = "Recent X posts matching “" + query + "”";
+      return { results: [trending], summary: "Prepared a recent-post X search. Trending rank is not available from this static site." };
+    }
+    var matches = copycatMatches(query);
+    return {
+      results: matches.map(function (match) {
+        return {
+          title: match.entry.title,
+          summary: "Possible wording overlap (" + match.shared.length + " shared terms: " + match.shared.join(", ") + "). This is a local comparison, not proof of copying.",
+          date: match.entry.date + " · " + match.entry.category,
+          url: match.entry.url,
+          linkLabel: "Compare with status-log post"
+        };
+      }),
+      summary: matches.length
+        ? matches.length + " possible overlap(s) in the local status log."
+        : "No close wording overlap in the local status log; this is not a platform-wide check."
+    };
+  }
+
+  function recordScan(mode, query, summary, results) {
+    history.unshift({
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+      scannedAt: new Date().toISOString(),
+      mode: mode,
+      query: query,
+      summary: summary,
+      resultCount: results.length
+    });
+    history = history.slice(0, HISTORY_LIMIT);
+    saveHistory();
+  }
+
+  function executeScan() {
+    var mode = elements.mode.value;
+    var query = elements.query.value.trim();
+    var profile = elements.profile.value;
+    try {
+      if ((mode === "log_lookup" || mode === "copycat_check") && !statusLogReady) {
+        throw new Error("Status data has not loaded. Wait for the log source or reload the page.");
+      }
+      var outcome = runMode(mode, query, profile);
+      renderResults(outcome.results, mode === "copycat_check"
+        ? "No likely phrase overlap in the local status log."
+        : "No matching records.");
+      recordScan(mode, query, outcome.summary, outcome.results);
+      terminal(mode + ": " + outcome.summary, "OK");
+    } catch (error) {
+      terminal(error.message, "ERROR");
+      renderResults([], error.message);
+    }
+  }
+
+  function setMode(mode) {
+    elements.mode.value = mode;
+    var highProfile = mode === "x_high_profile";
+    elements.profileLabel.hidden = !highProfile;
+    elements.profile.hidden = !highProfile;
+    if (mode === "x_trending_phrase") {
+      elements.queryLabel.textContent = "Trending phrase";
+      elements.query.placeholder = "Enter the phrase to search on X";
+      elements.help.textContent = "Creates a recent-post X search link. The static site cannot read X trend rankings.";
+    } else if (mode === "copycat_check") {
+      elements.queryLabel.textContent = "Phrase to compare";
+      elements.query.placeholder = "Paste a phrase to compare with the local status log";
+      elements.help.textContent = "Checks wording overlap against this site's status-log records only; it cannot search all of X.";
+    } else if (mode === "log_lookup") {
+      elements.queryLabel.textContent = "Search status log";
+      elements.query.placeholder = "Search titles, summaries, dates, or tags";
+      elements.help.textContent = "Searches the local data/status-log.json records. Leave blank to list the latest entries.";
+    } else {
+      elements.queryLabel.textContent = "Search phrase";
+      elements.query.placeholder = "Enter a phrase, project, or ticker";
+      elements.help.textContent = "Creates a public X search query for the selected profile. Results are provided by X, not fetched by this site.";
+    }
+  }
+
+  function setDrawerOpen(open, focusSearch) {
+    elements.drawer.hidden = !open;
+    elements.drawer.setAttribute("aria-hidden", open ? "false" : "true");
+    [elements.scannerButton, elements.searchButton, elements.heroButton].forEach(function (button) {
+      button.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+    if (open) {
+      if (focusSearch) setMode("log_lookup");
+      elements.drawer.scrollIntoView({ behavior: "smooth", block: "start" });
+      window.setTimeout(function () { elements.query.focus(); }, 0);
+    }
+  }
+
+  function exportHistory() {
+    var file = new Blob([JSON.stringify({
+      schemaVersion: 1,
+      exportedAt: new Date().toISOString(),
+      history: history
+    }, null, 2)], { type: "application/json" });
+    var url = URL.createObjectURL(file);
+    var link = document.createElement("a");
+    link.href = url;
+    link.download = "oddity-scanner-history.json";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    terminal("Downloaded " + history.length + " history record(s) as JSON.");
+  }
+
+  function normalizeImportedEntry(entry) {
+    if (!validHistoryEntry(entry)) throw new Error("Import contains an invalid history record.");
+    return {
+      id: safeText(entry.id, 100),
+      scannedAt: new Date(entry.scannedAt).toISOString(),
+      mode: entry.mode,
+      query: safeText(entry.query, 240),
+      summary: safeText(entry.summary, 500),
+      resultCount: Number.isInteger(entry.resultCount) && entry.resultCount >= 0
+        ? Math.min(entry.resultCount, 1000)
+        : 0
+    };
+  }
+
+  async function importHistory(file) {
+    var payload;
+    try {
+      payload = JSON.parse(await file.text());
+    } catch (error) {
+      throw new Error("Selected file is not valid JSON: " + error.message);
+    }
+    if (!payload || payload.schemaVersion !== 1 || !Array.isArray(payload.history) ||
+        payload.history.length > 1000) {
+      throw new Error("Expected an Oddity Scanner JSON export with schemaVersion 1 and a history list.");
+    }
+    var imported = payload.history.map(normalizeImportedEntry);
+    var seen = new Set();
+    history = imported.concat(history).filter(function (entry) {
+      if (seen.has(entry.id)) return false;
+      seen.add(entry.id);
+      return true;
+    }).slice(0, HISTORY_LIMIT);
+    if (!saveHistory()) throw new Error("Import was validated but could not be saved to localStorage.");
+    terminal("Imported " + imported.length + " valid history record(s).", "OK");
+  }
+
+  function bindEvents() {
+    elements.scannerButton.addEventListener("click", function () { setDrawerOpen(elements.drawer.hidden); });
+    elements.searchButton.addEventListener("click", function () { setDrawerOpen(true, true); });
+    elements.heroButton.addEventListener("click", function () { setDrawerOpen(elements.drawer.hidden); });
+    elements.closeButton.addEventListener("click", function () { setDrawerOpen(false); });
+    elements.mode.addEventListener("change", function () { setMode(elements.mode.value); });
+    elements.form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      executeScan();
+    });
+    elements.exportButton.addEventListener("click", exportHistory);
+    elements.importButton.addEventListener("click", function () { elements.importFile.click(); });
+    elements.importFile.addEventListener("change", async function () {
+      var file = elements.importFile.files && elements.importFile.files[0];
+      if (!file) return;
+      try {
+        await importHistory(file);
+      } catch (error) {
+        terminal(error.message, "ERROR");
+      } finally {
+        elements.importFile.value = "";
+      }
+    });
+    elements.clearButton.addEventListener("click", function () {
+      history = [];
+      try {
+        localStorage.removeItem(HISTORY_KEY);
+        renderHistory();
+        updateTelemetry();
+        renderResults([], "History cleared.");
+        terminal("Local scan history cleared.");
+      } catch (error) {
+        terminal("Could not clear local history: " + error.message, "ERROR");
+      }
+    });
+    elements.menuButton.addEventListener("click", function () {
+      var open = elements.nav.classList.toggle("is-open");
+      elements.menuButton.setAttribute("aria-expanded", open ? "true" : "false");
+      elements.menuButton.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && !elements.drawer.hidden) setDrawerOpen(false);
+    });
+  }
+
+  function boot() {
+    elements = {
+      drawer: byId("oddity-scanner-drawer"),
+      scannerButton: byId("scanner-nav-button"),
+      searchButton: byId("search-nav-button"),
+      heroButton: byId("hero-scanner-button"),
+      closeButton: byId("scanner-close-button"),
+      form: byId("scanner-form"),
+      mode: byId("scanner-mode"),
+      query: byId("scanner-query"),
+      queryLabel: byId("scanner-query-label"),
+      profile: byId("scanner-profile"),
+      profileLabel: byId("scanner-profile-label"),
+      help: byId("scanner-mode-help"),
+      terminal: byId("scanner-terminal"),
+      results: byId("scanner-results"),
+      scanCount: byId("telemetry-scans"),
+      logCount: byId("telemetry-log-count"),
+      lastScan: byId("telemetry-last-scan"),
+      source: byId("telemetry-source"),
+      historyList: byId("history-list"),
+      exportButton: byId("history-export-button"),
+      importButton: byId("history-import-button"),
+      importFile: byId("history-import-file"),
+      clearButton: byId("history-clear-button"),
+      menuButton: byId("mobile-menu-toggle"),
+      nav: byId("primary-nav")
+    };
+    if (Object.keys(elements).some(function (key) { return !elements[key]; })) {
+      throw new Error("Oddity Console is missing required scanner markup.");
+    }
+    history = readHistory();
+    bindEvents();
+    setMode(elements.mode.value);
+    renderHistory();
+    updateTelemetry();
+    loadStatusLog();
+    if (window.location.hash === "#oddity-scanner-drawer") setDrawerOpen(true);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot, { once: true });
+  } else {
+    boot();
+  }
+})();
