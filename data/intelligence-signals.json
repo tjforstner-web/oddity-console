@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "signals": [
+    {
+      "id": "sig-001",
+      "date": "2026-12-12",
+      "category": "signals",
+      "topic": "Public project status",
+      "observation": "The project homepage and status log consistently state that $STILLCOMP has not launched and no contract exists.",
+      "signalStrength": 92,
+      "status": "Observed",
+      "verdict": "This supports the project's published non-launch position; it is not an on-chain contract search."
+    },
+    {
+      "id": "sig-002",
+      "date": "2026-12-12",
+      "category": "signals",
+      "topic": "Build activity",
+      "observation": "The public status log records iterative site and scanner work, including dated project updates.",
+      "signalStrength": 68,
+      "status": "Documented",
+      "verdict": "The records show published updates, but do not independently verify every underlying development claim."
+    },
+    {
+      "id": "sig-003",
+      "date": "2026-12-12",
+      "category": "signals",
+      "topic": "Public source availability",
+      "observation": "Status-log entries link to public posts and are bundled as a local JSON record for review.",
+      "signalStrength": 74,
+      "status": "Observed",
+      "verdict": "Links improve traceability; post availability and accuracy should still be checked at the source."
+    },
+    {
+      "id": "nar-001",
+      "date": "2026-12-12",
+      "category": "narratives",
+      "topic": "Still compiling",
+      "observation": "The recurring language frames the project as an ongoing build and emphasizes persistence through setbacks.",
+      "signalStrength": 61,
+      "status": "Interpretation",
+      "verdict": "A qualitative reading of published copy, not a measured audience trend."
+    },
+    {
+      "id": "nar-002",
+      "date": "2026-12-12",
+      "category": "narratives",
+      "topic": "Process before launch",
+      "observation": "Public project messaging separates development updates from token launch claims and repeats the no-contract notice.",
+      "signalStrength": 77,
+      "status": "Monitoring",
+      "verdict": "The distinction is visible in current copy; reassess if project disclosures change."
+    },
+    {
+      "id": "nar-003",
+      "date": "2026-12-12",
+      "category": "narratives",
+      "topic": "Satire as a format",
+      "observation": "The Polite Annexation entries use numbered software-error framing for a continuing satire series.",
+      "signalStrength": 55,
+      "status": "Interpretation",
+      "verdict": "This describes a recurring creative device and does not establish audience reception."
+    },
+    {
+      "id": "watch-001",
+      "date": "2026-12-12",
+      "category": "watchlist",
+      "topic": "Changes to launch status",
+      "observation": "Review official project disclosures for any future change to $STILLCOMP launch or contract status.",
+      "signalStrength": 88,
+      "status": "Watch",
+      "verdict": "No launch is announced in the current record; any future claim requires independent verification."
+    },
+    {
+      "id": "watch-002",
+      "date": "2026-12-12",
+      "category": "watchlist",
+      "topic": "Status-log provenance",
+      "observation": "Check linked public posts if an entry's date, wording, or context is material to a decision.",
+      "signalStrength": 48,
+      "status": "Open",
+      "verdict": "The bundled log is a convenience index, not a substitute for source review."
+    },
+    {
+      "id": "watch-003",
+      "date": "2026-12-12",
+      "category": "watchlist",
+      "topic": "Research rating calibration",
+      "observation": "The editorial signal-strength scale has not been calibrated against an outcome dataset.",
+      "signalStrength": 82,
+      "status": "Open",
+      "verdict": "Treat every rating as a prioritization aid only; no predictive performance is claimed."
+    }
+  ]
+}
