@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#070705">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
   <meta name="description" content="Oddity Console is the record for ApexVoidX. Technology, creativity, and absurdity. Built in Canada.">
   <title>ApexVoidX — Oddity Console</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -130,7 +131,7 @@
             <button class="button button-secondary" id="history-export-button" type="button">Download JSON</button>
             <button class="button button-secondary" id="history-import-button" type="button">Import JSON</button>
             <button class="button button-secondary" id="history-clear-button" type="button">Clear History</button>
-            <input id="history-import-file" type="file" accept="application/json,.json" hidden>
+            <input id="history-import-file" name="history-import-file" type="file" accept="application/json,.json" hidden>
           </div>
         </div>
         <ol class="history-list" id="history-list">
