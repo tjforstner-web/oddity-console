@@ -10,6 +10,10 @@ X modes create public X search links; they do not scrape X or claim access to pr
 
 The old `/scanner/` URL redirects to the integrated homepage. Its previous standalone scanner scripts are no longer part of the site.
 
+## Oddity Intelligence (Beta)
+
+The dedicated `site/intelligence/` page displays Signals, Narratives, and Watchlist entries loaded from `site/data/intelligence-signals.json`. `site/assets/intelligence.js` validates and renders the JSON using text nodes; `site/assets/intelligence.css` extends the existing console styles. Entries are research observations, not verified claims or financial advice.
+
 ## Site files
 
 | Path | Purpose |
@@ -18,6 +22,9 @@ The old `/scanner/` URL redirects to the integrated homepage. Its previous stand
 | `site/assets/console.css` | Homepage and scanner styles |
 | `site/assets/console.js` | Navigation, scanner modes, telemetry, and history |
 | `site/data/status-log.json` | Searchable public status-log records |
+| `site/intelligence/` | Oddity Intelligence (Beta) page |
+| `site/data/intelligence-signals.json` | JSON-backed Signals, Narratives, and Watchlist entries |
+| `site/assets/intelligence.js`, `site/assets/intelligence.css` | Intelligence data rendering and page styles |
 | `site/scanner/index.html` | Redirect to the homepage scanner |
 | `site/media/` | ApexVoidX marks and hero art |
 | `site/log/`, `site/story/`, `site/disclosure/`, `site/faq/`, `site/projects/` | Static site sections |

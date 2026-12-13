@@ -1,0 +1,41 @@
+.intelligence-main { width: min(1120px, calc(100% - 2.5rem)); margin: 0 auto; }
+.intelligence-nav { justify-content: flex-end; }
+.intelligence-hero { padding: clamp(2.5rem, 6vw, 4.5rem) 0 2.5rem; border-bottom: 1px solid var(--line); }
+.intelligence-hero h1 { margin: .5rem 0 .75rem; font: 500 clamp(2.2rem, 5vw, 3.5rem)/1.1 Georgia, "Times New Roman", serif; }
+.intelligence-hero h1 span { color: var(--gold); }
+.intelligence-hero > p:not(.eyebrow) { max-width: 760px; color: var(--muted); }
+.intelligence-disclaimer { margin: 1.25rem 0 0; padding: .8rem 1rem; border: 1px solid rgb(212 176 106 / 50%); border-radius: .6rem; background: var(--surface); }
+.intelligence-disclaimer strong { color: var(--gold); }
+.intelligence-content { padding: 2rem 0 2.5rem; }
+.intelligence-section-heading { display: flex; align-items: end; justify-content: space-between; gap: 1rem; }
+.intelligence-section-heading h2, .intelligence-method h2 { margin: .25rem 0 .4rem; font: 500 clamp(1.7rem, 3vw, 2.25rem) Georgia, "Times New Roman", serif; }
+.intelligence-count { margin: 0; color: var(--muted); font-size: .85rem; }
+.intelligence-tabs { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; padding-bottom: .75rem; border-bottom: 1px solid var(--line); }
+.intelligence-tab { min-height: 40px; padding: .45rem .9rem; border: 1px solid var(--line); border-radius: .4rem; background: transparent; color: var(--fg); cursor: pointer; }
+.intelligence-tab:hover, .intelligence-tab.is-active { border-color: var(--gold); background: var(--surface); color: var(--gold); }
+.intelligence-tab:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.intelligence-status { min-height: 1.5rem; margin: .5rem 0; color: var(--muted); font-size: .86rem; }
+.intelligence-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
+.signal-card { min-width: 0; padding: 1rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--surface); }
+.signal-card h3 { margin: .2rem 0 .55rem; font: 600 1.35rem Georgia, "Times New Roman", serif; }
+.signal-card p { margin: .35rem 0; font-size: .9rem; }
+.signal-card .signal-observation { color: var(--muted); }
+.signal-card .signal-verdict { padding-top: .55rem; border-top: 1px solid var(--line); }
+.signal-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .65rem; color: var(--muted); font-size: .74rem; }
+.signal-badge { display: inline-flex; padding: .12rem .45rem; border: 1px solid var(--gold-deep); border-radius: 999px; color: var(--gold); }
+.signal-strength { display: flex; align-items: center; gap: .55rem; margin: .75rem 0; color: var(--muted); font-size: .78rem; }
+.signal-strength progress { width: min(180px, 42%); height: .45rem; accent-color: var(--gold); }
+.signal-strength strong { color: var(--fg); font-variant-numeric: tabular-nums; }
+.intelligence-method { margin: 0 0 3rem; padding: 1.25rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--surface); }
+.intelligence-method p { max-width: 850px; color: var(--muted); font-size: .9rem; }
+.intelligence-method code { color: var(--gold); }
+.intelligence-method .text-link { text-decoration: none; }
+@media (max-width: 900px) {
+  .intelligence-main { width: calc(100% - 2rem); }
+  .intelligence-nav { display: flex; }
+}
+@media (max-width: 680px) {
+  .intelligence-nav { justify-content: flex-start; }
+  .intelligence-grid { grid-template-columns: 1fr; }
+  .intelligence-section-heading { align-items: flex-start; flex-direction: column; gap: .2rem; }
+}

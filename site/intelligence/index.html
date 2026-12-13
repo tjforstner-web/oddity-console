@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#070705">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="description" content="Oddity Intelligence (Beta): a transparent, JSON-backed research notebook for signals, narratives, and watchlist items.">
+  <title>Oddity Intelligence (Beta) — Oddity Console</title>
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <link rel="stylesheet" href="../assets/console.css">
+  <link rel="stylesheet" href="../assets/intelligence.css">
+  <script defer src="../assets/intelligence.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <header class="site-header">
+    <a class="brand" href="../" aria-label="ApexVoidX Oddity Console home">
+      <img src="../media/mark.svg" alt="" width="48" height="48">
+      <span><strong>ApexVoidX</strong><small>Oddity Console</small></span>
+    </a>
+    <nav class="primary-nav intelligence-nav" aria-label="Primary">
+      <a href="../">Home</a>
+      <a href="../log/">Status log</a>
+      <a href="../story/">The story</a>
+      <a href="../disclosure/">Disclosure</a>
+      <a href="./" aria-current="page">Oddity Intelligence (Beta)</a>
+      <a class="nav-action" href="../#oddity-scanner-drawer">Scanner</a>
+    </nav>
+  </header>
+
+  <main id="content" class="intelligence-main">
+    <section class="intelligence-hero" aria-labelledby="intelligence-title">
+      <p class="eyebrow">ApexVoidX · Research notebook · Beta</p>
+      <h1 id="intelligence-title">Oddity Intelligence <span>(Beta)</span></h1>
+      <p>A transparent, locally rendered notebook of observations, emerging narratives, and items to watch.</p>
+      <p class="intelligence-disclaimer"><strong>Research notes, not verified claims.</strong> Signal strength is an editorial attention rating, not a probability, endorsement, or investment recommendation. Verify sources independently.</p>
+    </section>
+
+    <section class="intelligence-content" aria-labelledby="category-title">
+      <div class="intelligence-section-heading">
+        <div>
+          <p class="eyebrow">Filed observations</p>
+          <h2 id="category-title">Signals</h2>
+        </div>
+        <p id="signal-count" class="intelligence-count" aria-live="polite">Loading signals…</p>
+      </div>
+      <div class="intelligence-tabs" role="group" aria-label="Intelligence categories">
+        <button type="button" class="intelligence-tab is-active" data-category="signals" aria-pressed="true">Signals</button>
+        <button type="button" class="intelligence-tab" data-category="narratives" aria-pressed="false">Narratives</button>
+        <button type="button" class="intelligence-tab" data-category="watchlist" aria-pressed="false">Watchlist</button>
+      </div>
+      <div id="intelligence-status" class="intelligence-status" role="status" aria-live="polite">Loading intelligence data…</div>
+      <div id="intelligence-results" class="intelligence-grid" aria-live="polite"></div>
+    </section>
+
+    <section class="intelligence-method" aria-labelledby="method-title">
+      <h2 id="method-title">How to read this page</h2>
+      <p>Every card is loaded from <code>data/intelligence-signals.json</code>. Dates and status describe the note, not independent confirmation. Strength is a 0–100 editorial scale for prioritizing review; verdicts state what the available observation does and does not support.</p>
+      <a class="text-link" href="../#oddity-scanner-drawer">Open Oddity Scanner →</a>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p class="footer-mantra">Process, then build, then compile. Observe. Verify. Reassess.</p>
+    <p>Oddity Intelligence is experimental research context, not financial advice or a guarantee of accuracy.</p>
+    <p class="signature">ApexVoidX</p>
+    <p class="eyebrow">Oddity Console</p>
+  </footer>
+</body>
+</html>
