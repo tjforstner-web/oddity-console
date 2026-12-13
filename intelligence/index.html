@@ -38,6 +38,54 @@
     </section>
 
     <section class="intelligence-content" aria-labelledby="category-title">
+      <section class="signal-capture" aria-labelledby="capture-title">
+        <div class="signal-capture-heading">
+          <div>
+            <p class="eyebrow">Quick capture · saved in this browser</p>
+            <h2 id="capture-title">Add Signal</h2>
+          </div>
+          <div class="signal-file-actions">
+            <button type="button" class="button button-secondary" id="signals-export-button">Export JSON</button>
+            <button type="button" class="button button-secondary" id="signals-import-button">Import JSON</button>
+            <input id="signals-import-file" name="signals-import-file" type="file" accept="application/json,.json" hidden>
+          </div>
+        </div>
+        <form id="signal-form" class="signal-form">
+          <label for="signal-topic">Topic</label>
+          <input id="signal-topic" name="topic" type="text" maxlength="160" required>
+
+          <label for="signal-observation">Observation</label>
+          <textarea id="signal-observation" name="observation" rows="3" maxlength="1200" required></textarea>
+
+          <label for="signal-source-url">Source URL</label>
+          <input id="signal-source-url" name="sourceUrl" type="url" required placeholder="https://">
+
+          <div class="signal-form-row">
+            <div>
+              <label for="signal-strength">Signal Strength</label>
+              <input id="signal-strength" name="signalStrength" type="number" min="0" max="100" step="1" value="50" required>
+            </div>
+            <div>
+              <label for="signal-category">Category</label>
+              <select id="signal-category" name="category">
+                <option value="signals">Signals</option>
+                <option value="narratives">Narratives</option>
+                <option value="watchlist">Watchlist</option>
+              </select>
+            </div>
+          </div>
+
+          <label for="signal-tags">Tags <span class="signal-label-note">(comma separated)</span></label>
+          <input id="signal-tags" name="tags" type="text" maxlength="300" placeholder="e.g. launch, source">
+
+          <div class="signal-submit-row">
+            <p>New entries start as <strong>Draft</strong> and are not published.</p>
+            <button class="button button-primary" type="submit">Save as Draft</button>
+          </div>
+        </form>
+        <p id="signal-storage-note" class="signal-storage-note" role="status" aria-live="polite">Drafts and promotions stay in this browser until exported and added to the published JSON file.</p>
+      </section>
+
       <div class="intelligence-section-heading">
         <div>
           <p class="eyebrow">Filed observations</p>
@@ -51,12 +99,25 @@
         <button type="button" class="intelligence-tab" data-category="watchlist" aria-pressed="false">Watchlist</button>
       </div>
       <div id="intelligence-status" class="intelligence-status" role="status" aria-live="polite">Loading intelligence data…</div>
-      <div id="intelligence-results" class="intelligence-grid" aria-live="polite"></div>
+      <section class="signal-group" aria-labelledby="published-title">
+        <div class="signal-group-heading">
+          <h3 id="published-title">Published Signals</h3>
+          <span id="published-count" class="signal-group-count"></span>
+        </div>
+        <div id="published-results" class="intelligence-grid" aria-live="polite"></div>
+      </section>
+      <section class="signal-group" aria-labelledby="draft-title">
+        <div class="signal-group-heading">
+          <h3 id="draft-title">Draft Signals</h3>
+          <span id="draft-count" class="signal-group-count"></span>
+        </div>
+        <div id="draft-results" class="intelligence-grid" aria-live="polite"></div>
+      </section>
     </section>
 
     <section class="intelligence-method" aria-labelledby="method-title">
       <h2 id="method-title">How to read this page</h2>
-      <p>Every card is loaded from <code>data/intelligence-signals.json</code>. Dates and status describe the note, not independent confirmation. Strength is a 0–100 editorial scale for prioritizing review; verdicts state what the available observation does and does not support.</p>
+      <p>Published cards are loaded from <code>data/intelligence-signals.json</code>. Drafts and promotions are stored locally until you export the JSON and update the published file. Dates and status describe the note, not independent confirmation. Strength is an editorial attention rating, not a probability or recommendation.</p>
       <a class="text-link" href="../#oddity-scanner-drawer">Open Oddity Scanner →</a>
     </section>
   </main>
