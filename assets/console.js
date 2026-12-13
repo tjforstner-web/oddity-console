@@ -4,7 +4,6 @@
   var HISTORY_KEY = "oddity-console-scanner-history-v1";
   var HISTORY_LIMIT = 100;
   var MODES = ["x_high_profile", "x_trending_phrase", "copycat_check", "log_lookup"];
-  var PROFILES = ["ApexVoidX", "DBLPENNY", "elonmusk", "VitalikButerin", "cz_binance"];
   var statusEntries = [];
   var statusLogReady = false;
   var history = [];
@@ -212,9 +211,12 @@
     }
     if (!query) throw new Error("Enter a phrase before running this scan.");
     if (mode === "x_high_profile") {
-      if (!PROFILES.includes(profile)) throw new Error("Choose a supported public profile.");
-      var xResult = makeXSearch(query, profile);
-      return { results: [xResult], summary: "Prepared a live X search for @" + profile + "." };
+      var username = profile.trim().replace(/^@/, "");
+      if (!/^[A-Za-z0-9_]{1,15}$/.test(username)) {
+        throw new Error("Enter an X username using 1–15 letters, numbers, or underscores.");
+      }
+      var xResult = makeXSearch(query, username);
+      return { results: [xResult], summary: "Prepared a live X search for @" + username + "." };
     }
     if (mode === "x_trending_phrase") {
       var trending = makeXSearch(query, "");
@@ -291,7 +293,7 @@
     } else {
       elements.queryLabel.textContent = "Search phrase";
       elements.query.placeholder = "Enter a phrase, project, or ticker";
-      elements.help.textContent = "Creates a public X search query for the selected profile. Results are provided by X, not fetched by this site.";
+      elements.help.textContent = "Enter any X username (with or without @). Results are provided by X, not fetched by this site.";
     }
   }
 
