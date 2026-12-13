@@ -86,13 +86,7 @@
             <input id="scanner-query" name="query" type="search" maxlength="240" autocomplete="off" placeholder="Enter a phrase, project, or ticker">
 
             <label for="scanner-profile" id="scanner-profile-label">Profile</label>
-            <select id="scanner-profile" name="profile">
-              <option value="ApexVoidX">ApexVoidX</option>
-              <option value="DBLPENNY">DBLPENNY</option>
-              <option value="elonmusk">Elon Musk (@elonmusk)</option>
-              <option value="VitalikButerin">Vitalik Buterin (@VitalikButerin)</option>
-              <option value="cz_binance">CZ (@cz_binance)</option>
-            </select>
+            <input id="scanner-profile" name="profile" type="text" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Enter any X username, e.g. @ApexVoidX">
 
             <p class="field-help" id="scanner-mode-help">Creates a public X search query for the selected profile. Results are provided by X, not fetched by this site.</p>
             <button class="button button-primary run-button" type="submit">Run scan</button>
