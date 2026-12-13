@@ -14,6 +14,8 @@ The old `/scanner/` URL redirects to the integrated homepage. Its previous stand
 
 The dedicated `site/intelligence/` page displays Signals, Narratives, and Watchlist entries loaded from `site/data/intelligence-signals.json`. `site/assets/intelligence.js` validates and renders the JSON using text nodes; `site/assets/intelligence.css` extends the existing console styles. Entries are research observations, not verified claims or financial advice.
 
+Use the Intelligence page's Add Signal form to capture a topic, observation, source URL, strength, category, and tags. New records default to Draft / unpublished and are stored in this browser's localStorage. Promote to Published is also a local change. Export JSON to review and replace `site/data/intelligence-signals.json` when ready to publish; importing JSON merges records into the local collection. GitHub Pages cannot write back to repository files from a visitor's browser.
+
 ## Site files
 
 | Path | Purpose |

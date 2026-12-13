@@ -7,6 +7,31 @@
 .intelligence-disclaimer { margin: 1.25rem 0 0; padding: .8rem 1rem; border: 1px solid rgb(212 176 106 / 50%); border-radius: .6rem; background: var(--surface); }
 .intelligence-disclaimer strong { color: var(--gold); }
 .intelligence-content { padding: 2rem 0 2.5rem; }
+.signal-capture { margin-bottom: 2rem; padding: 1rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--surface); }
+.signal-capture-heading, .signal-submit-row, .signal-group-heading, .signal-card-footer { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.signal-capture-heading h2 { margin: .2rem 0 .7rem; font: 500 1.65rem Georgia, "Times New Roman", serif; }
+.signal-file-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.signal-file-actions .button { min-height: 38px; padding: .4rem .65rem; font-size: .8rem; }
+.signal-form { display: grid; gap: .4rem; }
+.signal-form label { margin-top: .35rem; color: var(--muted); font-size: .84rem; }
+.signal-form input, .signal-form textarea, .signal-form select {
+  width: 100%;
+  min-height: 42px;
+  padding: .55rem .65rem;
+  border: 1px solid var(--line);
+  border-radius: .35rem;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+.signal-form textarea { resize: vertical; }
+.signal-form input:focus, .signal-form textarea:focus, .signal-form select:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
+.signal-label-note, .signal-submit-row p, .signal-storage-note { color: var(--muted); font-size: .8rem; }
+.signal-form-row { display: grid; grid-template-columns: minmax(120px, .35fr) minmax(180px, 1fr); gap: .75rem; }
+.signal-form-row > div { display: grid; gap: .4rem; }
+.signal-submit-row { margin-top: .5rem; }
+.signal-submit-row p { margin: 0; }
+.signal-storage-note { margin: .75rem 0 0; }
 .intelligence-section-heading { display: flex; align-items: end; justify-content: space-between; gap: 1rem; }
 .intelligence-section-heading h2, .intelligence-method h2 { margin: .25rem 0 .4rem; font: 500 clamp(1.7rem, 3vw, 2.25rem) Georgia, "Times New Roman", serif; }
 .intelligence-count { margin: 0; color: var(--muted); font-size: .85rem; }
@@ -15,6 +40,10 @@
 .intelligence-tab:hover, .intelligence-tab.is-active { border-color: var(--gold); background: var(--surface); color: var(--gold); }
 .intelligence-tab:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .intelligence-status { min-height: 1.5rem; margin: .5rem 0; color: var(--muted); font-size: .86rem; }
+.signal-group { margin: 1.1rem 0 1.5rem; }
+.signal-group-heading { margin-bottom: .6rem; }
+.signal-group-heading h3 { margin: 0; color: var(--gold); font: 500 1.45rem Georgia, "Times New Roman", serif; }
+.signal-group-count { color: var(--muted); font-size: .8rem; }
 .intelligence-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
 .signal-card { min-width: 0; padding: 1rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--surface); }
 .signal-card h3 { margin: .2rem 0 .55rem; font: 600 1.35rem Georgia, "Times New Roman", serif; }
@@ -23,9 +52,16 @@
 .signal-card .signal-verdict { padding-top: .55rem; border-top: 1px solid var(--line); }
 .signal-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .65rem; color: var(--muted); font-size: .74rem; }
 .signal-badge { display: inline-flex; padding: .12rem .45rem; border: 1px solid var(--gold-deep); border-radius: 999px; color: var(--gold); }
+.signal-category-badge { display: inline-flex; padding: .12rem .45rem; border: 1px solid var(--line); border-radius: 999px; }
 .signal-strength { display: flex; align-items: center; gap: .55rem; margin: .75rem 0; color: var(--muted); font-size: .78rem; }
 .signal-strength progress { width: min(180px, 42%); height: .45rem; accent-color: var(--gold); }
 .signal-strength strong { color: var(--fg); font-variant-numeric: tabular-nums; }
+.signal-card-footer { align-items: flex-start; margin: .5rem 0; }
+.signal-tags { display: flex; flex-wrap: wrap; gap: .3rem; }
+.signal-tag { padding: .1rem .4rem; border-radius: .25rem; background: var(--surface-raised); color: var(--muted); font-size: .7rem; }
+.signal-card-footer a { font-size: .8rem; white-space: nowrap; }
+.signal-promote { min-height: 36px; margin-top: .45rem; padding: .35rem .65rem; font-size: .8rem; }
+.signal-empty { grid-column: 1 / -1; margin: 0; padding: .65rem 0; color: var(--muted); font-size: .86rem; }
 .intelligence-method { margin: 0 0 3rem; padding: 1.25rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--surface); }
 .intelligence-method p { max-width: 850px; color: var(--muted); font-size: .9rem; }
 .intelligence-method code { color: var(--gold); }
@@ -38,4 +74,6 @@
   .intelligence-nav { justify-content: flex-start; }
   .intelligence-grid { grid-template-columns: 1fr; }
   .intelligence-section-heading { align-items: flex-start; flex-direction: column; gap: .2rem; }
+  .signal-capture-heading, .signal-submit-row { align-items: stretch; flex-direction: column; }
+  .signal-file-actions .button { flex: 1; }
 }
