@@ -90,6 +90,23 @@
       "signalStrength": 82,
       "status": "Open",
       "verdict": "Treat every rating as a prioritization aid only; no predictive performance is claimed."
+    },
+    {
+      "id": "sig-004",
+      "date": "2026-12-13",
+      "category": "signals",
+      "topic": "Urgent Bitcoin accumulation claim",
+      "observation": "@AshCrypto posted that he was briefed on something big, could not give details, and that it is urgent to accumulate Bitcoin as the bear market is about to end. The post cites no evidence. Separate Dec 12 on-chain analysis from the same account cited open interest down ~40% and price below the ~$51,000 realized price; BTC was $47,685 USD on Dec 13, 62% below its $126,080 ATH.",
+      "sourceUrl": "https://x.com/AshCrypto/status/2132213188942819548",
+      "signalStrength": 20,
+      "status": "Leaning false",
+      "published": true,
+      "verdict": "Evidence grade 20/100 for the urgent timing claim: secrecy, urgency, and zero cited evidence in the post. Patient accumulation at a deep discount is a separate claim, graded ~60/100. Direction timing remains unproven; publish the outcome when reality resolves it.",
+      "tags": [
+        "bitcoin",
+        "claim-check",
+        "evidence-grade"
+      ]
     }
   ]
 }
