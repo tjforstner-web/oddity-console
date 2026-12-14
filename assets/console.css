@@ -197,5 +197,5 @@ h1, h2, h3, p { margin-top: 0; }
 /* Claim check -> Intelligence */
 .claim-flags { display: grid; gap: .45rem; margin: .8rem 0; }
 .claim-flags label { display: flex; gap: .55rem; align-items: flex-start; }
-.claim-flags input { margin-top: .25rem; accent-color: var(--gold); }
+.claim-flags input { width: 1rem; height: 1rem; flex: none; margin-top: .2rem; accent-color: var(--gold); }
 .history-list li, .scan-results article { overflow-wrap: anywhere; }

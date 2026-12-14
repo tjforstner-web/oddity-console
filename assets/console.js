@@ -268,7 +268,11 @@
       score += FLAG_POINTS[flag];
       checks.push({ label: FLAG_LABEL[flag], points: FLAG_POINTS[flag] });
     });
-    score = Math.max(2, Math.min(98, Math.round(score)));
+    var rawScore = Math.round(score);
+    score = Math.max(2, Math.min(98, rawScore));
+    if (score !== rawScore) {
+      checks.push({ label: "Score held inside 2–98 — never absolute certainty", points: score - rawScore });
+    }
     var entry = {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
       claim: claim, subject: subject, score: score, band: verdictBand(score),
@@ -301,7 +305,7 @@
         results: [{
           title: "Intelligence verdict: " + entry.score + "/100 · " + entry.band,
           summary: checkText + ". Filed to the local vault; mark the outcome when reality resolves it.",
-          date: entry.filedAt.slice(0, 10) + " · " + entry.subject,
+          date: new Date(entry.filedAt).toLocaleDateString("en-CA") + " · " + entry.subject,
           url: "intelligence/",
           linkLabel: "Open Oddity Intelligence"
         }],
