@@ -107,6 +107,24 @@
         "claim-check",
         "evidence-grade"
       ]
+    },
+    {
+      "id": "sig-005",
+      "date": "2026-12-14",
+      "category": "signals",
+      "topic": "First exomoons spotted claim",
+      "observation": "JWST watched young free-floating giant STORM 58 in Orion and recorded four dips (4-24 sigma), best explained by three candidate moons; published Dec 9 in Astrophysical Journal Letters (Vanderburg, Limbach et al.). Companion analysis ruled out instrument artefacts. One candidate transited twice. Dust clumps remain a live alternative; no exomoon has ever been confirmed and prior candidates (Kepler-1625b-i, Kepler-1708b-i) remain disputed.",
+      "sourceUrl": "https://skyandtelescope.org/astronomy-news/did-astronomers-just-find-three-exomoons/",
+      "signalStrength": 60,
+      "status": "Unresolved",
+      "published": true,
+      "verdict": "Evidence grade 60/100: primary JWST data and peer-reviewed publication raise it; extraordinary first-of-kind claim, single-epoch observation, and the dust alternative hold it below Leaning true. Resolution test: follow-up JWST/Roman observations show the dips recur on the predicted periods.",
+      "tags": [
+        "science",
+        "astronomy",
+        "claim-check",
+        "evidence-grade"
+      ]
     }
   ]
 }
