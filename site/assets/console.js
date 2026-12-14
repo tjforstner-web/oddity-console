@@ -3,7 +3,7 @@
 
   var HISTORY_KEY = "oddity-console-scanner-history-v1";
   var HISTORY_LIMIT = 100;
-  var MODES = ["x_high_profile", "x_trending_phrase", "copycat_check", "log_lookup"];
+  var MODES = ["x_high_profile", "x_trending_phrase", "copycat_check", "log_lookup", "claim_check"];
   var statusEntries = [];
   var statusLogReady = false;
   var history = [];
@@ -206,6 +206,85 @@
     }).sort(function (a, b) { return b.shared.length - a.shared.length; }).slice(0, 8);
   }
 
+
+  var VAULT_KEY = "oddity-intelligence-vault-v1";
+  var CLAIM_PRIORS = { science: 55, health: 45, product: 50, news: 50, history: 55,
+                       technology: 52, money: 42, crypto: 35, other: 50 };
+  var SOURCE_POINTS = { primary: 22, expert: 16, reporting: 10, social: -6, anonymous: -14 };
+  var SOURCE_LABEL = { primary: "Primary evidence behind the claim",
+    expert: "Expert/institutional consensus behind it",
+    reporting: "Reputable reporting behind it",
+    social: "Only a social post behind it",
+    anonymous: "Anonymous or unknown sourcing" };
+  var FLAG_POINTS = { urgency: -10, impersonation: -14, recycled: -12,
+                      selling: -8, dated: 7, falsifiable: 8 };
+  var FLAG_LABEL = { urgency: "Urgency pressure present",
+    impersonation: "Impersonation risk",
+    recycled: "Recycled/out-of-context media suspected",
+    selling: "Someone profits if believed",
+    dated: "Dated and checkable specifics",
+    falsifiable: "Falsifiable — states its own failure condition" };
+
+  function verdictBand(score) {
+    if (score >= 80) return "Likely true";
+    if (score >= 62) return "Leaning true";
+    if (score > 38) return "Unresolved";
+    if (score > 20) return "Leaning false";
+    return "Likely false";
+  }
+
+  function gradeClaim(claim) {
+    var subject = elements.claimSubject.value;
+    var source = elements.claimSource.value;
+    var corr = Number(elements.claimCorroboration.value);
+    var extra = elements.claimExtraordinary.value;
+    var checks = [];
+    var score = CLAIM_PRIORS[subject];
+    checks.push({ label: "Base rate for " + subject + " claims", points: score, base: true });
+    score += SOURCE_POINTS[source];
+    checks.push({ label: SOURCE_LABEL[source], points: SOURCE_POINTS[source] });
+    var corrPoints = [-8, 6, 12, 17][corr];
+    score += corrPoints;
+    checks.push({ label: corr === 0 ? "No independent corroboration"
+      : corr + " independent corroboration(s)", points: corrPoints });
+    var extraPoints = extra === "extraordinary" ? -18 : extra === "surprising" ? -8 : 0;
+    if (extraPoints) {
+      score += extraPoints;
+      checks.push({ label: extra === "extraordinary"
+        ? "Extraordinary claim — needs extraordinary evidence"
+        : "Surprising claim — evidence bar raised", points: extraPoints });
+    }
+    var flagged = {};
+    elements.claimFlags.querySelectorAll("input:checked").forEach(function (box) {
+      flagged[box.value] = true;
+    });
+    var lower = claim.toLowerCase();
+    if (/\burgent\b|act now|do not ignore|don't ignore/.test(lower)) flagged.urgency = true;
+    if (/briefed|can't give|can’t give|secret|they don't want you to know/.test(lower)) {
+      checks.push({ label: "Secrecy framing (briefed / details withheld)", points: -8 });
+      score -= 8;
+    }
+    Object.keys(flagged).forEach(function (flag) {
+      score += FLAG_POINTS[flag];
+      checks.push({ label: FLAG_LABEL[flag], points: FLAG_POINTS[flag] });
+    });
+    score = Math.max(2, Math.min(98, Math.round(score)));
+    var entry = {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+      claim: claim, subject: subject, score: score, band: verdictBand(score),
+      checks: checks, filedAt: new Date().toISOString(), outcome: null
+    };
+    try {
+      var vault = JSON.parse(localStorage.getItem(VAULT_KEY) || "[]");
+      if (!Array.isArray(vault)) vault = [];
+      vault.unshift(entry);
+      localStorage.setItem(VAULT_KEY, JSON.stringify(vault.slice(0, 500)));
+    } catch (error) {
+      terminal("Verdict graded but vault save failed: " + error.message, "WARN");
+    }
+    return entry;
+  }
+
   function runMode(mode, query, profile) {
     if (!MODES.includes(mode)) throw new Error("Choose a supported scanner mode.");
     if (mode === "log_lookup") {
@@ -213,6 +292,22 @@
       return { results: logResult.results, summary: logResult.summary };
     }
     if (!query) throw new Error("Enter a phrase before running this scan.");
+    if (mode === "claim_check") {
+      var entry = gradeClaim(query);
+      var checkText = entry.checks.map(function (check) {
+        return check.label + " (" + (check.base ? "" : check.points >= 0 ? "+" : "") + check.points + ")";
+      }).join(" · ");
+      return {
+        results: [{
+          title: "Intelligence verdict: " + entry.score + "/100 · " + entry.band,
+          summary: checkText + ". Filed to the local vault; mark the outcome when reality resolves it.",
+          date: entry.filedAt.slice(0, 10) + " · " + entry.subject,
+          url: "intelligence/",
+          linkLabel: "Open Oddity Intelligence"
+        }],
+        summary: "Intelligence verdict " + entry.score + "/100 (" + entry.band + "), filed to local vault."
+      };
+    }
     if (mode === "x_high_profile") {
       var username = profile.trim().replace(/^@/, "");
       if (!/^[A-Za-z0-9_]{1,15}$/.test(username)) {
@@ -281,6 +376,8 @@
     var highProfile = mode === "x_high_profile";
     elements.profileLabel.hidden = !highProfile;
     elements.profile.hidden = !highProfile;
+    elements.claimFields.hidden = mode !== "claim_check";
+    renderResults([], "Run a scan to see results.");
     if (mode === "x_trending_phrase") {
       elements.queryLabel.textContent = "Trending phrase";
       elements.query.placeholder = "Enter the phrase to search on X";
@@ -289,6 +386,10 @@
       elements.queryLabel.textContent = "Phrase to compare";
       elements.query.placeholder = "Paste a phrase to compare with the local status log";
       elements.help.textContent = "Checks wording overlap against this site's status-log records only; it cannot search all of X.";
+    } else if (mode === "claim_check") {
+      elements.queryLabel.textContent = "Claim to evaluate";
+      elements.query.placeholder = "Paste the claim exactly as you saw it";
+      elements.help.textContent = "Scanner submits the claim to the Intelligence engine: evidence is graded, a scored verdict with cited checks is filed to your local vault. Nothing leaves this device.";
     } else if (mode === "log_lookup") {
       elements.queryLabel.textContent = "Search status log";
       elements.query.placeholder = "Search titles, summaries, dates, or tags";
@@ -423,6 +524,12 @@
       query: byId("scanner-query"),
       queryLabel: byId("scanner-query-label"),
       profile: byId("scanner-profile"),
+      claimFields: byId("claim-fields"),
+      claimSubject: byId("claim-subject"),
+      claimSource: byId("claim-source"),
+      claimCorroboration: byId("claim-corroboration"),
+      claimExtraordinary: byId("claim-extraordinary"),
+      claimFlags: byId("claim-flags"),
       profileLabel: byId("scanner-profile-label"),
       help: byId("scanner-mode-help"),
       terminal: byId("scanner-terminal"),
