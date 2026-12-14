@@ -42,7 +42,7 @@
     (checks || []).forEach(function (check) {
       if (!check.key || check.base) return;
       var w = s.weights[check.key];
-      if (typeof w === "number" && Math.abs(w) >= 0.5) {
+      if (typeof w === "number" && Math.abs(w) >= 0.1) {
         total += w;
         taught.push(check.key + " " + (w > 0 ? "+" : "") + w.toFixed(1));
       }
