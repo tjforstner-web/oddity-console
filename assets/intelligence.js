@@ -321,7 +321,7 @@
     calEl.textContent = cal.resolved
       ? "Calibration: " + cal.resolved + " resolved · Brier " + cal.brier +
         " (0.25 = coin flip, lower is better) · learned weights active on " +
-        Object.keys(cal.weights).filter(function (k) { return Math.abs(cal.weights[k]) >= 0.5; }).length + " checks."
+        Object.keys(cal.weights).filter(function (k) { return Math.abs(cal.weights[k]) >= 0.1; }).length + " checks."
       : "Calibration: no resolved verdicts yet. Mark outcomes below and the engine starts learning.";
     container.textContent = "";
     if (!entries.length) {
