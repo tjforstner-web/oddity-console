@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "signals": [
     {
       "id": "sig-001",
@@ -8,6 +8,7 @@
       "topic": "Public project status",
       "observation": "The project homepage and status log consistently state that $STILLCOMP has not launched and no contract exists.",
       "signalStrength": 92,
+      "evidenceGrade": null,
       "status": "Observed",
       "verdict": "This supports the project's published non-launch position; it is not an on-chain contract search."
     },
@@ -18,6 +19,7 @@
       "topic": "Build activity",
       "observation": "The public status log records iterative site and scanner work, including dated project updates.",
       "signalStrength": 68,
+      "evidenceGrade": null,
       "status": "Documented",
       "verdict": "The records show published updates, but do not independently verify every underlying development claim."
     },
@@ -28,6 +30,7 @@
       "topic": "Public source availability",
       "observation": "Status-log entries link to public posts and are bundled as a local JSON record for review.",
       "signalStrength": 74,
+      "evidenceGrade": null,
       "status": "Observed",
       "verdict": "Links improve traceability; post availability and accuracy should still be checked at the source."
     },
@@ -38,6 +41,7 @@
       "topic": "Still compiling",
       "observation": "The recurring language frames the project as an ongoing build and emphasizes persistence through setbacks.",
       "signalStrength": 61,
+      "evidenceGrade": null,
       "status": "Interpretation",
       "verdict": "A qualitative reading of published copy, not a measured audience trend."
     },
@@ -48,6 +52,7 @@
       "topic": "Process before launch",
       "observation": "Public project messaging separates development updates from token launch claims and repeats the no-contract notice.",
       "signalStrength": 77,
+      "evidenceGrade": null,
       "status": "Monitoring",
       "verdict": "The distinction is visible in current copy; reassess if project disclosures change."
     },
@@ -58,6 +63,7 @@
       "topic": "Satire as a format",
       "observation": "The Polite Annexation entries use numbered software-error framing for a continuing satire series.",
       "signalStrength": 55,
+      "evidenceGrade": null,
       "status": "Interpretation",
       "verdict": "This describes a recurring creative device and does not establish audience reception."
     },
@@ -68,6 +74,7 @@
       "topic": "Changes to launch status",
       "observation": "Review official project disclosures for any future change to $STILLCOMP launch or contract status.",
       "signalStrength": 88,
+      "evidenceGrade": null,
       "status": "Watch",
       "verdict": "No launch is announced in the current record; any future claim requires independent verification."
     },
@@ -78,6 +85,7 @@
       "topic": "Status-log provenance",
       "observation": "Check linked public posts if an entry's date, wording, or context is material to a decision.",
       "signalStrength": 48,
+      "evidenceGrade": null,
       "status": "Open",
       "verdict": "The bundled log is a convenience index, not a substitute for source review."
     },
@@ -88,6 +96,7 @@
       "topic": "Research rating calibration",
       "observation": "The editorial signal-strength scale has not been calibrated against an outcome dataset.",
       "signalStrength": 82,
+      "evidenceGrade": null,
       "status": "Open",
       "verdict": "Treat every rating as a prioritization aid only; no predictive performance is claimed."
     },
@@ -98,7 +107,8 @@
       "topic": "Urgent Bitcoin accumulation claim",
       "observation": "@AshCrypto posted that he was briefed on something big, could not give details, and that it is urgent to accumulate Bitcoin as the bear market is about to end. The post cites no evidence. Separate Dec 12 on-chain analysis from the same account cited open interest down ~40% and price below the ~$51,000 realized price; BTC was $47,685 USD on Dec 13, 62% below its $126,080 ATH.",
       "sourceUrl": "https://x.com/AshCrypto/status/2132213188942819548",
-      "signalStrength": 20,
+      "signalStrength": null,
+      "evidenceGrade": 20,
       "status": "Leaning false",
       "published": true,
       "verdict": "Evidence grade 20/100 for the urgent timing claim: secrecy, urgency, and zero cited evidence in the post. Patient accumulation at a deep discount is a separate claim, graded ~60/100. Direction timing remains unproven; publish the outcome when reality resolves it.",
@@ -115,7 +125,8 @@
       "topic": "First exomoons spotted claim",
       "observation": "JWST watched young free-floating giant STORM 58 in Orion and recorded four dips (4-24 sigma), best explained by three candidate moons; published Dec 9 in Astrophysical Journal Letters (Vanderburg, Limbach et al.). Companion analysis ruled out instrument artefacts. One candidate transited twice. Dust clumps remain a live alternative; no exomoon has ever been confirmed and prior candidates (Kepler-1625b-i, Kepler-1708b-i) remain disputed.",
       "sourceUrl": "https://skyandtelescope.org/astronomy-news/did-astronomers-just-find-three-exomoons/",
-      "signalStrength": 60,
+      "signalStrength": null,
+      "evidenceGrade": 60,
       "status": "Unresolved",
       "published": true,
       "verdict": "Evidence grade 60/100: primary JWST data and peer-reviewed publication raise it; extraordinary first-of-kind claim, single-epoch observation, and the dust alternative hold it below Leaning true. Resolution test: follow-up JWST/Roman observations show the dips recur on the predicted periods.",

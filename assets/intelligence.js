@@ -21,6 +21,11 @@
   var form = document.getElementById("signal-form");
   var tabs = Array.from(document.querySelectorAll("[data-category]"));
 
+  function validScore(value, min, max) {
+    return value === undefined || value === null ||
+      (Number.isInteger(value) && value >= min && value <= max);
+  }
+
   function isValidSignal(signal) {
     return signal && typeof signal === "object" &&
       typeof signal.id === "string" && signal.id.length > 0 &&
@@ -28,7 +33,8 @@
       typeof signal.category === "string" && Object.prototype.hasOwnProperty.call(CATEGORIES, signal.category) &&
       typeof signal.topic === "string" && signal.topic.trim().length > 0 &&
       typeof signal.observation === "string" && signal.observation.trim().length > 0 &&
-      Number.isInteger(signal.signalStrength) && signal.signalStrength >= 0 && signal.signalStrength <= 100 &&
+      validScore(signal.signalStrength, 0, 100) && validScore(signal.evidenceGrade, 2, 98) &&
+      (signal.signalStrength != null || signal.evidenceGrade != null) &&
       typeof signal.status === "string" && signal.status.length > 0 &&
       typeof signal.verdict === "string" && signal.verdict.length > 0 &&
       (signal.sourceUrl === undefined || signal.sourceUrl === "" || isHttpUrl(signal.sourceUrl)) &&
@@ -55,7 +61,8 @@
       topic: signal.topic.trim(),
       observation: signal.observation.trim(),
       sourceUrl: signal.sourceUrl || "",
-      signalStrength: signal.signalStrength,
+      signalStrength: signal.signalStrength == null ? null : signal.signalStrength,
+      evidenceGrade: signal.evidenceGrade == null ? null : signal.evidenceGrade,
       status: signal.status || (published ? "Published" : "Draft"),
       published: published,
       verdict: signal.verdict || "Pending review.",
@@ -96,12 +103,25 @@
 
     var strength = document.createElement("div");
     strength.className = "signal-strength";
-    strength.appendChild(textElement("span", "", "Signal strength"));
-    var progress = document.createElement("progress");
-    progress.max = 100;
-    progress.value = signal.signalStrength;
-    progress.setAttribute("aria-label", "Editorial signal strength");
-    strength.append(progress, textElement("strong", "", signal.signalStrength + "/100"));
+    function scoreRow(label, value, aria) {
+      var row = document.createElement("div");
+      row.className = "signal-score-row";
+      row.appendChild(textElement("span", "", label));
+      var progress = document.createElement("progress");
+      progress.max = 100;
+      progress.value = value;
+      progress.setAttribute("aria-label", aria + " for " + signal.topic);
+      row.append(progress, textElement("strong", "", value + "/100"));
+      return row;
+    }
+    if (signal.evidenceGrade != null) {
+      strength.appendChild(scoreRow("Evidence grade", signal.evidenceGrade,
+        "Evidence grade (probability the claim holds)"));
+    }
+    if (signal.signalStrength != null) {
+      strength.appendChild(scoreRow("Signal strength (editorial)", signal.signalStrength,
+        "Editorial signal strength (attention rating, not a probability)"));
+    }
 
     var footer = document.createElement("div");
     footer.className = "signal-card-footer";
@@ -117,7 +137,8 @@
       source.href = signal.sourceUrl;
       source.target = "_blank";
       source.rel = "noopener noreferrer";
-      source.textContent = "Open source";
+      source.textContent = "Open source for “" + signal.topic + "”";
+      source.setAttribute("aria-label", "Open source for " + signal.topic + " (opens in a new tab)");
       footer.appendChild(source);
     }
 
@@ -143,7 +164,9 @@
   }
 
   function render() {
-    var filtered = allSignals().filter(function (signal) { return signal.category === activeCategory; });
+    var filtered = allSignals()
+      .filter(function (signal) { return signal.category === activeCategory; })
+      .sort(function (a, b) { return Date.parse(b.date) - Date.parse(a.date); });
     var published = filtered.filter(function (signal) { return signal.published; });
     var draft = filtered.filter(function (signal) { return !signal.published; });
     title.textContent = CATEGORIES[activeCategory];
@@ -194,13 +217,27 @@
     event.preventDefault();
     var formData = new FormData(form);
     var sourceUrl = String(formData.get("sourceUrl") || "").trim();
-    var strength = Number(formData.get("signalStrength"));
+    var strengthRaw = String(formData.get("signalStrength") || "").trim();
+    var gradeRaw = String(formData.get("evidenceGrade") || "").trim();
+    var strength = strengthRaw === "" ? null : Number(strengthRaw);
+    var grade = gradeRaw === "" ? null : Number(gradeRaw);
     if (!isHttpUrl(sourceUrl)) {
       storageNote.textContent = "Enter a valid http or https source URL.";
       return;
     }
-    if (!Number.isInteger(strength) || strength < 0 || strength > 100) {
-      storageNote.textContent = "Signal strength must be a whole number from 0 to 100.";
+    if (strength !== null && (!Number.isInteger(strength) || strength < 0 || strength > 100)) {
+      storageNote.textContent = "Signal strength must be a whole number from 0 to 100, or blank.";
+      document.getElementById("signal-strength").focus();
+      return;
+    }
+    if (grade !== null && (!Number.isInteger(grade) || grade < 2 || grade > 98)) {
+      storageNote.textContent = "Evidence grade must be a whole number from 2 to 98, or blank.";
+      document.getElementById("signal-evidence-grade").focus();
+      return;
+    }
+    if (strength === null && grade === null) {
+      storageNote.textContent = "Give the draft a signal strength, an evidence grade, or both.";
+      document.getElementById("signal-strength").focus();
       return;
     }
     var tags = String(formData.get("tags") || "").split(",").map(function (tag) { return tag.trim(); }).filter(Boolean);
@@ -212,6 +249,7 @@
       observation: String(formData.get("observation")).trim(),
       sourceUrl: sourceUrl,
       signalStrength: strength,
+      evidenceGrade: grade,
       status: "Draft",
       published: false,
       verdict: "Pending review.",
@@ -229,7 +267,7 @@
   }
 
   function exportSignals() {
-    var payload = { schemaVersion: 1, signals: allSignals().map(normalizeSignal) };
+    var payload = { schemaVersion: 2, signals: allSignals().map(normalizeSignal) };
     var blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     var objectUrl = URL.createObjectURL(blob);
     var link = document.createElement("a");
@@ -249,9 +287,9 @@
     } catch (error) {
       throw new Error("Selected file is not valid JSON.");
     }
-    if (!payload || payload.schemaVersion !== 1 || !Array.isArray(payload.signals) ||
-        !payload.signals.every(isValidSignal)) {
-      throw new Error("Expected an Oddity Intelligence JSON file with valid signals.");
+    if (!payload || (payload.schemaVersion !== 1 && payload.schemaVersion !== 2) ||
+        !Array.isArray(payload.signals) || !payload.signals.every(isValidSignal)) {
+      throw new Error("Expected an Oddity Intelligence JSON file (schema v1 or v2) with valid signals.");
     }
     var existing = new Map(allSignals().map(function (signal) { return [signal.id, signal]; }));
     payload.signals.map(normalizeSignal).forEach(function (signal) { existing.set(signal.id, signal); });
@@ -285,7 +323,8 @@
       var response = await fetch("../data/intelligence-signals.json", { cache: "no-cache" });
       if (!response.ok) throw new Error("HTTP " + response.status);
       var payload = await response.json();
-      if (!payload || payload.schemaVersion !== 1 || !Array.isArray(payload.signals) ||
+      if (!payload || (payload.schemaVersion !== 1 && payload.schemaVersion !== 2) ||
+          !Array.isArray(payload.signals) ||
           !payload.signals.every(isValidSignal)) {
         throw new Error("data file does not match the supported signal schema");
       }
@@ -365,6 +404,43 @@
     });
   }
 
+  function bindVaultControls() {
+    var exportBtn = document.getElementById("vault-export-button");
+    var importBtn = document.getElementById("vault-import-button");
+    var importFile = document.getElementById("vault-import-file");
+    var note = document.getElementById("vault-transfer-note");
+    if (!exportBtn || !window.OddityLearning) return;
+    exportBtn.addEventListener("click", function () {
+      var blob = new Blob([JSON.stringify(window.OddityLearning.exportState(), null, 2)],
+        { type: "application/json" });
+      var url = URL.createObjectURL(blob);
+      var link = document.createElement("a");
+      link.href = url;
+      link.download = "oddity-verdict-vault.json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      note.textContent = "Vault exported. Import it on another device to carry the record across.";
+    });
+    importBtn.addEventListener("click", function () { importFile.click(); });
+    importFile.addEventListener("change", async function () {
+      var file = importFile.files && importFile.files[0];
+      if (!file) return;
+      try {
+        var result = window.OddityLearning.importState(JSON.parse(await file.text()));
+        note.textContent = "Imported " + result.added + " new verdict(s); vault now holds " +
+          result.total + "." + (result.adoptedLearning
+            ? " Learned weights adopted (this device had none)." : "");
+        renderVault();
+      } catch (error) {
+        note.textContent = "Vault import failed: " + error.message;
+      } finally {
+        importFile.value = "";
+      }
+    });
+  }
+
   form.addEventListener("submit", saveDraft);
   bindFileControls();
   tabs.forEach(function (tab) {
@@ -373,6 +449,7 @@
       render();
     });
   });
+  bindVaultControls();
   renderVault();
   loadSignals();
 })();
