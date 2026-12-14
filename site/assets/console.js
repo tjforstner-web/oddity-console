@@ -155,11 +155,12 @@
 
   function logLookup(query) {
     var terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-    var matches = statusEntries.filter(function (entry) {
+    var all = statusEntries.filter(function (entry) {
       var searchable = [entry.category, entry.title, entry.summary, entry.date, (entry.tags || []).join(" ")]
         .join(" ").toLowerCase();
       return !terms.length || terms.every(function (term) { return searchable.indexOf(term) !== -1; });
-    }).slice(0, 12);
+    });
+    var matches = all.slice(0, 12);
     return {
       results: matches.map(function (entry) {
         return {
@@ -170,7 +171,9 @@
           linkLabel: "Open status-log post on X"
         };
       }),
-      summary: matches.length + " status-log match" + (matches.length === 1 ? "" : "es")
+      summary: all.length > matches.length
+        ? "Showing " + matches.length + " of " + all.length + " status-log matches"
+        : all.length + " status-log match" + (all.length === 1 ? "" : "es")
     };
   }
 
