@@ -25,6 +25,13 @@
     elements.source.textContent = text;
   }
 
+  function formatDate(value) {
+    var date = new Date(value);
+    if (Number.isNaN(date.getTime())) return safeText(String(value || ""), 40);
+    return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) +
+      ", " + date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  }
+
   function safeText(value, maxLength) {
     return typeof value === "string" ? value.slice(0, maxLength || 1000) : "";
   }
@@ -49,7 +56,9 @@
           !payload.entries.every(validLogEntry)) {
         throw new Error("Status log has an invalid data shape.");
       }
-      statusEntries = payload.entries;
+      statusEntries = payload.entries.slice().sort(function (a, b) {
+        return Date.parse(b.date) - Date.parse(a.date);
+      });
       statusLogReady = true;
       elements.logCount.textContent = String(statusEntries.length);
       setStatusSource("Loaded");
@@ -148,6 +157,7 @@
       link.target = "_blank";
       link.rel = "noopener noreferrer";
       link.textContent = item.linkLabel || "Open result";
+      link.setAttribute("aria-label", (item.linkLabel || "Open result") + ": " + safeText(item.title, 180) + " (opens in a new tab)");
       article.append(heading, summary, meta, link);
       elements.results.appendChild(article);
     });
@@ -166,9 +176,9 @@
         return {
           title: entry.title,
           summary: entry.summary,
-          date: entry.date + " · " + entry.category,
+          date: formatDate(entry.date) + " · " + entry.category,
           url: entry.url,
-          linkLabel: "Open status-log post on X"
+          linkLabel: "Open “" + entry.title + "” on X"
         };
       }),
       summary: all.length > matches.length
@@ -208,83 +218,29 @@
 
 
   var VAULT_KEY = "oddity-intelligence-vault-v1";
-  var CLAIM_PRIORS = { science: 55, health: 45, product: 50, news: 50, history: 55,
-                       technology: 52, money: 42, crypto: 35, other: 50 };
-  var SOURCE_POINTS = { primary: 22, expert: 16, reporting: 10, social: -6, anonymous: -14 };
-  var SOURCE_LABEL = { primary: "Primary evidence behind the claim",
-    expert: "Expert/institutional consensus behind it",
-    reporting: "Reputable reporting behind it",
-    social: "Only a social post behind it",
-    anonymous: "Anonymous or unknown sourcing" };
-  var FLAG_POINTS = { urgency: -10, impersonation: -14, recycled: -12,
-                      selling: -8, dated: 7, falsifiable: 8 };
-  var FLAG_LABEL = { urgency: "Urgency pressure present",
-    impersonation: "Impersonation risk",
-    recycled: "Recycled/out-of-context media suspected",
-    selling: "Someone profits if believed",
-    dated: "Dated and checkable specifics",
-    falsifiable: "Falsifiable — states its own failure condition" };
-
-  function verdictBand(score) {
-    if (score >= 80) return "Likely true";
-    if (score >= 62) return "Leaning true";
-    if (score > 38) return "Unresolved";
-    if (score > 20) return "Leaning false";
-    return "Likely false";
-  }
 
   function gradeClaim(claim) {
     var subject = elements.claimSubject.value;
-    var source = elements.claimSource.value;
-    var corr = Number(elements.claimCorroboration.value);
-    var extra = elements.claimExtraordinary.value;
-    var checks = [];
-    var score = CLAIM_PRIORS[subject];
-    checks.push({ key: "base:" + subject, label: "Base rate for " + subject + " claims", points: score, base: true });
-    score += SOURCE_POINTS[source];
-    checks.push({ key: "source:" + source, label: SOURCE_LABEL[source], points: SOURCE_POINTS[source] });
-    var corrPoints = [-8, 6, 12, 17][corr];
-    score += corrPoints;
-    checks.push({ key: "corr:" + corr, label: corr === 0 ? "No independent corroboration"
-      : corr + " independent corroboration(s)", points: corrPoints });
-    var extraPoints = extra === "extraordinary" ? -18 : extra === "surprising" ? -8 : 0;
-    if (extraPoints) {
-      score += extraPoints;
-      checks.push({ key: "extra:" + extra, label: extra === "extraordinary"
-        ? "Extraordinary claim — needs extraordinary evidence"
-        : "Surprising claim — evidence bar raised", points: extraPoints });
-    }
-    var flagged = {};
+    var flags = [];
     elements.claimFlags.querySelectorAll("input:checked").forEach(function (box) {
-      flagged[box.value] = true;
+      flags.push(box.value);
     });
-    var lower = claim.toLowerCase();
-    if (/\burgent\b|act now|do not ignore|don't ignore/.test(lower)) flagged.urgency = true;
-    if (/briefed|can't give|can’t give|secret|they don't want you to know/.test(lower)) {
-      checks.push({ key: "secrecy", label: "Secrecy framing (briefed / details withheld)", points: -8 });
-      score -= 8;
-    }
-    Object.keys(flagged).forEach(function (flag) {
-      score += FLAG_POINTS[flag];
-      checks.push({ key: "flag:" + flag, label: FLAG_LABEL[flag], points: FLAG_POINTS[flag] });
-    });
-    if (window.OddityLearning) {
-      var learned = window.OddityLearning.adjustmentFor(checks);
-      if (learned.points !== 0) {
-        score += learned.points;
-        checks.push({ key: "learned", label: "Learned adjustment from " + learned.resolved +
-          " resolved verdict(s): " + learned.taught.join(", "), points: learned.points });
-      }
-    }
-    var rawScore = Math.round(score);
-    score = Math.max(2, Math.min(98, rawScore));
-    if (score !== rawScore) {
-      checks.push({ label: "Score held inside 2–98 — never absolute certainty", points: score - rawScore });
-    }
+    var input = {
+      claim: claim, subject: subject, source: elements.claimSource.value,
+      corroboration: Number(elements.claimCorroboration.value),
+      extraordinary: elements.claimExtraordinary.value, flags: flags
+    };
+    /* Learned adjustment needs the check keys first: grade once to learn
+       the keys, then re-grade with the adjustment applied. */
+    var preliminary = window.OddityGrader.grade(input, null);
+    var learning = window.OddityLearning
+      ? window.OddityLearning.adjustmentFor(preliminary.checks) : null;
+    var graded = learning && learning.points !== 0
+      ? window.OddityGrader.grade(input, learning) : preliminary;
     var entry = {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
-      claim: claim, subject: subject, score: score, band: verdictBand(score),
-      checks: checks, filedAt: new Date().toISOString(), outcome: null
+      claim: claim, subject: subject, score: graded.score, band: graded.band,
+      checks: graded.checks, filedAt: new Date().toISOString(), outcome: null
     };
     try {
       var vault = JSON.parse(localStorage.getItem(VAULT_KEY) || "[]");
@@ -339,9 +295,9 @@
         return {
           title: match.entry.title,
           summary: "Possible wording overlap (" + match.shared.length + " shared terms: " + match.shared.join(", ") + "). This is a local comparison, not proof of copying.",
-          date: match.entry.date + " · " + match.entry.category,
+          date: formatDate(match.entry.date) + " · " + match.entry.category,
           url: match.entry.url,
-          linkLabel: "Compare with status-log post"
+          linkLabel: "Compare with “" + match.entry.title + "” on X"
         };
       }),
       summary: matches.length
@@ -363,10 +319,22 @@
     saveHistory();
   }
 
+  function showFieldError(field, errorEl, message) {
+    if (!errorEl) return;
+    errorEl.textContent = message || "";
+    errorEl.hidden = !message;
+    if (field) field.setAttribute("aria-invalid", message ? "true" : "false");
+  }
+  function clearFieldErrors() {
+    showFieldError(elements.query, elements.queryError, "");
+    showFieldError(elements.profile, elements.profileError, "");
+  }
+
   function executeScan() {
     var mode = elements.mode.value;
     var query = elements.query.value.trim();
     var profile = elements.profile.value;
+    clearFieldErrors();
     try {
       if ((mode === "log_lookup" || mode === "copycat_check") && !statusLogReady) {
         throw new Error("Status data has not loaded. Wait for the log source or reload the page.");
@@ -379,12 +347,20 @@
       terminal(mode + ": " + outcome.summary, "OK");
     } catch (error) {
       terminal(error.message, "ERROR");
+      if (/username/i.test(error.message)) {
+        showFieldError(elements.profile, elements.profileError, error.message);
+        elements.profile.focus();
+      } else if (/phrase|claim/i.test(error.message)) {
+        showFieldError(elements.query, elements.queryError, error.message);
+        elements.query.focus();
+      }
       renderResults([], error.message);
     }
   }
 
   function setMode(mode) {
     elements.mode.value = mode;
+    clearFieldErrors();
     var highProfile = mode === "x_high_profile";
     elements.profileLabel.hidden = !highProfile;
     elements.profile.hidden = !highProfile;
@@ -396,7 +372,7 @@
       elements.help.textContent = "Creates a recent-post X search link. The static site cannot read X trend rankings.";
     } else if (mode === "copycat_check") {
       elements.queryLabel.textContent = "Phrase to compare";
-      elements.query.placeholder = "Paste a phrase to compare with the local status log";
+      elements.query.placeholder = "Paste a phrase to compare";
       elements.help.textContent = "Checks wording overlap against this site's status-log records only; it cannot search all of X.";
     } else if (mode === "claim_check") {
       elements.queryLabel.textContent = "Claim to evaluate";
@@ -485,6 +461,8 @@
     elements.heroButton.addEventListener("click", function () { setDrawerOpen(elements.drawer.hidden); });
     elements.closeButton.addEventListener("click", function () { setDrawerOpen(false); });
     elements.mode.addEventListener("change", function () { setMode(elements.mode.value); });
+    elements.query.addEventListener("input", function () { showFieldError(elements.query, elements.queryError, ""); });
+    elements.profile.addEventListener("input", function () { showFieldError(elements.profile, elements.profileError, ""); });
     elements.form.addEventListener("submit", function (event) {
       event.preventDefault();
       executeScan();
@@ -537,6 +515,8 @@
       mode: byId("scanner-mode"),
       query: byId("scanner-query"),
       queryLabel: byId("scanner-query-label"),
+      queryError: byId("scanner-query-error"),
+      profileError: byId("scanner-profile-error"),
       profile: byId("scanner-profile"),
       claimFields: byId("claim-fields"),
       claimSubject: byId("claim-subject"),
@@ -569,7 +549,7 @@
     renderHistory();
     updateTelemetry();
     loadStatusLog();
-    if (window.location.hash === "#oddity-scanner-drawer") setDrawerOpen(true);
+    if (window.location.hash === "#oddity-scanner-drawer") setDrawerOpen(true, true);
   }
 
   if (document.readyState === "loading") {

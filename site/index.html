@@ -9,6 +9,7 @@
   <title>ApexVoidX — Oddity Console</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="assets/console.css">
+  <script defer src="assets/grader.js"></script>
   <script defer src="assets/learning.js"></script>
   <script defer src="assets/console.js"></script>
 </head>
@@ -85,10 +86,12 @@
             </select>
 
             <label for="scanner-query" id="scanner-query-label">Search phrase</label>
-            <input id="scanner-query" name="query" type="search" maxlength="600" autocomplete="off" placeholder="Enter a phrase, project, or ticker">
+            <input id="scanner-query" name="query" type="search" maxlength="600" autocomplete="off" placeholder="Enter a phrase, project, or ticker" aria-describedby="scanner-query-error scanner-mode-help">
+            <p class="field-error" id="scanner-query-error" role="alert" hidden></p>
 
             <label for="scanner-profile" id="scanner-profile-label">Profile</label>
-            <input id="scanner-profile" name="profile" type="text" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Enter any X username, e.g. @ApexVoidX">
+            <input id="scanner-profile" name="profile" type="text" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Enter any X username, e.g. @ApexVoidX" aria-describedby="scanner-profile-error">
+            <p class="field-error" id="scanner-profile-error" role="alert" hidden></p>
 
 
             <div id="claim-fields" hidden>
@@ -186,7 +189,7 @@
       <h2 id="pinned-title">System status: online</h2>
       <p>Built in Canada. Dedicated to builders everywhere. To everyone who keeps pushing forward despite the setbacks. We’re all still compiling.</p>
       <p class="signature-line">Never stop building.</p>
-      <a class="text-link" href="https://x.com/ApexVoidX/status/2126821719038210164" target="_blank" rel="noopener noreferrer">View the pinned post →</a>
+      <a class="text-link" href="https://x.com/ApexVoidX/status/2126821719038210164" target="_blank" rel="noopener noreferrer" aria-label="View the pinned System status: online post on X (opens in a new tab)">View the pinned post →</a>
     </section>
 
     <section class="index-section" aria-labelledby="index-title">

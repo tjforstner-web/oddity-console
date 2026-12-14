@@ -77,3 +77,17 @@
   .signal-capture-heading, .signal-submit-row { align-items: stretch; flex-direction: column; }
   .signal-file-actions .button { flex: 1; }
 }
+
+/* Top-grade pass 2026-12-14 */
+.signal-strength { flex-direction: column; align-items: stretch; gap: .35rem; }
+.signal-score-row { display: flex; align-items: center; gap: .55rem; }
+.signal-score-row span { min-width: 11.5rem; }
+.signal-file-actions .button { min-height: 44px; }
+.signal-promote { min-height: 44px; }
+.intelligence-tab { min-height: 44px; }
+.signal-card-footer a { min-height: 40px; padding: .4rem 0; white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 680px) {
+  .signal-form-row { grid-template-columns: 1fr; }
+  .signal-score-row span { min-width: 0; flex: 1; }
+  .intelligence-nav a { min-height: 44px; display: inline-flex; align-items: center; }
+}

@@ -27,6 +27,7 @@
       <a href="../disclosure/">Disclosure</a>
       <a href="./" aria-current="page">Oddity Intelligence (Beta)</a>
       <a class="nav-action" href="../#oddity-scanner-drawer">Scanner</a>
+      <a class="nav-action search-action" href="../#oddity-scanner-drawer" aria-label="Search the status log in the Oddity Scanner">Search</a>
     </nav>
   </header>
 
@@ -35,7 +36,7 @@
       <p class="eyebrow">ApexVoidX · Research notebook · Beta</p>
       <h1 id="intelligence-title">Oddity Intelligence <span>(Beta)</span></h1>
       <p>A transparent, locally rendered notebook of observations, emerging narratives, and items to watch.</p>
-      <p class="intelligence-disclaimer"><strong>Research notes, not verified claims.</strong> Signal strength is an editorial attention rating, not a probability, endorsement, or investment recommendation. Verify sources independently.</p>
+      <p class="intelligence-disclaimer"><strong>Research notes, not verified claims.</strong> Signal strength is an editorial attention rating; an evidence grade is a 2–98 probability estimate. Neither is an endorsement or investment recommendation. Verify sources independently.</p>
     </section>
 
     <section class="intelligence-content" aria-labelledby="category-title">
@@ -63,8 +64,12 @@
 
           <div class="signal-form-row">
             <div>
-              <label for="signal-strength">Signal Strength</label>
-              <input id="signal-strength" name="signalStrength" type="number" min="0" max="100" step="1" value="50" required>
+              <label for="signal-strength">Signal Strength <span class="signal-label-note">(editorial, optional)</span></label>
+              <input id="signal-strength" name="signalStrength" type="number" min="0" max="100" step="1" value="50">
+            </div>
+            <div>
+              <label for="signal-evidence-grade">Evidence Grade <span class="signal-label-note">(2–98, optional)</span></label>
+              <input id="signal-evidence-grade" name="evidenceGrade" type="number" min="2" max="98" step="1" placeholder="e.g. 60">
             </div>
             <div>
               <label for="signal-category">Category</label>
@@ -123,12 +128,18 @@
       </div>
       <p id="vault-calibration" class="field-help">Loading calibration…</p>
       <div id="vault-results" class="intelligence-grid" aria-live="polite"></div>
+      <div class="signal-file-actions">
+        <button type="button" class="button button-secondary" id="vault-export-button">Export vault JSON</button>
+        <button type="button" class="button button-secondary" id="vault-import-button">Import vault JSON</button>
+        <input id="vault-import-file" name="vault-import-file" type="file" accept="application/json,.json" hidden>
+      </div>
+      <p id="vault-transfer-note" class="signal-storage-note" role="status" aria-live="polite">Export the vault to carry verdicts and learned weights to another device; import merges without overwriting lessons earned here.</p>
       <p class="field-help">Every claim graded in the Scanner is filed here. Mark the outcome when reality resolves it: the engine adjusts its check weights toward what actually happened, and the Brier score measures calibration — lower is better, 0.25 is a coin flip. All data stays in this browser.</p>
     </section>
 
     <section class="intelligence-method" aria-labelledby="method-title">
       <h2 id="method-title">How to read this page</h2>
-      <p>Published cards are loaded from <code>data/intelligence-signals.json</code>. Drafts and promotions are stored locally until you export the JSON and update the published file. Dates and status describe the note, not independent confirmation. On published signal cards, strength is an editorial attention rating. In the Verdict Vault, scores are evidence grades from 2–98: probabilities, never certainties, and never recommendations.</p>
+      <p>Published cards are loaded from <code>data/intelligence-signals.json</code>. Drafts and promotions are stored locally until you export the JSON and update the published file. Dates and status describe the note, not independent confirmation. On published signal cards, signal strength is an editorial attention rating and an evidence grade (when shown) is a 2–98 probability estimate. In the Verdict Vault, scores are evidence grades: probabilities, never certainties, and never recommendations.</p>
       <a class="text-link" href="../#oddity-scanner-drawer">Open Oddity Scanner →</a>
     </section>
   </main>

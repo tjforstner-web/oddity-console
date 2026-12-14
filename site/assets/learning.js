@@ -91,10 +91,46 @@
     };
   }
 
-  window.OddityLearning = {
+  var api = {
     vault: vault,
     adjustmentFor: adjustmentFor,
     recordOutcome: recordOutcome,
-    calibration: calibration
+    calibration: calibration,
+    /* Cross-device transfer: export/import the vault + learned state. */
+    exportState: function () {
+      return { schemaVersion: 1, exportedAt: new Date().toISOString(),
+               vault: vault(), learning: state() };
+    },
+    importState: function (payload) {
+      if (!payload || payload.schemaVersion !== 1 || !Array.isArray(payload.vault)) {
+        throw new Error("Expected an Oddity vault export with schemaVersion 1 and a vault list.");
+      }
+      var valid = payload.vault.every(function (e) {
+        return e && typeof e.id === "string" && typeof e.claim === "string" &&
+          Number.isInteger(e.score) && e.score >= 2 && e.score <= 98 &&
+          Array.isArray(e.checks);
+      });
+      if (!valid) throw new Error("Vault export contains an invalid verdict record.");
+      var byId = {};
+      vault().forEach(function (e) { byId[e.id] = e; });
+      var added = 0;
+      payload.vault.forEach(function (e) {
+        if (!byId[e.id]) { byId[e.id] = e; added += 1; }
+      });
+      var merged = Object.keys(byId).map(function (k) { return byId[k]; })
+        .sort(function (a, b) { return String(b.filedAt || "").localeCompare(String(a.filedAt || "")); })
+        .slice(0, 500);
+      if (!write(VAULT_KEY, merged)) throw new Error("Import validated but could not be saved.");
+      /* Learned weights merge only into an empty record, so an import
+         never silently overwrites lessons this device already earned. */
+      var adoptedLearning = false;
+      if (payload.learning && typeof payload.learning === "object" &&
+          state().resolved === 0 && payload.learning.resolved > 0) {
+        adoptedLearning = write(LEARN_KEY, payload.learning);
+      }
+      return { added: added, total: merged.length, adoptedLearning: adoptedLearning };
+    }
   };
+  if (typeof window !== "undefined") window.OddityLearning = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
 })();

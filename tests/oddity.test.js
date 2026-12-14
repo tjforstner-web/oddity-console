@@ -1,0 +1,129 @@
+/* Oddity Console automated tests — node --test tests/
+   No dependencies. Covers grader clamp/sums/bands and the learning
+   engine weight update, reversal, reset, Brier, export/import. */
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert");
+
+// Minimal localStorage shim before loading the learning engine.
+const store = new Map();
+global.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+};
+const grader = require("../site/assets/grader.js");
+const learning = require("../site/assets/learning.js");
+
+function sumChecks(checks) {
+  return checks.reduce((acc, c) => acc + c.points, 0);
+}
+
+test("grader: check contributions sum to the score", () => {
+  const cases = [
+    { claim: "Water is wet", subject: "science", source: "primary", corroboration: 3, extraordinary: "ordinary", flags: ["dated", "falsifiable"] },
+    { claim: "URGENT: I was briefed, can't give details, act now", subject: "crypto", source: "social", corroboration: 0, extraordinary: "surprising", flags: ["selling"] },
+    { claim: "A thing happened", subject: "other", source: "anonymous", corroboration: 1, extraordinary: "extraordinary", flags: ["impersonation", "recycled"] },
+  ];
+  for (const input of cases) {
+    const r = grader.grade(input, null);
+    assert.strictEqual(sumChecks(r.checks), r.score, JSON.stringify(input));
+  }
+});
+
+test("grader: score clamped to 2..98, never certainty", () => {
+  const high = grader.grade({ claim: "x", subject: "science", source: "primary", corroboration: 3, extraordinary: "ordinary", flags: ["dated", "falsifiable"] }, null);
+  assert.ok(high.score <= 98);
+  const low = grader.grade({ claim: "urgent secret briefed", subject: "crypto", source: "anonymous", corroboration: 0, extraordinary: "extraordinary", flags: ["urgency", "impersonation", "recycled", "selling"] }, null);
+  assert.strictEqual(low.score, 2);
+  assert.strictEqual(sumChecks(low.checks), 2);
+});
+
+test("grader: AshCrypto-style claim grades low; bands correct", () => {
+  const r = grader.grade({ claim: "Do not ignore this. I was briefed. It is urgent to accumulate Bitcoin", subject: "money", source: "social", corroboration: 0, extraordinary: "surprising", flags: ["selling"] }, null);
+  assert.ok(r.score <= 20, "score " + r.score);
+  assert.strictEqual(grader.band(85), "Likely true");
+  assert.strictEqual(grader.band(60), "Unresolved");
+  assert.strictEqual(grader.band(20), "Likely false");
+});
+
+test("grader: learned adjustment is cited and summed", () => {
+  const r = grader.grade({ claim: "x", subject: "news", source: "reporting", corroboration: 2, extraordinary: "ordinary", flags: [] },
+    { points: 5, taught: ["source:reporting +5.0"], resolved: 3 });
+  assert.ok(r.checks.some((c) => c.key === "learned"));
+  assert.strictEqual(sumChecks(r.checks), r.score);
+});
+
+function seedVault(entries) {
+  store.set("oddity-intelligence-vault-v1", JSON.stringify(entries));
+  store.delete("oddity-learning-v1");
+}
+
+test("learning: outcome updates weights and Brier; flip reverses; reset zeroes", () => {
+  seedVault([{ id: "a", claim: "c", score: 20, band: "Likely false", outcome: null,
+    checks: [{ key: "base:money", points: 42, base: true },
+             { key: "flag:urgency", points: -10 },
+             { key: "secrecy", points: -8 }] }]);
+  learning.recordOutcome("a", true); // graded 20, held: error +0.8
+  let cal = learning.calibration();
+  assert.strictEqual(cal.resolved, 1);
+  assert.strictEqual(cal.brier, 0.64);
+  assert.strictEqual(cal.weights["flag:urgency"], 3.2);
+  assert.strictEqual(cal.weights["base:money"], undefined); // base never taught
+
+  learning.recordOutcome("a", false); // flip: reverse, then error -0.2
+  cal = learning.calibration();
+  assert.strictEqual(cal.resolved, 1);
+  assert.strictEqual(cal.brier, 0.04);
+  assert.strictEqual(cal.weights["flag:urgency"], -0.8);
+
+  learning.recordOutcome("a", null); // reset
+  cal = learning.calibration();
+  assert.strictEqual(cal.resolved, 0);
+  assert.strictEqual(cal.brier, null);
+  assert.strictEqual(cal.weights["flag:urgency"], 0);
+});
+
+test("learning: adjustment caps and cites taught checks", () => {
+  seedVault([]);
+  store.set("oddity-learning-v1", JSON.stringify({
+    weights: { "flag:urgency": 12, secrecy: 12, "source:social": 12 },
+    resolved: 9, brierSum: 1, events: 9 }));
+  const adj = learning.adjustmentFor([
+    { key: "flag:urgency" }, { key: "secrecy" }, { key: "source:social" },
+    { key: "base:money", base: true }]);
+  assert.strictEqual(adj.points, 15); // TOTAL_CAP
+  assert.strictEqual(adj.taught.length, 3);
+});
+
+test("learning: vault export/import round-trip merges, validates", () => {
+  seedVault([{ id: "x", claim: "one", score: 60, checks: [], filedAt: "2026-12-14T00:00:00Z", outcome: null }]);
+  const payload = learning.exportState();
+  seedVault([{ id: "y", claim: "two", score: 40, checks: [], filedAt: "2026-12-13T00:00:00Z", outcome: null }]);
+  const res = learning.importState(payload);
+  assert.strictEqual(res.added, 1);
+  assert.strictEqual(res.total, 2);
+  assert.throws(() => learning.importState({ schemaVersion: 1, vault: [{ id: 1 }] }));
+  assert.throws(() => learning.importState({ schemaVersion: 99, vault: [] }));
+});
+
+test("schema v2 data: grade/strength split, sig-004=20 sig-005=60", () => {
+  const data = require("../site/data/intelligence-signals.json");
+  assert.strictEqual(data.schemaVersion, 2);
+  const byId = Object.fromEntries(data.signals.map((s) => [s.id, s]));
+  assert.strictEqual(byId["sig-004"].evidenceGrade, 20);
+  assert.strictEqual(byId["sig-004"].signalStrength, null);
+  assert.strictEqual(byId["sig-005"].evidenceGrade, 60);
+  assert.strictEqual(byId["sig-005"].signalStrength, null);
+  for (const s of data.signals) {
+    assert.ok(s.signalStrength != null || s.evidenceGrade != null, s.id);
+  }
+});
+
+test("status log: 14 records, sortable newest-first, unique ids", () => {
+  const log = require("../site/data/status-log.json");
+  assert.strictEqual(log.entries.length, 14);
+  assert.strictEqual(new Set(log.entries.map((e) => e.id)).size, 14);
+  const sorted = log.entries.slice().sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+  assert.strictEqual(sorted[0].title, "Reply to @SpaceX");
+});
