@@ -80,14 +80,59 @@
               <option value="x_trending_phrase">X trending phrase</option>
               <option value="copycat_check">Copycat phrase check</option>
               <option value="log_lookup">Status-log lookup</option>
+              <option value="claim_check">Claim check → Intelligence</option>
             </select>
 
             <label for="scanner-query" id="scanner-query-label">Search phrase</label>
-            <input id="scanner-query" name="query" type="search" maxlength="240" autocomplete="off" placeholder="Enter a phrase, project, or ticker">
+            <input id="scanner-query" name="query" type="search" maxlength="600" autocomplete="off" placeholder="Enter a phrase, project, or ticker">
 
             <label for="scanner-profile" id="scanner-profile-label">Profile</label>
             <input id="scanner-profile" name="profile" type="text" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Enter any X username, e.g. @ApexVoidX">
 
+
+            <div id="claim-fields" hidden>
+              <label for="claim-subject">Subject</label>
+              <select id="claim-subject" name="claimSubject">
+                <option value="science">Science</option>
+                <option value="health">Health</option>
+                <option value="product">Product / company</option>
+                <option value="news">News / events</option>
+                <option value="history">History</option>
+                <option value="technology">Technology</option>
+                <option value="money">Money / markets</option>
+                <option value="crypto">Crypto</option>
+                <option value="other" selected>Other</option>
+              </select>
+              <label for="claim-source">Strongest source behind it</label>
+              <select id="claim-source" name="claimSource">
+                <option value="primary">Primary evidence (data, documents, measurement)</option>
+                <option value="expert">Expert / institutional consensus</option>
+                <option value="reporting">Reputable reporting</option>
+                <option value="social">Social media post</option>
+                <option value="anonymous" selected>Anonymous / unknown</option>
+              </select>
+              <label for="claim-corroboration">Independent corroborations</label>
+              <select id="claim-corroboration" name="claimCorroboration">
+                <option value="0" selected>None — one source only</option>
+                <option value="1">One independent source</option>
+                <option value="2">Two independent sources</option>
+                <option value="3">Three or more</option>
+              </select>
+              <label for="claim-extraordinary">How extraordinary is the claim?</label>
+              <select id="claim-extraordinary" name="claimExtraordinary">
+                <option value="ordinary" selected>Ordinary — fits what we know</option>
+                <option value="surprising">Surprising — stretches what we know</option>
+                <option value="extraordinary">Extraordinary — breaks what we know</option>
+              </select>
+              <div class="claim-flags" id="claim-flags">
+                <label><input type="checkbox" value="urgency"> Urgency pressure</label>
+                <label><input type="checkbox" value="impersonation"> Impersonation risk</label>
+                <label><input type="checkbox" value="recycled"> Recycled / out-of-context media suspected</label>
+                <label><input type="checkbox" value="selling"> Someone profits if you believe it</label>
+                <label><input type="checkbox" value="dated"> Dated and checkable specifics</label>
+                <label><input type="checkbox" value="falsifiable"> Falsifiable — states its failure condition</label>
+              </div>
+            </div>
             <p class="field-help" id="scanner-mode-help">Creates a public X search query for the selected profile. Results are provided by X, not fetched by this site.</p>
             <button class="button button-primary run-button" type="submit">Run scan</button>
           </form>
