@@ -240,17 +240,17 @@
     var extra = elements.claimExtraordinary.value;
     var checks = [];
     var score = CLAIM_PRIORS[subject];
-    checks.push({ label: "Base rate for " + subject + " claims", points: score, base: true });
+    checks.push({ key: "base:" + subject, label: "Base rate for " + subject + " claims", points: score, base: true });
     score += SOURCE_POINTS[source];
-    checks.push({ label: SOURCE_LABEL[source], points: SOURCE_POINTS[source] });
+    checks.push({ key: "source:" + source, label: SOURCE_LABEL[source], points: SOURCE_POINTS[source] });
     var corrPoints = [-8, 6, 12, 17][corr];
     score += corrPoints;
-    checks.push({ label: corr === 0 ? "No independent corroboration"
+    checks.push({ key: "corr:" + corr, label: corr === 0 ? "No independent corroboration"
       : corr + " independent corroboration(s)", points: corrPoints });
     var extraPoints = extra === "extraordinary" ? -18 : extra === "surprising" ? -8 : 0;
     if (extraPoints) {
       score += extraPoints;
-      checks.push({ label: extra === "extraordinary"
+      checks.push({ key: "extra:" + extra, label: extra === "extraordinary"
         ? "Extraordinary claim — needs extraordinary evidence"
         : "Surprising claim — evidence bar raised", points: extraPoints });
     }
@@ -261,13 +261,21 @@
     var lower = claim.toLowerCase();
     if (/\burgent\b|act now|do not ignore|don't ignore/.test(lower)) flagged.urgency = true;
     if (/briefed|can't give|can’t give|secret|they don't want you to know/.test(lower)) {
-      checks.push({ label: "Secrecy framing (briefed / details withheld)", points: -8 });
+      checks.push({ key: "secrecy", label: "Secrecy framing (briefed / details withheld)", points: -8 });
       score -= 8;
     }
     Object.keys(flagged).forEach(function (flag) {
       score += FLAG_POINTS[flag];
-      checks.push({ label: FLAG_LABEL[flag], points: FLAG_POINTS[flag] });
+      checks.push({ key: "flag:" + flag, label: FLAG_LABEL[flag], points: FLAG_POINTS[flag] });
     });
+    if (window.OddityLearning) {
+      var learned = window.OddityLearning.adjustmentFor(checks);
+      if (learned.points !== 0) {
+        score += learned.points;
+        checks.push({ key: "learned", label: "Learned adjustment from " + learned.resolved +
+          " resolved verdict(s): " + learned.taught.join(", "), points: learned.points });
+      }
+    }
     var rawScore = Math.round(score);
     score = Math.max(2, Math.min(98, rawScore));
     if (score !== rawScore) {
@@ -495,6 +503,8 @@
       }
     });
     elements.clearButton.addEventListener("click", function () {
+      if (!history.length) { terminal("History is already empty."); return; }
+      if (!window.confirm("Clear all local scan history? This cannot be undone.")) return;
       history = [];
       try {
         localStorage.removeItem(HISTORY_KEY);
