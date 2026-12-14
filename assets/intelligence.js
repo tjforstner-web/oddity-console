@@ -309,6 +309,62 @@
     }
   }
 
+
+  function renderVault() {
+    var container = document.getElementById("vault-results");
+    var countEl = document.getElementById("vault-count");
+    var calEl = document.getElementById("vault-calibration");
+    if (!container || !window.OddityLearning) return;
+    var entries = window.OddityLearning.vault();
+    var cal = window.OddityLearning.calibration();
+    countEl.textContent = entries.length + (entries.length === 1 ? " verdict" : " verdicts");
+    calEl.textContent = cal.resolved
+      ? "Calibration: " + cal.resolved + " resolved · Brier " + cal.brier +
+        " (0.25 = coin flip, lower is better) · learned weights active on " +
+        Object.keys(cal.weights).filter(function (k) { return Math.abs(cal.weights[k]) >= 0.5; }).length + " checks."
+      : "Calibration: no resolved verdicts yet. Mark outcomes below and the engine starts learning.";
+    container.textContent = "";
+    if (!entries.length) {
+      container.appendChild(textElement("p", "signal-empty",
+        "No verdicts filed yet. Grade a claim in the Scanner and it lands here."));
+      return;
+    }
+    entries.slice(0, 30).forEach(function (entry) {
+      var card = document.createElement("article");
+      card.className = "signal-card";
+      var meta = document.createElement("div");
+      meta.className = "signal-meta";
+      meta.append(
+        textElement("span", "signal-badge", entry.score + "/100 · " + entry.band),
+        textElement("span", "signal-category-badge", entry.subject || "other"),
+        textElement("span", "signal-category-badge",
+          entry.outcome === true ? "Outcome: held" :
+          entry.outcome === false ? "Outcome: failed" : "Unresolved")
+      );
+      card.appendChild(meta);
+      card.appendChild(textElement("p", "signal-observation", entry.claim));
+      var checks = (entry.checks || []).map(function (c) {
+        return c.label + " (" + (c.base ? "" : c.points >= 0 ? "+" : "") + c.points + ")";
+      }).join(" · ");
+      card.appendChild(textElement("p", "signal-observation", checks));
+      var actions = document.createElement("div");
+      actions.className = "signal-tags";
+      [["Held true", true], ["Failed", false], ["Reset", null]].forEach(function (pair) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "button button-secondary signal-promote";
+        btn.textContent = pair[0];
+        btn.addEventListener("click", function () {
+          window.OddityLearning.recordOutcome(entry.id, pair[1]);
+          renderVault();
+        });
+        actions.appendChild(btn);
+      });
+      card.appendChild(actions);
+      container.appendChild(card);
+    });
+  }
+
   form.addEventListener("submit", saveDraft);
   bindFileControls();
   tabs.forEach(function (tab) {
@@ -317,5 +373,6 @@
       render();
     });
   });
+  renderVault();
   loadSignals();
 })();
