@@ -58,6 +58,8 @@
     var entries = vault();
     var entry = entries.find(function (e) { return e.id === entryId; });
     if (!entry) return null;
+    if (!Number.isInteger(entry.score) || entry.score < 2 || entry.score > 98) return null;
+    if (outcome !== true && outcome !== false && outcome !== null) return null;
     var s = state();
     function apply(entry, outcome, direction) {
       var error = (outcome ? 1 : 0) - entry.score / 100;
@@ -126,26 +128,37 @@
         throw new Error("Expected an Oddity vault export with schemaVersion 1 and a vault list.");
       }
       var valid = payload.vault.every(function (e) {
-        return e && typeof e.id === "string" && typeof e.claim === "string" &&
+        return e && typeof e === "object" && typeof e.id === "string" && e.id.length > 0 &&
+          !["__proto__","constructor","prototype"].includes(e.id) &&
+          typeof e.claim === "string" && e.claim.trim().length > 0 &&
           Number.isInteger(e.score) && e.score >= 2 && e.score <= 98 &&
-          Array.isArray(e.checks);
+          Array.isArray(e.checks) && e.checks.every(function (c) {
+            return c && typeof c === "object" && typeof c.label === "string" &&
+              Number.isFinite(c.points) && (c.key === undefined || typeof c.key === "string"); }) &&
+          (e.outcome === undefined || e.outcome === null || typeof e.outcome === "boolean") &&
+          (e.filedAt === undefined || (typeof e.filedAt === "string" && !Number.isNaN(Date.parse(e.filedAt))));
       });
       if (!valid) throw new Error("Vault export contains an invalid verdict record.");
-      var byId = {};
-      vault().forEach(function (e) { byId[e.id] = e; });
+      var byId = new Map();
+      vault().forEach(function (e) { byId.set(e.id, e); });
       var added = 0;
       payload.vault.forEach(function (e) {
-        if (!byId[e.id]) { byId[e.id] = e; added += 1; }
+        if (!byId.has(e.id)) { byId.set(e.id, e); added += 1; }
       });
       /* AVX-003: no silent truncation on import either. */
-      var merged = Object.keys(byId).map(function (k) { return byId[k]; })
+      var merged = Array.from(byId.values())
         .sort(function (a, b) { return String(b.filedAt || "").localeCompare(String(a.filedAt || "")); });
       if (!write(VAULT_KEY, merged)) throw new Error("Import validated but could not be saved.");
       /* Learned weights merge only into an empty record, so an import
          never silently overwrites lessons this device already earned. */
       var adoptedLearning = false;
-      if (payload.learning && typeof payload.learning === "object" &&
-          state().resolved === 0 && payload.learning.resolved > 0) {
+      var learnOk = payload.learning && typeof payload.learning === "object" &&
+        Number.isInteger(payload.learning.resolved) && payload.learning.resolved > 0 &&
+        Number.isFinite(payload.learning.brierSum) && payload.learning.brierSum >= 0 &&
+        payload.learning.brierSum <= payload.learning.resolved &&
+        payload.learning.weights && typeof payload.learning.weights === "object" &&
+        Object.values(payload.learning.weights).every(function (w) { return Number.isFinite(w) && Math.abs(w) <= 12; });
+      if (learnOk && state().resolved === 0) {
         adoptedLearning = write(LEARN_KEY, payload.learning);
       }
       return { added: added, total: merged.length, adoptedLearning: adoptedLearning };

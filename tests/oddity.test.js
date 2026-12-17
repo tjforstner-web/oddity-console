@@ -127,3 +127,20 @@ test("status log: 14 records, sortable newest-first, unique ids", () => {
   const sorted = log.entries.slice().sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
   assert.strictEqual(sorted[0].title, "Reply to @SpaceX");
 });
+
+test("AVX-003 vault: import beyond 500 loses nothing; verified export", () => {
+  const mk = (i) => ({ id: "v" + i, claim: "claim " + i, subject: "news",
+    score: 50, band: "Unresolved", checks: [], filedAt: "2026-01-01T00:00:00Z", outcome: null });
+  const payload = { schemaVersion: 1, vault: Array.from({length: 505}, (_, i) => mk(i)), learning: null };
+  const res = learning.importState(payload);
+  assert.strictEqual(res.added, 505); assert.ok(res.total >= 505); // no silent truncation at 500
+  const exp = learning.exportVerified();
+  assert.strictEqual(exp.verified, true);
+  assert.strictEqual(exp.count, learning.vault().length);
+  assert.ok(exp.checksum.length > 0);
+  assert.strictEqual(exp.capacityWarning, true);
+  // export never mutates original
+  const before = learning.vault().length;
+  learning.exportVerified();
+  assert.strictEqual(learning.vault().length, before);
+});

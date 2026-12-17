@@ -33,13 +33,17 @@
              flags: [names]}; learning: optional {points, taught, resolved} */
   function grade(input, learning) {
     var checks = [];
+    if (!input || typeof input !== "object") throw new Error("Invalid input: expected object");
+    if (typeof input.subject !== "string" || !Object.prototype.hasOwnProperty.call(PRIORS, input.subject)) throw new Error("Unknown subject: " + input.subject);
     var score = PRIORS[input.subject];
-    if (typeof score !== "number") throw new Error("Unknown subject: " + input.subject);
     checks.push({ key: "base:" + input.subject, label: "Base rate for " + input.subject + " claims", points: score, base: true });
-    if (!(input.source in SOURCE_POINTS)) throw new Error("Unknown source: " + input.source);
+    if (typeof input.source !== "string" || !Object.prototype.hasOwnProperty.call(SOURCE_POINTS, input.source)) throw new Error("Unknown source: " + input.source);
     score += SOURCE_POINTS[input.source];
     checks.push({ key: "source:" + input.source, label: SOURCE_LABEL[input.source], points: SOURCE_POINTS[input.source] });
-    var corr = Math.max(0, Math.min(3, Number(input.corroboration) || 0));
+    if (input.corroboration !== undefined && input.corroboration !== null &&
+        (!Number.isInteger(input.corroboration) || input.corroboration < 0 || input.corroboration > 3))
+      throw new Error("Invalid corroboration: expected integer 0-3");
+    var corr = input.corroboration || 0;
     var corrPoints = [-8, 6, 12, 17][corr];
     score += corrPoints;
     checks.push({ key: "corr:" + corr, label: corr === 0 ? "No independent corroboration"
@@ -54,7 +58,7 @@
     }
     var flagged = {};
     (input.flags || []).forEach(function (flag) {
-      if (flag in FLAG_POINTS) flagged[flag] = true;
+      if (typeof flag === "string" && Object.prototype.hasOwnProperty.call(FLAG_POINTS, flag)) flagged[flag] = true;
     });
     var lower = String(input.claim || "").toLowerCase();
     if (/\burgent\b|act now|do not ignore|don't ignore/.test(lower)) flagged.urgency = true;
@@ -67,6 +71,8 @@
       checks.push({ key: "flag:" + flag, label: FLAG_LABEL[flag], points: FLAG_POINTS[flag] });
     });
     if (learning && learning.points !== 0) {
+      if (!Number.isFinite(learning.points) || Math.abs(learning.points) > 15) throw new Error("Invalid learning.points: expected finite, |points|<=15");
+      if (!Array.isArray(learning.taught) || !Number.isInteger(learning.resolved) || learning.resolved < 0) throw new Error("Invalid learning: taught[] + resolved>=0 required");
       score += learning.points;
       checks.push({ key: "learned", label: "Learned adjustment from " + learning.resolved +
         " resolved verdict(s): " + learning.taught.join(", "), points: learning.points });

@@ -1,0 +1,67 @@
+/* DS-09/DS-10 regression tests (2026-12-17 integration).
+   Grader NaN holes, learning import poisoning, intelligence import gate. */
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const store = new Map();
+global.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+};
+const grader = require("../site/assets/grader.js");
+const learning = require("../site/assets/learning.js");
+const base = { claim: "x", subject: "news", source: "reporting", corroboration: 0, flags: [] };
+
+test("DS-10 grader normal score unchanged", () => {
+  assert.strictEqual(grader.grade(base).score, 52);
+});
+test("DS-10 prototype-chain source/subject rejected, no NaN", () => {
+  assert.throws(() => grader.grade({ ...base, source: "toString" }));
+  assert.throws(() => grader.grade({ ...base, subject: "constructor" }));
+  assert.throws(() => grader.grade({ ...base, corroboration: 1.5 }));
+  assert.throws(() => grader.grade({ ...base, corroboration: NaN }));
+  assert.strictEqual(grader.grade({ ...base, flags: ["toString", "__proto__"] }).score, 52);
+});
+test("DS-10 poisoned learning adjustment rejected", () => {
+  assert.throws(() => grader.grade(base, { points: 999, taught: [], resolved: 1 }));
+  assert.throws(() => grader.grade(base, { points: 5, taught: "x", resolved: 1 }));
+});
+test("DS-09 learning import validation", () => {
+  const good = { schemaVersion: 1,
+    vault: [{ id: "a", claim: "x", score: 52,
+              checks: [{ key: "corr:0", label: "n", points: -8 }],
+              outcome: null, filedAt: "2026-12-17T00:00:00Z" }],
+    learning: { weights: {}, resolved: 0, brierSum: 0, events: 0 } };
+  assert.strictEqual(learning.importState(structuredClone(good)).added, 1);
+  for (const mut of [
+    (v) => { v.vault[0].id = "b1"; v.vault[0].checks = [null]; },
+    (v) => { v.vault[0].id = "__proto__"; },
+    (v) => { v.vault[0].id = "b2"; v.vault[0].outcome = "yes"; },
+  ]) {
+    const v = structuredClone(good); mut(v);
+    assert.throws(() => learning.importState(v));
+  }
+  const poison = structuredClone(good);
+  poison.vault[0].id = "b3";
+  poison.learning = { weights: { "corr:0": 99 }, resolved: -1, brierSum: NaN };
+  assert.strictEqual(learning.importState(poison).adoptedLearning, false);
+  assert.ok(Number.isFinite(learning.calibration().brier ?? 0));
+});
+test("DS-09 intelligence import can never arrive published (source gate)", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "site/assets/intelligence.js"), "utf8");
+  assert.match(src, /var published = imported \? false :/);
+  assert.match(src, /status: imported \? "Draft" :/);
+  assert.match(src, /if \(prior && prior\.published\) return;/);
+});
+test("DS-11 CSP meta on safe pages", () => {
+  for (const f of ["404.html", "disclosure.html", "faq.html", "gallery.html",
+                   "log.html", "projects.html", "story.html", "updates.html",
+                   "research/index.html"]) {
+    const html = fs.readFileSync(path.join(__dirname, "..", "site", f), "utf8");
+    assert.match(html, /Content-Security-Policy" content="default-src 'self'/, f);
+  }
+});
