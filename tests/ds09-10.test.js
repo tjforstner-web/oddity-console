@@ -65,3 +65,36 @@ test("DS-11 CSP meta on safe pages", () => {
     assert.match(html, /Content-Security-Policy" content="default-src 'self'/, f);
   }
 });
+test("DS-11 CSP meta site-wide: all 19 HTML pages, inline scripts hash-pinned", () => {
+  // Agent E 2026-12-17: the 7 SSR directory pages carry the same CSP pattern
+  // adapted for their inline hydration scripts (sha256 hash-pin, never
+  // unsafe-inline) and the Google Fonts origins they already load. This test
+  // recomputes every inline-script hash so a site rebuild that changes an
+  // inline script fails here instead of silently breaking under CSP.
+  const crypto = require("node:crypto");
+  const siteDir = path.join(__dirname, "..", "site");
+  const pages = [];
+  (function walk(dir, rel) {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (e.isDirectory()) walk(path.join(dir, e.name), rel + e.name + "/");
+      else if (e.name.endsWith(".html")) pages.push(rel + e.name);
+    }
+  })(siteDir, "");
+  assert.strictEqual(pages.length, 19, pages.join(","));
+  for (const f of pages) {
+    const html = fs.readFileSync(path.join(siteDir, f), "utf8");
+    const csp = html.match(/Content-Security-Policy" content="([^"]+)"/);
+    assert.ok(csp, f + " has CSP meta");
+    assert.match(csp[1], /default-src 'self'/, f);
+    assert.match(csp[1], /object-src 'none'/, f);
+    assert.doesNotMatch(csp[1], /unsafe-inline|unsafe-eval/, f);
+    for (const m of html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)) {
+      const hash = "'sha256-" + crypto.createHash("sha256").update(m[1], "utf8").digest("base64") + "'";
+      assert.ok(csp[1].includes(hash), f + " inline script hash-pinned " + hash);
+    }
+    if (html.includes("https://fonts.googleapis.com")) {
+      assert.match(csp[1], /style-src[^;]*https:\/\/fonts\.googleapis\.com/, f);
+      assert.match(csp[1], /font-src[^;]*https:\/\/fonts\.gstatic\.com/, f);
+    }
+  }
+});
