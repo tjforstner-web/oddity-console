@@ -246,7 +246,14 @@
       var vault = JSON.parse(localStorage.getItem(VAULT_KEY) || "[]");
       if (!Array.isArray(vault)) vault = [];
       vault.unshift(entry);
-      localStorage.setItem(VAULT_KEY, JSON.stringify(vault.slice(0, 500)));
+      /* AVX-003: never silently truncate the historical record.
+         Warn at 450; at/over 500 keep everything and demand export. */
+      if (vault.length >= 500) {
+        terminal("Vault at " + vault.length + " verdicts: export a verified backup from Oddity Intelligence before archiving anything. Nothing was deleted.", "WARN");
+      } else if (vault.length >= 450) {
+        terminal("Vault at " + vault.length + "/500 verdicts: export soon; no verdict will be silently deleted.", "WARN");
+      }
+      localStorage.setItem(VAULT_KEY, JSON.stringify(vault));
     } catch (error) {
       terminal("Verdict graded but vault save failed: " + error.message, "WARN");
     }

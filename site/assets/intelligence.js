@@ -356,7 +356,10 @@
     if (!container || !window.OddityLearning) return;
     var entries = window.OddityLearning.vault();
     var cal = window.OddityLearning.calibration();
-    countEl.textContent = entries.length + (entries.length === 1 ? " verdict" : " verdicts");
+    countEl.textContent = entries.length + (entries.length === 1 ? " verdict" : " verdicts")
+      + (window.OddityLearning.vaultCapacity && window.OddityLearning.vaultCapacity().warning
+        ? " — at/over 450: export a verified backup; nothing will be silently deleted at 500"
+        : "");
     calEl.textContent = cal.resolved
       ? "Calibration: " + cal.resolved + " resolved · Brier " + cal.brier +
         " (0.25 = coin flip, lower is better) · learned weights active on " +
@@ -411,8 +414,17 @@
     var note = document.getElementById("vault-transfer-note");
     if (!exportBtn || !window.OddityLearning) return;
     exportBtn.addEventListener("click", function () {
-      var blob = new Blob([JSON.stringify(window.OddityLearning.exportState(), null, 2)],
-        { type: "application/json" });
+      /* DS-06/AVX-003: verified export is the UI path — re-read,
+         count and checksum before download; the exact verified text
+         is what downloads, so the checksum matches the file. Export
+         is a copy and never deletes/truncates the vault. */
+      var exp = window.OddityLearning.exportVerified();
+      if (!exp.verified) {
+        note.textContent = "Verified export failed its re-read check (" + exp.count
+          + " verdicts); nothing was downloaded and the vault is unchanged. Try again.";
+        return;
+      }
+      var blob = new Blob([exp.text], { type: "application/json" });
       var url = URL.createObjectURL(blob);
       var link = document.createElement("a");
       link.href = url;
@@ -421,7 +433,12 @@
       link.click();
       link.remove();
       window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-      note.textContent = "Vault exported. Import it on another device to carry the record across.";
+      note.textContent = "Verified vault export downloaded: " + exp.count
+        + " verdict(s), checksum " + exp.checksum + ". Confirm the file actually saved — "
+        + "a started download is not proof of saving. Nothing was deleted from this vault."
+        + (exp.capacityWarning
+          ? " Vault is at/over 450 verdicts: keep this verified backup safe; no verdict will be silently deleted at 500."
+          : "");
     });
     importBtn.addEventListener("click", function () { importFile.click(); });
     importFile.addEventListener("change", async function () {
@@ -430,8 +447,10 @@
       try {
         var result = window.OddityLearning.importState(JSON.parse(await file.text()));
         note.textContent = "Imported " + result.added + " new verdict(s); vault now holds " +
-          result.total + "." + (result.adoptedLearning
-            ? " Learned weights adopted (this device had none)." : "");
+          result.total + " (no silent truncation at 500)." + (result.adoptedLearning
+            ? " Learned weights adopted (this device had none)." : "")
+          + (result.total >= 450
+            ? " Vault at/over 450: export a verified backup and confirm it saved." : "");
         renderVault();
       } catch (error) {
         note.textContent = "Vault import failed: " + error.message;
