@@ -101,6 +101,26 @@
       return { schemaVersion: 1, exportedAt: new Date().toISOString(),
                vault: vault(), learning: state() };
     },
+    /* AVX-003: verified export — re-read, count, checksum. Export is a
+       copy; it never overwrites or mutates the original vault. Archival
+       or deletion must only follow a verified export. */
+    exportVerified: function () {
+      var payload = api.exportState();
+      var text = JSON.stringify(payload);
+      var reread = JSON.parse(text);
+      var hash = 0;
+      for (var i = 0; i < text.length; i++) {
+        hash = ((hash << 5) - hash + text.charCodeAt(i)) | 0;
+      }
+      var ok = Array.isArray(reread.vault) && reread.vault.length === payload.vault.length;
+      return { payload: payload, text: text, count: payload.vault.length,
+               checksum: (hash >>> 0).toString(16), verified: ok,
+               capacityWarning: payload.vault.length >= 450 };
+    },
+    vaultCapacity: function () {
+      var n = vault().length;
+      return { count: n, warnAt: 450, cap: 500, warning: n >= 450, atCap: n >= 500 };
+    },
     importState: function (payload) {
       if (!payload || payload.schemaVersion !== 1 || !Array.isArray(payload.vault)) {
         throw new Error("Expected an Oddity vault export with schemaVersion 1 and a vault list.");
@@ -117,9 +137,9 @@
       payload.vault.forEach(function (e) {
         if (!byId[e.id]) { byId[e.id] = e; added += 1; }
       });
+      /* AVX-003: no silent truncation on import either. */
       var merged = Object.keys(byId).map(function (k) { return byId[k]; })
-        .sort(function (a, b) { return String(b.filedAt || "").localeCompare(String(a.filedAt || "")); })
-        .slice(0, 500);
+        .sort(function (a, b) { return String(b.filedAt || "").localeCompare(String(a.filedAt || "")); });
       if (!write(VAULT_KEY, merged)) throw new Error("Import validated but could not be saved.");
       /* Learned weights merge only into an empty record, so an import
          never silently overwrites lessons this device already earned. */
