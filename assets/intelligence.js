@@ -52,8 +52,9 @@
     }
   }
 
-  function normalizeSignal(signal) {
-    var published = signal.published !== false;
+  function normalizeSignal(signal, imported) {
+    // DS-09: imported records can never arrive published; publication is a local human act.
+    var published = imported ? false : signal.published !== false;
     return {
       id: signal.id,
       date: signal.date,
@@ -63,7 +64,7 @@
       sourceUrl: signal.sourceUrl || "",
       signalStrength: signal.signalStrength == null ? null : signal.signalStrength,
       evidenceGrade: signal.evidenceGrade == null ? null : signal.evidenceGrade,
-      status: signal.status || (published ? "Published" : "Draft"),
+      status: imported ? "Draft" : (signal.status || (published ? "Published" : "Draft")),
       published: published,
       verdict: signal.verdict || "Pending review.",
       tags: Array.isArray(signal.tags) ? signal.tags : []
@@ -292,7 +293,12 @@
       throw new Error("Expected an Oddity Intelligence JSON file (schema v1 or v2) with valid signals.");
     }
     var existing = new Map(allSignals().map(function (signal) { return [signal.id, signal]; }));
-    payload.signals.map(normalizeSignal).forEach(function (signal) { existing.set(signal.id, signal); });
+    payload.signals.forEach(function (raw) {
+      var signal = normalizeSignal(raw, true);
+      var prior = existing.get(signal.id);
+      if (prior && prior.published) return; // DS-09: import never shadows/overwrites a published record
+      existing.set(signal.id, signal);
+    });
     var merged = Array.from(existing.values());
     if (new Set(merged.map(function (signal) { return signal.id; })).size !== merged.length) {
       throw new Error("Signal IDs must be unique.");
