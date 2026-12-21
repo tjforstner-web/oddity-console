@@ -1,0 +1,27 @@
+name: ACI hash manifest
+# Enforces that canonical aci.js in site/ and on gh-pages stays
+# byte-identical to the pinned SHA256SUMS hash. The third copy
+# (app-v2, outside this repo) is bound to the same hash by
+# oddity-intelligence/aci-2026-12-21/check-hashes.sh.
+on:
+  push:
+    paths: ["site/assets/aci.js", "SHA256SUMS", ".github/workflows/aci-hash-manifest.yml"]
+  pull_request:
+    paths: ["site/assets/aci.js", "SHA256SUMS", ".github/workflows/aci-hash-manifest.yml"]
+jobs:
+  aci-hash:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify site aci.js against pinned manifest
+        run: sha256sum -c SHA256SUMS
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: gh-pages-check
+      - name: Verify gh-pages aci.js byte-identical to site copy
+        run: |
+          cmp site/assets/aci.js gh-pages-check/assets/aci.js
+          pinned=$(awk '{print $1}' SHA256SUMS)
+          actual=$(sha256sum gh-pages-check/assets/aci.js | awk '{print $1}')
+          test "$pinned" = "$actual"
