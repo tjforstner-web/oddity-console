@@ -17,6 +17,15 @@
    independently on held-out labelled cases vs fixed policy and a
    deranged-retrieval sham -> apply only verified improvements ->
    monitor applied strategies and auto-revert harmful ones.
+   Lessons apply ONLY when verified by support: >=3 error/under-acted
+   cases sharing the structure AND errors are >=50% of structurally
+   matching resolved cases (correct outcomes dilute and can suspend a
+   lesson; one error never escalates anything). neededAction labels are
+   outcome-derived at resolve (wrong grade -> one step stronger than
+   taken was needed; correct grade -> fixed-policy baseline sufficed),
+   unless an owner/evaluator supplies one explicitly; that proxy is
+   disclosed, not owner judgement. Imported/unaudited state is
+   de-privileged and quarantined (fail-closed).
    Policy-only: outputs an investigative action + attribution. Never a
    score, confidence, or publication decision (publication gate intact).
    Improvement is claimed only from measured held-out results; with
@@ -31,8 +40,10 @@
     weaknessMinResolved: 3,
     weaknessMinErrorRate: 0.5,
     weaknessMarginOverBase: 0.15,
+    lessonMinSupport: 3,       /* error cases before a lesson may apply */
+    lessonMinNetRate: 0.5,     /* errors / matching resolved, after dilution */
     testMinCases: 8,           /* held-out labelled cases to apply */
-    testMinMarginCases: 1,     /* must beat fixed AND sham by >= this */
+    testMinMarginCases: 2,     /* beat fixed AND sham by >= this (+multiplicity) */
     harmfulRevertMin: 2,       /* harmful > helpful and >= this: revert */
     maxEvents: 5000            /* retained record cap; oldest pruned, audited */
   });
@@ -56,6 +67,50 @@
   function hash(s) { var h = 5381; for (var i = 0; i < s.length; i++)
     h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return h.toString(16).padStart(8, "0"); }
   function uniq(a) { return Array.from(new Set(a)); }
+  /* Signature vocabulary is closed (enums only, no content tokens and
+     no caller-invented features): anything outside is dropped. */
+  var FLAG_VALUES = ["urgency","impersonation","recycled","selling","dated","falsifiable"];
+  var SUBJECT_VALUES = ["science","health","product","news","history",
+    "technology","money","crypto","other"];
+  var MODALITY_VALUES = ["actual","prospective","unestablished"];
+  var FEATURE_VALUES = new Set([].concat(
+    ["primary","expert","reporting","social","anonymous","unknown"].map(function (x) { return "tier:" + x; }),
+    FLAG_VALUES.map(function (x) { return "flag:" + x; }),
+    SUBJECT_VALUES.map(function (x) { return "subject:" + x; }),
+    MODALITY_VALUES.map(function (x) { return "modality:" + x; }),
+    ["ordinary","surprising","extraordinary"].map(function (x) { return "extraordinariness:" + x; }),
+    ["corr:0","corr:1","corr:2+","origin:weakly-identified","origin:interested",
+     "structure:corroboration-collapse","structure:independently-confirmed",
+     "structure:single-origin-relay","structure:contested",
+     "structure:stance-unknown","structure:undefined-denominator",
+     "counter:present","counter:attempted-absent","counter:absent-unrecorded",
+     "form:quantified","form:future","form:attributed","form:negation",
+     "form:dated","form:falsifiable"]));
+  function validFeature(f) { return FEATURE_VALUES.has(f); }
+  /* Strategy/weakness features: discriminating structural risks only.
+     Absence markers, subject, tier, corroboration-count, claim form,
+     positive structure and counter-present never mint a strategy. */
+  var STRATEGY_FEATURES = new Set(["structure:corroboration-collapse",
+    "structure:single-origin-relay","structure:contested",
+    "structure:stance-unknown","structure:undefined-denominator",
+    "counter:absent-unrecorded","counter:attempted-absent",
+    "origin:weakly-identified","origin:interested","corr:0",
+    "extraordinariness:extraordinary","modality:prospective",
+    "flag:urgency","flag:impersonation","flag:recycled","flag:selling"]);
+  function strategyFeatureAllowed(f) { return STRATEGY_FEATURES.has(f); }
+  function stepUp(action) { var order = ["routine","verify-source-independence",
+      "require-counter-evidence","abstain-ungradeable"];
+    var i = order.indexOf(action); return i < 0 ? "verify-source-independence"
+      : order[Math.min(i + 1, order.length - 1)]; }
+  /* Outcome-derived neededAction label (see header). Returns null when
+     no score exists to judge the grade against the outcome. */
+  function deriveNeededAction(rec) { var r = rec || {};
+    if (!Number.isInteger(r.score) || typeof r.held !== "boolean") return null;
+    var wrong = Math.abs(r.score / 100 - (r.held ? 1 : 0)) >= 0.5;
+    if (wrong) return stepUp(ACTIONS.includes(r.actionTaken) ? r.actionTaken
+      : ACTIONS.includes(r.baselineAction) ? r.baselineAction : "verify-source-independence");
+    return ACTIONS.includes(r.baselineAction) ? r.baselineAction
+      : ACTIONS.includes(r.actionTaken) ? r.actionTaken : null; }
 
   /* ---- Structural category signature (no content tokens) ---- */
   var FUTURE_FORM = /\b(will|shall|expected|planned|upcoming|soon|by 20\d\d)\b/i;
@@ -67,7 +122,7 @@
     f.push("tier:" + (["primary","expert","reporting","social","anonymous"].includes(tier) ? tier : "unknown"));
     if (tier === "social" || tier === "anonymous") f.push("origin:weakly-identified");
     var flags = Array.isArray(c.flags) ? c.flags : [];
-    flags.forEach(function (x) { if (typeof x === "string" && x) f.push("flag:" + x); });
+    flags.forEach(function (x) { if (FLAG_VALUES.includes(x)) f.push("flag:" + x); });
     if (flags.includes("selling") || flags.includes("impersonation")) f.push("origin:interested");
     var corr = Number.isFinite(c.corroboration) ? c.corroboration
       : Number.isFinite(c.corroborations) ? c.corroborations : null;
@@ -80,15 +135,21 @@
     var ex = c.extraordinary || "ordinary";
     f.push("extraordinariness:" + (["ordinary","surprising","extraordinary"].includes(ex) ? ex : "ordinary"));
     var mod = c.modality || c.claimModality || null;
-    if (mod) f.push("modality:" + mod);
-    if (c.subject) f.push("subject:" + c.subject);
+    if (MODALITY_VALUES.includes(mod)) f.push("modality:" + mod);
+    else if (FUTURE_FORM.test(String(c.claim || ""))) f.push("modality:prospective");
+    if (SUBJECT_VALUES.includes(c.subject)) f.push("subject:" + c.subject);
     if (c.counterSourceStatus) f.push("counter:" +
       (c.counterSourceStatus === "present" ? "present" :
        c.counterSourceStatus === "absent-acknowledged" ? "attempted-absent" : "absent-unrecorded"));
     var stances = Array.isArray(c.evidenceStances) ? c.evidenceStances : [];
-    if (stances.includes("contradicting") || c.contested === true) f.push("structure:contested");
-    if (stances.includes("unknown")) f.push("structure:stance-unknown");
+    if (stances.includes("contradicting") || stances.includes("mixed") ||
+        c.contested === true) f.push("structure:contested");
+    if (stances.includes("unknown") || stances.includes("unestablished"))
+      f.push("structure:stance-unknown");
     if (c.denominatorDefined === false) f.push("structure:undefined-denominator");
+    else if (c.denominatorDefined === undefined && /%/.test(String(c.claim || "")) &&
+        !/\b(?:of|out of|per)\s+\d/i.test(String(c.claim || "")))
+      f.push("structure:undefined-denominator"); /* % with no numeric denominator */
     var claim = String(c.claim || "");
     if (/\d/.test(claim) || /%/.test(claim)) f.push("form:quantified");
     if (FUTURE_FORM.test(claim)) f.push("form:future");
@@ -140,6 +201,15 @@
         state.audit[state.audit.length - 1].hash : "0";
       state.audit.push({ at: now(), action: action, detail: String(detail), prev: prev,
         hash: hash(JSON.stringify([action, String(detail), state.audit.length, prev])) }); }
+    function deprivilege(reason, auditIt) {
+      state.events.forEach(function (e) { if (e.kind === "outcome") {
+        e.neededAction = null; e.signals = []; e.score = null;
+        e.appliedStrategyIds = []; } });
+      state.strategies.forEach(function (x) { if (x.status === "applied")
+        x.status = "candidate"; x.test = null; x.helpful = 0; x.harmful = 0; });
+      state.quarantined = true;
+      if (auditIt) audit("quarantine", reason);
+    }
     function load() {
       try { var raw = storage.getItem(ACI_KEY);
         if (raw) { var p = JSON.parse(raw);
@@ -149,7 +219,30 @@
             state = p;
             if (state.audit.length && !verifyAudit(state)) {
               try { storage.setItem(ACI_KEY + ".corrupt-backup", raw); } catch (e) {}
-              state.quarantined = true; }
+              deprivilege("audit-chain-invalid", false); persist();
+            } else {
+              /* Fabricated labelled/applied state has no audit entries
+                 to vouch for it: de-privilege + quarantine. Legitimate
+                 outcomes/applied strategies always audit at capture. */
+              var outcomeAudited = function (id) { return state.audit.some(
+                function (a) { return a.action === "outcome" &&
+                  String(a.detail).startsWith(id + ":"); }); };
+              var appliedAudited = function (id) { return state.audit.some(
+                function (a) { return a.action === "strategy-applied" &&
+                  String(a.detail).startsWith(id + " "); }); };
+              var bad = state.events.some(function (e) { return e.kind === "outcome" &&
+                    (e.neededAction || (e.signals || []).length ||
+                     Number.isInteger(e.score)) && !outcomeAudited(e.id); }) ||
+                state.strategies.some(function (x) { return x.status === "applied" &&
+                    (!appliedAudited(x.id) ||
+                     !x.matchFeatures.every(strategyFeatureAllowed)); });
+              state.strategies.forEach(function (x) {
+                if (x.status === "candidate" &&
+                    !x.matchFeatures.every(strategyFeatureAllowed))
+                  x.status = "rejected"; });
+              if (bad) { deprivilege("unaudited-labelled-or-applied-state", true);
+                persist(); }
+            }
           } else { try { storage.setItem(ACI_KEY + ".corrupt-backup", raw); } catch (e) {}
             state.quarantined = true; } }
       } catch (e) { state.quarantined = true; } /* fail open to fixed policy */
@@ -200,10 +293,17 @@
         if (sig.includes("structure:undefined-denominator")) signals.push("undefined-denominator");
         if (sig.includes("modality:actual") && sig.includes("form:future"))
           signals.push("prospective-actual-mismatch");
+        var baselineAction = inv && ACTIONS.includes(inv.baselineAction)
+          ? inv.baselineAction : fixedPolicy(rec.context || rec);
+        var actionTaken = inv ? inv.action
+          : ACTIONS.includes(rec.actionTaken) ? rec.actionTaken : null;
+        var supplied = ACTIONS.includes(rec.neededAction) ? rec.neededAction : null;
         var ev = { kind: "outcome", id: rec.id, signature: sig, held: held,
           score: score, signals: uniq(signals),
-          neededAction: ACTIONS.includes(rec.neededAction) ? rec.neededAction : null,
-          actionTaken: inv ? inv.action : null,
+          neededAction: supplied || deriveNeededAction({ score: score, held: held,
+            baselineAction: baselineAction, actionTaken: actionTaken }),
+          neededActionSource: supplied ? "supplied" : "outcome-derived",
+          baselineAction: baselineAction, actionTaken: actionTaken,
           appliedStrategyIds: inv ? inv.appliedStrategyIds : [],
           at: now() };
         var i = state.events.findIndex(function (e) { return e.kind === "outcome" && e.id === ev.id; });
@@ -221,9 +321,10 @@
   }
   function validEvent(e) { return e && (e.kind === "investigation" || e.kind === "outcome") &&
     typeof e.id === "string" && !!e.id && Array.isArray(e.signature) &&
-    e.signature.every(function (x) { return typeof x === "string"; }); }
+    e.signature.every(validFeature); }
   function validStrategy(s) { return s && typeof s.id === "string" &&
-    Array.isArray(s.matchFeatures) && ACTIONS.includes(s.action) &&
+    Array.isArray(s.matchFeatures) && s.matchFeatures.length >= 1 &&
+    s.matchFeatures.every(validFeature) && ACTIONS.includes(s.action) &&
     ["candidate","applied","rejected","reverted"].includes(s.status); }
 
   /* ---- Lessons: derived from retained error/structure events ---- */
@@ -247,6 +348,8 @@
         e.signature.forEach(function (f) { L.featureCounts[f] = (L.featureCounts[f] || 0) + 1; });
       });
     });
+    var outcomes = (events || []).filter(function (e) { return e.kind === "outcome" &&
+      (!onlyIds || onlyIds.has(e.id)); });
     return Object.values(by).map(function (L) {
       var support = L.supportIds.size;
       /* Lesson structure = features present in >=60% of its cases:
@@ -259,7 +362,27 @@
       var features = Object.keys(L.featureCounts)
         .filter(function (f) { return L.featureCounts[f] >= Math.ceil(support * 0.6) &&
           f !== "extraordinariness:ordinary" && !f.startsWith("subject:"); }).sort();
+      /* Dilution/reversal: structurally matching resolved cases that
+         were NOT errors (correct grade, not under-acted) count against
+         the lesson. Enough correct outcomes suspend it. */
+      var diluting = outcomes.filter(function (e) {
+        if (L.supportIds.has(e.id)) return false;
+        var wrong = (e.signals || []).includes("resolution-truth-error");
+        var underActed = e.neededAction && e.actionTaken &&
+          PRECEDENCE[e.neededAction] < PRECEDENCE[e.actionTaken];
+        if (wrong || underActed) return false;
+        var shared = features.filter(function (f) { return e.signature.includes(f); });
+        return shared.length >= SPEC.minSharedFeatures &&
+          jaccard(e.signature, features) >= SPEC.retrievalThreshold &&
+          shared.some(function (f) { return /^(structure|counter|origin|flag):/.test(f); });
+      }).length;
+      var netRate = support + diluting ? support / (support + diluting) : 0;
+      var verified = support >= SPEC.lessonMinSupport &&
+        netRate >= SPEC.lessonMinNetRate &&
+        features.some(function (f) { return /^(structure|counter|origin|flag):/.test(f); });
       return { id: L.id, signal: L.signal, action: L.action, support: support,
+        diluting: diluting, netRate: Math.round(netRate * 1000) / 1000,
+        verified: verified,
         supportIds: Array.from(L.supportIds), features: features };
     }).filter(function (L) { return L.features.length >= 1; });
   }
@@ -267,7 +390,8 @@
     A.forEach(function (x) { if (B.has(x)) inter++; });
     var union = A.size + B.size - inter; return union ? inter / union : 0; }
   function retrieveLessons(signature, lessons) {
-    return (lessons || []).map(function (L) {
+    return (lessons || []).filter(function (L) { return L.verified; })
+      .map(function (L) {
       var shared = L.features.filter(function (f) { return signature.includes(f); });
       return { lesson: L, shared: shared, similarity: Math.round(jaccard(signature, L.features) * 1000) / 1000 };
     }).filter(function (x) { return x.shared.length >= SPEC.minSharedFeatures &&
@@ -289,12 +413,14 @@
     var applied = [];
     (appliedStrategies || []).forEach(function (s) {
       if (s.status !== "applied") return;
+      if (!s.matchFeatures.every(strategyFeatureAllowed)) return;
       if (s.matchFeatures.every(function (f) { return sig.includes(f); })) {
         applied.push(s.id); action = escalate(action, s.action); why.push(s.id); } });
     return { action: action, baselineAction: baseline, signature: sig,
       lessons: retrieved.map(function (x) { return { id: x.lesson.id, signal: x.lesson.signal,
-        action: x.lesson.action, support: x.lesson.support, similarity: x.similarity,
-        sharedFeatures: x.shared }; }),
+        action: x.lesson.action, support: x.lesson.support,
+        diluting: x.lesson.diluting, verified: x.lesson.verified,
+        similarity: x.similarity, sharedFeatures: x.shared }; }),
       appliedStrategyIds: applied, rationale: why.length ?
         "Escalated from " + baseline + " by " + why.join("; ") :
         "Fixed policy: " + baseline + " (no retrieved lesson or applied strategy matched)",
@@ -329,7 +455,8 @@
       if (Math.abs(e.score / 100 - (e.held ? 1 : 0)) >= 0.5) byFeature[f].errors++;
     }); });
     var weaknesses = Object.values(byFeature)
-      .filter(function (w) { return w.resolved >= SPEC.weaknessMinResolved; })
+      .filter(function (w) { return strategyFeatureAllowed(w.feature) &&
+        w.resolved >= SPEC.weaknessMinResolved; })
       .map(function (w) { w.errorRate = Math.round(w.errors / w.resolved * 1000) / 1000;
         /* Compare against the complement (cases without the feature),
            not the overall base: when every retained case shares the
@@ -356,8 +483,10 @@
            w.feature === "counter:absent-unrecorded") ? "require-counter-evidence"
         : "verify-source-independence";
       var id = "strategy-" + hash(w.feature + "->" + action);
-      if (state.strategies.some(function (s) { return s.id === id &&
-          s.status !== "rejected" && s.status !== "reverted"; })) return;
+      /* Never re-mint a rejected/reverted strategy: retesting the same
+         rule on overlapping holdouts until it passes by luck (or
+         re-applying a harmful-reverted rule) is multiplicity failure. */
+      if (state.strategies.some(function (s) { return s.id === id; })) return;
       var s = { id: id, matchFeatures: [w.feature], action: action, status: "candidate",
         rationale: "Weakness: " + w.feature + " error rate " + w.errorRate +
           " over " + w.resolved + " resolved (base " + report.baseErrorRate + ")",
@@ -374,6 +503,11 @@
      Sham = deranged retrieval: each case gets another case's retrieved
      lesson set (rotation by 1; no case keeps its own when n>1), fed to
      the same planning head. Labelled cases: {id, context, neededAction}. */
+  /* Sealed sham: best accuracy over several deranged rotations, not
+     one rotation a homogeneous set can game. */
+  function shamRotations(n) { if (n < 2) return [];
+    return uniq([1, Math.floor(n / 2), n - 1].filter(function (k) {
+      return k >= 1 && k < n; })); }
   function measureArms(cases, state) {
     var lessons = deriveLessons(state ? state.events : []);
     var retrievedSets = cases.map(function (c) {
@@ -381,10 +515,13 @@
     var arms = { fixed: 0, sham: 0, aci: 0 };
     cases.forEach(function (c, i) {
       if (fixedPolicy(c.context) === c.neededAction) arms.fixed++;
-      var shamSet = cases.length > 1 ? retrievedSets[(i + 1) % cases.length] : [];
-      if (planWithRetrieved(c.context, shamSet, []).action === c.neededAction) arms.sham++;
       if (plan(c.context, state).action === c.neededAction) arms.aci++;
     });
+    shamRotations(cases.length).forEach(function (k) { var hits = 0;
+      cases.forEach(function (c, i) {
+        if (planWithRetrieved(c.context,
+            retrievedSets[(i + k) % cases.length], []).action === c.neededAction) hits++;
+      }); arms.sham = Math.max(arms.sham, hits); });
     var n = cases.length;
     return { n: n, fixed: arms.fixed, sham: arms.sham, aci: arms.aci,
       fixedAccuracy: n ? arms.fixed / n : null, shamAccuracy: n ? arms.sham / n : null,
@@ -398,8 +535,13 @@
     return { train: train, holdout: holdout }; }
   /* Test ONE candidate strategy on held-out cases: with-strategy vs
      fixed vs sham (strategy applied to deranged feature match). */
-  function evaluateStrategy(strategy, holdoutCases, state) {
+  function evaluateStrategy(strategy, holdoutCases, state, opts) {
     var n = holdoutCases.length, fixed = 0, sham = 0, withS = 0;
+    var candidatesTested = Math.max(1, (opts && opts.candidatesTested) || 1);
+    /* Multiplicity control: each doubling of candidates tested on the
+       same holdout raises the required margin by one case. */
+    var requiredMargin = SPEC.testMinMarginCases +
+      Math.floor(Math.log2(candidatesTested));
     var sigs = holdoutCases.map(function (c) { return structuralSignature(c.context); });
     holdoutCases.forEach(function (c, i) {
       /* Arms are fixed vs sham vs fixed+strategy: the strategy must
@@ -409,28 +551,38 @@
       if (fixedPolicy(c.context) === c.neededAction) fixed++;
       var matches = strategy.matchFeatures.every(function (f) { return sigs[i].includes(f); });
       if ((matches ? escalate(base, strategy.action) : base) === c.neededAction) withS++;
-      var other = sigs[(i + 1) % n] || [];
-      var shamMatches = n > 1 && strategy.matchFeatures.every(function (f) { return other.includes(f); });
-      if ((shamMatches ? escalate(base, strategy.action) : base) === c.neededAction) sham++;
     });
-    var verdict = n < SPEC.testMinCases ? "insufficient-held-out-cases"
-      : (withS >= fixed + SPEC.testMinMarginCases && withS >= sham + SPEC.testMinMarginCases)
+    shamRotations(n).forEach(function (k) { var hits = 0;
+      holdoutCases.forEach(function (c, i) {
+        var base = fixedPolicy(c.context), other = sigs[(i + k) % n] || [];
+        var shamMatches = strategy.matchFeatures.every(function (f) {
+          return other.includes(f); });
+        if ((shamMatches ? escalate(base, strategy.action) : base) ===
+            c.neededAction) hits++;
+      }); sham = Math.max(sham, hits); });
+    var verdict = !strategy.matchFeatures.every(strategyFeatureAllowed)
+        ? "ineligible-feature"
+      : n < SPEC.testMinCases ? "insufficient-held-out-cases"
+      : (withS >= fixed + requiredMargin && withS >= sham + requiredMargin)
         ? "verified-improvement" : "not-verified";
     return { n: n, fixed: fixed, sham: sham, withStrategy: withS, verdict: verdict,
+      requiredMargin: requiredMargin, candidatesTested: candidatesTested,
       rule: "apply only if n>=" + SPEC.testMinCases + " and beats fixed and sham by >=" +
-        SPEC.testMinMarginCases + " case(s)" };
+        requiredMargin + " case(s) (base " + SPEC.testMinMarginCases +
+        " + multiplicity for " + candidatesTested + " candidate(s))" };
   }
-  function testAndApply(store, strategyId, holdoutCases) {
+  function testAndApply(store, strategyId, holdoutCases, opts) {
     var state = store.state;
     var s = state.strategies.find(function (x) { return x.id === strategyId; });
     if (!s) throw new Error("unknown strategy " + strategyId);
     if (s.status !== "candidate") throw new Error("strategy not candidate: " + s.status);
-    var result = evaluateStrategy(s, holdoutCases, state);
+    var result = evaluateStrategy(s, holdoutCases, state, opts);
     s.test = result;
     if (result.verdict === "verified-improvement") { s.status = "applied";
       store.audit("strategy-applied", s.id + " holdout " + result.withStrategy +
         "/" + result.n + " fixed " + result.fixed + " sham " + result.sham);
-    } else if (result.verdict === "not-verified") { s.status = "rejected";
+    } else if (result.verdict === "not-verified" ||
+        result.verdict === "ineligible-feature") { s.status = "rejected";
       store.audit("strategy-rejected", s.id + " holdout " + result.withStrategy +
         "/" + result.n + " fixed " + result.fixed + " sham " + result.sham);
     } else store.audit("strategy-untested", s.id + " n=" + result.n);
@@ -447,8 +599,9 @@
       state.events.filter(function (e) { return e.kind === "outcome" &&
           (e.appliedStrategyIds || []).includes(s.id) && e.neededAction; })
         .forEach(function (e) {
+          /* Two-sided: over-escalation AND under-escalation both harm. */
           if (e.actionTaken === e.neededAction) helpful++;
-          else if (PRECEDENCE[e.actionTaken] < PRECEDENCE[e.neededAction]) harmful++;
+          else harmful++;
         });
       s.helpful = helpful; s.harmful = harmful;
       if (harmful >= SPEC.harmfulRevertMin && harmful > helpful) {
@@ -479,8 +632,14 @@
     if (split.holdout.length >= SPEC.testMinCases && split.train.length >= 1) {
       var trainIds = new Set(split.train.map(function (c) { return c.id; }));
       developed = developStrategies(state, trainIds);
-      developed.candidates.forEach(function (s) {
-        tests.push(testAndApply(store, s.id, split.holdout)); });
+      /* Deadlock fix: test every pre-existing candidate too, not only
+         ones minted this cycle (unlabelled cycles mint candidates
+         first; they must still be testable when labels arrive). */
+      var toTest = state.strategies.filter(function (s) {
+        return s.status === "candidate"; });
+      toTest.forEach(function (s) {
+        tests.push(testAndApply(store, s.id, split.holdout,
+          { candidatesTested: toTest.length })); });
     } else {
       developed = developStrategies(state, null);
     }
@@ -538,14 +697,21 @@
     var byStatus = {};
     (state ? state.strategies : []).forEach(function (s) {
       byStatus[s.status] = (byStatus[s.status] || 0) + 1; });
+    var allLessons = deriveLessons(events);
     return { version: SPEC.version, investigations: inv, outcomes: out,
-      lessons: deriveLessons(events).length,
+      labelledOutcomes: events.filter(function (e) {
+        return e.kind === "outcome" && e.neededAction; }).length,
+      lessons: allLessons.filter(function (L) { return L.verified; }).length,
+      lessonCandidates: allLessons.filter(function (L) { return !L.verified; }).length,
       strategies: byStatus, quarantined: !!(state && state.quarantined),
       auditEntries: state ? state.audit.length : 0,
       weaknesses: identifyWeaknesses(state).weaknesses,
-      note: "Denominators shown. Applied strategies are only those verified " +
-        "on held-out labelled cases vs fixed and sham; Brier remains " +
-        "governed separately (N=0 until eligible resolutions)." };
+      note: "Denominators shown. Lessons apply only with verified support " +
+        "(>=3 errors, >=50% net after correct-outcome dilution); applied " +
+        "strategies only those verified on held-out labelled cases vs " +
+        "fixed and sham; neededAction labels are outcome-derived unless " +
+        "supplied; Brier remains governed separately (N=0 until eligible " +
+        "resolutions)." };
   }
   function exportState(state) {
     var body = JSON.stringify({ version: SPEC.version, events: state.events,
@@ -560,11 +726,30 @@
     var body = JSON.stringify({ version: SPEC.version, events: d.events,
       strategies: d.strategies || [] });
     if (hash(body) !== d.hash) throw new Error("ACI export hash mismatch");
-    return { version: SPEC.version, events: d.events.filter(validEvent),
-      /* Imported strategies never arrive applied: re-test locally. */
+    /* Fail-closed import: fabricated labelled/applied state is rejected.
+       Events keep only kind/id/signature/held; score, signals,
+       neededAction and applied-strategy credit are stripped, strategies
+       demote to candidate (ineligible features reject), and the whole
+       import arrives quarantined until the owner unquarantines. */
+    var detail = "imported state de-privileged and quarantined";
+    return { version: SPEC.version,
+      events: d.events.filter(validEvent).map(function (e) {
+        return e.kind === "outcome"
+          ? { kind: "outcome", id: e.id, signature: e.signature.slice(),
+              held: e.held === true, score: null, signals: [],
+              neededAction: null, neededActionSource: null,
+              baselineAction: null, actionTaken: null,
+              appliedStrategyIds: [], at: e.at || null }
+          : { kind: "investigation", id: e.id, signature: e.signature.slice(),
+              action: null, baselineAction: null, score: null,
+              appliedStrategyIds: [], at: e.at || null }; }),
       strategies: (d.strategies || []).filter(validStrategy).map(function (s) {
-        return Object.assign({}, s, { status: s.status === "applied" ? "candidate" : s.status }); }),
-      audit: [], quarantined: false };
+        return Object.assign({}, s, { test: null, helpful: 0, harmful: 0,
+          status: !s.matchFeatures.every(strategyFeatureAllowed) ? "rejected"
+            : s.status === "applied" ? "candidate" : s.status }); }),
+      audit: [{ at: null, action: "quarantine", detail: detail, prev: "0",
+        hash: hash(JSON.stringify(["quarantine", detail, 0, "0"])) }],
+      quarantined: true };
   }
 
   var api = { SPEC: SPEC, ACI_KEY: ACI_KEY, ACTIONS: ACTIONS,
@@ -575,6 +760,8 @@
     measureArms: measureArms, splitCases: splitCases,
     evaluateStrategy: evaluateStrategy, testAndApply: testAndApply,
     monitorHarm: monitorHarm, revertStrategy: revertStrategy,
+    deriveNeededAction: deriveNeededAction,
+    strategyFeatureAllowed: strategyFeatureAllowed,
     runCycle: runCycle, summarise: summarise,
     exportState: exportState, importState: importState, verifyAudit: verifyAudit };
   if (typeof window !== "undefined") window.ApexACI = api;
