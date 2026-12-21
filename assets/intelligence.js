@@ -376,8 +376,9 @@
         var aciStore2 = window.ApexACI.createStore(localStorage); aciStore2.load();
         var aciSum = window.ApexACI.summarise(aciStore2.state);
         calEl.textContent += " ACI: " + aciSum.investigations + " investigation(s) retained, "
-          + aciSum.outcomes + " outcome(s), " + aciSum.lessons + " structural lesson(s), strategies "
-          + JSON.stringify(aciSum.strategies) + ".";
+          + aciSum.outcomes + " outcome(s) (" + aciSum.labelledOutcomes + " labelled), "
+          + aciSum.lessons + " verified structural lesson(s) (" + aciSum.lessonCandidates
+          + " candidate), strategies " + JSON.stringify(aciSum.strategies) + ".";
       }
     } catch (error) { /* summary is advisory */ }
     container.textContent = "";
@@ -420,7 +421,15 @@
           try {
             if (window.ApexACI && pair[1] !== null) {
               var aciStore = window.ApexACI.createStore(localStorage); aciStore.load();
-              aciStore.captureOutcome({ id: entry.id, outcome: pair[1], score: entry.score });
+              /* neededAction label wired live (outcome-derived proxy,
+                 disclosed in aci.js) so strategy holdout testing and
+                 harm monitoring actually fire in real use. */
+              aciStore.captureOutcome({ id: entry.id, outcome: pair[1],
+                score: entry.score,
+                neededAction: window.ApexACI.deriveNeededAction({
+                  score: entry.score, held: pair[1],
+                  baselineAction: entry.aciBaselineAction,
+                  actionTaken: entry.aciAction }) || undefined });
               window.ApexACI.runCycle(aciStore);
             }
           } catch (error) { /* learning failure never blocks the vault */ }

@@ -248,11 +248,22 @@
     try {
       if (window.ApexACI) {
         var aciStore = window.ApexACI.createStore(localStorage); aciStore.load();
+        /* Enriched structural context from what the Scanner actually
+           records: corroboration select counts INDEPENDENT sources
+           beyond the strongest, so raw = independent = 1 + that count;
+           the Scanner records no counter-source attempt and no
+           evidence stance, stated honestly as absent-unrecorded /
+           unknown (never invented as present/supporting). */
         var aciCtx = { claim: claim, subject: subject, sourceTier: input.source,
           corroboration: input.corroboration, extraordinary: input.extraordinary,
-          flags: flags };
+          flags: flags,
+          rawSources: 1 + input.corroboration,
+          independentSources: 1 + input.corroboration,
+          counterSourceStatus: "absent-unrecorded",
+          evidenceStances: ["unknown"], contested: false };
         var aciPlan = window.ApexACI.plan(aciCtx, aciStore.state);
         entry.aciAction = aciPlan.action;
+        entry.aciBaselineAction = aciPlan.baselineAction;
         aciStore.captureInvestigation({ id: entry.id, context: aciCtx,
           action: aciPlan.action, score: graded.score,
           appliedStrategyIds: aciPlan.appliedStrategyIds });
