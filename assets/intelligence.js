@@ -268,7 +268,7 @@
   }
 
   function exportSignals() {
-    var payload = { schemaVersion: 2, signals: allSignals().map(normalizeSignal) };
+    var payload = { schemaVersion: 2, signals: allSignals().map(function (signal) { return normalizeSignal(signal); }) };
     var blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     var objectUrl = URL.createObjectURL(blob);
     var link = document.createElement("a");
@@ -336,13 +336,13 @@
       }
       var ids = payload.signals.map(function (signal) { return signal.id; });
       if (new Set(ids).size !== ids.length) throw new Error("signal IDs must be unique");
-      publishedSignals = payload.signals.map(normalizeSignal);
+      publishedSignals = payload.signals.map(function (signal) { return normalizeSignal(signal); });
       try {
         var stored = localStorage.getItem(STORAGE_KEY);
         if (stored) {
           var parsed = JSON.parse(stored);
           if (!Array.isArray(parsed) || !parsed.every(isValidSignal)) throw new Error("saved collection has an invalid shape");
-          localSignals = parsed.map(normalizeSignal);
+          localSignals = parsed.map(function (signal) { return normalizeSignal(signal); });
         }
       } catch (error) {
         storageNote.textContent = "Saved local signals could not be read: " + error.message;
