@@ -98,3 +98,11 @@ test("DS-11 CSP meta site-wide: all 19 HTML pages, inline scripts hash-pinned", 
     }
   }
 });
+test("DS-09 regression: .map(normalizeSignal) must not pass index as imported flag", () => {
+  // 2026-12-21: bare .map(normalizeSignal) passed the array index as
+  // `imported`, forcing every record after the first to Draft on load,
+  // local reload, and export. Only the import path may pass imported=true.
+  const src = fs.readFileSync(path.join(__dirname, "..", "site/assets/intelligence.js"), "utf8");
+  assert.doesNotMatch(src, /\.map\(normalizeSignal\)/);
+  assert.match(src, /normalizeSignal\(raw, true\)/);
+});

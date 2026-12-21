@@ -1,4 +1,4 @@
-/* Oddity Console automated tests — node --test tests/
+/* Oddity Console automated tests — node --test tests/*.test.js
    No dependencies. Covers grader clamp/sums/bands and the learning
    engine weight update, reversal, reset, Brier, export/import. */
 "use strict";
