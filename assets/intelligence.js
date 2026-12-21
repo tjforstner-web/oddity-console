@@ -377,8 +377,16 @@
         var aciSum = window.ApexACI.summarise(aciStore2.state);
         calEl.textContent += " ACI: " + aciSum.investigations + " investigation(s) retained, "
           + aciSum.outcomes + " outcome(s) (" + aciSum.labelledOutcomes + " labelled), "
-          + aciSum.lessons + " verified structural lesson(s) (" + aciSum.lessonCandidates
-          + " candidate), strategies " + JSON.stringify(aciSum.strategies) + ".";
+          + aciSum.lessons + " support-verified structural lesson(s) "
+          + "(>=3 errors, >=50% net after dilution; not held-out verified; "
+          + aciSum.lessonCandidates + " candidate), strategies "
+          + JSON.stringify(aciSum.strategies)
+          + ". Production constants disclosed: the Scanner records no "
+          + "counter-source attempt, evidence stance, or raw-vs-independent "
+          + "split, so those ACI fields are constants (absent-unrecorded / "
+          + "unknown / raw = independent), not fabricated evidence; "
+          + "production generalisation is scoped to tier/corroboration/"
+          + "extraordinariness/flags/form.";
       }
     } catch (error) { /* summary is advisory */ }
     container.textContent = "";
@@ -421,15 +429,17 @@
           try {
             if (window.ApexACI && pair[1] !== null) {
               var aciStore = window.ApexACI.createStore(localStorage); aciStore.load();
-              /* neededAction label wired live (outcome-derived proxy,
-                 disclosed in aci.js) so strategy holdout testing and
-                 harm monitoring actually fire in real use. */
+              /* neededAction derived inside captureOutcome from
+                 baseline/actionTaken (counterfactual outcome-derived
+                 proxy, disclosed in aci.js) so its source is honestly
+                 "outcome-derived", not "supplied": correct + escalated
+                 earns helpful credit, wrong is harmful only if a
+                 stronger action existed. */
               aciStore.captureOutcome({ id: entry.id, outcome: pair[1],
                 score: entry.score,
-                neededAction: window.ApexACI.deriveNeededAction({
-                  score: entry.score, held: pair[1],
-                  baselineAction: entry.aciBaselineAction,
-                  actionTaken: entry.aciAction }) || undefined });
+                baselineAction: entry.aciBaselineAction,
+                actionTaken: entry.aciAction,
+                appliedStrategyIds: entry.aciAppliedStrategyIds || [] });
               window.ApexACI.runCycle(aciStore);
             }
           } catch (error) { /* learning failure never blocks the vault */ }

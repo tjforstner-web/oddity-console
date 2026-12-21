@@ -248,12 +248,20 @@
     try {
       if (window.ApexACI) {
         var aciStore = window.ApexACI.createStore(localStorage); aciStore.load();
-        /* Enriched structural context from what the Scanner actually
-           records: corroboration select counts INDEPENDENT sources
-           beyond the strongest, so raw = independent = 1 + that count;
-           the Scanner records no counter-source attempt and no
-           evidence stance, stated honestly as absent-unrecorded /
-           unknown (never invented as present/supporting). */
+        /* Production constants, disclosed not fabricated: the Scanner
+           records no counter-source attempt, no evidence stance, and
+           no raw-vs-independent source split. Corroboration select
+           counts independent sources beyond the strongest, so
+           raw = independent = 1 + that count BY CONSTRUCTION
+           (corroboration-collapse / single-origin-relay are therefore
+           unreachable in production), counter is always
+           absent-unrecorded, stance always unknown, contested always
+           false. These are constants stating what was NOT recorded —
+           never invented as present/supporting evidence. The
+           production signature varies only by tier / corroboration /
+           extraordinariness / flags / claim form, and the ACI action
+           floors at verify-source-independence. Disclosed in the
+           Scanner summary and the Intelligence ACI line. */
         var aciCtx = { claim: claim, subject: subject, sourceTier: input.source,
           corroboration: input.corroboration, extraordinary: input.extraordinary,
           flags: flags,
@@ -264,6 +272,7 @@
         var aciPlan = window.ApexACI.plan(aciCtx, aciStore.state);
         entry.aciAction = aciPlan.action;
         entry.aciBaselineAction = aciPlan.baselineAction;
+        entry.aciAppliedStrategyIds = aciPlan.appliedStrategyIds;
         aciStore.captureInvestigation({ id: entry.id, context: aciCtx,
           action: aciPlan.action, score: graded.score,
           appliedStrategyIds: aciPlan.appliedStrategyIds });
@@ -302,7 +311,7 @@
       return {
         results: [{
           title: "Intelligence verdict: " + entry.score + "/100 · " + entry.band,
-          summary: checkText + ". Filed to the local vault; mark the outcome when reality resolves it." + (entry.aciAction ? " ACI investigative action: " + entry.aciAction + "." : ""),
+          summary: checkText + ". Filed to the local vault; mark the outcome when reality resolves it." + (entry.aciAction ? " ACI investigative action: " + entry.aciAction + " (advisory; Scanner records no counter-source/stance/raw-vs-independent split, so those ACI fields are disclosed constants, not evidence)." : ""),
           date: new Date(entry.filedAt).toLocaleDateString("en-CA") + " · " + entry.subject,
           url: "intelligence/",
           linkLabel: "Open Oddity Intelligence"
