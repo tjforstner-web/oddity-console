@@ -161,3 +161,100 @@ test("aci fix: import/load poisoning, deadlock, under-escalation harm", () => {
   assert.ok(["extraordinariness:ordinary", "subject:news", "tier:reporting",
     "corr:2+", "form:quantified"].every((f) => !aci.strategyFeatureAllowed(f)));
 });
+
+test("aci fix2: counterfactual credit sustains effective strategy; denominator", () => {
+  assert.strictEqual(aci.deriveNeededAction({ score: 85, held: true,
+    baselineAction: "verify-source-independence",
+    actionTaken: "require-counter-evidence" }), "require-counter-evidence");
+  assert.strictEqual(aci.deriveNeededAction({ score: 85, held: false,
+    baselineAction: "verify-source-independence",
+    actionTaken: "abstain-ungradeable" }), null); // no stronger action: neutral
+  assert.strictEqual(aci.deriveNeededAction({ score: 50, held: true,
+    baselineAction: "routine", actionTaken: "routine" }), null);
+  const prod = (subject) => ({ claim: "Outlet repeats claim", subject,
+    sourceTier: "reporting", corroboration: 0, extraordinary: "ordinary",
+    flags: [], rawSources: 1, independentSources: 1,
+    counterSourceStatus: "absent-unrecorded", evidenceStances: ["unknown"],
+    contested: false });
+  const store = memStore();
+  store.state.strategies.push({ id: "strategy-effective",
+    matchFeatures: ["counter:absent-unrecorded"],
+    action: "require-counter-evidence", status: "applied", rationale: "x",
+    evidence: {}, test: {}, helpful: 0, harmful: 0, neutral: 0,
+    mintedFromIds: [], testedOnIds: [], attempts: 1 });
+  [["e0", true], ["e1", false], ["e2", true]].forEach(([id, held]) => {
+    const p = aci.plan(prod("news"), store.state);
+    store.captureInvestigation({ id, context: prod("news"), action: p.action,
+      score: 85, appliedStrategyIds: p.appliedStrategyIds });
+    store.captureOutcome({ id, outcome: held, score: 85 });
+  });
+  const s = store.state.strategies[0];
+  assert.strictEqual(s.status, "applied"); // was helpful 0/harmful 2/reverted pre-fix2
+  assert.strictEqual(s.helpful, 2);
+  assert.strictEqual(s.harmful, 1);
+  assert.ok(!aci.structuralSignature({ claim: "100% certain this works",
+    sourceTier: "primary", corroboration: 2, rawSources: 2,
+    independentSources: 2, flags: ["dated"] })
+    .includes("structure:undefined-denominator"));
+  assert.ok(aci.structuralSignature({ claim: "Sales rose 50%",
+    sourceTier: "reporting" }).includes("structure:undefined-denominator"));
+  assert.ok(/constants \(absent-unrecorded/.test(aci.summarise(store.state).note));
+});
+
+test("aci fix2: sham order-invariant; leakage excluded; rejected retests fresh", () => {
+  const prod = { claim: "Outlet repeats claim", subject: "news",
+    sourceTier: "reporting", corroboration: 0, flags: [], rawSources: 1,
+    independentSources: 1, counterSourceStatus: "absent-unrecorded",
+    evidenceStances: ["unknown"] };
+  const routine = { claim: "Count 42 in 2025-01-01", subject: "science",
+    sourceTier: "primary", corroboration: 2, rawSources: 2,
+    independentSources: 2, flags: ["dated"] };
+  const cases = [];
+  for (let i = 0; i < 24; i++) cases.push({ id: "ca" + i, context: prod,
+    neededAction: i < 22 ? "require-counter-evidence" : "verify-source-independence" });
+  for (let i = 0; i < 24; i++) cases.push({ id: "rt" + i, context: routine,
+    neededAction: "routine" });
+  const interleaved = [];
+  for (let i = 0; i < 24; i++) interleaved.push(cases[i], cases[24 + i]);
+  const strat = { id: "s", matchFeatures: ["counter:absent-unrecorded"],
+    action: "require-counter-evidence", status: "candidate",
+    mintedFromIds: [], testedOnIds: [], attempts: 0 };
+  const grouped = aci.evaluateStrategy(strat, cases, null);
+  const mixed = aci.evaluateStrategy(strat, interleaved, null);
+  assert.strictEqual(grouped.sham, mixed.sham);
+  assert.strictEqual(grouped.verdict, mixed.verdict);
+  assert.ok(aci.SHAM_SEEDS.every((seed) =>
+    aci.shamDonorIndices(cases, seed).every((d, i) => d !== i)));
+
+  const store = memStore();
+  store.state.strategies.push({ id: "strategy-rej",
+    matchFeatures: ["counter:absent-unrecorded"],
+    action: "require-counter-evidence", status: "candidate", rationale: "x",
+    evidence: {}, test: null, helpful: 0, harmful: 0, neutral: 0,
+    mintedFromIds: ["ca0", "ca1", "ca2", "ca3", "ca4"],
+    testedOnIds: [], attempts: 0 });
+  const bad = [];
+  for (let i = 0; i < 12; i++) bad.push({ id: "b" + i, context: prod,
+    neededAction: "verify-source-independence" });
+  for (let i = 0; i < 12; i++) bad.push({ id: "br" + i, context: routine,
+    neededAction: "routine" });
+  // Minting cases in the supplied holdout are excluded from the test.
+  const leak = aci.evaluateStrategy(store.state.strategies[0],
+    cases.slice(0, 5).concat(bad), null);
+  assert.strictEqual(leak.excludedMintingCases, 5);
+  assert.strictEqual(leak.n, 24);
+  assert.strictEqual(aci.testAndApply(store, "strategy-rej", bad).strategy.status,
+    "rejected");
+  const same = aci.testAndApply(store, "strategy-rej", bad);
+  assert.strictEqual(same.test.verdict, "insufficient-held-out-cases");
+  assert.strictEqual(same.strategy.status, "rejected"); // no fresh cases: deferred
+  const fresh = [];
+  for (let i = 0; i < 20; i++) fresh.push({ id: "g" + i, context: prod,
+    neededAction: "require-counter-evidence" });
+  for (let i = 0; i < 20; i++) fresh.push({ id: "gr" + i, context: routine,
+    neededAction: "routine" });
+  const retest = aci.testAndApply(store, "strategy-rej", fresh.concat(bad));
+  assert.strictEqual(retest.test.retest, true);
+  assert.strictEqual(retest.test.excludedTestedCases, 24);
+  assert.strictEqual(retest.strategy.status, "applied");
+});
