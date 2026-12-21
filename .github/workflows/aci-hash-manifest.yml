@@ -4,6 +4,9 @@ name: ACI hash manifest
 # (app-v2, outside this repo) is bound to the same hash by
 # oddity-intelligence/aci-2026-12-21/check-hashes.sh.
 on:
+  schedule:
+    - cron: "17 12 * * 1"
+  workflow_dispatch:
   push:
     paths: ["site/assets/aci.js", "SHA256SUMS", ".github/workflows/aci-hash-manifest.yml"]
   pull_request:
