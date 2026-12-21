@@ -1,0 +1,582 @@
+/* ApexVoidX Autonomous Compounding Intelligence (ACI), 2026-12-21.
+   One canonical module, byte-identical in app-v2 and in production.
+   Deterministic, offline, no DOM.
+
+   Root-cause fix for the 2026-12-17 real-world learning FAIL (5/37 vs
+   fixed 22/37): retrieval there keyed on claim-token overlap, so lessons
+   did not transfer across wording/subject. ACI keys ONLY on structural
+   category signature — source tier, corroboration structure (raw vs
+   independent), extraordinariness, modality, counter-evidence status,
+   stance structure, structured flags, and claim FORM (quantified /
+   future / negation / attribution presence). No content tokens, no
+   vocabulary expansion: an unseen subject with the same structure
+   retrieves the same lesson; same words with different structure do not.
+
+   Loop: capture every investigation -> retain -> identify weaknesses
+   (per-category error rates) -> develop candidate strategies -> test
+   independently on held-out labelled cases vs fixed policy and a
+   deranged-retrieval sham -> apply only verified improvements ->
+   monitor applied strategies and auto-revert harmful ones.
+   Policy-only: outputs an investigative action + attribution. Never a
+   score, confidence, or publication decision (publication gate intact).
+   Improvement is claimed only from measured held-out results; with
+   insufficient labelled data ACI says so and applies nothing. */
+(function () {
+  "use strict";
+  var ACI_KEY = "apexvoidx.aci.v1";
+  var SPEC = Object.freeze({
+    version: "aci-v1",
+    retrievalThreshold: 0.3,   /* Jaccard over structural features */
+    minSharedFeatures: 2,
+    weaknessMinResolved: 3,
+    weaknessMinErrorRate: 0.5,
+    weaknessMarginOverBase: 0.15,
+    testMinCases: 8,           /* held-out labelled cases to apply */
+    testMinMarginCases: 1,     /* must beat fixed AND sham by >= this */
+    harmfulRevertMin: 2,       /* harmful > helpful and >= this: revert */
+    maxEvents: 5000            /* retained record cap; oldest pruned, audited */
+  });
+  var ACTIONS = ["routine", "verify-source-independence",
+    "require-counter-evidence", "abstain-ungradeable"];
+  var PRECEDENCE = { "abstain-ungradeable": 0, "require-counter-evidence": 1,
+    "verify-source-independence": 2, "routine": 3 };
+  /* Lesson signal -> investigative action it escalates to. */
+  var SIGNAL_ACTION = {
+    "counter-attempt-absent": "require-counter-evidence",
+    "contradiction-found": "require-counter-evidence",
+    "corroboration-collapse": "verify-source-independence",
+    "corroboration-overclaim": "verify-source-independence",
+    "prospective-actual-mismatch": "verify-source-independence",
+    "stance-unknown-at-save": "verify-source-independence",
+    "resolution-truth-error": "require-counter-evidence",
+    "undefined-denominator": "abstain-ungradeable",
+    "retrieval-failure": "verify-source-independence",
+    "extraction-failure": "verify-source-independence"
+  };
+  function hash(s) { var h = 5381; for (var i = 0; i < s.length; i++)
+    h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return h.toString(16).padStart(8, "0"); }
+  function uniq(a) { return Array.from(new Set(a)); }
+
+  /* ---- Structural category signature (no content tokens) ---- */
+  var FUTURE_FORM = /\b(will|shall|expected|planned|upcoming|soon|by 20\d\d)\b/i;
+  var ATTRIBUTION_FORM = /\b(says|said|claims|claimed|announces|announced|reports|reported|states|stated)\b/i;
+  var NEGATION_FORM = /\b(not|no|never|denies|denied|without|fails?|failed)\b/i;
+  function structuralSignature(context) {
+    var c = context || {}, f = [];
+    var tier = c.sourceTier || c.source || null;
+    f.push("tier:" + (["primary","expert","reporting","social","anonymous"].includes(tier) ? tier : "unknown"));
+    if (tier === "social" || tier === "anonymous") f.push("origin:weakly-identified");
+    var flags = Array.isArray(c.flags) ? c.flags : [];
+    flags.forEach(function (x) { if (typeof x === "string" && x) f.push("flag:" + x); });
+    if (flags.includes("selling") || flags.includes("impersonation")) f.push("origin:interested");
+    var corr = Number.isFinite(c.corroboration) ? c.corroboration
+      : Number.isFinite(c.corroborations) ? c.corroborations : null;
+    if (corr !== null) f.push("corr:" + (corr <= 0 ? "0" : corr === 1 ? "1" : "2+"));
+    if (Number.isFinite(c.rawSources) && Number.isFinite(c.independentSources)) {
+      if (c.independentSources < c.rawSources) f.push("structure:corroboration-collapse");
+      if (c.independentSources >= 2) f.push("structure:independently-confirmed");
+      if (c.rawSources >= 2 && c.independentSources <= 1) f.push("structure:single-origin-relay");
+    }
+    var ex = c.extraordinary || "ordinary";
+    f.push("extraordinariness:" + (["ordinary","surprising","extraordinary"].includes(ex) ? ex : "ordinary"));
+    var mod = c.modality || c.claimModality || null;
+    if (mod) f.push("modality:" + mod);
+    if (c.subject) f.push("subject:" + c.subject);
+    if (c.counterSourceStatus) f.push("counter:" +
+      (c.counterSourceStatus === "present" ? "present" :
+       c.counterSourceStatus === "absent-acknowledged" ? "attempted-absent" : "absent-unrecorded"));
+    var stances = Array.isArray(c.evidenceStances) ? c.evidenceStances : [];
+    if (stances.includes("contradicting") || c.contested === true) f.push("structure:contested");
+    if (stances.includes("unknown")) f.push("structure:stance-unknown");
+    if (c.denominatorDefined === false) f.push("structure:undefined-denominator");
+    var claim = String(c.claim || "");
+    if (/\d/.test(claim) || /%/.test(claim)) f.push("form:quantified");
+    if (FUTURE_FORM.test(claim)) f.push("form:future");
+    if (ATTRIBUTION_FORM.test(claim)) f.push("form:attributed");
+    if (NEGATION_FORM.test(claim)) f.push("form:negation");
+    if (flags.includes("dated") || /\b20\d\d-\d\d-\d\d\b/.test(claim)) f.push("form:dated");
+    if (flags.includes("falsifiable")) f.push("form:falsifiable");
+    return uniq(f).sort();
+  }
+
+  /* Fixed policy (the A1-style baseline ACI must beat, and the fallback
+     whenever learning is absent/quarantined). Routine requires positive
+     structure; an uncovered claim verifies — absence of a matching
+     lesson is never treated as evidence no step is needed (the
+     routine-default root cause repaired 2026-12-17). */
+  function fixedPolicy(context) {
+    var sig = structuralSignature(context), has = function (x) { return sig.includes(x); };
+    if (has("structure:undefined-denominator")) return "abstain-ungradeable";
+    if (has("extraordinariness:extraordinary") || has("structure:contested") ||
+        has("flag:impersonation")) return "require-counter-evidence";
+    if (has("structure:corroboration-collapse") || has("structure:single-origin-relay") ||
+        has("origin:interested") || has("origin:weakly-identified") ||
+        has("structure:stance-unknown") || has("counter:absent-unrecorded") ||
+        has("corr:0")) return "verify-source-independence";
+    var positive = (has("tier:primary") || has("tier:expert")) &&
+      (has("structure:independently-confirmed") || has("corr:2+") || has("corr:1") ||
+       has("form:dated") || has("form:falsifiable"));
+    if (positive && !has("form:future")) return "routine";
+    if (has("form:attributed") && has("form:dated") && !has("form:future") &&
+        (has("tier:reporting") || has("tier:expert") || has("tier:primary")))
+      return "routine";
+    return "verify-source-independence";
+  }
+  function escalate(a, b) { return PRECEDENCE[b] < PRECEDENCE[a] ? b : a; }
+
+  /* ---- Store: retain every investigation + outcome, audit-chained ---- */
+  function emptyState() { return { version: SPEC.version, events: [],
+    strategies: [], audit: [], quarantined: false }; }
+  function verifyAudit(state) { var prev = "0";
+    for (var i = 0; i < (state.audit || []).length; i++) { var a = state.audit[i];
+      if (a.prev !== prev) return false;
+      if (a.hash !== hash(JSON.stringify([a.action, a.detail, i, prev]))) return false;
+      prev = a.hash; } return true; }
+  function createStore(storage, nowFn) {
+    var now = nowFn || function () { return new Date().toISOString(); };
+    var state = emptyState();
+    function persist() { try { storage.setItem(ACI_KEY, JSON.stringify(state)); } catch (e) {} }
+    function audit(action, detail) { var prev = state.audit.length ?
+        state.audit[state.audit.length - 1].hash : "0";
+      state.audit.push({ at: now(), action: action, detail: String(detail), prev: prev,
+        hash: hash(JSON.stringify([action, String(detail), state.audit.length, prev])) }); }
+    function load() {
+      try { var raw = storage.getItem(ACI_KEY);
+        if (raw) { var p = JSON.parse(raw);
+          if (p && Array.isArray(p.events) && Array.isArray(p.strategies) && Array.isArray(p.audit)) {
+            p.events = p.events.filter(validEvent);
+            p.strategies = p.strategies.filter(validStrategy);
+            state = p;
+            if (state.audit.length && !verifyAudit(state)) {
+              try { storage.setItem(ACI_KEY + ".corrupt-backup", raw); } catch (e) {}
+              state.quarantined = true; }
+          } else { try { storage.setItem(ACI_KEY + ".corrupt-backup", raw); } catch (e) {}
+            state.quarantined = true; } }
+      } catch (e) { state.quarantined = true; } /* fail open to fixed policy */
+      return state;
+    }
+    function prune() { if (state.events.length > SPEC.maxEvents) {
+      var dropped = state.events.length - SPEC.maxEvents;
+      state.events = state.events.slice(dropped);
+      audit("prune", dropped + " oldest events pruned at cap " + SPEC.maxEvents); } }
+    return {
+      load: load, persist: persist, audit: audit,
+      get state() { return state; },
+      /* Capture EVERY investigation (graded/filed), not only failures. */
+      captureInvestigation: function (rec) {
+        if (!rec || typeof rec.id !== "string" || !rec.id) throw new Error("investigation id required");
+        if (rec.origin === "import" || rec.origin === "restore") return null; /* poisoning defence */
+        var sig = structuralSignature(rec.context || rec);
+        var ev = { kind: "investigation", id: rec.id, signature: sig,
+          action: ACTIONS.includes(rec.action) ? rec.action : fixedPolicy(rec.context || rec),
+          baselineAction: fixedPolicy(rec.context || rec),
+          score: Number.isInteger(rec.score) ? rec.score : null,
+          appliedStrategyIds: Array.isArray(rec.appliedStrategyIds) ? rec.appliedStrategyIds.slice() : [],
+          at: now() };
+        var i = state.events.findIndex(function (e) { return e.kind === "investigation" && e.id === ev.id; });
+        if (i >= 0) state.events[i] = ev; else state.events.push(ev);
+        prune(); persist(); return ev;
+      },
+      /* Capture a resolved outcome; derives lesson signals from facts.
+         neededAction (owner/evaluator label) makes it a labelled case
+         usable for independent strategy testing. */
+      captureOutcome: function (rec) {
+        if (!rec || typeof rec.id !== "string" || !rec.id) throw new Error("outcome id required");
+        if (rec.origin === "import" || rec.origin === "restore") return null;
+        if (rec.outcome !== true && rec.outcome !== false &&
+            rec.outcome !== "supported" && rec.outcome !== "not-supported")
+          throw new Error("outcome must be boolean or supported/not-supported");
+        var held = rec.outcome === true || rec.outcome === "supported";
+        var inv = state.events.find(function (e) { return e.kind === "investigation" && e.id === rec.id; });
+        var sig = inv ? inv.signature : structuralSignature(rec.context || rec);
+        var score = Number.isInteger(rec.score) ? rec.score : (inv ? inv.score : null);
+        var signals = [];
+        if (score !== null && Math.abs(score / 100 - (held ? 1 : 0)) >= 0.5)
+          signals.push("resolution-truth-error");
+        if (sig.includes("structure:corroboration-collapse")) signals.push("corroboration-collapse");
+        if (sig.includes("counter:absent-unrecorded")) signals.push("counter-attempt-absent");
+        if (sig.includes("structure:contested")) signals.push("contradiction-found");
+        if (sig.includes("structure:stance-unknown")) signals.push("stance-unknown-at-save");
+        if (sig.includes("structure:undefined-denominator")) signals.push("undefined-denominator");
+        if (sig.includes("modality:actual") && sig.includes("form:future"))
+          signals.push("prospective-actual-mismatch");
+        var ev = { kind: "outcome", id: rec.id, signature: sig, held: held,
+          score: score, signals: uniq(signals),
+          neededAction: ACTIONS.includes(rec.neededAction) ? rec.neededAction : null,
+          actionTaken: inv ? inv.action : null,
+          appliedStrategyIds: inv ? inv.appliedStrategyIds : [],
+          at: now() };
+        var i = state.events.findIndex(function (e) { return e.kind === "outcome" && e.id === ev.id; });
+        if (i >= 0) state.events[i] = ev; else state.events.push(ev);
+        audit("outcome", ev.id + ":" + (held ? "held" : "failed"));
+        prune(); persist();
+        monitorHarm(state, audit); persist();
+        return ev;
+      },
+      quarantineAll: function (reason) { state.quarantined = true;
+        audit("quarantine", reason || "manual"); persist(); },
+      unquarantine: function () { state.quarantined = false;
+        audit("unquarantine", "owner"); persist(); }
+    };
+  }
+  function validEvent(e) { return e && (e.kind === "investigation" || e.kind === "outcome") &&
+    typeof e.id === "string" && !!e.id && Array.isArray(e.signature) &&
+    e.signature.every(function (x) { return typeof x === "string"; }); }
+  function validStrategy(s) { return s && typeof s.id === "string" &&
+    Array.isArray(s.matchFeatures) && ACTIONS.includes(s.action) &&
+    ["candidate","applied","rejected","reverted"].includes(s.status); }
+
+  /* ---- Lessons: derived from retained error/structure events ---- */
+  function deriveLessons(events, onlyIds) {
+    var by = {};
+    (events || []).filter(function (e) { return e.kind === "outcome" &&
+        (!onlyIds || onlyIds.has(e.id)); }).forEach(function (e) {
+      (e.signals || []).forEach(function (signal) {
+        if (!SIGNAL_ACTION[signal]) return;
+        /* A truth-error lesson only from actual errors; structural
+           signals only count when the grade was also wrong or the
+           labelled needed action was stronger than what was taken —
+           otherwise the structure caused no demonstrated harm. */
+        var wrong = (e.signals || []).includes("resolution-truth-error");
+        var underActed = e.neededAction && e.actionTaken &&
+          PRECEDENCE[e.neededAction] < PRECEDENCE[e.actionTaken];
+        if (!wrong && !underActed) return;
+        by[signal] = by[signal] || { id: "lesson-" + signal, signal: signal,
+          action: SIGNAL_ACTION[signal], supportIds: new Set(), featureCounts: {} };
+        var L = by[signal]; L.supportIds.add(e.id);
+        e.signature.forEach(function (f) { L.featureCounts[f] = (L.featureCounts[f] || 0) + 1; });
+      });
+    });
+    return Object.values(by).map(function (L) {
+      var support = L.supportIds.size;
+      /* Lesson structure = features present in >=60% of its cases:
+         the recurring category pattern, not one case's specifics. */
+      /* Default/absence markers and subject never define a lesson:
+         extraordinariness:ordinary is the absence of a signal, and
+         lessons must transfer across subjects (the generalisation
+         root cause). Subject-specific weakness is handled by
+         identifyWeaknesses, not retrieval. */
+      var features = Object.keys(L.featureCounts)
+        .filter(function (f) { return L.featureCounts[f] >= Math.ceil(support * 0.6) &&
+          f !== "extraordinariness:ordinary" && !f.startsWith("subject:"); }).sort();
+      return { id: L.id, signal: L.signal, action: L.action, support: support,
+        supportIds: Array.from(L.supportIds), features: features };
+    }).filter(function (L) { return L.features.length >= 1; });
+  }
+  function jaccard(a, b) { var A = new Set(a), B = new Set(b), inter = 0;
+    A.forEach(function (x) { if (B.has(x)) inter++; });
+    var union = A.size + B.size - inter; return union ? inter / union : 0; }
+  function retrieveLessons(signature, lessons) {
+    return (lessons || []).map(function (L) {
+      var shared = L.features.filter(function (f) { return signature.includes(f); });
+      return { lesson: L, shared: shared, similarity: Math.round(jaccard(signature, L.features) * 1000) / 1000 };
+    }).filter(function (x) { return x.shared.length >= SPEC.minSharedFeatures &&
+        x.similarity >= SPEC.retrievalThreshold &&
+        /* Tier/corroboration-count alone never retrieve: at least one
+           shared discriminating structural feature is required. */
+        x.shared.some(function (f) { return /^(structure|counter|origin|flag):/.test(f); }); })
+      .sort(function (a, b) { return b.similarity - a.similarity; }).slice(0, 3);
+  }
+
+  /* ---- Planning: fixed baseline, escalated by lessons + applied
+         verified strategies only. Policy-only output. ---- */
+  function planWithRetrieved(context, retrieved, appliedStrategies) {
+    var sig = structuralSignature(context);
+    var baseline = fixedPolicy(context), action = baseline, why = [];
+    retrieved.forEach(function (x) { var next = escalate(action, x.lesson.action);
+      if (next !== action) why.push(x.lesson.id + " (" + x.shared.join(",") + ")");
+      action = next; });
+    var applied = [];
+    (appliedStrategies || []).forEach(function (s) {
+      if (s.status !== "applied") return;
+      if (s.matchFeatures.every(function (f) { return sig.includes(f); })) {
+        applied.push(s.id); action = escalate(action, s.action); why.push(s.id); } });
+    return { action: action, baselineAction: baseline, signature: sig,
+      lessons: retrieved.map(function (x) { return { id: x.lesson.id, signal: x.lesson.signal,
+        action: x.lesson.action, support: x.lesson.support, similarity: x.similarity,
+        sharedFeatures: x.shared }; }),
+      appliedStrategyIds: applied, rationale: why.length ?
+        "Escalated from " + baseline + " by " + why.join("; ") :
+        "Fixed policy: " + baseline + " (no retrieved lesson or applied strategy matched)",
+      planId: "aci-plan-" + hash(JSON.stringify([sig, action, applied])) };
+  }
+  function plan(context, state) {
+    if (!state || state.quarantined) {
+      var p = planWithRetrieved(context, [], []);
+      p.reason = state && state.quarantined ? "quarantined: fixed policy" : "no ACI state: fixed policy";
+      return p;
+    }
+    var sig = structuralSignature(context);
+    var retrieved = retrieveLessons(sig, deriveLessons(state.events));
+    var out = planWithRetrieved(context, retrieved, state.strategies);
+    out.reason = retrieved.length || out.appliedStrategyIds.length ?
+      "structural experience retrieved" : "no structural lesson matched: fixed policy";
+    return out;
+  }
+
+  /* ---- Weakness identification: per-category error rates ---- */
+  function identifyWeaknesses(state, onlyIds) {
+    var outcomes = (state ? state.events : []).filter(function (e) {
+      return e.kind === "outcome" && Number.isInteger(e.score) &&
+        (!onlyIds || onlyIds.has(e.id)); });
+    var errors = outcomes.filter(function (e) {
+      return Math.abs(e.score / 100 - (e.held ? 1 : 0)) >= 0.5; });
+    var baseRate = outcomes.length ? errors.length / outcomes.length : 0;
+    var byFeature = {};
+    outcomes.forEach(function (e) { e.signature.forEach(function (f) {
+      byFeature[f] = byFeature[f] || { feature: f, resolved: 0, errors: 0 };
+      byFeature[f].resolved++;
+      if (Math.abs(e.score / 100 - (e.held ? 1 : 0)) >= 0.5) byFeature[f].errors++;
+    }); });
+    var weaknesses = Object.values(byFeature)
+      .filter(function (w) { return w.resolved >= SPEC.weaknessMinResolved; })
+      .map(function (w) { w.errorRate = Math.round(w.errors / w.resolved * 1000) / 1000;
+        /* Compare against the complement (cases without the feature),
+           not the overall base: when every retained case shares the
+           feature and failed, that is still a weakness. */
+        var compN = outcomes.length - w.resolved, compErr = errors.length - w.errors;
+        w.complementErrorRate = compN ? Math.round(compErr / compN * 1000) / 1000 : null;
+        return w; })
+      .filter(function (w) { return w.errorRate >= SPEC.weaknessMinErrorRate &&
+        (w.complementErrorRate === null ||
+         w.errorRate > w.complementErrorRate + SPEC.weaknessMarginOverBase); })
+      .sort(function (a, b) { return b.errorRate - a.errorRate || b.resolved - a.resolved; });
+    return { resolved: outcomes.length, errors: errors.length,
+      baseErrorRate: Math.round(baseRate * 1000) / 1000, weaknesses: weaknesses,
+      note: outcomes.length ? "Rates over retained resolved investigations only."
+        : "No resolved investigations retained yet: no weakness claim." };
+  }
+
+  /* ---- Strategy development from weaknesses ---- */
+  function developStrategies(state, onlyIds) {
+    var report = identifyWeaknesses(state, onlyIds), made = [];
+    report.weaknesses.forEach(function (w) {
+      var action = w.feature === "structure:undefined-denominator" ? "abstain-ungradeable"
+        : (w.feature === "structure:contested" || w.feature === "extraordinariness:extraordinary" ||
+           w.feature === "counter:absent-unrecorded") ? "require-counter-evidence"
+        : "verify-source-independence";
+      var id = "strategy-" + hash(w.feature + "->" + action);
+      if (state.strategies.some(function (s) { return s.id === id &&
+          s.status !== "rejected" && s.status !== "reverted"; })) return;
+      var s = { id: id, matchFeatures: [w.feature], action: action, status: "candidate",
+        rationale: "Weakness: " + w.feature + " error rate " + w.errorRate +
+          " over " + w.resolved + " resolved (base " + report.baseErrorRate + ")",
+        evidence: { resolved: w.resolved, errors: w.errors, errorRate: w.errorRate,
+          baseErrorRate: report.baseErrorRate },
+        test: null, helpful: 0, harmful: 0 };
+      state.strategies = state.strategies.filter(function (x) { return x.id !== id; });
+      state.strategies.push(s); made.push(s);
+    });
+    return { weaknesses: report, candidates: made };
+  }
+
+  /* ---- Independent improvement testing: fixed vs sham vs ACI ----
+     Sham = deranged retrieval: each case gets another case's retrieved
+     lesson set (rotation by 1; no case keeps its own when n>1), fed to
+     the same planning head. Labelled cases: {id, context, neededAction}. */
+  function measureArms(cases, state) {
+    var lessons = deriveLessons(state ? state.events : []);
+    var retrievedSets = cases.map(function (c) {
+      return retrieveLessons(structuralSignature(c.context), lessons); });
+    var arms = { fixed: 0, sham: 0, aci: 0 };
+    cases.forEach(function (c, i) {
+      if (fixedPolicy(c.context) === c.neededAction) arms.fixed++;
+      var shamSet = cases.length > 1 ? retrievedSets[(i + 1) % cases.length] : [];
+      if (planWithRetrieved(c.context, shamSet, []).action === c.neededAction) arms.sham++;
+      if (plan(c.context, state).action === c.neededAction) arms.aci++;
+    });
+    var n = cases.length;
+    return { n: n, fixed: arms.fixed, sham: arms.sham, aci: arms.aci,
+      fixedAccuracy: n ? arms.fixed / n : null, shamAccuracy: n ? arms.sham / n : null,
+      aciAccuracy: n ? arms.aci / n : null,
+      labelled: "labelled cases supplied by owner/evaluator; not real-world accuracy until prospectively labelled" };
+  }
+  /* Deterministic holdout split by case id hash (never by outcome). */
+  function splitCases(cases) { var train = [], holdout = [];
+    cases.forEach(function (c) {
+      (parseInt(hash(String(c.id)), 16) % 2 === 0 ? train : holdout).push(c); });
+    return { train: train, holdout: holdout }; }
+  /* Test ONE candidate strategy on held-out cases: with-strategy vs
+     fixed vs sham (strategy applied to deranged feature match). */
+  function evaluateStrategy(strategy, holdoutCases, state) {
+    var n = holdoutCases.length, fixed = 0, sham = 0, withS = 0;
+    var sigs = holdoutCases.map(function (c) { return structuralSignature(c.context); });
+    holdoutCases.forEach(function (c, i) {
+      /* Arms are fixed vs sham vs fixed+strategy: the strategy must
+         earn its place over the fixed policy, not over lessons that
+         may already cover the same structure. */
+      var base = fixedPolicy(c.context);
+      if (fixedPolicy(c.context) === c.neededAction) fixed++;
+      var matches = strategy.matchFeatures.every(function (f) { return sigs[i].includes(f); });
+      if ((matches ? escalate(base, strategy.action) : base) === c.neededAction) withS++;
+      var other = sigs[(i + 1) % n] || [];
+      var shamMatches = n > 1 && strategy.matchFeatures.every(function (f) { return other.includes(f); });
+      if ((shamMatches ? escalate(base, strategy.action) : base) === c.neededAction) sham++;
+    });
+    var verdict = n < SPEC.testMinCases ? "insufficient-held-out-cases"
+      : (withS >= fixed + SPEC.testMinMarginCases && withS >= sham + SPEC.testMinMarginCases)
+        ? "verified-improvement" : "not-verified";
+    return { n: n, fixed: fixed, sham: sham, withStrategy: withS, verdict: verdict,
+      rule: "apply only if n>=" + SPEC.testMinCases + " and beats fixed and sham by >=" +
+        SPEC.testMinMarginCases + " case(s)" };
+  }
+  function testAndApply(store, strategyId, holdoutCases) {
+    var state = store.state;
+    var s = state.strategies.find(function (x) { return x.id === strategyId; });
+    if (!s) throw new Error("unknown strategy " + strategyId);
+    if (s.status !== "candidate") throw new Error("strategy not candidate: " + s.status);
+    var result = evaluateStrategy(s, holdoutCases, state);
+    s.test = result;
+    if (result.verdict === "verified-improvement") { s.status = "applied";
+      store.audit("strategy-applied", s.id + " holdout " + result.withStrategy +
+        "/" + result.n + " fixed " + result.fixed + " sham " + result.sham);
+    } else if (result.verdict === "not-verified") { s.status = "rejected";
+      store.audit("strategy-rejected", s.id + " holdout " + result.withStrategy +
+        "/" + result.n + " fixed " + result.fixed + " sham " + result.sham);
+    } else store.audit("strategy-untested", s.id + " n=" + result.n);
+    store.persist();
+    return { strategy: s, test: result };
+  }
+
+  /* ---- Harmful reversal ---- */
+  function monitorHarm(state, auditFn) {
+    var reverted = [];
+    (state.strategies || []).forEach(function (s) {
+      if (s.status !== "applied") return;
+      var helpful = 0, harmful = 0;
+      state.events.filter(function (e) { return e.kind === "outcome" &&
+          (e.appliedStrategyIds || []).includes(s.id) && e.neededAction; })
+        .forEach(function (e) {
+          if (e.actionTaken === e.neededAction) helpful++;
+          else if (PRECEDENCE[e.actionTaken] < PRECEDENCE[e.neededAction]) harmful++;
+        });
+      s.helpful = helpful; s.harmful = harmful;
+      if (harmful >= SPEC.harmfulRevertMin && harmful > helpful) {
+        s.status = "reverted"; reverted.push(s.id);
+        if (auditFn) auditFn("strategy-reverted-harmful",
+          s.id + " harmful " + harmful + " helpful " + helpful);
+      }
+    });
+    return reverted;
+  }
+  function revertStrategy(store, strategyId, reason) {
+    var s = store.state.strategies.find(function (x) { return x.id === strategyId; });
+    if (!s) throw new Error("unknown strategy " + strategyId);
+    s.status = "reverted";
+    store.audit("strategy-reverted", strategyId + " " + (reason || "owner"));
+    store.persist(); return s;
+  }
+
+  /* ---- Full compounding cycle ----
+     labelledCases optional; when >=2*testMinCases, strategies are
+     developed from the train half only and tested on the holdout half
+     (independent of development data). Otherwise candidates are
+     developed from all retained data and remain unapplied — ACI never
+     applies an untested improvement. */
+  function runCycle(store, labelledCases) {
+    var state = store.state, cases = labelledCases || labelledCasesFromState(state);
+    var split = splitCases(cases), developed, tests = [];
+    if (split.holdout.length >= SPEC.testMinCases && split.train.length >= 1) {
+      var trainIds = new Set(split.train.map(function (c) { return c.id; }));
+      developed = developStrategies(state, trainIds);
+      developed.candidates.forEach(function (s) {
+        tests.push(testAndApply(store, s.id, split.holdout)); });
+    } else {
+      developed = developStrategies(state, null);
+    }
+    var reverted = monitorHarm(state, store.audit);
+    store.audit("cycle", "candidates " + developed.candidates.length +
+      " tests " + tests.length + " reverted " + reverted.length);
+    store.persist();
+    return { weaknesses: developed.weaknesses, candidates: developed.candidates,
+      tests: tests.map(function (t) { return { id: t.strategy.id,
+        status: t.strategy.status, test: t.test }; }),
+      reverted: reverted, summary: summarise(state) };
+  }
+  function labelledCasesFromState(state) {
+    return state.events.filter(function (e) { return e.kind === "outcome" && e.neededAction; })
+      .map(function (e) { return { id: e.id, neededAction: e.neededAction,
+        context: contextFromSignature(e.signature) }; });
+  }
+  /* Rebuild a minimal context from a retained signature (features only;
+     used so retained labelled cases can be re-planned structurally). */
+  function contextFromSignature(sig) {
+    var c = { flags: [], evidenceStances: [] };
+    sig.forEach(function (f) {
+      if (f.startsWith("tier:")) c.sourceTier = f.slice(5);
+      else if (f.startsWith("subject:")) c.subject = f.slice(8);
+      else if (f.startsWith("extraordinariness:")) c.extraordinary = f.slice(18);
+      else if (f.startsWith("modality:")) c.modality = f.slice(9);
+      else if (f.startsWith("flag:")) c.flags.push(f.slice(5));
+      else if (f === "corr:0") c.corroboration = 0;
+      else if (f === "corr:1") c.corroboration = 1;
+      else if (f === "corr:2+") c.corroboration = 2;
+      else if (f === "structure:corroboration-collapse" || f === "structure:single-origin-relay")
+        { c.rawSources = 3; c.independentSources = 1; }
+      else if (f === "structure:independently-confirmed")
+        { c.rawSources = 2; c.independentSources = 2; }
+      else if (f === "structure:contested") c.contested = true;
+      else if (f === "structure:stance-unknown") c.evidenceStances.push("unknown");
+      else if (f === "structure:undefined-denominator") c.denominatorDefined = false;
+      else if (f === "counter:present") c.counterSourceStatus = "present";
+      else if (f === "counter:attempted-absent") c.counterSourceStatus = "absent-acknowledged";
+      else if (f === "counter:absent-unrecorded") c.counterSourceStatus = "absent-unrecorded";
+      else if (f === "form:quantified") c.claim = (c.claim || "") + " 42%";
+      else if (f === "form:future") c.claim = (c.claim || "") + " will";
+      else if (f === "form:attributed") c.claim = (c.claim || "") + " says";
+      else if (f === "form:negation") c.claim = (c.claim || "") + " not";
+      else if (f === "form:dated") c.flags.push("dated");
+      else if (f === "form:falsifiable") c.flags.push("falsifiable");
+    });
+    return c;
+  }
+
+  function summarise(state) {
+    var events = state ? state.events : [];
+    var inv = events.filter(function (e) { return e.kind === "investigation"; }).length;
+    var out = events.filter(function (e) { return e.kind === "outcome"; }).length;
+    var byStatus = {};
+    (state ? state.strategies : []).forEach(function (s) {
+      byStatus[s.status] = (byStatus[s.status] || 0) + 1; });
+    return { version: SPEC.version, investigations: inv, outcomes: out,
+      lessons: deriveLessons(events).length,
+      strategies: byStatus, quarantined: !!(state && state.quarantined),
+      auditEntries: state ? state.audit.length : 0,
+      weaknesses: identifyWeaknesses(state).weaknesses,
+      note: "Denominators shown. Applied strategies are only those verified " +
+        "on held-out labelled cases vs fixed and sham; Brier remains " +
+        "governed separately (N=0 until eligible resolutions)." };
+  }
+  function exportState(state) {
+    var body = JSON.stringify({ version: SPEC.version, events: state.events,
+      strategies: state.strategies });
+    return JSON.stringify({ kind: "apexvoidx-aci", version: SPEC.version,
+      events: state.events, strategies: state.strategies, hash: hash(body) });
+  }
+  function importState(text) {
+    var d = JSON.parse(text);
+    if (!d || d.kind !== "apexvoidx-aci" || !Array.isArray(d.events))
+      throw new Error("not an ACI export");
+    var body = JSON.stringify({ version: SPEC.version, events: d.events,
+      strategies: d.strategies || [] });
+    if (hash(body) !== d.hash) throw new Error("ACI export hash mismatch");
+    return { version: SPEC.version, events: d.events.filter(validEvent),
+      /* Imported strategies never arrive applied: re-test locally. */
+      strategies: (d.strategies || []).filter(validStrategy).map(function (s) {
+        return Object.assign({}, s, { status: s.status === "applied" ? "candidate" : s.status }); }),
+      audit: [], quarantined: false };
+  }
+
+  var api = { SPEC: SPEC, ACI_KEY: ACI_KEY, ACTIONS: ACTIONS,
+    structuralSignature: structuralSignature, fixedPolicy: fixedPolicy,
+    createStore: createStore, deriveLessons: deriveLessons,
+    retrieveLessons: retrieveLessons, plan: plan,
+    identifyWeaknesses: identifyWeaknesses, developStrategies: developStrategies,
+    measureArms: measureArms, splitCases: splitCases,
+    evaluateStrategy: evaluateStrategy, testAndApply: testAndApply,
+    monitorHarm: monitorHarm, revertStrategy: revertStrategy,
+    runCycle: runCycle, summarise: summarise,
+    exportState: exportState, importState: importState, verifyAudit: verifyAudit };
+  if (typeof window !== "undefined") window.ApexACI = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+})();

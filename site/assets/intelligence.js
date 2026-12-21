@@ -371,6 +371,15 @@
         " (0.25 = coin flip, lower is better) · learned weights active on " +
         Object.keys(cal.weights).filter(function (k) { return Math.abs(cal.weights[k]) >= 0.1; }).length + " checks."
       : "Calibration: no resolved verdicts yet. Mark outcomes below and the engine starts learning.";
+    try {
+      if (window.ApexACI) {
+        var aciStore2 = window.ApexACI.createStore(localStorage); aciStore2.load();
+        var aciSum = window.ApexACI.summarise(aciStore2.state);
+        calEl.textContent += " ACI: " + aciSum.investigations + " investigation(s) retained, "
+          + aciSum.outcomes + " outcome(s), " + aciSum.lessons + " structural lesson(s), strategies "
+          + JSON.stringify(aciSum.strategies) + ".";
+      }
+    } catch (error) { /* summary is advisory */ }
     container.textContent = "";
     if (!entries.length) {
       container.appendChild(textElement("p", "signal-empty",
@@ -404,6 +413,17 @@
         btn.textContent = pair[0];
         btn.addEventListener("click", function () {
           window.OddityLearning.recordOutcome(entry.id, pair[1]);
+          /* ACI: capture the resolved outcome and run the compounding
+             cycle (weaknesses -> candidate strategies -> held-out
+             fixed/sham testing -> apply verified only -> revert
+             harmful). Advisory only; never publishes. */
+          try {
+            if (window.ApexACI && pair[1] !== null) {
+              var aciStore = window.ApexACI.createStore(localStorage); aciStore.load();
+              aciStore.captureOutcome({ id: entry.id, outcome: pair[1], score: entry.score });
+              window.ApexACI.runCycle(aciStore);
+            }
+          } catch (error) { /* learning failure never blocks the vault */ }
           renderVault();
         });
         actions.appendChild(btn);

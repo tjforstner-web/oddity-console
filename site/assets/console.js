@@ -242,6 +242,22 @@
       claim: claim, subject: subject, score: graded.score, band: graded.band,
       checks: graded.checks, filedAt: new Date().toISOString(), outcome: null
     };
+    /* ACI (2026-12-21): structural compounding learning. Plan first,
+       capture every investigation; policy-only, never alters the grade
+       or publishes. Failure here never blocks grading. */
+    try {
+      if (window.ApexACI) {
+        var aciStore = window.ApexACI.createStore(localStorage); aciStore.load();
+        var aciCtx = { claim: claim, subject: subject, sourceTier: input.source,
+          corroboration: input.corroboration, extraordinary: input.extraordinary,
+          flags: flags };
+        var aciPlan = window.ApexACI.plan(aciCtx, aciStore.state);
+        entry.aciAction = aciPlan.action;
+        aciStore.captureInvestigation({ id: entry.id, context: aciCtx,
+          action: aciPlan.action, score: graded.score,
+          appliedStrategyIds: aciPlan.appliedStrategyIds });
+      }
+    } catch (error) { /* ACI is advisory; grading proceeds on fixed policy */ }
     try {
       var vault = JSON.parse(localStorage.getItem(VAULT_KEY) || "[]");
       if (!Array.isArray(vault)) vault = [];
@@ -275,7 +291,7 @@
       return {
         results: [{
           title: "Intelligence verdict: " + entry.score + "/100 · " + entry.band,
-          summary: checkText + ". Filed to the local vault; mark the outcome when reality resolves it.",
+          summary: checkText + ". Filed to the local vault; mark the outcome when reality resolves it." + (entry.aciAction ? " ACI investigative action: " + entry.aciAction + "." : ""),
           date: new Date(entry.filedAt).toLocaleDateString("en-CA") + " · " + entry.subject,
           url: "intelligence/",
           linkLabel: "Open Oddity Intelligence"
