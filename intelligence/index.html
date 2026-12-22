@@ -17,6 +17,7 @@
   <script defer src="../assets/superstructure.js"></script>
   <script defer src="../assets/multiplication.js"></script>
   <script defer src="../assets/possibility.js"></script>
+  <script defer src="../assets/runtime.js"></script>
   <script defer src="../assets/intelligence.js"></script>
 </head>
 <body>
@@ -188,6 +189,62 @@
       </div>
       <p class="field-help">Possibility Engineering Laboratory (pel-v1): mines actual limitations of ApexVoidX's own grammars, proposes fundamentally different executable alternatives, benchmarks them against the existing implementation on held-out cases, and preserves any winner pending owner promotion — never auto-promoted, production code never self-modified. Mathematical possibility, computational demonstration and experimentally verified finding are kept distinct; mechanism benchmarked on synthetic problems only, not yet demonstrated on real resolved records, and not AGI/ASI.</p>
       <div id="pel-panel" aria-live="polite"><p class="field-help">Loading possibility laboratory…</p></div>
+    </section>
+
+    <section class="signal-group" aria-labelledby="ur-title">
+      <div class="signal-group-heading">
+        <h3 id="ur-title">Universal Runtime + ApexVoice — dual intelligence, owner-governed</h3>
+      </div>
+      <p class="field-help">Universal Runtime (ur-v1): the native core is always on; AI extensions are opt-in per provider/agent grant, tagged ai:&lt;provider&gt; against native work under one evidence standard. Five modes (native, assisted, hybrid, autonomous, private-offline); revocation is immediate and nothing is inherited between agents. ApexVoice is push-to-talk by default. Honest limits: browser speech recognition and remote text-to-speech voices may use a vendor cloud in some browsers, so in Native and Private Offline modes both are disabled unless a local engine/voice is declared; text-to-speech uses only voices this browser reports. Transcripts are drafts with provenance, never proof, retained only as the retention permission allows. Advisory only — never a score, confidence or publication change, and not AGI/ASI.</p>
+      <div id="ur-panel" aria-live="polite"><p class="field-help">Loading runtime…</p></div>
+      <div class="signal-form" id="ur-controls">
+        <label for="ur-mode">Mode</label>
+        <select id="ur-mode">
+          <option value="native" selected>Native (AI off)</option>
+          <option value="assisted">Assisted</option>
+          <option value="hybrid">Hybrid</option>
+          <option value="autonomous">Autonomous (requires AI actions grant)</option>
+          <option value="private-offline">Private Offline (no network, no cloud recognition)</option>
+        </select>
+        <label for="ur-provider">AI provider id (opt-in grant)</label>
+        <input id="ur-provider" type="text" maxlength="80" placeholder="e.g. prov-a">
+        <div class="signal-file-actions">
+          <button type="button" class="button button-secondary" id="ur-grant-provider">Grant provider</button>
+          <button type="button" class="button button-secondary" id="ur-revoke-provider">Revoke provider</button>
+        </div>
+        <label><input type="checkbox" id="ur-egress"> Data egress</label>
+        <label><input type="checkbox" id="ur-ai-actions"> AI actions</label>
+        <label><input type="checkbox" id="ur-ai-learning"> AI learning</label>
+        <label><input type="checkbox" id="ur-online-fallback"> Online fallback</label>
+        <label for="ur-retention">Audio retention</label>
+        <select id="ur-retention">
+          <option value="none" selected>None (ephemeral transcript)</option>
+          <option value="transcript">Transcript text only</option>
+          <option value="audio">Audio (explicit grant)</option>
+        </select>
+        <label for="ur-language">Voice language</label>
+        <select id="ur-language">
+          <option value="en-CA" selected>English (Canada)</option>
+          <option value="en-US">English (US)</option>
+          <option value="fr-CA">Français (Canada)</option>
+          <option value="fr-FR">Français (France)</option>
+          <option value="es-ES">Español</option>
+        </select>
+        <label for="ur-voice">Synthesis voice (voices this browser reports)</label>
+        <select id="ur-voice"><option value="">Browser default</option></select>
+        <label for="ur-rate">Speech rate</label>
+        <input id="ur-rate" type="range" min="0.5" max="2" step="0.1" value="1">
+        <label for="ur-pitch">Speech pitch</label>
+        <input id="ur-pitch" type="range" min="0" max="2" step="0.1" value="1">
+        <div class="signal-file-actions">
+          <button type="button" class="button button-primary" id="ur-ptt">Push to talk</button>
+          <button type="button" class="button button-secondary" id="ur-speak">Speak summary</button>
+          <button type="button" class="button button-secondary" id="ur-interrupt">Interrupt speech</button>
+          <button type="button" class="button button-secondary" id="ur-convert">Convert transcript to Draft investigation</button>
+        </div>
+        <p id="ur-voice-status" class="signal-storage-note" role="status" aria-live="polite">Voice idle.</p>
+        <p id="ur-transcript" class="signal-observation" aria-live="polite"></p>
+      </div>
     </section>
 
     <section class="intelligence-method" aria-labelledby="method-title">
