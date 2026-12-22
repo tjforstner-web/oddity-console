@@ -1,5 +1,5 @@
-name: ACI + HODE + ODI hash manifest
-# Enforces that canonical aci.js, hode.js and beyond-frontier.js in site/ and on
+name: ACI + HODE + ODI + ACS hash manifest
+# Enforces that canonical aci.js, hode.js, beyond-frontier.js and superstructure.js in site/ and on
 # gh-pages stay byte-identical to the pinned SHA256SUMS hashes.
 # The third copies (app-v2, outside this repo) are bound to the
 # same hashes by oddity-intelligence/oic-2026-12-22/check-hashes.sh.
@@ -8,25 +8,26 @@ on:
     - cron: "17 12 * * 1"
   workflow_dispatch:
   push:
-    paths: ["site/assets/aci.js", "site/assets/hode.js", "site/assets/beyond-frontier.js", "SHA256SUMS", ".github/workflows/aci-hash-manifest.yml"]
+    paths: ["site/assets/aci.js", "site/assets/hode.js", "site/assets/beyond-frontier.js", "site/assets/superstructure.js", "SHA256SUMS", ".github/workflows/aci-hash-manifest.yml"]
   pull_request:
-    paths: ["site/assets/aci.js", "site/assets/hode.js", "site/assets/beyond-frontier.js", "SHA256SUMS", ".github/workflows/aci-hash-manifest.yml"]
+    paths: ["site/assets/aci.js", "site/assets/hode.js", "site/assets/beyond-frontier.js", "site/assets/superstructure.js", "SHA256SUMS", ".github/workflows/aci-hash-manifest.yml"]
 jobs:
   aci-hash:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Verify site aci.js + hode.js + beyond-frontier.js against pinned manifest
+      - name: Verify site aci.js + hode.js + beyond-frontier.js + superstructure.js against pinned manifest
         run: sha256sum -c SHA256SUMS
       - uses: actions/checkout@v4
         with:
           ref: gh-pages
           path: gh-pages-check
-      - name: Verify gh-pages aci.js + hode.js + beyond-frontier.js byte-identical to site copies
+      - name: Verify gh-pages aci.js + hode.js + beyond-frontier.js + superstructure.js byte-identical to site copies
         run: |
           cmp site/assets/aci.js gh-pages-check/assets/aci.js
           cmp site/assets/hode.js gh-pages-check/assets/hode.js
           cmp site/assets/beyond-frontier.js gh-pages-check/assets/beyond-frontier.js
+          cmp site/assets/superstructure.js gh-pages-check/assets/superstructure.js
           while read -r pinned path; do
             actual=$(sha256sum "gh-pages-check/${path#site/}" | awk '{print $1}')
             test "$pinned" = "$actual"
