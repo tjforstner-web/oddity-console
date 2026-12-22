@@ -108,10 +108,12 @@
   }
 
   function allSignals() {
+    /* Published (trusted data file) records win: a local record with
+       a published ID must never shadow/override it in this browser
+       (thorough scan 2026-12-22; import already blocked this). */
     var byId = new Map();
-    publishedSignals.concat(localSignals).forEach(function (signal) {
-      byId.set(signal.id, signal);
-    });
+    localSignals.forEach(function (signal) { byId.set(signal.id, signal); });
+    publishedSignals.forEach(function (signal) { byId.set(signal.id, signal); });
     return Array.from(byId.values());
   }
 
@@ -327,7 +329,7 @@
     var objectUrl = URL.createObjectURL(blob);
     var link = document.createElement("a");
     link.href = objectUrl;
-    link.download = "intelligence-signals.json";
+    link.download = "intelligence-signals-LOCAL-EXPORT-review-before-publishing.json";
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -343,8 +345,14 @@
       throw new Error("Selected file is not valid JSON.");
     }
     if (!payload || (payload.schemaVersion !== 1 && payload.schemaVersion !== 2) ||
-        !Array.isArray(payload.signals) || !payload.signals.every(isValidSignal)) {
-      throw new Error("Expected an Oddity Intelligence JSON file (schema v1 or v2) with valid signals.");
+        !Array.isArray(payload.signals) || payload.signals.length > 1000 ||
+        !payload.signals.every(function (signal) {
+          return isValidSignal(signal) &&
+            signal.topic.length <= 500 && signal.observation.length <= 5000 &&
+            (signal.verdict === undefined || String(signal.verdict).length <= 2000) &&
+            (signal.tags === undefined || signal.tags.length <= 20);
+        })) {
+      throw new Error("Expected an Oddity Intelligence JSON file (schema v1 or v2) with at most 1000 valid, bounded signals.");
     }
     var existing = new Map(allSignals().map(function (signal) { return [signal.id, signal]; }));
     payload.signals.forEach(function (raw) {
@@ -415,7 +423,14 @@
     var container = document.getElementById("vault-results");
     var countEl = document.getElementById("vault-count");
     var calEl = document.getElementById("vault-calibration");
-    if (!container || !window.OddityLearning) return;
+    if (!container) return;
+    if (!window.OddityLearning) {
+      /* Panels must not stay stuck on Loading if learning.js failed;
+         they are independent modules (thorough scan 2026-12-22). */
+      if (countEl) countEl.textContent = "Vault unavailable (learning module failed to load).";
+      try { renderOic([], null); } catch (error) { /* advisory */ }
+      return;
+    }
     var entries = window.OddityLearning.vault();
     var cal = window.OddityLearning.calibration();
     countEl.textContent = entries.length + (entries.length === 1 ? " verdict" : " verdicts")
