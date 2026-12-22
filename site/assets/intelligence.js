@@ -532,7 +532,36 @@
   /* OIC status + higher-order discovery panels. Facts only: module
      presence, vault/calibration counts, last ACI event, storage
      failures. Unknown stays unknown; failures stay visible. */
+  /* Beyond-frontier ODI panel: blind spots + invented questions over
+     the vault record. Read-only advisory; failure never blocks. */
+  function renderOdi(entries) {
+    var el = document.getElementById("odi-panel");
+    if (!el) return;
+    if (!window.ApexODI) {
+      el.textContent = "ODI module failed to load — beyond-frontier discovery unavailable (grading and vault unaffected).";
+      return;
+    }
+    try {
+      var advice = window.ApexODI.advise({ records: entries });
+      el.textContent = "";
+      var worst = advice.blindSpots.filter(function (b) { return b.missingIn > 0; })
+        .slice(0, 4).map(function (b) {
+          return b.label + " missing in " + b.missingIn + "/" + b.of; }).join("; ");
+      el.appendChild(textElement("p", "signal-observation",
+        "Records read: " + advice.recordsRead + ". Blind spots: " +
+        (worst || "none above zero on current records") + ". " + advice.note));
+      advice.questions.slice(0, 5).forEach(function (q) {
+        el.appendChild(textElement("p", "signal-observation",
+          "[invented question · worth " + q.worth.toFixed(3) + "] " + q.question +
+          " Falsification: " + q.falsificationTest.wouldRefuteIf));
+      });
+    } catch (error) {
+      el.textContent = "ODI advisory unavailable: " + error.message;
+    }
+  }
+
   function renderOic(entries, cal) {
+    renderOdi(entries);
     var statusEl = document.getElementById("oic-status");
     var discEl = document.getElementById("oic-discovery");
     if (!statusEl || !discEl) return;
