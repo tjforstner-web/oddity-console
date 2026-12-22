@@ -1064,8 +1064,122 @@
       render();
     });
   });
+
+  /* Continuous Learning & Resilience (clr-v1). Fault-isolated:
+     any failure here leaves grading, vault and runtime intact.
+     The ledger persists per-browser; historical lessons seed
+     once, each session captures a real operation event, and
+     the acceptance demo is recomputed live, not asserted. */
+  function renderResilience() {
+    var el = document.getElementById("clr-panel");
+    if (!el) return;
+    if (!window.ApexResilience) {
+      el.textContent = "Resilience module failed to load — " +
+        "learning ledger unavailable (grading and vault unaffected).";
+      return;
+    }
+    try {
+      var clr = window.ApexResilience;
+      var ledger = clr.createLedger();
+      var KEY = "apexvoidx-clr-ledger-v1";
+      var PIN = "apexvoidx-clr-pin-v1";
+      var restored = false;
+      var quarantined = false;
+      try {
+        var raw = localStorage.getItem(KEY);
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          var pin = null;
+          try { pin = JSON.parse(localStorage.getItem(PIN)); }
+          catch (e) { pin = null; }
+          /* Cross-session anti-rollback: the separately pinned
+             head/length must not exceed or diverge from the
+             stored ledger. First-load trust is unverifiable
+             and is stated as such in the panel. */
+          if (pin && (parsed.length < pin.length ||
+              (parsed.length === pin.length &&
+               parsed.head !== pin.head) ||
+              (pin.length > 0 && Array.isArray(parsed.events) &&
+               (!parsed.events[pin.length - 1] ||
+                parsed.events[pin.length - 1].hash !== pin.head)) ||
+              (pin.lessonsDigest &&
+               parsed.lessonsDigest !== pin.lessonsDigest))) {
+            quarantined = true;
+          } else {
+            restored = ledger.importState(parsed).ok;
+            if (!restored) quarantined = true;
+          }
+          if (quarantined) {
+            /* Preserve the failed record; never overwrite it. */
+            try {
+              localStorage.setItem(KEY + "-quarantine", raw);
+            } catch (e) { /* quarantine best-effort */ }
+          }
+        }
+      } catch (e) { restored = false; quarantined = true; }
+      ledger.seedHistorical();
+      /* Capture at most one session event per day so the
+         ledger does not grow unboundedly per page load. */
+      var today = new Date().toISOString().slice(0, 10);
+      var alreadyToday = ledger._events().some(function (e) {
+        return e.title === "Intelligence page session" &&
+          String(e.at).slice(0, 10) === today;
+      });
+      if (!alreadyToday)
+        ledger.capture({ category: "operation",
+          title: "Intelligence page session",
+          detail: "Session captured by the live learning ledger; " +
+            "historical lessons retrieved and chain verified.",
+          component: "intelligence-page", tags: ["session"],
+          outcome: "neutral" });
+      var sup = clr.createSupervisor();
+      sup.register("evidence-core", { critical: true });
+      sup.register("learning-ledger", { critical: true });
+      var demo = clr.acceptanceDemo();
+      var backup = sup.verifiedBackup(ledger);
+      var st = ledger.status();
+      if (!quarantined) {
+        try {
+          var exported = ledger.exportState().state;
+          localStorage.setItem(KEY, JSON.stringify(exported));
+          localStorage.setItem(PIN, JSON.stringify(
+            { length: exported.length, head: exported.head,
+              lessonsDigest: exported.lessonsDigest }));
+        } catch (e) { /* storage full/blocked: panel still renders */ }
+      }
+      el.textContent = "";
+      el.appendChild(textElement("p", "signal-observation",
+        "Learning ledger " + (restored ? "restored" : "started") +
+        ": " + st.events + " persistent events, " + st.lessons +
+        " lessons (" + st.byStage.validated + " validated, " +
+        st.byStage.approved + " approved), chain " +
+        (st.chainValid ? "valid" : "INVALID") + ", head " +
+        st.head + "."));
+      el.appendChild(textElement("p", "signal-observation",
+        "Acceptance recomputed live: remembered " +
+        demo.rememberedDefects + " historical defects, weakness " +
+        "recognition " + (demo.recognizedWeakness ? "yes" : "no") +
+        ", measured improvement vs no-lesson control " +
+        (demo.measuredImprovement === null ? "none"
+          : demo.measuredImprovement.toFixed(3)) +
+        " (synthetic attack cases), module crash isolated " +
+        (demo.moduleCrashIsolated ? "yes" : "no") +
+        ", core continued " +
+        (demo.coreContinuedAfterCrash ? "yes" : "no") +
+        ", verified backup restore " +
+        (backup.ok && backup.verifiedRestore ? "yes" : "no") +
+        (quarantined ? ". Stored ledger failed verification: " +
+          "preserved under a quarantine key, not overwritten; " +
+          "showing a fresh seeded ledger." : "") + "."));
+    } catch (err) {
+      el.textContent = "Learning ledger error contained: " +
+        String(err && err.message || err) +
+        " (grading and vault unaffected).";
+    }
+  }
   bindVaultControls();
   bindRuntimeControls();
+  renderResilience();
   renderVault();
   loadSignals();
   /* Pure publication-gate functions, exposed for regression tests. */
