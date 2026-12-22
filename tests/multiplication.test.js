@@ -10,17 +10,20 @@ let n=0;function t(name,fn){fn();n++;console.log('ok',name)}
    single original variable is useless by construction. */
 function xorCases(prefix,count,fa,fb){
   const out=[];
+  const phase=(prefix.length+prefix.charCodeAt(0))%2;
   for(let i=0;i<count;i++){
-    const a=i%2,b=(i>>1)%2;
-    const f={};f[fa]=a;f[fb]=b;f.noise1=(i>>2)%2;f.noise2=(i*7)%3-1;
+    const a=(i+phase)%2,b=((i>>1)+phase)%2;
+    const f={};f[fa]=a;f[fb]=b;f.noise1=((i>>2)+phase)%2;f.noise2=((i*7)+phase)%3-1;
     out.push({id:prefix+'-'+i,features:f,label:a^b,baselinePrediction:a});
   }
   return out;
 }
 function productCases(prefix,count){
   const out=[];
+  const phase=(prefix.length+prefix.charCodeAt(0))%2;
   for(let i=0;i<count;i++){
-    const x=((i*37)%11)-5||1, y=((i*53)%13)-6||2;
+    const j=i+phase*17;
+    const x=((j*37)%11)-5||1, y=((j*53)%13)-6||2;
     out.push({id:prefix+'-'+i,features:{x,y,z:(i%3)-1},
       label:(x*y>0)?1:0,baselinePrediction:x>0?1:0});
   }
@@ -147,10 +150,14 @@ t('promotion gate: recomputed evidence + owner approval only',()=>{
     heldOutCases:held.slice(0,7)},true).promotable,false);
   assert.strictEqual(ime.promotionGate(g,{mintingCases:train,
     heldOutCases:held.map(({baselinePrediction,...c})=>c)},true).promotable,false);
-  /* cannot beat a perfect frozen baseline, however good the genome */
+  /* supplied baseline predictions are never trusted for the score:
+     a supplied "perfect" baseline is ignored and the baseline is
+     recomputed from minting cases (verifier fix) */
   const perfectHeld=held.map(c=>({...c,baselinePrediction:c.label}));
-  assert.strictEqual(ime.promotionGate(g,
-    {mintingCases:train,heldOutCases:perfectHeld},true).promotable,false);
+  const perfectGate=ime.promotionGate(g,
+    {mintingCases:train,heldOutCases:perfectHeld},true);
+  assert(perfectGate.measured.baselineAccuracy<1,
+    'baseline recomputed, supplied perfect baseline ignored');
   /* forged genome id / promoted status */
   assert.strictEqual(ime.promotionGate({...g,id:'genome-forged'},ev,true).promotable,false);
   assert.strictEqual(ime.promotionGate({...g,status:'promoted'},ev,true).promotable,false);
@@ -277,8 +284,8 @@ t('breakthrough graph: hypothetical unlocks nothing, validated scored',()=>{
   const heldIds=held.slice(0,16).map(c=>c.id);
   const r=ime.breakthroughGraph({breakthroughs:[
     {id:'rep',capabilityWeight:2,unlocks:['genome','lab'],
-     validation:{heldOutCases:held.slice(0,16).map(c=>({...c,candidatePrediction:c.label})),
-       mintingCaseIds:train.slice(0,8).map(c=>c.id),n:16}},
+     validation:{genome:ime.makeGenome({operators:['identity','xor','product']}),
+       mintingCases:train,heldOutCases:held.slice(0,16),n:16}},
     {id:'genome',unlocks:['lab']},
     {id:'lab',unlocks:[]},
     {id:'hype',unlocks:['rep','genome','lab'],
@@ -347,6 +354,88 @@ t('recordPerformance recomputes; asserted result never stamped',()=>{
   assert.strictEqual(ime.promotionGate(identityOnly,
     {mintingCases:train,heldOutCases:held},true).promotable,false,
     'existing method alone cannot promote as a genome');
+});
+
+
+t('VERIFIER regressions: baseline/content/cherry/forgery/rollback/capacity/perf',()=>{
+  const g=ime.makeGenome({operators:['identity','xor','product']});
+  /* manipulated all-wrong supplied baseline cannot inflate measured baseline */
+  const manip=ime.promotionGate(g,{mintingCases:train,
+    heldOutCases:held.map(c=>({...c,baselinePrediction:1-c.label}))},true);
+  assert(manip.measured.baselineAccuracy>0.4&&manip.measured.baselineAccuracy<0.75,
+    'measured baseline recomputed, not supplied: '+manip.measured.baselineAccuracy);
+  /* adequate existing representation + manipulated baseline cannot promote */
+  const adeqTrain=train.map(c=>({...c,label:c.features.a,baselinePrediction:c.features.a}));
+  const adeqHeld=held.map(c=>({...c,label:c.features.a,baselinePrediction:1-c.features.a}));
+  assert.strictEqual(ime.promotionGate(g,{mintingCases:adeqTrain,heldOutCases:adeqHeld},true).promotable,false);
+  /* relabelled exact copy of minting as held-out refused */
+  const relabelled=train.map((c,i)=>({...c,id:'fresh-'+i}));
+  assert.strictEqual(ime.promotionGate(g,{mintingCases:train,heldOutCases:relabelled},true).promotable,false);
+  assert.strictEqual(ime.realityCompile({trainCases:train,heldOutCases:relabelled}).validated,false);
+  /* duplicate-content held-out (8 copies, distinct ids) refused */
+  const one=held.find(c=>c.baselinePrediction!==c.label);
+  const dupHeld=Array.from({length:8},(_,i)=>({...one,id:'dup-'+i,features:{...one.features}}));
+  assert.strictEqual(ime.promotionGate(g,{mintingCases:train,heldOutCases:dupHeld},true).promotable,false);
+  /* cherry-dropping failures by invalidating them refused */
+  const cherry=held.map((c,i)=>i<20?{...c,label:1-c.label,features:{...c.features,a:'x'}}:c);
+  assert.strictEqual(ime.realityCompile({trainCases:train,heldOutCases:cherry}).validated,false);
+  assert.strictEqual(ime.promotionGate(g,{mintingCases:train,heldOutCases:cherry},true).promotable,false);
+  /* breakthrough: candidatePrediction=label with no bound method does not validate */
+  const forged=ime.breakthroughGraph({breakthroughs:[
+    {id:'x',unlocks:['y'],validation:{mintingCaseIds:['m1'],n:16,
+      heldOutCases:held.slice(0,16).map(c=>({...c,candidatePrediction:c.label,baselinePrediction:1-c.label}))}},
+    {id:'y',unlocks:[]}]});
+  assert.strictEqual(forged.breakthroughs.find(b=>b.id==='x').validated,false);
+  assert.strictEqual(forged.breakthroughs.find(b=>b.id==='x').unlockScore,0);
+  /* lab: identity-only prototype + manipulated baseline cannot win */
+  const weak=ime.makeGenome({operators:['identity']});
+  const lab=ime.singularityLab({limitation:{metric:'acc'},prototypes:[weak],
+    unseenTrainCases:train,unseenHeldOutCases:held.map(c=>({...c,baselinePrediction:1-c.label}))});
+  assert.strictEqual(lab.architectureAdequate,false);
+  /* candidate knowledge: from==to and duplicate observations inconclusive */
+  assert.strictEqual(ime.testCandidateKnowledge({from:'x',to:'x'},
+    Array.from({length:10},(_,i)=>({x:i}))).status,'inconclusive');
+  assert.strictEqual(ime.testCandidateKnowledge({from:'x',to:'y'},
+    Array.from({length:8},(_,i)=>({x:i%2,y:i%2}))).status,'inconclusive');
+  /* causal: mechanism predicting nothing observed cannot survive */
+  const causal=ime.causalReconstruction({mechanisms:[
+    {id:'m1',predictions:{x:1}},{id:'m2',predictions:{y:0}}],
+    observedInterventions:{x:0}});
+  assert.strictEqual(causal.survivors.length,0);
+  /* observatory: duplicated assumption in one model is not shared-by-all */
+  const obs=ime.unknownUnknownObservatory({models:[
+    {assumptions:['linear','linear'],variables:['a']},
+    {assumptions:[],variables:['b']}]});
+  assert.strictEqual(obs.sharedAssumptions.length,0);
+  /* memory load() rollback refused, current records kept */
+  const store={v:null,getItem(){return this.v;},setItem(k,v){this.v=v;}};
+  const m=ime.createMemory(store);
+  m.append('genome','a',{n:1});const snap=store.v;m.append('genome','b',{n:2});
+  store.v=snap;
+  assert.strictEqual(m.load().loaded,0);
+  assert.strictEqual(m.all().length,2);
+  /* cycle at memory capacity and circular input fail closed, never throw */
+  const full=ime.createMemory(null);
+  for(let i=0;i<5000;i++)full.append('cycle','x',{i});
+  const capped=ime.multiplicationCycle({budget:50,trainCases:train,heldOutCases:held},{},full);
+  assert.strictEqual(capped.ok,true);
+  assert(capped.memoryError,'capacity error recorded in trace');
+  const circ={budget:10};circ.self=circ;
+  assert.strictEqual(ime.multiplicationCycle(circ,{},null).abstain,true);
+  const circ2={records:[]};circ2.self=circ2;
+  assert.strictEqual(ime.advise(circ2).ok,true);
+  /* owner-approval spoof types */
+  for(const v of [1,'true',new Boolean(true),[true]])
+    assert.strictEqual(ime.promotionGate(g,{mintingCases:train,heldOutCases:held},v).promotable,false);
+  /* search performance/cap: 32 features completes, truncation disclosed */
+  const many=[];for(let i=0;i<100;i++){const f={};
+    for(let j=0;j<32;j++)f['f'+j]=(i>>(j%5))%2;
+    many.push({id:'c'+i,features:f,label:f.f0^f.f1});}
+  const t0=Date.now();
+  const perf=ime.realityCompile({trainCases:many,heldOutCases:[]});
+  assert(Date.now()-t0<5000,'search must not hang');
+  assert.strictEqual(perf.searchTruncated,true);
+  assert.strictEqual(perf.winner.op,'xor');
 });
 
 console.log(n+'/'+n+' multiplication tests pass');
