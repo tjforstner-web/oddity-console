@@ -300,15 +300,43 @@ test("odi: promotion gate — no held-out evidence, no promotion", () => {
     { heldOut: true, n: 20, beatsBaseline: true, caseIds: ["m1", "h2"] });
   assert.strictEqual(overlap.status, "candidate");
   assert.ok(overlap.promotion.reasons.join(" ").includes("overlap"));
+  // Asserted n contradicting recorded ids does not promote (verifier
+  // probe 2026-12-22: n=999 with one case id previously promoted).
+  const H8 = ["h1", "h2", "h3", "h4", "h5", "h6", "h7", "h8"];
+  assert.strictEqual(odi.promote(skill,
+    { heldOut: true, n: 999, beatsBaseline: true, heldOutScore: 0.9,
+      baselineScore: 0.5, caseIds: ["h1"] }).status, "candidate");
+  assert.strictEqual(odi.promote(skill,
+    { heldOut: true, n: 8, beatsBaseline: true, heldOutScore: 0.9,
+      baselineScore: 0.5, caseIds: Array(8).fill("h1") }).status, "candidate",
+    "duplicate case ids do not count toward n");
+  assert.strictEqual(odi.promote(skill,
+    { heldOut: true, n: 8, beatsBaseline: true, caseIds: H8 }).status,
+    "candidate", "scores must be recorded, not just asserted");
+  assert.strictEqual(odi.promote(skill,
+    { heldOut: true, n: 8, beatsBaseline: true, heldOutScore: 0.4,
+      baselineScore: 0.5, caseIds: H8 }).status, "candidate",
+    "recorded held-out score must beat recorded baseline score");
+  assert.strictEqual(odi.promote(
+    { id: "skill:y", status: "candidate" },
+    { heldOut: true, n: 8, beatsBaseline: true, heldOutScore: 0.9,
+      baselineScore: 0.5, caseIds: H8 }).status, "candidate",
+    "no minting ids recorded: disjointness unprovable, no promotion");
   const ok = odi.promote(skill,
-    { heldOut: true, n: 20, beatsBaseline: true,
-      caseIds: ["h1", "h2", "h3"] });
+    { heldOut: true, n: 8, beatsBaseline: true, heldOutScore: 0.9,
+      baselineScore: 0.5, caseIds: H8 });
   assert.strictEqual(ok.status, "promoted");
-  // Skills mined from traces start as candidates, always.
-  const traces = Array.from({ length: 3 }, () =>
-    ({ actions: ["seek-counter", "check-independence", "grade"], success: true }));
+  // Skills mined from traces start as candidates, always; minting trace
+  // ids are recorded so disjointness can be proven at promotion time.
+  const traces = Array.from({ length: 3 }, (_, i) =>
+    ({ id: "t" + i, actions: ["seek-counter", "check-independence", "grade"],
+      success: true }));
   const { skills } = odi.expandSkills(traces);
   assert.ok(skills.length >= 1 && skills.every((s) => s.status === "candidate"));
+  assert.deepStrictEqual(skills[0].mintedFromIds, ["t0", "t1", "t2"]);
+  assert.strictEqual(odi.promote(skills[0],
+    { heldOut: true, n: 8, beatsBaseline: true, heldOutScore: 0.9,
+      baselineScore: 0.5, caseIds: H8 }).status, "promoted");
 });
 
 test("odi: memory chain verifies; tampered import refused fail-closed", () => {
