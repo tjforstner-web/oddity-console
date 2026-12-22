@@ -269,8 +269,7 @@
       pinnedHead = { length: events.length, head: head() };
       pinnedLessons = Object.create(null);
       Object.keys(lessons).forEach(function (id) {
-        pinnedLessons[id] = hash(stable([lessons[id].title,
-          lessons[id].rootCause, lessons[id].prevention]));
+        pinnedLessons[id] = hash(stable(lessons[id]));
       });
     }
     function head() {
@@ -307,7 +306,14 @@
             r.tags.some(function (x) { return typeof x !== "string"; }) ||
             r.title.length > 300 || r.detail.length > 2000 ||
             r.component.length > 120 || r.tags.length > 24 ||
+            !r.title.trim() || !r.detail.trim() ||
+            !r.component.trim() ||
+            r.tags.some(function (x) {
+              return !x.trim() || x.length > 120 ||
+                x !== x.trim(); }) ||
             typeof r.at !== "string" || r.at.length > 40 ||
+            !isFinite(Date.parse(r.at)) ||
+            Date.parse(r.at) > Date.now() + 86400000 ||
             ["success", "failure", "near-failure", "neutral"]
               .indexOf(r.outcome) < 0 ||
             !optField(r.rootCause, 1000) ||
@@ -399,7 +405,9 @@
           var validVal = shapeValidValidation(l.validation);
           var hist = HISTORICAL.filter(function (h) {
             return h.id === id && h.prevention === l.prevention &&
-              h.evidenceRef === l.evidenceRef;
+              h.evidenceRef === l.evidenceRef &&
+              h.title === l.title && h.rootCause === l.rootCause &&
+              h.correction === l.correction;
           })[0];
           if (stage === "approved" || stage === "validated")
             stage = "proposed";
@@ -431,7 +439,9 @@
               l.attempts >= 0 ? l.attempts : 0,
             usedCaseIds: Array.isArray(l.usedCaseIds)
               ? l.usedCaseIds.filter(function (x) {
-                  return str(x, 120); }).slice(-2000) : [],
+                  return str(x, 120); })
+                  .map(function (x) { return x.trim(); })
+                  .slice(-2000) : [],
             applications: apps };
         });
         /* Negative evidence cannot be dropped or rewritten
@@ -439,11 +449,18 @@
         if (pinnedLessons) {
           var dropped = Object.keys(pinnedLessons).filter(
             function (id) {
-              return !cleanLessons[id] ||
-                hash(stable([cleanLessons[id].title,
-                  cleanLessons[id].rootCause,
-                  cleanLessons[id].prevention])) !==
-                  pinnedLessons[id];
+              if (!cleanLessons[id]) return true;
+              var merged = clone(cleanLessons[id]);
+              merged.attempts = Math.max(merged.attempts || 0,
+                (lessons[id] && lessons[id].attempts) || 0);
+              merged.usedCaseIds = Array.from(new Set(
+                (merged.usedCaseIds || []).concat(
+                  (lessons[id] && lessons[id].usedCaseIds) || [])));
+              cleanLessons[id] = merged;
+              return hash(stable(merged)) !== pinnedLessons[id] &&
+                hash(stable(Object.assign({}, merged,
+                  { stage: lessons[id] ? lessons[id].stage
+                      : merged.stage }))) !== pinnedLessons[id];
             });
           if (dropped.length)
             return refuse("import drops or rewrites pinned " +

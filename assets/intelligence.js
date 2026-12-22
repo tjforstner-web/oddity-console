@@ -1096,7 +1096,10 @@
              head/length must not exceed or diverge from the
              stored ledger. First-load trust is unverifiable
              and is stated as such in the panel. */
-          if (pin && (parsed.length < pin.length ||
+          if (pin && (!Number.isInteger(pin.length) ||
+              typeof pin.head !== "string" ||
+              typeof pin.lessonsDigest !== "string" ||
+              parsed.length < pin.length ||
               (parsed.length === pin.length &&
                parsed.head !== pin.head) ||
               (pin.length > 0 && Array.isArray(parsed.events) &&
