@@ -1670,6 +1670,193 @@
         "or archive proposed/unused lessons; nothing is " +
         "auto-promoted or auto-deleted." });
   }
+
+  /* Final strategic layer (2026-12-22), existing module:
+     causal memory, intelligence health score, knowledge
+     self-challenge, canonical record with rebuildable
+     derived indexes, compounding test, limitation discovery.
+     Stop building bigger; prove capable/independent/reliable. */
+
+  /* Causal memory first-class: cause -> effect links over
+     recorded events/lessons, queryable both directions.
+     Correlation is labelled; causation requires a recorded
+     intervention or validated lesson, never asserted. */
+  function causalMemory(ledger) {
+    if (!ledger || typeof ledger._events !== "function")
+      return refuse("causal memory requires a ledger");
+    var links = [];
+    ledger._events().forEach(function (e) {
+      if (!isObj(e)) return;
+      if (e.rootCause)
+        links.push({ cause: e.rootCause, effect: e.title,
+          component: e.component, outcome: e.outcome,
+          correction: e.correction, prevention: e.prevention,
+          evidenceClass: e.correction
+            ? "recorded-intervention" : "recorded-association" });
+    });
+    return advisory({ links: links,
+      note: "Recorded association is not causation; only a " +
+        "recorded intervention/correction upgrades the class." });
+  }
+
+  /* Intelligence health score: dimensions kept separate,
+     each with sample size and uncertainty; no dimension
+     hides another's failure behind a composite. */
+  function intelligenceHealth(input) {
+    var raw = clone(input);
+    if (!isObj(raw) || !isObj(raw.dimensions))
+      return refuse("health requires dimension measurements");
+    var names = ["accuracy", "learning", "evidence", "research",
+      "security", "offline", "efficiency"];
+    var out = {}, weakest = null;
+    for (var i = 0; i < names.length; i++) {
+      var d = raw.dimensions[names[i]];
+      if (!isObj(d) || typeof d.score !== "number" ||
+          !isFinite(d.score) || d.score < 0 || d.score > 1 ||
+          !Number.isInteger(d.sample) || d.sample < 0)
+        return refuse("dimension " + names[i] +
+          " requires score in [0,1] and integer sample");
+      var uncertainty = d.sample === 0 ? 1
+        : Math.min(1, 1.96 * Math.sqrt(
+            d.score * (1 - d.score) / d.sample));
+      out[names[i]] = { score: d.score, sample: d.sample,
+        uncertainty: uncertainty,
+        evidence: d.sample === 0 ? "insufficient evidence"
+          : (d.synthetic === true ? "synthetic" : "measured") };
+      if (!weakest || d.score < out[weakest].score)
+        weakest = names[i];
+    }
+    return advisory({ dimensions: out, weakest: weakest,
+      composite: null,
+      note: "No composite: a strong dimension never hides a " +
+        "failing one. Sample and uncertainty travel with " +
+        "every score; synthetic stays labelled." });
+  }
+
+  /* Knowledge challenges itself: revise a lesson/conclusion
+     only with recorded reason and new evidence; the change
+     of mind and why are preserved, never overwritten. */
+  function reviseKnowledge(ledger, input) {
+    var raw = clone(input);
+    if (!ledger || typeof ledger.capture !== "function" ||
+        !isObj(raw) || !str(raw.subject, 300) ||
+        !str(raw.previous, 1000) || !str(raw.revised, 1000) ||
+        !str(raw.why, 1000) || !str(raw.evidenceRef, 300))
+      return refuse("revision requires subject, previous, " +
+        "revised, why and evidenceRef; changing mind without " +
+        "a recorded reason is refused");
+    if (raw.previous.trim() === raw.revised.trim())
+      return refuse("revision identical to previous position");
+    var captured = ledger.capture({ category: "user-correction",
+      title: "Knowledge revised: " + raw.subject,
+      detail: "Previous: " + raw.previous + " Revised: " +
+        raw.revised + " Why: " + raw.why,
+      component: str(raw.component, 120) || "knowledge",
+      tags: ["revision", "self-challenge"], outcome: "neutral",
+      evidenceRef: raw.evidenceRef });
+    return advisory({ revised: captured.ok,
+      event: captured.event || null,
+      note: "Previous position preserved in the record; " +
+        "the change and its reason are the evidence." });
+  }
+
+  /* Long-lifetime canonical record: events are canonical;
+     every derived index is rebuildable from them alone and
+     rebuild is verified against the live status. */
+  function rebuildIndexes(ledger) {
+    if (!ledger || typeof ledger._events !== "function")
+      return refuse("rebuild requires a ledger");
+    var events = ledger._events();
+    var byCategory = Object.create(null);
+    var byComponent = Object.create(null);
+    var failures = 0;
+    events.forEach(function (e) {
+      if (!isObj(e)) return;
+      byCategory[e.category] = (byCategory[e.category] || 0) + 1;
+      byComponent[e.component] =
+        (byComponent[e.component] || 0) + 1;
+      if (e.outcome === "failure") failures++;
+    });
+    var st = ledger.status();
+    return advisory({ rebuilt: { byCategory: byCategory,
+        byComponent: byComponent, failures: failures,
+        events: events.length },
+      matchesLive: st.events === events.length &&
+        JSON.stringify(st.byCategory) ===
+          JSON.stringify(byCategory),
+      note: "Canonical record is the event chain; indexes " +
+        "are derived and disposable." });
+  }
+
+  /* Compounding test: repeated, unseen, control, no-learning
+     and longitudinal restart/update arms, recomputed from
+     raw cases. Synthetic unless real cases are supplied and
+     labelled; improvement must beat BOTH controls. */
+  function compoundingTest(input) {
+    var raw = clone(input);
+    if (!isObj(raw)) return refuse("compounding test input required");
+    var arms = ["repeated", "unseen", "control", "noLearning",
+      "longitudinal"];
+    var rates = {};
+    for (var i = 0; i < arms.length; i++) {
+      var list = raw[arms[i]];
+      if (!Array.isArray(list) || list.length < 8 ||
+          list.length > 10000)
+        return refuse("arm " + arms[i] +
+          " requires >=8 raw cases");
+      var ids = Object.create(null), wins = 0;
+      for (var j = 0; j < list.length; j++) {
+        var c = list[j];
+        if (!isObj(c) || !str(c.caseId, 120) ||
+            typeof c.success !== "boolean")
+          return refuse("arm " + arms[i] + " cases invalid");
+        var cid = c.caseId.trim();
+        if (ids[cid]) return refuse("duplicate case id in " +
+          arms[i]);
+        ids[cid] = true;
+        if (c.success === true) wins++;
+      }
+      rates[arms[i]] = wins / list.length;
+    }
+    var compounding = rates.unseen > rates.control &&
+      rates.unseen > rates.noLearning &&
+      rates.longitudinal >= rates.unseen - 0.05;
+    return advisory({ rates: rates, compounding: compounding,
+      evidenceClass: raw.realRecords === true
+        ? "caller-supplied real records" : "synthetic",
+      note: "Compounding requires unseen transfer beating " +
+        "both controls and surviving longitudinal restart/" +
+        "update; repeated-task gains alone are memorization." });
+  }
+
+  /* Discover own limitations; propose isolated experiments.
+     Proposals never auto-run in production. */
+  function discoverLimitations(ledger, supervisor) {
+    var limits = [];
+    var loop = ledger ? verifyLearningLoop(ledger) : null;
+    if (loop && loop.alerts)
+      loop.alerts.forEach(function (a) {
+        limits.push({ limitation: a,
+          experiment: "Isolated: reproduce the alert condition " +
+            "in a sandbox ledger, fix, re-verify loop healthy " +
+            "before any production change." });
+      });
+    var risks = anticipateFailures(ledger, supervisor);
+    if (risks.ok) risks.risks.forEach(function (r) {
+      limits.push({ limitation: r.risk,
+        experiment: "Isolated: " + r.prevention });
+    });
+    var stale = ledger ? staleKnowledge(ledger) : null;
+    if (stale && stale.stale.length)
+      limits.push({ limitation: stale.stale.length +
+          " knowledge items past review age",
+        experiment: "Isolated: re-validate stale lessons " +
+          "against current evidence; retire or renew." });
+    return advisory({ limitations: limits,
+      note: "Experiments are proposals for isolated testing; " +
+        "promotion requires measured improvement and owner " +
+        "authorization." });
+  }
   function advise() {
     return advisory({ component: "continuous-learning-resilience",
       version: SPEC.version, categories: CATEGORIES.slice(),
@@ -1692,6 +1879,12 @@
     benchmarkAlternatives: benchmarkAlternatives,
     assessCapability: assessCapability,
     precheck: precheck, reviewDue: reviewDue,
+    causalMemory: causalMemory,
+    intelligenceHealth: intelligenceHealth,
+    reviseKnowledge: reviseKnowledge,
+    rebuildIndexes: rebuildIndexes,
+    compoundingTest: compoundingTest,
+    discoverLimitations: discoverLimitations,
     hash: hash, stableStringify: stable };
   root.ApexResilience = api;
   if (typeof module !== "undefined" && module.exports)
