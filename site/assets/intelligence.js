@@ -575,9 +575,30 @@
     } catch (error) { el.textContent = "ACS advisory unavailable: " + error.message; }
   }
 
+  function renderIme(entries) {
+    var el = document.getElementById("ime-panel");
+    if (!el) return;
+    if (!window.ApexIME) { el.textContent = "IME module failed to load — multiplication engine unavailable (grading and vault unaffected)."; return; }
+    try {
+      var advice = window.ApexIME.advise({ records: entries });
+      el.textContent = "";
+      el.appendChild(textElement("p", "signal-observation",
+        "Roles: " + advice.roles.join(", ") + ". Horizons: " + advice.horizons.join(", ") +
+        ". Records read: " + advice.recordsRead +
+        ". Systematically excluded evidence: " +
+        (advice.excludedEvidence.map(function (e) { return e.evidenceType; }).join(", ") || "none") +
+        ". " + advice.note));
+      advice.possibilities.slice(0, 3).forEach(function (p) {
+        el.appendChild(textElement("p", "signal-observation",
+          "[hypothetical possibility] " + p.possibility));
+      });
+    } catch (error) { el.textContent = "IME advisory unavailable: " + error.message; }
+  }
+
   function renderOic(entries, cal) {
     renderOdi(entries);
     renderAcs(entries);
+    renderIme(entries);
     var statusEl = document.getElementById("oic-status");
     var discEl = document.getElementById("oic-discovery");
     if (!statusEl || !discEl) return;
