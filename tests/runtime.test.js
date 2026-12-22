@@ -1,0 +1,739 @@
+const assert = require('assert');
+const rt = require('../site/assets/runtime.js');
+let n = 0;
+const pending = [];
+function t(name, fn) {
+  const r = fn();
+  if (r && typeof r.then === 'function') {
+    pending.push(r.then(() => { n++; console.log('ok', name); }));
+  } else { n++; console.log('ok', name); }
+}
+function deepFreeze(o) {
+  if (o && typeof o === 'object') {
+    Object.values(o).forEach(deepFreeze);
+    Object.freeze(o);
+  }
+  return o;
+}
+function assistedWithProvider() {
+  let p = rt.defaultPermissions();
+  p = rt.setMode(p, 'assisted').state;
+  p = rt.grant(p, { kind: 'provider', provider: 'prov-a' }).state;
+  return p;
+}
+
+t('SPEC: advisory, dual intelligence, five modes, defaults AI off', () => {
+  assert.strictEqual(rt.SPEC.version, 'ur-v1');
+  assert.strictEqual(rt.SPEC.scoreEffect, 'none');
+  assert.strictEqual(rt.SPEC.confidenceEffect, 'none');
+  assert.strictEqual(rt.SPEC.publicationEffect, 'none');
+  assert.deepStrictEqual([...rt.SPEC.modes],
+    ['native', 'assisted', 'hybrid', 'autonomous', 'private-offline']);
+  assert.ok(rt.SPEC.nativeCapabilities.length >= 8);
+  assert.strictEqual(rt.SPEC.aiOptInOnly, true);
+  const p = rt.defaultPermissions();
+  assert.strictEqual(p.mode, 'native');
+  assert.deepStrictEqual(p.providers, []);
+  assert.strictEqual(p.dataEgress, false);
+  assert.strictEqual(p.audioRetention, 'none');
+});
+
+t('ACCEPTANCE disable AI: native core ops still work', () => {
+  const p = rt.defaultPermissions(); // native, all AI off
+  assert.strictEqual(rt.authorize(p, { action: 'native-op' }).allowed, true);
+  assert.strictEqual(rt.authorize(p, { action: 'ai-call', provider: 'prov-a' }).allowed, false);
+  const conv = rt.convertSpoken({ text: 'Investigate the harbour signal' });
+  assert.strictEqual(conv.ok, true);
+  assert.strictEqual(conv.record.kind, 'investigation');
+  const m = rt.createMission({ id: 'm-native', title: 'Native mission' });
+  assert.strictEqual(m.update({ notes: 'offline note' }).ok, true);
+  const tag = rt.tagContribution({ source: 'native', text: 'native finding',
+    evidenceIds: ['ev-1'], memoryIds: ['mem-1'], permissionId: 'native-core',
+    provenanceId: 'prov-1' });
+  assert.strictEqual(tag.ok, true);
+  assert.strictEqual(tag.contribution.origin, 'native-core');
+});
+
+t('contributions distinguishable; untagged/unknown/missing ids rejected', () => {
+  const ai = rt.tagContribution({ source: 'ai:prov-a', text: 'ai draft',
+    evidenceIds: ['ev-1'], memoryIds: ['mem-1'], permissionId: 'perm-1',
+    provenanceId: 'prov-2', score: 99, verified: true });
+  assert.strictEqual(ai.ok, true);
+  assert.strictEqual(ai.contribution.origin, 'ai-extension');
+  assert.strictEqual(ai.contribution.provider, 'prov-a');
+  assert.strictEqual(ai.contribution.isProof, false);
+  assert.strictEqual(ai.contribution.score, undefined);
+  assert.strictEqual(ai.contribution.verified, false);
+  assert.strictEqual(rt.tagContribution({ text: 'x', evidenceIds: ['e'],
+    memoryIds: ['m'], permissionId: 'p', provenanceId: 'q' }).ok, false);
+  assert.strictEqual(rt.tagContribution({ source: 'ai:', text: 'x',
+    evidenceIds: ['e'], memoryIds: ['m'], permissionId: 'p',
+    provenanceId: 'q' }).ok, false);
+  assert.strictEqual(rt.tagContribution({ source: 'mystery', text: 'x',
+    evidenceIds: ['e'], memoryIds: ['m'], permissionId: 'p',
+    provenanceId: 'q' }).ok, false);
+  assert.strictEqual(rt.tagContribution({ source: 'native', text: 'x',
+    memoryIds: ['m'], permissionId: 'p', provenanceId: 'q' }).ok, false);
+  assert.strictEqual(rt.tagContribution({ source: 'native', text: 'x',
+    evidenceIds: ['e'], permissionId: 'p', provenanceId: 'q' }).ok, false);
+});
+
+t('permission spoof refused: truthy strings/1/objects never grant', () => {
+  const p = rt.defaultPermissions();
+  ['yes', 1, {}, 'true'].forEach(v => {
+    assert.strictEqual(rt.grant(p, { kind: 'dataEgress', value: v }).ok, false);
+  });
+  assert.strictEqual(rt.grant(p, { kind: 'dataEgress', value: true }).ok, true);
+  assert.strictEqual(rt.grant(p, { kind: 'nonsense' }).ok, false);
+  assert.strictEqual(rt.setMode(p, 'turbo').ok, false);
+  /* Hand-crafted spoofed state fails closed everywhere. */
+  const spoof = { ...rt.defaultPermissions(), mode: 'assisted',
+    providers: ['prov-a'], dataEgress: 'yes' };
+  assert.strictEqual(rt.authorize(spoof,
+    { action: 'ai-call', provider: 'prov-a' }).allowed, false);
+  const spoof2 = { ...rt.defaultPermissions(),
+    memoryRead: { vault: 'yes' } };
+  assert.strictEqual(rt.authorize(spoof2,
+    { action: 'memory-read', store: 'vault' }).allowed, false);
+  assert.strictEqual(rt.authorize(p, { action: 'launch-missiles' }).allowed, false);
+});
+
+t('revoke immediate; provider revoke kills agents; no inheritance', () => {
+  let p = assistedWithProvider();
+  p = rt.grant(p, { kind: 'agent', agent: 'agent-1', provider: 'prov-a',
+    permissions: { aiCall: true, memoryRead: ['vault'] } }).state;
+  p = rt.grant(p, { kind: 'agent', agent: 'agent-2', provider: 'prov-a',
+    permissions: {} }).state;
+  assert.strictEqual(rt.authorize(p, { action: 'ai-call',
+    provider: 'prov-a', agent: 'agent-1' }).allowed, true);
+  /* agent-2 inherits nothing from agent-1 or the provider grant. */
+  assert.strictEqual(rt.authorize(p, { action: 'ai-call',
+    provider: 'prov-a', agent: 'agent-2' }).allowed, false);
+  assert.strictEqual(rt.authorize(p, { action: 'memory-read',
+    store: 'vault', agent: 'agent-2' }).allowed, false);
+  assert.strictEqual(rt.authorize(p, { action: 'memory-read',
+    store: 'vault', agent: 'agent-1' }).allowed, true);
+  /* Unknown agent inherits nothing either. */
+  assert.strictEqual(rt.authorize(p, { action: 'ai-call',
+    provider: 'prov-a', agent: 'ghost' }).allowed, false);
+  const revoked = rt.revoke(p, { kind: 'provider', provider: 'prov-a' });
+  assert.deepStrictEqual(revoked.killedAgents.sort(), ['agent-1', 'agent-2']);
+  assert.strictEqual(rt.authorize(revoked.state, { action: 'ai-call',
+    provider: 'prov-a', agent: 'agent-1' }).allowed, false);
+  assert.deepStrictEqual(Object.keys(revoked.state.agents), []);
+});
+
+t('unauthorized memory denied; store grants are granular', () => {
+  let p = rt.defaultPermissions();
+  assert.strictEqual(rt.authorize(p,
+    { action: 'memory-read', store: 'vault' }).allowed, false);
+  assert.strictEqual(rt.authorize(p,
+    { action: 'memory-write', store: 'vault' }).allowed, false);
+  p = rt.grant(p, { kind: 'memoryRead', store: 'vault' }).state;
+  assert.strictEqual(rt.authorize(p,
+    { action: 'memory-read', store: 'vault' }).allowed, true);
+  assert.strictEqual(rt.authorize(p,
+    { action: 'memory-write', store: 'vault' }).allowed, false);
+  assert.strictEqual(rt.authorize(p,
+    { action: 'memory-read', store: 'other' }).allowed, false);
+  p = rt.revoke(p, { kind: 'memoryRead', store: 'vault' }).state;
+  assert.strictEqual(rt.authorize(p,
+    { action: 'memory-read', store: 'vault' }).allowed, false);
+});
+
+t('mode transitions: autonomous needs aiActions; assisted cannot act', () => {
+  let p = assistedWithProvider();
+  assert.strictEqual(rt.setMode(p, 'autonomous').ok, false);
+  p = rt.grant(p, { kind: 'agent', agent: 'agent-1', provider: 'prov-a',
+    permissions: { aiCall: true, actions: true } }).state;
+  p = rt.grant(p, { kind: 'aiActions' }).state;
+  assert.strictEqual(rt.authorize(p, { action: 'agent-action',
+    provider: 'prov-a', agent: 'agent-1' }).allowed, false); // assisted
+  const auto = rt.setMode(p, 'autonomous');
+  assert.strictEqual(auto.ok, true);
+  assert.strictEqual(rt.authorize(auto.state, { action: 'agent-action',
+    provider: 'prov-a', agent: 'agent-1' }).allowed, true);
+  const native = rt.setMode(auto.state, 'native');
+  assert.strictEqual(rt.authorize(native.state, { action: 'ai-call',
+    provider: 'prov-a' }).allowed, false);
+  assert.strictEqual(rt.authorize(native.state,
+    { action: 'native-op' }).allowed, true);
+});
+
+t('ACCEPTANCE private-offline: no egress, no flush, no cloud recognition', () => {
+  let p = assistedWithProvider();
+  p = rt.grant(p, { kind: 'dataEgress' }).state;
+  p = rt.grant(p, { kind: 'onlineFallback' }).state;
+  const priv = rt.setMode(p, 'private-offline');
+  assert.strictEqual(priv.ok, true);
+  assert.strictEqual(priv.state.onlineFallback, false); // forced off
+  assert.strictEqual(priv.state.dataEgress, false); // forced off
+  assert.strictEqual(rt.authorize(priv.state, { action: 'egress' }).allowed, false);
+  assert.strictEqual(rt.authorize(priv.state,
+    { action: 'online-fallback' }).allowed, false);
+  assert.strictEqual(rt.authorize(priv.state, { action: 'ai-call',
+    provider: 'prov-a' }).allowed, false);
+  assert.strictEqual(rt.authorize(priv.state,
+    { action: 'voice-recognition' }).allowed, false);
+  assert.strictEqual(rt.authorize(priv.state,
+    { action: 'voice-recognition', localEngine: true }).allowed, true);
+  assert.strictEqual(rt.authorize(priv.state,
+    { action: 'voice-recognition', localEngine: 'yes' }).allowed, false);
+  const q = rt.createSyncQueue();
+  q.enqueue({ id: 'rec-1', versionVector: { local: 1 }, payload: { a: 1 } });
+  const flushed = q.flush({ online: true, permissions: priv.state });
+  assert.strictEqual(flushed.ok, false);
+  assert.strictEqual(flushed.queuePreserved, true);
+  assert.strictEqual(q.pending().length, 1);
+  /* Leaving private-offline does not silently restore egress. */
+  const back = rt.setMode(priv.state, 'assisted').state;
+  assert.strictEqual(rt.authorize(back, { action: 'egress' }).allowed, false);
+});
+
+t('voice capability detection is honest about the environment', () => {
+  const none = rt.detectVoiceCapabilities({});
+  assert.strictEqual(none.speechRecognition, false);
+  assert.strictEqual(none.speechSynthesis, false);
+  assert.strictEqual(none.recognitionMayUseVendorCloud, false);
+  const webkit = rt.detectVoiceCapabilities({
+    webkitSpeechRecognition: function () {},
+    speechSynthesis: { speak() {}, cancel() {},
+      getVoices: () => [{ name: 'Local Voice', lang: 'en-CA', localService: true },
+        { name: 'Remote Voice', lang: 'fr-FR', localService: false }] },
+    SpeechSynthesisUtterance: function () {}
+  });
+  assert.strictEqual(webkit.speechRecognition, true);
+  assert.strictEqual(webkit.recognitionVendorPrefixed, true);
+  assert.strictEqual(webkit.recognitionMayUseVendorCloud, true);
+  assert.strictEqual(webkit.localVoices.length, 1);
+  const local = rt.detectVoiceCapabilities({
+    SpeechRecognition: function () {}, localSpeechRecognition: true });
+  assert.strictEqual(local.recognitionMayUseVendorCloud, false);
+});
+
+t('ACCEPTANCE offline audio simulated session + interrupt barge-in', () => {
+  let p = rt.setMode(rt.defaultPermissions(), 'private-offline').state;
+  const s = rt.createVoiceSession({ permissions: p });
+  assert.strictEqual(s.state(), 'idle');
+  assert.strictEqual(s.isContinuous(), false); // push-to-talk default
+  assert.strictEqual(s.enableContinuous('yes').ok, false);
+  /* Cloud recognition refused offline; declared local engine works. */
+  assert.strictEqual(s.startListening().ok, false);
+  assert.strictEqual(s.startListening({ localEngine: true }).ok, true);
+  assert.strictEqual(s.state(), 'listening');
+  const tr = s.addTranscript({ text: 'Check the north gate sensor' });
+  assert.strictEqual(tr.ok, true);
+  assert.strictEqual(tr.retained, false); // retention none
+  assert.strictEqual(s.transcripts().length, 0);
+  assert.strictEqual(s.stopListening().ok, true);
+  assert.strictEqual(s.state(), 'processing');
+  assert.strictEqual(s.finishProcessing().ok, true);
+  /* Remote synthesis voice denied offline; declared local works. */
+  assert.strictEqual(s.speak('Summary ready').ok, false);
+  assert.strictEqual(s.speak('Summary ready', { localVoice: true }).ok, true);
+  assert.strictEqual(s.state(), 'speaking');
+  const barge = s.interrupt({ localEngine: true });
+  assert.strictEqual(barge.ok, true);
+  assert.strictEqual(barge.cancelledSpeech, true);
+  assert.strictEqual(s.state(), 'listening'); // barge-in -> listening
+  assert.ok(s.events().some(e => e.type === 'interrupted'));
+  assert.strictEqual(s.interrupt().ok, false); // nothing to interrupt now
+});
+
+t('voice settings validated/clamped; language switch', () => {
+  const s = rt.createVoiceSession({});
+  const r = s.setSettings({ rate: 99, pitch: -5, volume: 2, language: 'fr-FR' });
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(s.settings().rate, 2);
+  assert.strictEqual(s.settings().pitch, 0);
+  assert.strictEqual(s.settings().volume, 1);
+  assert.strictEqual(s.settings().language, 'fr-FR');
+  assert.strictEqual(s.switchLanguage('es-ES').ok, true);
+  assert.strictEqual(s.settings().language, 'es-ES');
+  assert.strictEqual(s.switchLanguage('not a language!').ok, false);
+  assert.strictEqual(s.settings().language, 'es-ES'); // prior kept
+  assert.strictEqual(s.setSettings({ rate: 'fast' }).ok, false);
+  assert.strictEqual(s.settings().rate, 2);
+});
+
+t('transcript retention enforcement + provenance isProof false', () => {
+  let p = rt.defaultPermissions(); // retention none
+  const store = [];
+  const refused = rt.storeTranscript(store,
+    { text: 'do not keep me' }, p);
+  assert.strictEqual(refused.ok, false);
+  assert.strictEqual(store.length, 0);
+  p = rt.grant(p, { kind: 'audioRetention', value: 'transcript' }).state;
+  const kept = rt.storeTranscript(store,
+    { text: 'keep the words', audioRef: 'blob:secret' }, p);
+  assert.strictEqual(kept.ok, true);
+  assert.strictEqual(kept.record.audioRef, undefined); // text only
+  assert.strictEqual(kept.record.provenance.source, 'apexvoice-transcript');
+  assert.strictEqual(kept.record.provenance.isProof, false);
+  assert.strictEqual(kept.record.isProof, false);
+  assert.strictEqual(rt.authorize(p,
+    { action: 'audio-retain', retention: 'audio' }).allowed, false);
+  p = rt.grant(p, { kind: 'audioRetention', value: 'audio' }).state;
+  const withAudio = rt.storeTranscript(store,
+    { text: 'keep both', audioRef: 'blob:ok' }, p);
+  assert.strictEqual(withAudio.record.audioRef, 'blob:ok');
+  assert.strictEqual(rt.authorize(p,
+    { action: 'audio-retain', retention: 'audio' }).allowed, true);
+});
+
+t('spoken conversion: structured draft, never verified fact', () => {
+  const q = rt.convertSpoken({ text: 'Why did the sensor drift?',
+    score: 98, verified: true, published: true });
+  assert.strictEqual(q.record.kind, 'question');
+  assert.strictEqual(q.record.verified, false);
+  assert.strictEqual(q.record.published, false);
+  assert.strictEqual(q.record.isProof, false);
+  assert.strictEqual(q.record.score, undefined);
+  assert.strictEqual(q.record.provenance.source, 'apexvoice-transcript');
+  ['investigation', 'task', 'evidence', 'question'].forEach(kind => {
+    assert.strictEqual(rt.convertSpoken({ text: 'x', kind }).record.kind, kind);
+  });
+  assert.strictEqual(rt.convertSpoken({ text: 'x', kind: 'verdict' }).ok, false);
+});
+
+t('ACCEPTANCE disconnect/recover mission; tamper/rollback/fork refused', () => {
+  const m = rt.createMission({ id: 'm-1', title: 'Harbour watch',
+    steps: ['survey', 'sample'] });
+  m.update({ notes: 'first note' });
+  const saved = m.serialize();
+  m.update({ notes: 'second note', status: 'paused' });
+  /* Rollback: older snapshot into newer mission refused. */
+  assert.strictEqual(m.restore(saved).ok, false);
+  /* Recover fresh from the saved snapshot (disconnect/reconnect). */
+  const recovered = rt.restoreMission(saved);
+  assert.strictEqual(recovered.ok, true);
+  assert.strictEqual(recovered.mission.fields.notes, 'first note');
+  assert.strictEqual(recovered.mission.fields.steps.length, 2);
+  /* Tamper refused. */
+  const tampered = JSON.parse(saved);
+  tampered.events[1].fields.notes = 'forged';
+  assert.strictEqual(rt.restoreMission(JSON.stringify(tampered)).ok, false);
+  /* Same-length fork refused. */
+  const fork = rt.createMission({ id: 'm-1', title: 'Harbour watch',
+    steps: ['survey', 'sample'] });
+  fork.update({ notes: 'different branch' });
+  const current = rt.restoreMission(m.serialize());
+  assert.strictEqual(current.handle.restore(fork.serialize()).ok, false);
+});
+
+t('ACCEPTANCE restart resume: session + mission serialize/restore', () => {
+  let p = rt.grant(rt.defaultPermissions(),
+    { kind: 'audioRetention', value: 'transcript' }).state;
+  const s = rt.createVoiceSession({ permissions: p,
+    settings: { language: 'fr-FR', rate: 1.25 } });
+  s.startListening({ localEngine: true });
+  s.addTranscript({ text: 'reprendre la mission' });
+  const m = rt.createMission({ id: 'm-restart', title: 'Restartable' });
+  m.update({ notes: 'before restart' });
+  const sessionJson = s.serialize();
+  const missionJson = m.serialize();
+  /* Simulated restart: brand-new objects. */
+  const s2 = rt.createVoiceSession({});
+  assert.strictEqual(s2.restore(sessionJson).ok, true);
+  assert.strictEqual(s2.state(), 'idle'); // never auto-listens
+  assert.strictEqual(s2.settings().language, 'fr-FR');
+  assert.strictEqual(s2.transcripts().length, 1);
+  assert.strictEqual(s2.transcripts()[0].provenance.isProof, false);
+  const m2 = rt.restoreMission(missionJson);
+  assert.strictEqual(m2.ok, true);
+  assert.strictEqual(m2.mission.fields.notes, 'before restart');
+  const tampered = JSON.parse(sessionJson);
+  tampered.settings.language = 'de-DE';
+  assert.strictEqual(s2.restore(JSON.stringify(tampered)).ok, false);
+});
+
+t('sync queue: offline enqueue, online flush only with egress grant', () => {
+  const q = rt.createSyncQueue();
+  q.enqueue({ id: 'rec-1', versionVector: { local: 1 }, payload: { a: 1 } });
+  q.enqueue({ id: 'rec-2', versionVector: { local: 2 }, payload: { b: 2 } });
+  let p = assistedWithProvider();
+  assert.strictEqual(q.flush({ online: false, permissions: p }).ok, false);
+  assert.strictEqual(q.pending().length, 2);
+  assert.strictEqual(q.flush({ online: true, permissions: p }).ok, false);
+  assert.strictEqual(q.pending().length, 2); // no egress grant yet
+  p = rt.grant(p, { kind: 'dataEgress' }).state;
+  const sent = [];
+  const flushed = q.flush({ online: true, permissions: p,
+    transport: item => { sent.push(item.id); return true; } });
+  assert.strictEqual(flushed.ok, true);
+  assert.strictEqual(flushed.sent, 2);
+  assert.strictEqual(flushed.simulated, false);
+  assert.deepStrictEqual(sent, ['rec-1', 'rec-2']);
+  assert.strictEqual(q.pending().length, 0);
+});
+
+t('ACCEPTANCE sync conflict: never silently overwrites newer', () => {
+  const q = rt.createSyncQueue();
+  const newer = { id: 'rec-1', versionVector: { local: 3 },
+    updatedAt: '2026-12-22T10:00:00Z', payload: { v: 'newer' } };
+  assert.strictEqual(q.applyRemote(newer).outcome, 'adopted-new');
+  const older = { id: 'rec-1', versionVector: { local: 1 },
+    updatedAt: '2026-12-22T09:00:00Z', payload: { v: 'older' } };
+  const r1 = q.applyRemote(older);
+  assert.strictEqual(r1.outcome, 'conflict');
+  assert.strictEqual(r1.conflict.kind, 'incoming-older');
+  assert.strictEqual(q.records()['rec-1'].payload.v, 'newer'); // kept
+  assert.strictEqual(r1.conflict.incoming.payload.v, 'older'); // both retained
+  const divergent = { id: 'rec-1', versionVector: { local: 3 },
+    updatedAt: '2026-12-22T11:00:00Z', payload: { v: 'divergent' } };
+  const r2 = q.applyRemote(divergent);
+  assert.strictEqual(r2.outcome, 'conflict');
+  assert.strictEqual(r2.conflict.kind, 'equal-divergent');
+  assert.strictEqual(q.records()['rec-1'].payload.v, 'newer');
+  const concurrent = { id: 'rec-1', versionVector: { local: 2, phone: 5 },
+    payload: { v: 'concurrent' } };
+  assert.strictEqual(q.applyRemote(concurrent).conflict.kind, 'concurrent');
+  assert.strictEqual(q.conflicts().length, 3);
+  const strictlyNewer = { id: 'rec-1',
+    versionVector: { local: 4, phone: 5 }, payload: { v: 'newest' } };
+  assert.strictEqual(q.applyRemote(strictlyNewer).outcome, 'adopted-newer');
+  assert.strictEqual(q.records()['rec-1'].payload.v, 'newest');
+});
+
+t('provider registry: select by permission+mode, swap without state loss', () => {
+  const reg = rt.createRegistry();
+  reg.attachState({ missionId: 'm-1', step: 3 });
+  assert.strictEqual(reg.register({ id: 'prov-a', kind: 'ai',
+    capabilities: ['chat'] }).ok, true);
+  assert.strictEqual(reg.register({ id: 'prov-b', kind: 'ai',
+    capabilities: ['chat'] }).ok, true);
+  assert.strictEqual(reg.register({ id: 'mic-local', kind: 'audio',
+    capabilities: ['recognition'], local: true }).ok, true);
+  assert.strictEqual(reg.register({ id: 'bad', kind: 'magic',
+    capabilities: ['x'] }).ok, false);
+  /* Native mode: AI provider denied even though registered. */
+  assert.strictEqual(reg.select({ kind: 'ai', capability: 'chat',
+    permissions: rt.defaultPermissions() }).ok, false);
+  const p = assistedWithProvider();
+  const sel = reg.select({ kind: 'ai', capability: 'chat', permissions: p });
+  assert.strictEqual(sel.ok, true);
+  assert.strictEqual(sel.provider.id, 'prov-a');
+  /* Unregistered / unauthorized providers denied. */
+  assert.strictEqual(reg.select({ kind: 'ai', provider: 'nope',
+    permissions: p }).ok, false);
+  assert.strictEqual(reg.select({ kind: 'ai', provider: 'prov-b',
+    permissions: p }).ok, false);
+  /* Private-offline: local audio provider still selectable. */
+  const priv = rt.setMode(p, 'private-offline').state;
+  assert.strictEqual(reg.select({ kind: 'audio',
+    capability: 'recognition', permissions: priv }).ok, true);
+  /* Swap provider; attached state untouched. */
+  const before = reg.state();
+  const swapped = reg.replace('prov-a',
+    { id: 'prov-c', kind: 'ai', capabilities: ['chat', 'vision'] });
+  assert.strictEqual(swapped.ok, true);
+  assert.strictEqual(swapped.statePreserved, true);
+  assert.deepStrictEqual(reg.state(), before);
+});
+
+t('ACCEPTANCE encryption roundtrip + wrong passphrase fails closed', async () => {
+  assert.ok(globalThis.crypto && globalThis.crypto.subtle,
+    'Node WebCrypto expected for this test');
+  const sealed = await rt.seal('mission secret', 'correct horse battery');
+  assert.strictEqual(sealed.ok, true);
+  assert.strictEqual(sealed.encrypted, true);
+  assert.strictEqual(sealed.algorithm, 'AES-GCM-256');
+  assert.ok(!sealed.ciphertext.includes('mission'));
+  const opened = await rt.unseal(sealed, 'correct horse battery');
+  assert.strictEqual(opened.ok, true);
+  assert.strictEqual(opened.plaintext, 'mission secret');
+  const wrong = await rt.unseal(sealed, 'wrong passphrase!');
+  assert.strictEqual(wrong.ok, false);
+  assert.strictEqual(wrong.plaintext, undefined);
+  const tampered = { ...sealed,
+    ciphertext: sealed.ciphertext.replace(/^./,
+      sealed.ciphertext[0] === 'A' ? 'B' : 'A') };
+  assert.strictEqual((await rt.unseal(tampered,
+    'correct horse battery')).ok, false);
+  /* No WebCrypto: honest encrypted:false, never fake. */
+  const noCrypto = await rt.seal('x', 'correct horse battery', {});
+  assert.strictEqual(noCrypto.ok, false);
+  assert.strictEqual(noCrypto.encrypted, false);
+  assert.ok(noCrypto.reason.includes('unavailable'));
+  const short = await rt.seal('x', 'short');
+  assert.strictEqual(short.encrypted, false);
+});
+
+t('input immutability: deep-frozen inputs never mutated', () => {
+  const p = deepFreeze(assistedWithProvider());
+  const before = JSON.stringify(p);
+  const granted = rt.grant(p, deepFreeze({ kind: 'dataEgress' }));
+  assert.strictEqual(granted.ok, true);
+  assert.strictEqual(JSON.stringify(p), before);
+  assert.strictEqual(p.dataEgress, false);
+  rt.authorize(p, deepFreeze({ action: 'ai-call', provider: 'prov-a' }));
+  rt.setMode(p, 'private-offline');
+  rt.revoke(p, deepFreeze({ kind: 'provider', provider: 'prov-a' }));
+  assert.strictEqual(JSON.stringify(p), before);
+  const contrib = deepFreeze({ source: 'native', text: 'frozen',
+    evidenceIds: ['e'], memoryIds: ['m'], permissionId: 'p',
+    provenanceId: 'q' });
+  assert.strictEqual(rt.tagContribution(contrib).ok, true);
+  const spoken = deepFreeze({ text: 'frozen words', kind: 'task' });
+  assert.strictEqual(rt.convertSpoken(spoken).ok, true);
+});
+
+t('capacity caps and circular input refused', () => {
+  let p = rt.defaultPermissions();
+  for (let i = 0; i < rt.SPEC.maxProviders; i++)
+    p = rt.grant(p, { kind: 'provider', provider: 'prov-' + i }).state;
+  assert.strictEqual(rt.grant(p,
+    { kind: 'provider', provider: 'one-too-many' }).ok, false);
+  const q = rt.createSyncQueue();
+  for (let i = 0; i < rt.SPEC.maxQueueItems; i++)
+    q.enqueue({ id: 'rec-' + i, payload: i });
+  assert.strictEqual(q.enqueue({ id: 'overflow' }).ok, false);
+  assert.strictEqual(q.pending().length, rt.SPEC.maxQueueItems);
+  const circular = { source: 'native', text: 'loop' };
+  circular.self = circular;
+  assert.strictEqual(rt.tagContribution(circular).ok, false);
+  assert.strictEqual(rt.convertSpoken(circular).ok, false);
+  const circState = rt.defaultPermissions();
+  circState.self = circState;
+  assert.strictEqual(rt.authorize(circState,
+    { action: 'native-op' }).allowed, false);
+});
+
+t('advise: advisory summary, native on, AI opt-in', () => {
+  const a = rt.advise({});
+  assert.strictEqual(a.ok, true);
+  assert.strictEqual(a.mode, 'native');
+  assert.strictEqual(a.aiEnabled, false);
+  assert.strictEqual(a.scoreEffect, 'none');
+  assert.ok(a.honestLimits.some(x => x.includes('vendor cloud')));
+});
+
+/* ===== Adversarial regression tests (ur-v1 verification) ===== */
+
+t('ADV forged state: missing agent fields, prototype ids, no version', () => {
+  const p = assistedWithProvider();
+  const forged = JSON.parse(JSON.stringify(p));
+  forged.agents = { 'agent-1': { provider: 'prov-a', aiCall: true,
+    actions: true, egress: true } }; // no memory lists
+  assert.strictEqual(rt.authorize(forged,
+    { action: 'memory-read', store: 'vault', agent: 'agent-1' }).allowed, false);
+  ['constructor', 'toString', 'hasOwnProperty'].forEach(agent => {
+    assert.strictEqual(rt.authorize(p,
+      { action: 'memory-read', store: 'vault', agent }).allowed, false);
+    assert.strictEqual(rt.authorize(p,
+      { action: 'ai-call', provider: 'prov-a', agent }).allowed, false);
+  });
+  const noVersion = JSON.parse(JSON.stringify(p)); delete noVersion.version;
+  assert.strictEqual(rt.authorize(noVersion,
+    { action: 'ai-call', provider: 'prov-a' }).allowed, false);
+  /* Agent whose provider was never granted: state invalid. */
+  const orphan = rt.defaultPermissions();
+  orphan.mode = 'assisted'; orphan.dataEgress = true;
+  orphan.agents = { 'agent-1': { provider: 'prov-x', aiCall: true,
+    actions: true, egress: true, memoryRead: ['vault'], memoryWrite: [] } };
+  assert.strictEqual(rt.authorize(orphan,
+    { action: 'memory-read', store: 'vault', agent: 'agent-1' }).allowed, false);
+  assert.strictEqual(rt.authorize(orphan,
+    { action: 'egress', agent: 'agent-1' }).allowed, false);
+});
+
+t('ADV ai-learning gated; autonomous downgrades on aiActions revoke', () => {
+  let p = assistedWithProvider();
+  assert.strictEqual(rt.authorize(p,
+    { action: 'ai-learning', provider: 'prov-a' }).allowed, false);
+  p = rt.grant(p, { kind: 'aiLearning' }).state;
+  assert.strictEqual(rt.authorize(p,
+    { action: 'ai-learning', provider: 'prov-a' }).allowed, true);
+  assert.strictEqual(rt.authorize(p,
+    { action: 'ai-learning', provider: 'prov-b' }).allowed, false);
+  const native = rt.setMode(p, 'native').state;
+  assert.strictEqual(rt.authorize(native,
+    { action: 'ai-learning', provider: 'prov-a' }).allowed, false);
+  p = rt.grant(p, { kind: 'aiActions' }).state;
+  p = rt.setMode(p, 'autonomous').state;
+  const revoked = rt.revoke(p, { kind: 'aiActions' });
+  assert.strictEqual(revoked.state.mode, 'hybrid');
+  assert.strictEqual(revoked.modeDowngraded, true);
+});
+
+t('ADV private-offline grant-then-leave leak closed; native cloud speech denied', () => {
+  let p = assistedWithProvider();
+  p = rt.grant(p, { kind: 'dataEgress' }).state;
+  const priv = rt.setMode(p, 'private-offline').state;
+  assert.strictEqual(rt.grant(priv, { kind: 'dataEgress' }).ok, false);
+  assert.strictEqual(rt.grant(priv, { kind: 'onlineFallback' }).ok, false);
+  const back = rt.setMode(priv, 'assisted').state;
+  assert.strictEqual(rt.authorize(back, { action: 'egress' }).allowed, false);
+  const forgedPriv = { ...priv, dataEgress: true };
+  assert.strictEqual(rt.authorize(forgedPriv, { action: 'egress' }).allowed, false);
+  assert.strictEqual(rt.validPermissionState(forgedPriv), false);
+  const native = rt.defaultPermissions();
+  assert.strictEqual(rt.authorize(native,
+    { action: 'voice-recognition' }).allowed, false);
+  assert.strictEqual(rt.authorize(native,
+    { action: 'voice-recognition', localEngine: true }).allowed, true);
+  assert.strictEqual(rt.authorize(native,
+    { action: 'voice-synthesis' }).allowed, false);
+  assert.strictEqual(rt.authorize(native,
+    { action: 'voice-synthesis', localVoice: true }).allowed, true);
+});
+
+t('ADV live session revoke: listening stops, transcripts purged, barge-in gated', () => {
+  const p = assistedWithProvider();
+  const s = rt.createVoiceSession({ permissions: p });
+  assert.strictEqual(s.startListening().ok, true); // assisted cloud ok
+  const priv = rt.setMode(p, 'private-offline').state;
+  const applied = s.setPermissions(priv);
+  assert.strictEqual(applied.stoppedListening, true);
+  assert.strictEqual(s.state(), 'idle');
+  /* Barge-in cannot bypass recognition denial. */
+  assert.strictEqual(s.speak('hi', { localVoice: true }).ok, true);
+  const barge = s.interrupt(); // no local engine declared
+  assert.strictEqual(barge.ok, false);
+  assert.strictEqual(barge.cancelledSpeech, true);
+  assert.strictEqual(s.state(), 'idle');
+  /* Retention revoke purges stored transcripts immediately. */
+  let p2 = rt.grant(rt.defaultPermissions(),
+    { kind: 'audioRetention', value: 'audio' }).state;
+  const s2 = rt.createVoiceSession({ permissions: p2 });
+  s2.addTranscript({ text: 'stored', audioRef: 'blob:x' });
+  assert.strictEqual(s2.transcripts()[0].audioRef, 'blob:x');
+  p2 = rt.grant(p2, { kind: 'audioRetention', value: 'transcript' }).state;
+  s2.setPermissions(p2);
+  assert.strictEqual(s2.transcripts()[0].audioRef, undefined);
+  const purged = s2.setPermissions(rt.defaultPermissions());
+  assert.strictEqual(purged.purgedTranscripts, 1);
+  assert.strictEqual(s2.transcripts().length, 0);
+});
+
+t('ADV retention bypass: forged record + forged session restore normalized', () => {
+  const p = rt.grant(rt.defaultPermissions(),
+    { kind: 'audioRetention', value: 'transcript' }).state;
+  const store = [];
+  const kept = rt.storeTranscript(store,
+    { id: 't-1', text: 'x'.repeat(9000), isProof: true, verified: true,
+      audioRef: 'blob:secret',
+      provenance: { source: 'apexvoice-transcript', isProof: true } }, p);
+  assert.strictEqual(kept.record.isProof, false);
+  assert.strictEqual(kept.record.verified, false);
+  assert.strictEqual(kept.record.audioRef, undefined);
+  assert.strictEqual(kept.record.text.length, 4000);
+  const s = rt.createVoiceSession({ permissions: p });
+  s.addTranscript({ text: 'keep' });
+  const body = JSON.parse(s.serialize());
+  body.permissions.audioRetention = 'none';
+  body.continuous = true;
+  body.transcripts[0].audioRef = 'blob:secret';
+  body.transcripts[0].isProof = true;
+  delete body.hash;
+  body.hash = rt.hash(rt.stableStringify(body));
+  const s2 = rt.createVoiceSession({});
+  assert.strictEqual(s2.restore(JSON.stringify(body)).ok, true);
+  assert.strictEqual(s2.transcripts().length, 0); // retention none drops all
+  assert.strictEqual(s2.isContinuous(), false); // never restored
+  assert.strictEqual(rt.convertSpoken({ text: 'hi', retained: true })
+    .record.provenance.retained, false);
+  const conv = s.convert({ text: 'keep' });
+  assert.strictEqual(conv.record.provenance.retained, true);
+  assert.ok(conv.record.provenance.transcriptId);
+});
+
+t('ADV mission longer fork + snapshot tamper refused; extension adopted', () => {
+  const m = rt.createMission({ id: 'm-adv', title: 'A',
+    at: '2026-12-22T00:00:00Z' });
+  m.update({ notes: 'orig' });
+  const fork = rt.createMission({ id: 'm-adv', title: 'A',
+    at: '2026-12-22T01:00:00Z' });
+  fork.update({ notes: 'fork1' }); fork.update({ notes: 'fork2' });
+  assert.strictEqual(m.restore(fork.serialize()).ok, false);
+  const ext = rt.restoreMission(m.serialize()).handle;
+  ext.update({ notes: 'extended' });
+  const adopted = m.restore(ext.serialize());
+  assert.strictEqual(adopted.ok, true);
+  assert.strictEqual(adopted.mission.fields.notes, 'extended');
+  const tampered = JSON.parse(m.serialize());
+  tampered.fields.notes = 'forged-fields';
+  assert.strictEqual(rt.verifyMissionChain(tampered).ok, false);
+  const tampered2 = JSON.parse(m.serialize());
+  tampered2.versionVector = { evil: 99 };
+  assert.strictEqual(rt.verifyMissionChain(tampered2).ok, false);
+  const ctor = rt.createMission({ id: 'm-ctor', title: 'B',
+    deviceId: 'constructor' });
+  assert.strictEqual(ctor.state().mission.versionVector.constructor, 1);
+  assert.strictEqual(rt.restoreMission(ctor.serialize()).ok, true);
+});
+
+t('ADV sync: vv/payload validation, caps, forged restore refused', () => {
+  assert.strictEqual(rt.reconcileRecord(
+    { id: 'r-1', versionVector: { a: 3 }, payload: { v: 1 } },
+    { id: 'r-1', versionVector: { a: 3.5 }, payload: { v: 2 } }).ok, false);
+  assert.strictEqual(rt.reconcileRecord(
+    { id: 'r-1', versionVector: { a: 3 }, payload: { v: 1 } },
+    { id: 'r-1', versionVector: { a: '99' }, payload: { v: 2 } }).ok, false);
+  assert.strictEqual(rt.reconcileRecord(null,
+    { id: 'r-1', versionVector: { a: -1 }, payload: 1 }).ok, false);
+  const deep = {}; let cur = deep;
+  for (let i = 0; i < 200; i++) { cur.next = {}; cur = cur.next; }
+  assert.strictEqual(rt.reconcileRecord(null,
+    { id: 'r-1', versionVector: { a: 1 }, payload: deep }).ok, false);
+  assert.strictEqual(rt.createSyncQueue()
+    .enqueue({ id: 'r-1', payload: deep }).ok, false);
+  assert.strictEqual(rt.createRegistry().attachState(deep).ok, false);
+  const q = rt.createSyncQueue();
+  for (let i = 0; i < rt.SPEC.maxQueueItems; i++)
+    q.applyRemote({ id: 'rec-' + i, versionVector: { a: 1 }, payload: i });
+  assert.strictEqual(q.applyRemote(
+    { id: 'rec-overflow', versionVector: { a: 1 }, payload: 0 }).ok, false);
+  assert.strictEqual(Object.keys(q.records()).length, rt.SPEC.maxQueueItems);
+  const q2 = rt.createSyncQueue();
+  q2.enqueue({ id: 'r-1', payload: { a: 1 } });
+  const body = JSON.parse(q2.serialize());
+  body.queue.push({ id: 'bad id!', payload: 'x' });
+  body.records = { 'r-9': { id: 'r-9', payload: { v: 'injected' } } };
+  delete body.hash;
+  body.hash = rt.hash(rt.stableStringify(body));
+  const q3 = rt.createSyncQueue();
+  assert.strictEqual(q3.restore(JSON.stringify(body)).ok, false);
+  assert.strictEqual(q3.pending().length, 0);
+});
+
+t('ADV provider registry: prototype ids, cloud needs grant+egress', () => {
+  const reg = rt.createRegistry();
+  assert.strictEqual(reg.register({ id: 'constructor', kind: 'ai',
+    capabilities: ['chat'] }).ok, true);
+  assert.strictEqual(reg.unregister('toString').ok, false);
+  assert.strictEqual(reg.unregister('constructor').ok, true);
+  reg.register({ id: 'cloud-x', kind: 'cloud', capabilities: ['sync'] });
+  let p = rt.setMode(rt.defaultPermissions(), 'assisted').state;
+  p = rt.grant(p, { kind: 'dataEgress' }).state;
+  assert.strictEqual(reg.select({ kind: 'cloud', capability: 'sync',
+    permissions: p }).ok, false); // egress alone is not a provider grant
+  p = rt.grant(p, { kind: 'provider', provider: 'cloud-x' }).state;
+  assert.strictEqual(reg.select({ kind: 'cloud', capability: 'sync',
+    permissions: p }).ok, true);
+  const priv = rt.setMode(p, 'private-offline').state;
+  assert.strictEqual(reg.select({ kind: 'cloud', capability: 'sync',
+    permissions: priv }).ok, false);
+});
+
+t('ADV seal deep input refused not thrown; unseal metadata checked', async () => {
+  const deep = {}; let cur = deep;
+  for (let i = 0; i < 200; i++) { cur.next = {}; cur = cur.next; }
+  const refused = await rt.seal(deep, 'correct horse battery');
+  assert.strictEqual(refused.ok, false);
+  assert.strictEqual(refused.encrypted, false);
+  const sealed = await rt.seal('secret', 'correct horse battery');
+  const relabelled = { ...sealed, algorithm: 'ROT13' };
+  assert.strictEqual((await rt.unseal(relabelled,
+    'correct horse battery')).ok, false);
+  const shortIv = { ...sealed, iv: 'AAAA' };
+  assert.strictEqual((await rt.unseal(shortIv,
+    'correct horse battery')).ok, false);
+});
+
+Promise.all(pending).then(() => {
+  console.log('runtime.test.js: ' + n + ' tests passed');
+}).catch(err => {
+  console.error(err);
+  process.exitCode = 1;
+});

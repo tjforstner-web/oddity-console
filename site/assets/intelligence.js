@@ -702,6 +702,307 @@
     }
   }
 
+  /* Universal Runtime + ApexVoice (ur-v1) control centre.
+     Native core always on; AI opt-in per grant. Browser speech
+     recognition and remote synthesis voices may use a vendor
+     cloud in some browsers, so Native/Private Offline disable
+     both (no local engine is declared by this page; synthesis
+     locality comes from the voice the browser reports)
+     reports. No external calls: CSP connect-src 'self' holds. */
+  var urPermissions = null;
+  var urSession = null;
+  var urRecognition = null;
+  var urLastTranscript = "";
+  var urLastTranscriptId = null;
+  var urLastRetained = false;
+
+  function urStatus(message) {
+    var el = document.getElementById("ur-voice-status");
+    if (el) el.textContent = message;
+  }
+  function urSummaryText() {
+    if (!window.ApexRuntime || !urPermissions) return "Runtime unavailable.";
+    var eff = window.ApexRuntime.effectivePermissions(urPermissions);
+    return "Mode " + eff.mode + ". AI " + (eff.aiEnabled ? "enabled" : "disabled") +
+      ". Providers granted: " + (eff.providers.join(", ") || "none") +
+      ". Egress " + (eff.dataEgress ? "granted" : "denied") +
+      ". Audio retention " + eff.audioRetention + ".";
+  }
+  function renderRuntime() {
+    var el = document.getElementById("ur-panel");
+    if (!el) return;
+    if (!window.ApexRuntime) {
+      el.textContent = "Runtime module failed to load — Universal Runtime " +
+        "and ApexVoice unavailable (grading and vault unaffected).";
+      return;
+    }
+    if (!urPermissions) {
+      urPermissions = window.ApexRuntime.defaultPermissions();
+      urSession = window.ApexRuntime.createVoiceSession(
+        { permissions: urPermissions });
+    }
+    var caps = window.ApexRuntime.detectVoiceCapabilities(window);
+    el.textContent = "";
+    el.appendChild(textElement("p", "signal-observation", urSummaryText()));
+    el.appendChild(textElement("p", "signal-observation",
+      "Speech recognition: " + (caps.speechRecognition
+        ? "available in this browser" +
+          (caps.recognitionMayUseVendorCloud
+            ? " (may use a vendor cloud; disabled in Private Offline)"
+            : " (local engine declared)")
+        : "not available in this browser — push-to-talk will say so honestly") +
+      ". Speech synthesis: " + (caps.speechSynthesis
+        ? "available, " + caps.voices.length + " voice(s) reported by this browser"
+        : "not available in this browser") + "."));
+  }
+  /* Controls always mirror the real permission state, including
+     after a refusal (a refused mode/grant must not leave the UI
+     showing a state the runtime never adopted). */
+  function urSyncControls() {
+    if (!urPermissions) return;
+    var modeSelect = document.getElementById("ur-mode");
+    if (modeSelect) modeSelect.value = urPermissions.mode;
+    [["ur-egress", "dataEgress"], ["ur-ai-actions", "aiActions"],
+     ["ur-ai-learning", "aiLearning"],
+     ["ur-online-fallback", "onlineFallback"]].forEach(function (pair) {
+      var box = document.getElementById(pair[0]);
+      if (box) box.checked = urPermissions[pair[1]] === true;
+    });
+    var retention = document.getElementById("ur-retention");
+    if (retention) retention.value = urPermissions.audioRetention;
+  }
+  function urApply(result, okMessage) {
+    if (!result || !result.ok) {
+      urStatus("Refused: " + (result && result.reason ? result.reason : "unknown"));
+      urSyncControls();
+      renderRuntime();
+      return false;
+    }
+    if (result.state && result.state.mode) {
+      urPermissions = result.state;
+      if (urSession) urSession.setPermissions(urPermissions);
+      urSyncControls();
+      /* Mode/retention changes bite immediately in the panel:
+         cloud recognition aborts in native/private-offline and
+         a retention-none transcript is cleared, not kept. */
+      if (urPermissions.mode === "private-offline" ||
+            urPermissions.mode === "native") {
+        if (urRecognition) {
+          try { urRecognition.abort(); } catch (e) { /* already ended */ }
+          urRecognition = null;
+        }
+        if (window.speechSynthesis) window.speechSynthesis.cancel();
+        if (urSession && urSession.state() === "speaking")
+          urSession.finishSpeaking();
+      }
+      if (urPermissions.audioRetention === "none" && urLastTranscript) {
+        urLastTranscript = ""; urLastTranscriptId = null;
+        urLastRetained = false;
+        var shown = document.getElementById("ur-transcript");
+        if (shown) shown.textContent = "";
+      }
+    }
+    if (okMessage) urStatus(okMessage);
+    renderRuntime();
+    return true;
+  }
+  function bindRuntimeControls() {
+    var panel = document.getElementById("ur-panel");
+    if (!panel || !window.ApexRuntime) { renderRuntime(); return; }
+    renderRuntime();
+    var rt = window.ApexRuntime;
+    document.getElementById("ur-mode").addEventListener("change", function (event) {
+      urApply(rt.setMode(urPermissions, event.target.value),
+        "Mode updated.");
+    });
+    document.getElementById("ur-grant-provider").addEventListener("click", function () {
+      var id = document.getElementById("ur-provider").value.trim();
+      urApply(rt.grant(urPermissions, { kind: "provider", provider: id }),
+        "Provider granted (opt-in): " + id + ".");
+    });
+    document.getElementById("ur-revoke-provider").addEventListener("click", function () {
+      var id = document.getElementById("ur-provider").value.trim();
+      var result = rt.revoke(urPermissions, { kind: "provider", provider: id });
+      urApply(result, "Provider revoked immediately: " + id +
+        (result.killedAgents && result.killedAgents.length
+          ? " (agents killed: " + result.killedAgents.join(", ") + ")" : "") + ".");
+    });
+    [["ur-egress", "dataEgress"], ["ur-ai-actions", "aiActions"],
+     ["ur-ai-learning", "aiLearning"],
+     ["ur-online-fallback", "onlineFallback"]].forEach(function (pair) {
+      document.getElementById(pair[0]).addEventListener("change", function (event) {
+        var result = event.target.checked
+          ? rt.grant(urPermissions, { kind: pair[1] })
+          : rt.revoke(urPermissions, { kind: pair[1] });
+        if (!urApply(result, pair[1] + (event.target.checked
+            ? " granted." : " revoked.")))
+          event.target.checked = urPermissions[pair[1]] === true;
+      });
+    });
+    document.getElementById("ur-retention").addEventListener("change", function (event) {
+      urApply(rt.grant(urPermissions,
+        { kind: "audioRetention", value: event.target.value }),
+        "Audio retention: " + event.target.value + ".");
+    });
+    document.getElementById("ur-language").addEventListener("change", function (event) {
+      var result = urSession.switchLanguage(event.target.value);
+      urStatus(result.ok ? "Voice language: " + event.target.value + "."
+        : "Refused: " + result.reason);
+    });
+    var voiceSelect = document.getElementById("ur-voice");
+    function fillVoices() {
+      if (!window.speechSynthesis) return;
+      var voices = window.speechSynthesis.getVoices() || [];
+      voiceSelect.textContent = "";
+      var fallback = document.createElement("option");
+      fallback.value = ""; fallback.textContent = "Browser default";
+      voiceSelect.appendChild(fallback);
+      voices.forEach(function (voice) {
+        var option = document.createElement("option");
+        option.value = voice.name;
+        option.textContent = voice.name + " (" + voice.lang + ")" +
+          (voice.localService ? " · local" : "");
+        voiceSelect.appendChild(option);
+      });
+    }
+    fillVoices();
+    if (window.speechSynthesis &&
+        typeof window.speechSynthesis.addEventListener === "function")
+      window.speechSynthesis.addEventListener("voiceschanged", fillVoices);
+    voiceSelect.addEventListener("change", function (event) {
+      urSession.setSettings({ voice: event.target.value || null });
+    });
+    document.getElementById("ur-rate").addEventListener("change", function (event) {
+      urSession.setSettings({ rate: Number(event.target.value) });
+    });
+    document.getElementById("ur-pitch").addEventListener("change", function (event) {
+      urSession.setSettings({ pitch: Number(event.target.value) });
+    });
+    document.getElementById("ur-ptt").addEventListener("click", function () {
+      var Recognition = window.SpeechRecognition ||
+        window.webkitSpeechRecognition;
+      if (!Recognition) {
+        urStatus("Speech recognition is not available in this browser; " +
+          "no transcript can be captured here. Nothing was sent anywhere.");
+        return;
+      }
+      var started = urSession.startListening({ localEngine: false });
+      if (!started.ok) { urStatus("Refused: " + started.reason); return; }
+      urRecognition = new Recognition();
+      urRecognition.lang = urSession.settings().language;
+      urRecognition.interimResults = false;
+      urRecognition.continuous = false; /* push-to-talk */
+      urRecognition.onresult = function (event) {
+        /* Late result after a mode switch revoked listening: drop it. */
+        if (urSession.state() !== "listening") return;
+        var text = "";
+        for (var i = 0; i < event.results.length; i++)
+          text += event.results[i][0].transcript;
+        urLastTranscript = text.trim();
+        var added = urSession.addTranscript({ text: urLastTranscript });
+        urLastTranscriptId = added.ok && added.record ? added.record.id : null;
+        urLastRetained = !!(added.ok && added.retained);
+        document.getElementById("ur-transcript").textContent =
+          "Transcript (draft, not proof): " + urLastTranscript;
+        urStatus(added.ok
+          ? (added.retained ? "Transcript retained per permission."
+             : "Transcript ephemeral only (retention none).")
+          : "Refused: " + added.reason);
+      };
+      urRecognition.onerror = function (event) {
+        urStatus("Recognition error: " + event.error +
+          ". No transcript captured.");
+      };
+      urRecognition.onend = function () {
+        urRecognition = null;
+        if (urSession.state() === "listening") {
+          urSession.stopListening();
+          urSession.finishProcessing();
+        }
+      };
+      urStatus("Listening (push-to-talk, " +
+        urSession.settings().language + ")…");
+      urRecognition.start();
+    });
+    document.getElementById("ur-speak").addEventListener("click", function () {
+      if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+        urStatus("Speech synthesis is not available in this browser.");
+        return;
+      }
+      var summary = urSummaryText();
+      var settings = urSession.settings();
+      var match = settings.voice
+        ? (window.speechSynthesis.getVoices() || [])
+          .filter(function (v) { return v.name === settings.voice; })[0]
+        : null;
+      /* Locality from the voice the browser itself reports; the
+         browser-default voice is unknown, hence not local. */
+      var spoken = urSession.speak(summary,
+        { localVoice: !!(match && match.localService === true) });
+      if (!spoken.ok) { urStatus("Refused: " + spoken.reason +
+        " Pick a local voice or switch to Assisted/Hybrid."); return; }
+      var utterance = new window.SpeechSynthesisUtterance(summary);
+      utterance.lang = settings.language;
+      utterance.rate = settings.rate;
+      utterance.pitch = settings.pitch;
+      if (match) utterance.voice = match;
+      utterance.onend = function () {
+        if (urSession.state() === "speaking") urSession.finishSpeaking();
+        urStatus("Speech finished.");
+      };
+      window.speechSynthesis.speak(utterance);
+      urStatus("Speaking summary… Interrupt barges in.");
+    });
+    document.getElementById("ur-interrupt").addEventListener("click", function () {
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+      var result = urSession.interrupt({ localEngine: false });
+      urStatus(result.ok
+        ? "Speech interrupted; now listening (barge-in). Push to talk to capture."
+        : (result.cancelledSpeech
+          ? "Speech interrupted. Listening refused: " + result.reason
+          : "Nothing to interrupt."));
+      if (result.ok) {
+        /* Return to idle: capture still needs an explicit
+           push-to-talk press in this panel. */
+        urSession.stopListening();
+        urSession.finishProcessing();
+      }
+    });
+    document.getElementById("ur-convert").addEventListener("click", function () {
+      if (!urLastTranscript) {
+        urStatus("No transcript yet; push to talk first.");
+        return;
+      }
+      var converted = urSession.convert({ text: urLastTranscript,
+        kind: "investigation", transcriptId: urLastTranscriptId,
+        retained: urLastRetained });
+      if (!converted.ok) { urStatus("Refused: " + converted.reason); return; }
+      var record = converted.record;
+      var entry = {
+        id: makeId(),
+        date: new Date().toISOString().slice(0, 10),
+        category: "signals",
+        topic: record.title,
+        observation: record.body +
+          " [ApexVoice spoken draft — provenance apexvoice-transcript, " +
+          "not proof, not verified.]",
+        sourceUrl: "",
+        signalStrength: 50,
+        evidenceGrade: null,
+        status: "Draft",
+        published: false,
+        verdict: "Pending review — spoken draft, not verified.",
+        tags: ["apexvoice", "draft-investigation"]
+      };
+      if (isValidSignal(entry) && persistLocal([entry].concat(localSignals))) {
+        urStatus("Saved as Draft signal in this browser (not published). " +
+          "Structured record: " + JSON.stringify(record));
+      } else {
+        urStatus("Structured record (not saved): " + JSON.stringify(record));
+      }
+    });
+  }
+
   function bindVaultControls() {
     var exportBtn = document.getElementById("vault-export-button");
     var importBtn = document.getElementById("vault-import-button");
@@ -764,6 +1065,7 @@
     });
   });
   bindVaultControls();
+  bindRuntimeControls();
   renderVault();
   loadSignals();
   /* Pure publication-gate functions, exposed for regression tests. */
