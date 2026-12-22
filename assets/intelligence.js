@@ -560,8 +560,24 @@
     }
   }
 
+  function renderAcs(entries) {
+    var el = document.getElementById("acs-panel");
+    if (!el) return;
+    if (!window.ApexACS) { el.textContent = "ACS module failed to load — superstructure unavailable (grading and vault unaffected)."; return; }
+    try {
+      var plan = window.ApexACS.kernelPlan({ unknown: true, observations: entries.slice(0, 5).map(function(){return {features:{},label:0};}), budget: 20 });
+      var adv = window.ApexACS.adversarialLab({ evidence: [], counterEvidenceStatus: "absent-unrecorded" });
+      el.textContent = "";
+      el.appendChild(textElement("p", "signal-observation",
+        "Kernel plan: " + (plan.ok ? plan.steps.map(function(x){return x.system;}).join(" → ") : "abstained") +
+        ". Adversarial Lab challenges on empty evidence: " + adv.challenges.length +
+        ". Capability Factory: candidates only, owner approval required. Agency: bounded, never publishes."));
+    } catch (error) { el.textContent = "ACS advisory unavailable: " + error.message; }
+  }
+
   function renderOic(entries, cal) {
     renderOdi(entries);
+    renderAcs(entries);
     var statusEl = document.getElementById("oic-status");
     var discEl = document.getElementById("oic-discovery");
     if (!statusEl || !discEl) return;
