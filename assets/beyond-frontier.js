@@ -79,7 +79,8 @@
     return h;
   }
 
-  /* ---- shared native memory: append-only, hash-chained ---- */
+  /* ---- shared native memory: hash-chained, capped at
+     SPEC.maxMemoryRecords (oldest records dropped past the cap) ---- */
   function createMemory(storage, key) {
     var records = [];
     var storeKey = key || "apexvoidx.odi.v1";
@@ -700,13 +701,20 @@
       scoreEffect: "none", publicationEffect: "none" };
   }
   /* Self-expanding research skills: mine recurring successful action
-     patterns from traces [{actions:[...], success:bool}] into skill
-     candidates. Candidates only — promotion needs held-out evidence. */
+     patterns from traces [{id, actions:[...], success:bool}] into
+     skill candidates. Candidates only — promotion needs held-out
+     evidence. Minting trace ids are recorded on the candidate so the
+     promotion gate can prove held-out cases are disjoint from them;
+     traces without ids leave mintedFromIds empty and the gate then
+     refuses promotion (disjointness unprovable). */
   function expandSkills(traces, options) {
     options = options || {};
     var counts = {};
+    var mintedFromIds = [];
     (traces || []).forEach(function (t) {
       if (!t || t.success !== true || !Array.isArray(t.actions)) return;
+      if (t.id != null && mintedFromIds.indexOf(t.id) === -1)
+        mintedFromIds.push(t.id);
       for (var i = 0; i + 1 < t.actions.length; i++) {
         var key = t.actions[i] + " -> " + t.actions[i + 1];
         counts[key] = (counts[key] || 0) + 1;
@@ -718,6 +726,7 @@
     }).sort().map(function (k) {
       return { id: "skill:" + hash(k), name: k, support: counts[k],
         status: "candidate",
+        mintedFromIds: mintedFromIds.slice(),
         mintedFromTraceCount: (traces || []).length };
     });
     if (options.memory && skills.length) {
@@ -729,8 +738,12 @@
       publicationEffect: "none" };
   }
   /* Promotion gate. Promote ONLY with a held-out evidence record:
-     {heldOut:true, n>=min, beatsBaseline:true, caseIds:[...],
-      mintedFromIds:[...]} with caseIds disjoint from mintedFromIds.
+     {heldOut:true, n, beatsBaseline:true, heldOutScore, baselineScore,
+      caseIds:[...], mintedFromIds:[...]} where the recorded caseIds
+     are unique, number at least the minimum, exactly match n, and are
+     disjoint from recorded minting ids, and the recorded held-out
+     score actually beats the recorded frozen-baseline score. Asserted
+     numbers that contradict the recorded ids/scores do not promote.
      Anything else stays a candidate and says why. This is the same
      discipline as ACI strategy promotion; no evidence, no promotion. */
   function promote(candidate, evidence) {
@@ -740,18 +753,36 @@
     if (!ev) reasons.push("no held-out evidence record supplied");
     else {
       if (ev.heldOut !== true) reasons.push("evidence is not held-out");
-      if (!(typeof ev.n === "number" && ev.n >= SPEC.promotionMinHeldOut))
-        reasons.push("held-out n below " + SPEC.promotionMinHeldOut);
+      var caseIds = Array.isArray(ev.caseIds) ? ev.caseIds : [];
+      var uniqueCaseIds = [];
+      caseIds.forEach(function (id) {
+        if (uniqueCaseIds.indexOf(id) === -1) uniqueCaseIds.push(id); });
+      if (caseIds.length === 0)
+        reasons.push("held-out case ids not recorded");
+      if (uniqueCaseIds.length !== caseIds.length)
+        reasons.push("held-out case ids contain duplicates");
+      if (uniqueCaseIds.length < SPEC.promotionMinHeldOut)
+        reasons.push("held-out n below " + SPEC.promotionMinHeldOut +
+          " (unique recorded case ids: " + uniqueCaseIds.length + ")");
+      if (ev.n !== uniqueCaseIds.length)
+        reasons.push("held-out n (" + ev.n + ") does not match recorded " +
+          "unique case ids (" + uniqueCaseIds.length + ")");
       if (ev.beatsBaseline !== true)
         reasons.push("does not beat its frozen baseline on held-out cases");
+      if (!(typeof ev.heldOutScore === "number" &&
+            typeof ev.baselineScore === "number" &&
+            ev.heldOutScore > ev.baselineScore))
+        reasons.push("held-out/baseline scores not recorded or held-out " +
+          "score does not beat baseline score");
+      var mintedIds = (Array.isArray(ev.mintedFromIds) && ev.mintedFromIds.length)
+        ? ev.mintedFromIds
+        : (Array.isArray(c.mintedFromIds) ? c.mintedFromIds : []);
+      if (mintedIds.length === 0)
+        reasons.push("minting case ids not recorded; disjointness unprovable");
       var minted = {};
-      (ev.mintedFromIds || c.mintedFromIds || []).forEach(function (id) {
-        minted[id] = 1; });
-      var overlap = (ev.caseIds || []).filter(function (id) {
-        return minted[id]; });
-      if (!Array.isArray(ev.caseIds) || ev.caseIds.length === 0)
-        reasons.push("held-out case ids not recorded");
-      else if (overlap.length)
+      mintedIds.forEach(function (id) { minted[id] = 1; });
+      var overlap = uniqueCaseIds.filter(function (id) { return minted[id]; });
+      if (overlap.length)
         reasons.push("held-out cases overlap minting cases: " + overlap.join(","));
     }
     if (reasons.length) {
@@ -767,8 +798,8 @@
   }
 
   /* ---- Advisory integration: read-only over records + ACI/HODE
-     summaries. Returns blind spots, invented questions and expanded
-     hypotheses for the weakest record. Never mutates its input,
+     summaries. Returns blind spots and invented questions. Never
+     mutates its input,
      never emits a score/confidence/publication change. ---- */
   function advise(input, options) {
     input = input && typeof input === "object" ? input : {};
