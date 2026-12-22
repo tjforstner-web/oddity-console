@@ -248,27 +248,29 @@
     try {
       if (window.ApexACI) {
         var aciStore = window.ApexACI.createStore(localStorage); aciStore.load();
-        /* Production constants, disclosed not fabricated: the Scanner
-           records no counter-source attempt, no evidence stance, and
-           no raw-vs-independent source split. Corroboration select
-           counts independent sources beyond the strongest, so
-           raw = independent = 1 + that count BY CONSTRUCTION
-           (corroboration-collapse / single-origin-relay are therefore
-           unreachable in production), counter is always
-           absent-unrecorded, stance always unknown, contested always
-           false. These are constants stating what was NOT recorded —
-           never invented as present/supporting evidence. The
-           production signature varies only by tier / corroboration /
-           extraordinariness / flags / claim form, and the ACI action
-           floors at verify-source-independence. Disclosed in the
-           Scanner summary and the Intelligence ACI line. */
+        /* Honest unknowns, derived from what the Scanner actually
+           captured (OIC 2026-12-22): it records NO original source,
+           NO counter-source attempt, and NO evidence stance, so
+           contested / raw-vs-independent split are null (unknown —
+           never asserted false, never raw=independent, which would
+           fabricate structure:independently-confirmed), counter is
+           absent-unrecorded, and stance is ["unknown"]. The
+           operator's corroboration count is carried as claimed
+           corroboration only. Unknown floors the ACI action at
+           verify-source-independence (stance-unknown +
+           counter:absent-unrecorded); it never reads as checked,
+           uncontested, or independently confirmed. */
         var aciCtx = { claim: claim, subject: subject, sourceTier: input.source,
           corroboration: input.corroboration, extraordinary: input.extraordinary,
           flags: flags,
-          rawSources: 1 + input.corroboration,
-          independentSources: 1 + input.corroboration,
+          rawSources: null,
+          independentSources: null,
           counterSourceStatus: "absent-unrecorded",
-          evidenceStances: ["unknown"], contested: false };
+          evidenceStances: ["unknown"], contested: null };
+        entry.evidenceCapture = {
+          counterSourceStatus: "absent-unrecorded", stance: "unknown",
+          contested: null, rawSources: null, independentSources: null,
+          basis: "Scanner captures no original/counter source; these are unknown, not checked-absent or uncontested" };
         var aciPlan = window.ApexACI.plan(aciCtx, aciStore.state);
         entry.aciAction = aciPlan.action;
         entry.aciBaselineAction = aciPlan.baselineAction;
@@ -278,6 +280,28 @@
           appliedStrategyIds: aciPlan.appliedStrategyIds });
       }
     } catch (error) { /* ACI is advisory; grading proceeds on fixed policy */ }
+    /* HODE decision record (2026-12-22): bind this conclusion to its
+       trace — evidence descriptor hash, counter-evidence absence
+       recorded as absence, exact policy versions. The Scanner captures
+       no original source, so the single evidence ref is the
+       operator-selected source tier, labelled as such; nothing is
+       dressed up as fetched evidence. Advisory; never alters grade. */
+    try {
+      if (window.ApexHODE) {
+        entry.decision = window.ApexHODE.decisionRecord({
+          recordId: entry.id, claim: claim, score: graded.score,
+          band: graded.band, checks: graded.checks, filedAt: entry.filedAt,
+          policyVersions: {
+            grader: window.OddityGrader.VERSION || null,
+            aci: window.ApexACI ? window.ApexACI.SPEC.version : null },
+          counterEvidenceStatus: "absent-unrecorded",
+          evidence: [{ label: "Scanner source tier: " + input.source
+              + " (operator-selected; no original source captured)",
+            stance: "unknown", sourceRole: "unspecified",
+            provenance: "operator-selected tier, not fetched, UNVERIFIED" }]
+        });
+      }
+    } catch (error) { /* trace failure never blocks grading; absence is visible in Vault */ }
     try {
       var vault = JSON.parse(localStorage.getItem(VAULT_KEY) || "[]");
       if (!Array.isArray(vault)) vault = [];
@@ -311,7 +335,7 @@
       return {
         results: [{
           title: "Intelligence verdict: " + entry.score + "/100 · " + entry.band,
-          summary: checkText + ". Filed to the local vault; mark the outcome when reality resolves it." + (entry.aciAction ? " ACI investigative action: " + entry.aciAction + " (advisory; Scanner records no counter-source/stance/raw-vs-independent split, so those ACI fields are disclosed constants, not evidence)." : ""),
+          summary: checkText + ". Filed to the local vault; mark the outcome when reality resolves it." + (entry.aciAction ? " ACI investigative action: " + entry.aciAction + " (advisory; Scanner records no counter-source/stance/raw-vs-independent split, so those ACI fields are honestly unknown (contested/raw/independent null, stance unknown, counter absent-unrecorded), never fabricated as checked or independently confirmed)." : ""),
           date: new Date(entry.filedAt).toLocaleDateString("en-CA") + " · " + entry.subject,
           url: "intelligence/",
           linkLabel: "Open Oddity Intelligence"

@@ -10,6 +10,7 @@
       "signalStrength": 92,
       "evidenceGrade": null,
       "status": "Observed",
+      "published": true,
       "verdict": "This supports the project's published non-launch position; it is not an on-chain contract search."
     },
     {
@@ -21,6 +22,7 @@
       "signalStrength": 68,
       "evidenceGrade": null,
       "status": "Documented",
+      "published": true,
       "verdict": "The records show published updates, but do not independently verify every underlying development claim."
     },
     {
@@ -32,6 +34,7 @@
       "signalStrength": 74,
       "evidenceGrade": null,
       "status": "Observed",
+      "published": true,
       "verdict": "Links improve traceability; post availability and accuracy should still be checked at the source."
     },
     {
