@@ -31,6 +31,8 @@
    baseline AND explicit owner approval, and even then only
    reaches "promotable-pending-owner-action". Hypotheticals are
    labelled hypothetical and can never be emitted as discoveries.
+   Baselines are recomputed, never taken from supplied predictions;
+   held-out sets that are relabelled train copies are refused.
    Synthetic results are mechanism-only. Not AGI, not ASI, not a
    singularity; rating unchanged by this module. */
 (function (root) {
@@ -74,6 +76,7 @@
     maxCases: 2000,
     maxFeatures: 64,
     maxBudget: 100,
+    maxSearchFeatures: 20,
     promotionMinHeldOut: 8,
     inadequacyThreshold: 0.9
   });
@@ -107,7 +110,7 @@
     var out = [];
     for (var i = 0; i < cases.length && out.length < SPEC.maxCases; i++) {
       var c = cases[i]; if (!isObj(c) || !isObj(c.features)) continue;
-      var feats = {}, names = Object.keys(c.features).slice(0, SPEC.maxFeatures);
+      var feats = Object.create(null), names = Object.keys(c.features).slice(0, SPEC.maxFeatures);
       var ok = names.length > 0;
       for (var j = 0; j < names.length; j++) {
         var v = c.features[names[j]];
@@ -125,11 +128,32 @@
     return out;
   }
   function featureNames(cases) {
-    var seen = {}, names = [];
+    var seen = Object.create(null), names = [];
     cases.forEach(function (c) { Object.keys(c.features).forEach(function (k) {
       if (!seen[k]) { seen[k] = true; names.push(k); } }); });
     return names.sort().slice(0, SPEC.maxFeatures);
   }
+  /* Content identity of a case (features+label, id excluded).
+     Held-out evidence must contain >=8 unique contents and must
+     not be an exact relabelled copy (same content multiset) of
+     the minting/train set. Partial content overlap is possible
+     in small feature spaces and is disclosed, not hidden. */
+  function contentKey(c) { return stable({ features: c.features, label: c.label }); }
+  function uniqueContentCount(cases) {
+    var seen = Object.create(null), n = 0;
+    cases.forEach(function (c) { var k = contentKey(c);
+      if (!seen[k]) { seen[k] = true; n++; } });
+    return n;
+  }
+  function sameContentMultiset(a, b) {
+    if (a.length !== b.length || !a.length) return false;
+    var counts = Object.create(null);
+    a.forEach(function (c) { var k = contentKey(c); counts[k] = (counts[k] || 0) + 1; });
+    for (var i = 0; i < b.length; i++) { var k = contentKey(b[i]);
+      if (!counts[k]) return false; counts[k]--; }
+    return true;
+  }
+  function rawCaseCount(v) { return Array.isArray(v) ? v.length : 0; }
 
   /* ===== Provenance memory: hash-chained, fail-closed import =====
      Import refuses empty, rollback, same-length-different-head,
@@ -146,7 +170,10 @@
         if (SPEC.memoryPartitions.indexOf(partition) < 0)
           throw new Error("unknown memory partition: " + partition);
         if (records.length >= SPEC.maxMemoryRecords) throw new Error("memory capacity reached");
-        if (stable(payload === undefined ? null : payload).length > 20000)
+        var payloadText;
+        try { payloadText = stable(payload === undefined ? null : payload); }
+        catch (e) { throw new Error("memory payload not serialisable"); }
+        if (payloadText.length > 20000)
           throw new Error("memory payload too large");
         var rec = { seq: records.length + 1, partition: partition,
           kind: String(kind || "record"),
@@ -181,6 +208,15 @@
           return { loaded: 0, error: "stored memory unparseable; nothing adopted, nothing wiped" }; }
         if (!Array.isArray(parsed) || parsed.length > SPEC.maxMemoryRecords)
           return { loaded: 0, error: "stored memory invalid shape; nothing adopted" };
+        if (parsed.length < records.length)
+          return { loaded: 0, error: "stored memory is a rollback of current memory; nothing adopted" };
+        if (parsed.length === records.length && records.length &&
+            (!isObj(parsed[parsed.length - 1]) ||
+             parsed[parsed.length - 1].hash !== mem.head()))
+          return { loaded: 0, error: "stored memory is a same-length fork; nothing adopted" };
+        for (var pi = 0; pi < records.length; pi++)
+          if (!isObj(parsed[pi]) || parsed[pi].hash !== records[pi].hash)
+            return { loaded: 0, error: "stored memory rewrites existing history; nothing adopted" };
         var saved = records.slice(); records.length = 0;
         parsed.forEach(function (r) { records.push(r); });
         var v = mem.verify();
@@ -275,25 +311,36 @@
   function fitRule(variable, cases) {
     var vals = cases.map(function (c) {
       return { v: derivedValue(variable.op, variable.vars, c.features), y: c.label }; });
-    var uniq = {}; vals.forEach(function (x) { uniq[x.v] = true; });
-    var sorted = Object.keys(uniq).map(Number).sort(function (x, y) { return x - y; });
-    var thresholds = [sorted[0] - 1];
-    for (var i = 0; i + 1 < sorted.length; i++) thresholds.push((sorted[i] + sorted[i + 1]) / 2);
-    thresholds.push(sorted[sorted.length - 1] + 1);
+    if (vals.some(function (x) { return !Number.isFinite(x.v); }))
+      return { variable: variable, threshold: 0, direction: 1, accuracy: -1 };
+    vals.sort(function (x, y) { return x.v - y.v; });
+    var totalPos = vals.filter(function (x) { return x.y === 1; }).length;
+    var totalNeg = vals.length - totalPos;
     var best = null;
-    thresholds.forEach(function (t) { [1, -1].forEach(function (dir) {
-      var correct = 0;
-      vals.forEach(function (x) {
-        var pred = (dir === 1 ? x.v > t : x.v <= t) ? 1 : 0;
-        if (pred === x.y) correct++; });
-      var acc = cases.length ? correct / cases.length : 0;
-      if (!best || acc > best.accuracy)
-        best = { variable: variable, threshold: t, direction: dir, accuracy: acc };
-    }); });
+    function consider(threshold, lowerPos, lowerNeg) {
+      [1, -1].forEach(function (dir) {
+        var correct = dir === 1
+          ? lowerNeg + (totalPos - lowerPos)
+          : lowerPos + (totalNeg - lowerNeg);
+        var acc = cases.length ? correct / cases.length : 0;
+        if (!best || acc > best.accuracy)
+          best = { variable: variable, threshold: threshold, direction: dir, accuracy: acc };
+      });
+    }
+    if (!vals.length) return { variable: variable, threshold: 0, direction: 1, accuracy: 0 };
+    consider(vals[0].v - 1, 0, 0);
+    var lp = 0, ln = 0;
+    for (var i = 0; i < vals.length; i++) {
+      if (vals[i].y === 1) lp++; else ln++;
+      if (i + 1 < vals.length && vals[i + 1].v !== vals[i].v)
+        consider((vals[i].v + vals[i + 1].v) / 2, lp, ln);
+    }
+    consider(vals[vals.length - 1].v + 1, totalPos, totalNeg);
     return best;
   }
   function applyRule(rule, features) {
     var v = derivedValue(rule.variable.op, rule.variable.vars, features || {});
+    if (!Number.isFinite(v)) return 0;
     return (rule.direction === 1 ? v > rule.threshold : v <= rule.threshold) ? 1 : 0;
   }
   function ruleAccuracy(rule, cases) {
@@ -321,16 +368,23 @@
       return applyRule(baseline, c.features) !== c.label; });
     var inadequate = baseline.accuracy < SPEC.inadequacyThreshold;
     /* Invent representations; score = train accuracy - penalty*complexity. */
-    var invented = candidateVariables(names, operators)
+    var searchNames = names.slice(0, SPEC.maxSearchFeatures);
+    var invented = candidateVariables(searchNames, operators)
       .filter(function (v) { return v.op !== "identity"; })
       .map(function (v) { var r = fitRule(v, train);
         r.score = r.accuracy - penalty * v.complexity; return r; })
       .sort(function (x, y) { return y.score - x.score; });
     var winner = invented.length ? invented[0] : null;
     var heldIds = held.map(function (c) { return c.id; });
-    var trainIds = {}; train.forEach(function (c) { trainIds[c.id] = true; });
+    var trainIds = Object.create(null);
+    train.forEach(function (c) { trainIds[c.id] = true; });
     var heldOverlap = heldIds.filter(function (id) { return trainIds[id]; });
+    var heldUniqueContent = uniqueContentCount(held);
+    var heldIdenticalContent = sameContentMultiset(train, held);
+    var heldInvalidDropped = rawCaseCount(input.heldOutCases) - held.length;
     var heldValid = held.length >= SPEC.promotionMinHeldOut && !heldOverlap.length &&
+      heldInvalidDropped === 0 && heldUniqueContent >= SPEC.promotionMinHeldOut &&
+      !heldIdenticalContent &&
       heldIds.filter(function (id, i) { return heldIds.indexOf(id) === i; }).length === heldIds.length;
     var result = advisory({
       ok: true, role: "genesis", component: "reality-compiler",
@@ -349,10 +403,15 @@
         return { name: r.variable.name, op: r.variable.op, vars: r.variable.vars.slice(),
           complexity: r.variable.complexity, trainAccuracy: r.accuracy,
           status: "candidate-representation" }; }),
+      searchFeatures: searchNames,
+      searchTruncated: names.length > searchNames.length,
       heldOut: { n: held.length, valid: heldValid,
         overlapWithTrain: heldOverlap,
-        note: heldValid ? "disjoint unique held-out ids"
-          : "held-out missing/small/duplicated/overlapping: no validation claimed" },
+        uniqueContent: heldUniqueContent,
+        identicalContentToTrain: heldIdenticalContent,
+        invalidCasesDropped: heldInvalidDropped,
+        note: heldValid ? "disjoint unique held-out ids and >=8 unique contents, not a relabelled train copy"
+          : "held-out missing/small/duplicated/overlapping/invalid-dropped/relabelled-copy: no validation claimed" },
       validated: false, discoveryClaim: false
     });
     if (winner) {
@@ -386,12 +445,13 @@
   function uncreatedKnowledge(input) {
     input = isObj(input) ? input : {};
     var vars = (Array.isArray(input.variables) ? input.variables : [])
-      .filter(function (v) { return typeof v === "string" && v; }).slice(0, SPEC.maxFeatures);
-    var known = {};
+      .filter(function (v, i, a) { return typeof v === "string" && v && a.indexOf(v) === i; })
+      .slice(0, SPEC.maxFeatures);
+    var known = Object.create(null);
     (Array.isArray(input.knownRelations) ? input.knownRelations : []).forEach(function (r) {
       if (isObj(r) && typeof r.from === "string" && typeof r.to === "string")
         known[r.from + "->" + r.to] = true; });
-    var anomalies = isObj(input.anomalyByPair) ? input.anomalyByPair : {};
+    var anomalies = isObj(input.anomalyByPair) ? input.anomalyByPair : Object.create(null);
     var missing = [];
     vars.forEach(function (a) { vars.forEach(function (b) {
       if (a === b || known[a + "->" + b]) return;
@@ -422,13 +482,18 @@
         Number.isFinite(o[candidate.from]) && Number.isFinite(o[candidate.to]); })
       .slice(0, SPEC.maxCases);
     var expectedSign = candidate.expectedSign === -1 ? -1 : 1;
-    if (typeof candidate.from !== "string" || typeof candidate.to !== "string" || obs.length < 8)
+    var uniquePairs = Object.create(null), uniqueObs = [];
+    obs.forEach(function (o) { var k = o[candidate.from] + "|" + o[candidate.to];
+      if (!uniquePairs[k]) { uniquePairs[k] = true; uniqueObs.push(o); } });
+    if (typeof candidate.from !== "string" || typeof candidate.to !== "string" ||
+        candidate.from === candidate.to || uniqueObs.length < 8)
       return advisory({ ok: false, status: "inconclusive", hypothetical: true,
-        discoveryClaim: false, n: obs.length,
-        reason: "needs named from/to and >=8 recorded observations with both variables" });
+        discoveryClaim: false, n: uniqueObs.length,
+        reason: "needs distinct named from/to and >=8 unique recorded observations with both variables" });
+    obs = uniqueObs;
     var r = pearson(obs.map(function (o) { return o[candidate.from]; }),
                     obs.map(function (o) { return o[candidate.to]; }));
-    if (r === null)
+    if (r === null || !Number.isFinite(r))
       return advisory({ ok: false, status: "inconclusive", hypothetical: true,
         discoveryClaim: false, n: obs.length, reason: "zero variance; correlation undefined" });
     var supported = Math.abs(r) >= 0.5 && (r > 0 ? 1 : -1) === expectedSign;
@@ -488,6 +553,9 @@
     return isObj(g) && typeof g.id === "string" && Array.isArray(g.operators) &&
       g.operators.length > 0 &&
       g.operators.every(function (o) { return OPERATORS.indexOf(o) >= 0; }) &&
+      g.operators.indexOf("identity") >= 0 &&
+      g.operators.filter(function (o, i) { return g.operators.indexOf(o) === i; }).length ===
+        g.operators.length &&
       finiteIn(g.complexityPenalty, 0, 0.5) &&
       Number.isInteger(g.searchDepth) && g.searchDepth >= 1 && g.searchDepth <= 3 &&
       g.id === genomeId(g);
@@ -608,13 +676,22 @@
       reasons.push("held-out overlaps minting set");
     if (held.some(function (c) { return c.baselinePrediction === undefined; }))
       reasons.push("frozen baseline prediction missing on held-out case(s)");
+    if (rawCaseCount(evidence.mintingCases) !== minting.length ||
+        rawCaseCount(evidence.heldOutCases) !== held.length)
+      reasons.push("invalid/truncated cases in evidence (cherry-dropping refused)");
+    if (uniqueContentCount(minting) < 8 || uniqueContentCount(held) < SPEC.promotionMinHeldOut)
+      reasons.push("fewer than 8 unique case contents in minting or held-out set");
+    if (sameContentMultiset(minting, held))
+      reasons.push("held-out is an exact relabelled copy of the minting set");
     if (ownerApproved !== true) reasons.push("owner approval required (no auto-promotion)");
     var measured = null;
     if (!reasons.length) {
       var test = testGenome(genome, minting, held);
-      var baselineCorrect = held.filter(function (c) {
-        return c.baselinePrediction === c.label; }).length;
-      var baselineAcc = baselineCorrect / held.length;
+      /* Baseline is RECOMPUTED (best single original variable fit
+         on minting cases); supplied baselinePrediction values are
+         required to be present but never trusted for the score,
+         so a manipulated all-wrong baseline cannot inflate the win. */
+      var baselineAcc = test.baselineHeldOutAccuracy;
       measured = { heldOutAccuracy: test.heldOutAccuracy,
         baselineAccuracy: baselineAcc, n: held.length,
         chosenRepresentation: test.chosenRepresentation };
@@ -622,7 +699,9 @@
         reasons.push("genome could not be measured on held-out cases");
       else if (test.chosenOp === "identity")
         reasons.push("no invented representation used; existing method cannot promote as a genome");
-      else if (test.heldOutAccuracy <= baselineAcc)
+      else if (!test.representationInadequate)
+        reasons.push("existing representation already adequate on minting cases; invention not justified");
+      else if (!Number.isFinite(baselineAcc) || test.heldOutAccuracy <= baselineAcc)
         reasons.push("recomputed held-out accuracy does not beat frozen baseline");
     }
     var promotable = reasons.length === 0;
@@ -733,7 +812,7 @@
     if (mechanisms.length < 2)
       return advisory({ ok: false, abstain: true, delegated: delegated,
         reason: "causal reconstruction needs >=2 competing mechanisms with intervention predictions" });
-    var interventions = {};
+    var interventions = Object.create(null);
     mechanisms.forEach(function (m) { Object.keys(m.predictions).forEach(function (k) {
       interventions[k] = true; }); });
     var distinguishing = Object.keys(interventions).map(function (k) {
@@ -744,13 +823,17 @@
         predictions: mechanisms.map(function (m) {
           return { mechanism: m.id, predicted: m.predictions[k] === undefined ? null : m.predictions[k] }; }) };
     }).sort(function (a, b) { return b.predictionSpread - a.predictionSpread; });
-    var outcomes = isObj(input.observedInterventions) ? input.observedInterventions : {};
+    var outcomes = Object.create(null);
+    if (isObj(input.observedInterventions))
+      Object.keys(input.observedInterventions).slice(0, 256).forEach(function (k) {
+        outcomes[k] = input.observedInterventions[k]; });
     var tol = finiteIn(input.tolerance, 0, 1) ? input.tolerance : 0;
     var survivors = [], eliminated = [];
     mechanisms.forEach(function (m) {
       var failures = Object.keys(outcomes).filter(function (k) {
-        return Number.isFinite(outcomes[k]) && Number.isFinite(m.predictions[k]) &&
-          Math.abs(m.predictions[k] - outcomes[k]) > tol; });
+        return Number.isFinite(outcomes[k]) &&
+          (!Number.isFinite(m.predictions[k]) ||
+           Math.abs(m.predictions[k] - outcomes[k]) > tol); });
       if (failures.length) eliminated.push({ mechanism: m.id,
         failedInterventions: failures, status: "eliminated-by-recorded-intervention" });
       else survivors.push({ mechanism: m.id, status: "surviving-candidate",
@@ -783,28 +866,34 @@
       return advisory({ ok: false, abstain: true,
         reason: "lab needs a named measurable limitation, >=1 valid prototype genome, " +
           ">=8 unseen train and >=8 unseen held-out recorded cases" });
-    function baselineAcc(cases) {
-      if (!cases.length || cases.some(function (c) { return c.baselinePrediction === undefined; }))
-        return null;
-      return cases.filter(function (c) { return c.baselinePrediction === c.label; }).length / cases.length;
+    var strictCases =
+      rawCaseCount(input.unseenTrainCases) === unseenTrain.length &&
+      rawCaseCount(input.unseenHeldOutCases) === unseenHeld.length &&
+      (rawCaseCount(input.transferTrainCases) === transferTrain.length) &&
+      (rawCaseCount(input.transferHeldOutCases) === transferHeld.length);
+    function wins(test) {
+      return strictCases && test.ok && test.heldOutValid &&
+        test.representationInadequate && test.chosenOp !== "identity" &&
+        Number.isFinite(test.heldOutAccuracy) &&
+        Number.isFinite(test.baselineHeldOutAccuracy) &&
+        test.heldOutAccuracy > test.baselineHeldOutAccuracy;
     }
-    var baseUnseen = baselineAcc(unseenHeld);
-    var baseTransfer = baselineAcc(transferHeld);
     var results = prototypes.map(function (g) {
       var unseen = testGenome(g, unseenTrain, unseenHeld);
       var transfer = (transferTrain.length >= 8 && transferHeld.length >= SPEC.promotionMinHeldOut)
         ? testGenome(g, transferTrain, transferHeld) : null;
       return { genomeId: g.id,
         unseenHeldOutAccuracy: unseen.heldOutAccuracy,
-        beatsBaselineUnseen: baseUnseen !== null && Number.isFinite(unseen.heldOutAccuracy) &&
-          unseen.heldOutAccuracy > baseUnseen,
+        baselineUnseenAccuracy: unseen.baselineHeldOutAccuracy,
+        beatsBaselineUnseen: wins(unseen),
         transferHeldOutAccuracy: transfer ? transfer.heldOutAccuracy : null,
-        beatsBaselineTransfer: !!(transfer && baseTransfer !== null &&
-          Number.isFinite(transfer.heldOutAccuracy) &&
-          transfer.heldOutAccuracy > baseTransfer),
+        baselineTransferAccuracy: transfer ? transfer.baselineHeldOutAccuracy : null,
+        beatsBaselineTransfer: !!(transfer && wins(transfer)),
         chosenRepresentation: unseen.chosenRepresentation,
         status: "prototype-candidate" };
     });
+    var baseUnseen = results.length ? results[0].baselineUnseenAccuracy : null;
+    var baseTransfer = results.length ? results[0].baselineTransferAccuracy : null;
     var anyWin = results.some(function (r) { return r.beatsBaselineUnseen; });
     var anyTransfer = results.some(function (r) {
       return r.beatsBaselineUnseen && r.beatsBaselineTransfer; });
@@ -829,39 +918,40 @@
   function unknownUnknownObservatory(input) {
     input = isObj(input) ? input : {};
     var models = (Array.isArray(input.models) ? input.models : []).filter(isObj).slice(0, 64);
-    var assumptionCounts = {};
+    var assumptionCounts = Object.create(null);
     models.forEach(function (m) {
       (Array.isArray(m.assumptions) ? m.assumptions : [])
-        .filter(function (s) { return typeof s === "string"; })
+        .filter(function (s, i, a) { return typeof s === "string" && a.indexOf(s) === i; })
+        .slice(0, 64)
         .forEach(function (s) { assumptionCounts[s] = (assumptionCounts[s] || 0) + 1; }); });
     var shared = Object.keys(assumptionCounts)
       .filter(function (s) { return models.length > 1 && assumptionCounts[s] === models.length; })
       .map(function (s) { return { assumption: s, sharedByAllModels: true,
         risk: "agreement among models sharing this assumption is not verification" }; });
-    var expressible = {};
+    var expressible = Object.create(null);
     models.forEach(function (m) {
-      (Array.isArray(m.variables) ? m.variables : []).forEach(function (v) {
+      (Array.isArray(m.variables) ? m.variables : []).slice(0, 64).forEach(function (v) {
         if (typeof v === "string") expressible[v] = true; }); });
-    var residualVars = {};
+    var residualVars = Object.create(null);
     (Array.isArray(input.residuals) ? input.residuals : []).filter(isObj).slice(0, 500)
-      .forEach(function (r) { (Array.isArray(r.variables) ? r.variables : [])
+      .forEach(function (r) { (Array.isArray(r.variables) ? r.variables : []).slice(0, 64)
         .forEach(function (v) { if (typeof v === "string") residualVars[v] = true; }); });
     var inexpressible = Object.keys(residualVars)
       .filter(function (v) { return !expressible[v]; })
       .map(function (v) { return { variable: v,
         question: "no current model can express '" + v + "'; what representation would?" }; });
     var expected = (Array.isArray(input.expectedEvidenceTypes) ? input.expectedEvidenceTypes : [])
-      .filter(function (s) { return typeof s === "string"; });
-    var present = {};
+      .filter(function (s) { return typeof s === "string"; }).slice(0, 128);
+    var present = Object.create(null);
     (Array.isArray(input.evidence) ? input.evidence : []).filter(isObj).slice(0, 1000)
       .forEach(function (e) { if (typeof e.type === "string") present[e.type] = true; });
     var excluded = expected.filter(function (t) { return !present[t]; })
       .map(function (t) { return { evidenceType: t,
         note: "systematically absent from the record; absence may be selection, not reality" }; });
     var allVars = Object.keys(expressible).concat(Object.keys(residualVars))
-      .filter(function (v, i, a) { return a.indexOf(v) === i; }).sort();
-    var coObserved = {};
-    (Array.isArray(input.coObservedPairs) ? input.coObservedPairs : []).forEach(function (p) {
+      .filter(function (v, i, a) { return a.indexOf(v) === i; }).sort().slice(0, 128);
+    var coObserved = Object.create(null);
+    (Array.isArray(input.coObservedPairs) ? input.coObservedPairs : []).slice(0, 1000).forEach(function (p) {
       if (Array.isArray(p) && p.length === 2) coObserved[p.slice().sort().join("|")] = true; });
     var absentDirections = [];
     for (var i = 0; i < allVars.length; i++) for (var j = i + 1; j < allVars.length; j++)
@@ -886,36 +976,42 @@
   function validatedBreakthrough(b) {
     if (!isObj(b) || typeof b.id !== "string") return false;
     var v = isObj(b.validation) ? b.validation : null;
-    if (!v) return false;
-    var mint = Array.isArray(v.mintingCaseIds) ? v.mintingCaseIds.map(String) : [];
+    if (!v || !validGenome(v.genome)) return false;
+    var minting = cleanCases(v.mintingCases);
     var held = cleanCases(v.heldOutCases);
     var heldIds = held.map(function (c) { return c.id; });
-    if (!mint.length || held.length < SPEC.promotionMinHeldOut) return false;
-    if (heldIds.filter(function (id, i) { return heldIds.indexOf(id) === i; }).length !== heldIds.length) return false;
+    var mintIds = minting.map(function (c) { return c.id; });
+    if (minting.length < 8 || held.length < SPEC.promotionMinHeldOut) return false;
+    if (rawCaseCount(v.mintingCases) !== minting.length ||
+        rawCaseCount(v.heldOutCases) !== held.length) return false;
     if (v.n !== undefined && v.n !== held.length) return false;
-    if (heldIds.some(function (id) { return mint.indexOf(id) >= 0; })) return false;
-    /* Accuracies recomputed from recorded per-case predictions;
-       asserted heldOutAccuracy/baselineAccuracy are ignored. */
-    var raw = Array.isArray(v.heldOutCases) ? v.heldOutCases : [];
-    var candCorrect = 0, baseCorrect = 0;
-    for (var i = 0; i < held.length; i++) {
-      var rc = raw.filter(function (x) { return isObj(x) && String(x.id) === held[i].id; })[0];
-      if (!rc || (rc.candidatePrediction !== 0 && rc.candidatePrediction !== 1) ||
-          held[i].baselinePrediction === undefined) return false;
-      if (rc.candidatePrediction === held[i].label) candCorrect++;
-      if (held[i].baselinePrediction === held[i].label) baseCorrect++;
-    }
-    return candCorrect > baseCorrect;
+    if (heldIds.filter(function (id, i) { return heldIds.indexOf(id) === i; }).length !== heldIds.length) return false;
+    if (heldIds.some(function (id) { return mintIds.indexOf(id) >= 0; })) return false;
+    if (uniqueContentCount(minting) < 8 ||
+        uniqueContentCount(held) < SPEC.promotionMinHeldOut) return false;
+    if (sameContentMultiset(minting, held)) return false;
+    /* Candidate and baseline accuracies are RECOMPUTED by fitting
+       the bound genome on minting cases and testing on held-out.
+       Supplied candidatePrediction/baselinePrediction/asserted
+       accuracies are ignored, so copying labels cannot validate. */
+    var test = testGenome(v.genome, minting, held);
+    return !!(test.ok && test.heldOutValid && test.representationInadequate &&
+      test.chosenOp !== "identity" &&
+      Number.isFinite(test.heldOutAccuracy) &&
+      Number.isFinite(test.baselineHeldOutAccuracy) &&
+      test.heldOutAccuracy > test.baselineHeldOutAccuracy);
   }
   function breakthroughGraph(input) {
     input = isObj(input) ? input : {};
     var nodes = (Array.isArray(input.breakthroughs) ? input.breakthroughs : [])
       .filter(function (b) { return isObj(b) && typeof b.id === "string"; }).slice(0, 64);
-    var byId = {}; nodes.forEach(function (b) { byId[b.id] = b; });
+    var byId = Object.create(null);
+    nodes = nodes.filter(function (b) {
+      if (byId[b.id]) return false; byId[b.id] = b; return true; });
     function unlocks(b) { return (Array.isArray(b.unlocks) ? b.unlocks : [])
       .filter(function (id) { return typeof id === "string" && byId[id]; }); }
     function reachable(startIds) {
-      var seen = {}, stack = startIds.slice();
+      var seen = Object.create(null), stack = startIds.slice();
       while (stack.length) { var id = stack.pop();
         unlocks(byId[id]).forEach(function (next) {
           if (!seen[next] && startIds.indexOf(next) < 0) {
@@ -938,7 +1034,7 @@
       for (var j = i + 1; j < validNodes.length; j++) {
         var a = validNodes[i], b = validNodes[j];
         var union = reachable([a.id, b.id]);
-        var separate = {};
+        var separate = Object.create(null);
         a.reachableDownstream.concat(b.reachableDownstream)
           .forEach(function (id) { separate[id] = true; });
         combinations.push({ pair: [a.id, b.id],
@@ -961,7 +1057,10 @@
      never promotes. */
   function multiplicationCycle(input, engines, memory) {
     var raw = isObj(input) ? input : {};
-    input = clone(raw); engines = isObj(engines) ? engines : {};
+    try { input = clone(raw); } catch (e) {
+      return advisory({ ok: false, abstain: true, stages: [],
+        reason: "input not serialisable (circular or non-JSON); nothing run" }); }
+    engines = isObj(engines) ? engines : {};
     var budget = Number.isInteger(input.budget) ? input.budget : null;
     if (budget === null || budget < 0 || budget > SPEC.maxBudget)
       return advisory({ ok: false, abstain: true, stages: [],
@@ -975,17 +1074,24 @@
         return null;
       }
       trace.spent += cost;
+      function provenance(partition, kind, payload) {
+        if (!memory) return;
+        try { memory.append(partition, kind, payload, { cycle: input.id || null }); }
+        catch (e) { trace.memoryError = String(e && e.message || e); }
+      }
       try { var out = fn();
         trace.stages.push({ role: role, stage: name, result: "ok", cost: cost, output: out });
         if (trace.rolesExercised.indexOf(role) < 0) trace.rolesExercised.push(role);
-        if (memory) memory.append(name === "adversarial-challenge" ? "negative" : "cycle",
-          name, { ok: true, role: role }, { cycle: input.id || null });
+        var outHash = null;
+        try { outHash = hash(stable(out === undefined ? null : out)); } catch (e) {}
+        provenance(name === "adversarial-challenge" ? "negative" : "cycle",
+          name, { ok: true, role: role, outputHash: outHash });
         return out;
       } catch (e) {
         trace.stages.push({ role: role, stage: name, result: "failed", cost: cost,
           error: String(e && e.message || e) });
-        if (memory) memory.append("negative", name + "-failure",
-          { error: String(e && e.message || e) }, { cycle: input.id || null });
+        provenance("negative", name + "-failure",
+          { error: String(e && e.message || e) });
         return null;
       }
     }
@@ -1013,13 +1119,17 @@
     if (engines.hode && typeof engines.hode.discover === "function" && input.claim)
       stage("multiplicity", "hode-causal-abductive", 3, delegateSummary("HODE.discover",
         function () { return engines.hode.discover(clone(input.records || [])); },
-        function (r) { return { hypotheses: r && Array.isArray(r.hypotheses) ? r.hypotheses.length : null,
-          abstained: !!(r && r.abstainReason) }; }));
+        function (r) { return { hypotheses: r && Array.isArray(r.hypotheses) ? r.hypotheses.length : null }; }));
     if (engines.acs && typeof engines.acs.adversarialLab === "function")
       stage("reality", "adversarial-challenge", 3, delegateSummary("ACS.adversarialLab",
         function () { return engines.acs.adversarialLab(clone(input.conclusion || {})); },
-        function (r) { return { challenges: r && Array.isArray(r.challenges) ? r.challenges.length : null,
-          survives: !!(r && r.survives) }; }));
+        function (r) { return { challenges: r && Array.isArray(r.challenges) ? r.challenges.length : null }; }));
+    if (isObj(input.genome) && Array.isArray(input.trainCases) && input.trainCases.length)
+      stage("evolutionary", "genome-test", 3, function () {
+        return testGenome(input.genome, input.trainCases, input.heldOutCases); });
+    if (isObj(input.limitation) && Array.isArray(input.prototypes) && input.prototypes.length)
+      stage("recursive", "singularity-laboratory", 4, function () {
+        return singularityLab(input); });
     if (Array.isArray(input.breakthroughs) && input.breakthroughs.length)
       stage("evolutionary", "breakthrough-unlock-graph", 2, function () {
         return breakthroughGraph(input); });
@@ -1032,8 +1142,9 @@
   /* Advisory panel summary for the intelligence page / app-v2:
      counts and questions only, no scores. */
   function advise(input) {
-    input = isObj(input) ? clone(input) : {};
-    var records = Array.isArray(input.records) ? input.records : [];
+    try { input = isObj(input) ? clone(input) : {}; }
+    catch (e) { input = {}; }
+    var records = Array.isArray(input.records) ? input.records.slice(0, 1000) : [];
     var arch = possibilityArchaeology({
       missingEvidence: records.length ? [] : [{ type: "any-record", impact: 0.8, uncertainty: 0.8 }],
       contradictions: [], failedPredictions: [] });
