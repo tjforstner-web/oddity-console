@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="../assets/intelligence.css">
   <script defer src="../assets/learning.js"></script>
   <script defer src="../assets/aci.js"></script>
+  <script defer src="../assets/hode.js"></script>
   <script defer src="../assets/intelligence.js"></script>
 </head>
 <body>
@@ -136,6 +137,21 @@
       </div>
       <p id="vault-transfer-note" class="signal-storage-note" role="status" aria-live="polite">Export the vault to carry verdicts and learned weights to another device; import merges without overwriting lessons earned here.</p>
       <p class="field-help">Every claim graded in the Scanner is filed here. Mark the outcome when reality resolves it: the engine adjusts its check weights toward what actually happened, and the Brier score measures calibration — lower is better, 0.25 is a coin flip. All data stays in this browser.</p>
+    </section>
+
+    <section class="signal-group" aria-labelledby="oic-status-title">
+      <div class="signal-group-heading">
+        <h3 id="oic-status-title">System status — subsystems, failures, recovery</h3>
+      </div>
+      <div id="oic-status" aria-live="polite"><p class="field-help">Loading status…</p></div>
+    </section>
+
+    <section class="signal-group" aria-labelledby="oic-discovery-title">
+      <div class="signal-group-heading">
+        <h3 id="oic-discovery-title">Higher-order discovery — hypotheses that can be wrong</h3>
+      </div>
+      <p class="field-help">One deterministic mechanism (HODE hode-v1): causal candidates, competing abductive explanations, anticipatory predictions and the next most discriminating observation, each with a falsification test. It abstains when support is weak and never changes a score or publishes anything. Mechanism only — not yet demonstrated on real resolved records.</p>
+      <div id="oic-discovery" aria-live="polite"><p class="field-help">Loading discovery…</p></div>
     </section>
 
     <section class="intelligence-method" aria-labelledby="method-title">

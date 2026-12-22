@@ -53,8 +53,10 @@ test("DS-09 learning import validation", () => {
 });
 test("DS-09 intelligence import can never arrive published (source gate)", () => {
   const src = fs.readFileSync(path.join(__dirname, "..", "site/assets/intelligence.js"), "utf8");
-  assert.match(src, /var published = imported \? false :/);
-  assert.match(src, /status: imported \? "Draft" :/);
+  // OIC 2026-12-22: fail-closed explicit-true-only (was fail-open
+  // `published !== false`); import still forces Draft.
+  assert.match(src, /var published = !imported && signal\.published === true/);
+  assert.doesNotMatch(src, /published !== false/);
   assert.match(src, /if \(prior && prior\.published\) return;/);
 });
 test("DS-11 CSP meta on safe pages", () => {

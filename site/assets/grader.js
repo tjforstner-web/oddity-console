@@ -85,7 +85,7 @@
     return { score: score, band: band(score), checks: checks };
   }
 
-  var api = { PRIORS: PRIORS, SOURCE_POINTS: SOURCE_POINTS, FLAG_POINTS: FLAG_POINTS, band: band, grade: grade };
+  var api = { VERSION: "grader-v1", PRIORS: PRIORS, SOURCE_POINTS: SOURCE_POINTS, FLAG_POINTS: FLAG_POINTS, band: band, grade: grade };
   root.OddityGrader = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

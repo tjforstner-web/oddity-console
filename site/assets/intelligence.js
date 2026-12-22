@@ -38,8 +38,23 @@
       typeof signal.status === "string" && signal.status.length > 0 &&
       typeof signal.verdict === "string" && signal.verdict.length > 0 &&
       (signal.sourceUrl === undefined || signal.sourceUrl === "" || isHttpUrl(signal.sourceUrl)) &&
-      (signal.tags === undefined || (Array.isArray(signal.tags) && signal.tags.every(function (tag) { return typeof tag === "string"; }))) &&
-      (signal.published === undefined || typeof signal.published === "boolean");
+      (signal.tags === undefined || (Array.isArray(signal.tags) && signal.tags.every(function (tag) { return typeof tag === "string"; })));
+    /* `published`/`approval` shape is NOT a validity gate: any
+       non-true/absent value normalizes fail-closed to Draft below
+       instead of rejecting the whole collection. */
+  }
+
+  /* Owner approval record required for a local promotion. A record
+     from the published data file (trusted source, committed by the
+     owner) needs no separate record; a local/imported record can
+     render Published only with explicit published:true AND this
+     record. Import strips both. */
+  function validApproval(approval) {
+    return approval && typeof approval === "object" &&
+      approval.actor === "owner-local" &&
+      approval.action === "promote-local" &&
+      typeof approval.at === "string" && !Number.isNaN(Date.parse(approval.at)) &&
+      typeof approval.priorStatus === "string" && approval.priorStatus.length > 0;
   }
 
   function isHttpUrl(value) {
@@ -52,9 +67,20 @@
     }
   }
 
-  function normalizeSignal(signal, imported) {
-    // DS-09: imported records can never arrive published; publication is a local human act.
-    var published = imported ? false : signal.published !== false;
+  function normalizeSignal(signal, imported, trustedPublishedSource) {
+    /* Fail-closed publication (OIC 2026-12-22, auditor C §8):
+       DS-09 imported records can never arrive published; otherwise
+       ONLY explicit boolean true counts, and only from the published
+       data file (trustedPublishedSource) or with a valid owner
+       approval record from a local promotion. Absent/null/"true"/
+       false all render Draft — never auto-publish on a missing field. */
+    var approval = !imported && validApproval(signal.approval) ? {
+      actor: signal.approval.actor, action: signal.approval.action,
+      at: signal.approval.at, priorStatus: signal.approval.priorStatus,
+      scope: typeof signal.approval.scope === "string" ? signal.approval.scope : ""
+    } : null;
+    var published = !imported && signal.published === true &&
+      (trustedPublishedSource === true || approval !== null);
     return {
       id: signal.id,
       date: signal.date,
@@ -64,8 +90,11 @@
       sourceUrl: signal.sourceUrl || "",
       signalStrength: signal.signalStrength == null ? null : signal.signalStrength,
       evidenceGrade: signal.evidenceGrade == null ? null : signal.evidenceGrade,
-      status: imported ? "Draft" : (signal.status || (published ? "Published" : "Draft")),
+      status: published
+        ? (signal.status && signal.status !== "Draft" ? signal.status : "Published")
+        : (signal.status && signal.status !== "Published" ? signal.status : "Draft"),
       published: published,
+      approval: published ? approval : null,
       verdict: signal.verdict || "Pending review.",
       tags: Array.isArray(signal.tags) ? signal.tags : []
     };
@@ -148,7 +177,7 @@
       var promote = document.createElement("button");
       promote.type = "button";
       promote.className = "button button-secondary signal-promote";
-      promote.textContent = "Promote to Published";
+      promote.textContent = "Promote to Published (owner approval, local only)";
       promote.addEventListener("click", function () { promoteSignal(signal.id); });
       card.appendChild(promote);
     }
@@ -200,12 +229,34 @@
   }
 
   function promoteSignal(id) {
+    var target = allSignals().find(function (signal) { return signal.id === id; });
+    if (!target || target.published) return;
+    /* Owner approval gate: promotion requires an explicit owner
+       confirmation and writes an approval record (actor/at/prior
+       status/scope). It is local-browser only; making it public
+       still requires the owner to update the published data file. */
+    if (!window.confirm("Owner approval: promote “" + target.topic +
+        "” to Published in THIS browser only? This does not publish "
+        + "anything publicly; that still requires you to export JSON "
+        + "and update the published data file yourself.")) {
+      storageNote.textContent = "Promotion cancelled — no owner approval given, record stays Draft.";
+      return;
+    }
+    var approval = { actor: "owner-local", action: "promote-local",
+      at: new Date().toISOString(), priorStatus: target.status || "Draft",
+      scope: "local-browser-only; public requires owner data-file update" };
+    var promoted = Object.assign({}, target,
+      { published: true, status: "Published", approval: approval });
+    var replaced = false;
     var nextSignals = localSignals.map(function (signal) {
-      if (signal.id !== id || signal.published) return signal;
-      return Object.assign({}, signal, { published: true, status: "Published" });
+      if (signal.id !== id) return signal;
+      replaced = true;
+      return promoted;
     });
+    if (!replaced) nextSignals = [promoted].concat(nextSignals);
     if (persistLocal(nextSignals)) {
-      storageNote.textContent = "Promoted locally. Export JSON and update the published data file to make it public.";
+      storageNote.textContent = "Promoted locally with owner approval record (" +
+        approval.at + "). Export JSON and update the published data file to make it public.";
     }
   }
 
@@ -268,7 +319,10 @@
   }
 
   function exportSignals() {
-    var payload = { schemaVersion: 2, signals: allSignals().map(function (signal) { return normalizeSignal(signal); }) };
+    /* allSignals() is already normalized (published only if trusted
+       data-file true or owner-approved), so export preserves that
+       exact state incl. approval records; re-import still forces Draft. */
+    var payload = { schemaVersion: 2, signals: allSignals().map(function (signal) { return normalizeSignal(signal, false, true); }) };
     var blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     var objectUrl = URL.createObjectURL(blob);
     var link = document.createElement("a");
@@ -336,7 +390,9 @@
       }
       var ids = payload.signals.map(function (signal) { return signal.id; });
       if (new Set(ids).size !== ids.length) throw new Error("signal IDs must be unique");
-      publishedSignals = payload.signals.map(function (signal) { return normalizeSignal(signal); });
+      /* The published data file is the trusted source: only its
+         explicit published:true renders Published. */
+      publishedSignals = payload.signals.map(function (signal) { return normalizeSignal(signal, false, true); });
       try {
         var stored = localStorage.getItem(STORAGE_KEY);
         if (stored) {
@@ -381,10 +437,11 @@
           + "(>=3 errors, >=50% net after dilution; not held-out verified; "
           + aciSum.lessonCandidates + " candidate), strategies "
           + JSON.stringify(aciSum.strategies)
-          + ". Production constants disclosed: the Scanner records no "
+          + ". Scanner unknowns disclosed: it records no "
           + "counter-source attempt, evidence stance, or raw-vs-independent "
-          + "split, so those ACI fields are constants (absent-unrecorded / "
-          + "unknown / raw = independent), not fabricated evidence; "
+          + "split, so contested/raw/independent are null (unknown), stance "
+          + "unknown, counter absent-unrecorded — never fabricated as "
+          + "uncontested or independently confirmed; "
           + "production generalisation is scoped to tier/corroboration/"
           + "extraordinariness/flags/form.";
       }
@@ -393,6 +450,7 @@
     if (!entries.length) {
       container.appendChild(textElement("p", "signal-empty",
         "No verdicts filed yet. Grade a claim in the Scanner and it lands here."));
+      renderOic(entries, cal);
       return;
     }
     entries.slice(0, 30).forEach(function (entry) {
@@ -413,6 +471,24 @@
         return c.label + " (" + (c.base ? "" : c.points >= 0 ? "+" : "") + c.points + ")";
       }).join(" · ");
       card.appendChild(textElement("p", "signal-observation", checks));
+      /* Decision trace (HODE): policy versions, evidence hashes,
+         counter-evidence status — or its visible absence on legacy
+         entries filed before traces existed. */
+      if (entry.decision) {
+        var d = entry.decision;
+        card.appendChild(textElement("p", "signal-observation",
+          "Decision trace " + d.id + " · filed " + (d.filedAt || "unknown")
+          + " · policy grader " + (d.policyVersions.grader || "unrecorded")
+          + " / ACI " + (d.policyVersions.aci || "unrecorded")
+          + " / HODE " + d.policyVersions.hode
+          + " · evidence " + d.evidence.map(function (e) {
+              return e.id + " sha256:" + e.sha256.slice(0, 12) + "…"; }).join(", ")
+          + " · counter-evidence: " + d.counterEvidenceStatus
+          + " · trace sha256:" + String(d.traceSha256 || "").slice(0, 12) + "…"));
+      } else {
+        card.appendChild(textElement("p", "signal-observation",
+          "Decision trace: none — filed before traces existed; evidence and policy version unrecorded (not backfilled)."));
+      }
       var actions = document.createElement("div");
       actions.className = "signal-tags";
       [["Held true", true], ["Failed", false], ["Reset", null]].forEach(function (pair) {
@@ -450,6 +526,81 @@
       card.appendChild(actions);
       container.appendChild(card);
     });
+    renderOic(entries, cal);
+  }
+
+  /* OIC status + higher-order discovery panels. Facts only: module
+     presence, vault/calibration counts, last ACI event, storage
+     failures. Unknown stays unknown; failures stay visible. */
+  function renderOic(entries, cal) {
+    var statusEl = document.getElementById("oic-status");
+    var discEl = document.getElementById("oic-discovery");
+    if (!statusEl || !discEl) return;
+    if (!window.ApexHODE) {
+      statusEl.textContent = "HODE module failed to load — status and discovery unavailable (grading and vault unaffected).";
+      discEl.textContent = "Unavailable: hode.js did not load.";
+      return;
+    }
+    var failures = [];
+    var aciLast = null, aciDetail = "not loaded";
+    try {
+      if (window.ApexACI) {
+        var store = window.ApexACI.createStore(localStorage); store.load();
+        var sum = window.ApexACI.summarise(store.state);
+        aciDetail = sum.investigations + " investigation(s), " + sum.outcomes
+          + " outcome(s), Brier-eligible learning " + (cal.resolved ? "active" : "N=0");
+        var times = (store.state.events || []).map(function (e) { return e.at; })
+          .filter(Boolean).sort();
+        aciLast = times.length ? times[times.length - 1] : null;
+      }
+    } catch (error) { failures.push("ACI state unreadable: " + error.message); }
+    var traced = entries.filter(function (e) { return e.decision; }).length;
+    var report = window.ApexHODE.statusReport({
+      subsystems: [
+        { name: "Grader", state: "ok", detail: "policy " + (window.OddityGrader ? "loaded" : "scanner page") },
+        { name: "Learning/Vault", state: window.OddityLearning ? "ok" : "failed",
+          detail: entries.length + " verdict(s), " + cal.resolved + " resolved, Brier "
+            + (cal.brier === null ? "N=0" : cal.brier) },
+        { name: "ACI", state: window.ApexACI ? "ok" : "failed", detail: aciDetail,
+          lastRunAt: aciLast },
+        { name: "HODE discovery", state: "ok",
+          detail: "mechanism hode-v1, not yet demonstrated on real resolved records; "
+            + traced + "/" + entries.length + " verdict(s) carry a decision trace" }
+      ],
+      failures: failures,
+      lastAutonomousRunAt: aciLast,
+      recovery: { exportAvailable: true, restoreAvailable: true }
+    });
+    statusEl.textContent = "";
+    report.subsystems.forEach(function (sub) {
+      statusEl.appendChild(textElement("p", "signal-observation",
+        sub.name + ": " + sub.state + (sub.detail ? " — " + sub.detail : "")
+        + (sub.lastRunAt ? " · last run " + sub.lastRunAt : "")));
+    });
+    statusEl.appendChild(textElement("p", "signal-observation",
+      "Last autonomous run: " + (report.lastAutonomousRunAt || "none recorded")
+      + " · Failures: " + (report.failures.length ? report.failures.join("; ") : "none")
+      + " · Recovery: verified export + import available above; " + report.recovery.note
+      + " Publication gate: " + report.publicationGate + "."));
+    var disc = window.ApexHODE.discover(entries);
+    discEl.textContent = "";
+    discEl.appendChild(textElement("p", "signal-observation",
+      "Verdict: " + disc.verdict
+      + (disc.abstainReason ? " — " + disc.abstainReason : "")
+      + " Cross-mission: " + disc.crossMission.contradictions.length
+      + " contradiction(s), " + disc.crossMission.failurePatterns.length
+      + " failure pattern(s) above threshold. " + disc.crossMission.note));
+    disc.hypotheses.slice(0, 6).forEach(function (h) {
+      discEl.appendChild(textElement("p", "signal-observation",
+        "[" + h.kind + " · " + h.status + " · strength " + h.strength + "] "
+        + h.statement + " Falsification: " + h.falsificationTest.wouldRefuteIf
+        + (h.competingIds.length ? " Competing: " + h.competingIds.join(", ") + "." : "")));
+    });
+    if (disc.nextObservation) {
+      discEl.appendChild(textElement("p", "signal-observation",
+        "Next most discriminating observation: " + disc.nextObservation.observation
+        + " (" + disc.nextObservation.rationale + ")"));
+    }
   }
 
   function bindVaultControls() {
@@ -516,4 +667,7 @@
   bindVaultControls();
   renderVault();
   loadSignals();
+  /* Pure publication-gate functions, exposed for regression tests. */
+  window.OdditySignalsGate = { normalizeSignal: normalizeSignal,
+    validApproval: validApproval, isValidSignal: isValidSignal };
 })();

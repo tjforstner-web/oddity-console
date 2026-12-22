@@ -98,10 +98,27 @@
     adjustmentFor: adjustmentFor,
     recordOutcome: recordOutcome,
     calibration: calibration,
-    /* Cross-device transfer: export/import the vault + learned state. */
+    /* Unified cross-device transfer (OIC 2026-12-22): vault +
+       learned weights + ACI state in ONE export. ACI rides in its
+       own hash-checked export format; experience state does not
+       exist on the production surface (app-v2 only) and signals
+       keep their separate export — both named, never silently
+       implied. aci:null means no ACI state was present. */
     exportState: function () {
+      var aciExport = null;
+      try {
+        var rawAci = localStorage.getItem("apexvoidx.aci.v1");
+        var aciApi = typeof window !== "undefined" ? window.ApexACI
+          : (typeof globalThis !== "undefined" ? globalThis.ApexACI : null);
+        if (rawAci && aciApi) {
+          aciExport = JSON.parse(aciApi.exportState(JSON.parse(rawAci)));
+        }
+      } catch (error) { aciExport = null; }
       return { schemaVersion: 1, exportedAt: new Date().toISOString(),
-               vault: vault(), learning: state() };
+               vault: vault(), learning: state(), aci: aciExport,
+               unified: { includes: ["vault", "learning", "aci"],
+                 experience: "not present on production surface (app-v2 only)",
+                 signals: "separate signals export" } };
     },
     /* AVX-003: verified export — re-read, count, checksum. Export is a
        copy; it never overwrites or mutates the original vault. Archival
@@ -161,7 +178,27 @@
       if (learnOk && state().resolved === 0) {
         adoptedLearning = write(LEARN_KEY, payload.learning);
       }
-      return { added: added, total: merged.length, adoptedLearning: adoptedLearning };
+      /* ACI from a unified export: adopted only into an empty ACI
+         store, and only through ACI's own fail-closed import
+         (hash-checked, de-privileged, quarantined) — an import can
+         never overwrite earned ACI memory or arrive applied. */
+      var adoptedAci = false;
+      if (payload.aci && typeof payload.aci === "object") {
+        try {
+          var aciApi2 = typeof window !== "undefined" ? window.ApexACI
+            : (typeof globalThis !== "undefined" ? globalThis.ApexACI : null);
+          var existingAci = read("apexvoidx.aci.v1", null);
+          var existingEmpty = !existingAci ||
+            (!((existingAci.events || []).length) &&
+             !((existingAci.strategies || []).length));
+          if (aciApi2 && existingEmpty) {
+            var importedAci = aciApi2.importState(JSON.stringify(payload.aci));
+            adoptedAci = write("apexvoidx.aci.v1", importedAci);
+          }
+        } catch (error) { adoptedAci = false; }
+      }
+      return { added: added, total: merged.length,
+               adoptedLearning: adoptedLearning, adoptedAci: adoptedAci };
     }
   };
   if (typeof window !== "undefined") window.OddityLearning = api;
