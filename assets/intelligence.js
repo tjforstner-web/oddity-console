@@ -595,10 +595,43 @@
     } catch (error) { el.textContent = "IME advisory unavailable: " + error.message; }
   }
 
+
+  function renderPel(entries) {
+    var el = document.getElementById("pel-panel");
+    if (!el) return;
+    if (!window.ApexPEL) { el.textContent = "PEL module failed to load — possibility laboratory unavailable (grading and vault unaffected)."; return; }
+    try {
+      var advice = window.ApexPEL.advise({ records: entries });
+      el.textContent = "";
+      el.appendChild(textElement("p", "signal-observation",
+        "Domains: " + advice.domains.join(", ") + ". Cycle: " +
+        advice.evolutionCycle.join(" → ") + ". Records read: " +
+        advice.recordsRead + ". Limitation mined: " +
+        advice.limitation.statement + " " + advice.note));
+      el.appendChild(textElement("p", "signal-observation",
+        "Universal layer (Beyond the Beyond): " +
+        advice.universalCapabilities.join(", ") + ". Powers: " +
+        advice.fundamentalPowers.join(", ") + ". Prime directive: " +
+        advice.primeDirective + ". Commercial domains (" +
+        advice.commercialDomains.join(", ") + ") are intended " +
+        "reach, not demonstrated competence; high-consequence " +
+        "actions require owner authorization and oversight, and " +
+        "money movement, court manipulation, privacy violation " +
+        "and system compromise are refused."));
+      advice.alternatives.forEach(function (a) {
+        el.appendChild(textElement("p", "signal-observation",
+          "[hypothetical · mathematical possibility] " + a.family + ": " + a.idea));
+      });
+    } catch (error) {
+      el.textContent = "PEL advisory unavailable: " + error.message;
+    }
+  }
+
   function renderOic(entries, cal) {
     renderOdi(entries);
     renderAcs(entries);
     renderIme(entries);
+    renderPel(entries);
     var statusEl = document.getElementById("oic-status");
     var discEl = document.getElementById("oic-discovery");
     if (!statusEl || !discEl) return;
