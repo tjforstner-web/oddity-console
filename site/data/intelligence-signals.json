@@ -113,7 +113,7 @@
       "signalStrength": null,
       "evidenceGrade": 20,
       "status": "Leaning false",
-      "published": true,
+      "published": false,
       "verdict": "Evidence grade 20/100 for the urgent timing claim: secrecy, urgency, and zero cited evidence in the post. Patient accumulation at a deep discount is a separate claim, graded ~60/100. Direction timing remains unproven; publish the outcome when reality resolves it.",
       "tags": [
         "bitcoin",
@@ -131,7 +131,7 @@
       "signalStrength": null,
       "evidenceGrade": 60,
       "status": "Unresolved",
-      "published": true,
+      "published": false,
       "verdict": "Evidence grade 60/100: primary JWST data and peer-reviewed publication raise it; extraordinary first-of-kind claim, single-epoch observation, and the dust alternative hold it below Leaning true. Resolution test: follow-up JWST/Roman observations show the dips recur on the predicted periods.",
       "tags": [
         "science",

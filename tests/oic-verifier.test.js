@@ -63,16 +63,17 @@ test("promote requires owner confirmation and writes approval record (source)", 
   assert.match(src, /priorStatus: target\.status/);
   assert.match(src, /owner approval, local only/);
 });
-test("deployed data: owner-confirmed sig-001..005 explicit published:true", () => {
+test("deployed data: owner-confirmed sig-001..003 published; sig-004/005 Draft (numbering collision fix 2026-12-22)", () => {
   const data = require("../site/data/intelligence-signals.json");
   const explicit = data.signals.filter((s) => s.published === true).map((s) => s.id);
-  // Tyson confirmed ODDITY SIGNAL #001-#003 posted (2026-12-22 deploy);
-  // sig-004/sig-005 keep their pre-existing explicit state unchanged.
-  assert.deepStrictEqual(explicit.sort(),
-    ["sig-001", "sig-002", "sig-003", "sig-004", "sig-005"]);
+  // Tyson confirmed ODDITY SIGNAL #001-#003 posted. In-app sig-004
+  // (AshCrypto) / sig-005 (exomoon) are DIFFERENT claims from X
+  // Signals #004 (Amodei) / #005 (Polymarket), posting unconfirmed;
+  // thorough scan 2026-12-22 set them Draft until owner approval.
+  assert.deepStrictEqual(explicit.sort(), ["sig-001", "sig-002", "sig-003"]);
   // nar-*/watch-* carry no published field and render Draft (fail-closed).
   assert.strictEqual(data.signals.filter((s) =>
-    gate.normalizeSignal(s, false, true).published).length, 5);
+    gate.normalizeSignal(s, false, true).published).length, 3);
   for (const s of data.signals.filter((x) => /^(nar|watch)-/.test(x.id))) {
     assert.strictEqual("published" in s, false, s.id);
     assert.strictEqual(gate.normalizeSignal(s, false, true).published, false, s.id);

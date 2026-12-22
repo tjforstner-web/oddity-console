@@ -118,14 +118,14 @@
           <h3 id="published-title">Published Signals</h3>
           <span id="published-count" class="signal-group-count"></span>
         </div>
-        <div id="published-results" class="intelligence-grid" aria-live="polite"></div>
+        <div id="published-results" class="intelligence-grid"></div>
       </section>
       <section class="signal-group" aria-labelledby="draft-title">
         <div class="signal-group-heading">
           <h3 id="draft-title">Draft Signals</h3>
           <span id="draft-count" class="signal-group-count"></span>
         </div>
-        <div id="draft-results" class="intelligence-grid" aria-live="polite"></div>
+        <div id="draft-results" class="intelligence-grid"></div>
       </section>
     </section>
 
@@ -135,7 +135,7 @@
         <span id="vault-count" class="signal-group-count"></span>
       </div>
       <p id="vault-calibration" class="field-help">Loading calibration…</p>
-      <div id="vault-results" class="intelligence-grid" aria-live="polite"></div>
+      <div id="vault-results" class="intelligence-grid"></div>
       <div class="signal-file-actions">
         <button type="button" class="button button-secondary" id="vault-export-button">Export vault JSON</button>
         <button type="button" class="button button-secondary" id="vault-import-button">Import vault JSON</button>
@@ -149,7 +149,7 @@
       <div class="signal-group-heading">
         <h3 id="oic-status-title">System status — subsystems, failures, recovery</h3>
       </div>
-      <div id="oic-status" aria-live="polite"><p class="field-help">Loading status…</p></div>
+      <div id="oic-status"><p class="field-help">Loading status…</p></div>
     </section>
 
     <section class="signal-group" aria-labelledby="oic-discovery-title">
@@ -157,7 +157,7 @@
         <h3 id="oic-discovery-title">Higher-order discovery — hypotheses that can be wrong</h3>
       </div>
       <p class="field-help">One deterministic mechanism (HODE hode-v1): causal candidates, competing abductive explanations, anticipatory predictions and the next most discriminating observation, each with a falsification test. It abstains when support is weak and never changes a score or publishes anything. Mechanism only — not yet demonstrated on real resolved records.</p>
-      <div id="oic-discovery" aria-live="polite"><p class="field-help">Loading discovery…</p></div>
+      <div id="oic-discovery"><p class="field-help">Loading discovery…</p></div>
     </section>
 
     <section class="signal-group" aria-labelledby="odi-title">
@@ -165,7 +165,7 @@
         <h3 id="odi-title">Beyond-frontier discovery — questions, blind spots, competing models</h3>
       </div>
       <p class="field-help">Open-Ended Discovery Intelligence (ODI odi-v1): world-model synthesis, problem-space invention, blind-spot discovery and evolutionary skill candidates over one shared memory. Advisory only — it never changes a score, a confidence, or a publication decision, and no skill is promoted without held-out evidence. Mechanism only, benchmarked on synthetic worlds — not yet demonstrated on real resolved records, and not AGI/ASI.</p>
-      <div id="odi-panel" aria-live="polite"><p class="field-help">Loading discovery…</p></div>
+      <div id="odi-panel"><p class="field-help">Loading discovery…</p></div>
     </section>
 
     <section class="signal-group" aria-labelledby="acs-title">
@@ -173,7 +173,7 @@
         <h3 id="acs-title">Cognitive Superstructure — eight systems, one memory</h3>
       </div>
       <p class="field-help">Artificial Cognitive Evolution &amp; Discovery Intelligence (ACS acs-v1): Cognitive Kernel, Heterogeneous Reasoning, Open-Ended Discovery, Capability Factory, Multi-Reality World Modelling, Adversarial Laboratory, Evolution Laboratory and Autonomous Research Agency over one shared native memory, kernel + adversarial lab running here, delegating discovery/modelling/evolution to ACI/HODE/ODI. Advisory only — no auto-promotion, no publication, mechanism not yet demonstrated on real records, not AGI/ASI.</p>
-      <div id="acs-panel" aria-live="polite"><p class="field-help">Loading superstructure…</p></div>
+      <div id="acs-panel"><p class="field-help">Loading superstructure…</p></div>
     </section>
 
     <section class="signal-group" aria-labelledby="ime-title">
@@ -181,7 +181,7 @@
         <h3 id="ime-title">Beyond-model multiplication — representations, genomes, unknown unknowns</h3>
       </div>
       <p class="field-help">Intelligence Multiplication Engine (ime-v1): Reality Compiler, Uncreated Knowledge, Intelligence Genome, Possibility Archaeology, Causal Reality Reconstruction, Singularity Laboratory and Unknown-Unknown Observatory as seven roles (Genesis, Multiplicity, Evolutionary, Reality, Frontier, Recursive, Continuity) delegating to ACI/HODE/ODI/ACS. Advisory only — hypotheticals stay hypothetical, no auto-promotion, no publication, mechanism benchmarked on synthetic problems only, not yet demonstrated on real resolved records, and not AGI/ASI. Universal/domainless layer: six universal capabilities and seven fundamental powers delegated to single existing owners, prime directive never inherit a permanent ceiling; banking/law/health/industry/government/science are intended reach, not demonstrated competence, behind high-consequence authorization/oversight gates.</p>
-      <div id="ime-panel" aria-live="polite"><p class="field-help">Loading multiplication engine…</p></div>
+      <div id="ime-panel"><p class="field-help">Loading multiplication engine…</p></div>
     </section>
 
     <section class="signal-group" aria-labelledby="pel-title">
@@ -189,7 +189,7 @@
         <h3 id="pel-title">Possibility Engineering — engineering past our own limits</h3>
       </div>
       <p class="field-help">Possibility Engineering Laboratory (pel-v1): mines actual limitations of ApexVoidX's own grammars, proposes fundamentally different executable alternatives, benchmarks them against the existing implementation on held-out cases, and preserves any winner pending owner promotion — never auto-promoted, production code never self-modified. Mathematical possibility, computational demonstration and experimentally verified finding are kept distinct; mechanism benchmarked on synthetic problems only, not yet demonstrated on real resolved records, and not AGI/ASI.</p>
-      <div id="pel-panel" aria-live="polite"><p class="field-help">Loading possibility laboratory…</p></div>
+      <div id="pel-panel"><p class="field-help">Loading possibility laboratory…</p></div>
     </section>
 
     <section class="signal-group" aria-labelledby="ur-title">
@@ -197,7 +197,7 @@
         <h3 id="ur-title">Universal Runtime + ApexVoice — dual intelligence, owner-governed</h3>
       </div>
       <p class="field-help">Universal Runtime (ur-v1): the native core is always on; AI extensions are opt-in per provider/agent grant, tagged ai:&lt;provider&gt; against native work under one evidence standard. Five modes (native, assisted, hybrid, autonomous, private-offline); revocation is immediate and nothing is inherited between agents. ApexVoice is push-to-talk by default. Honest limits: browser speech recognition and remote text-to-speech voices may use a vendor cloud in some browsers, so in Native and Private Offline modes both are disabled unless a local engine/voice is declared; text-to-speech uses only voices this browser reports. Transcripts are drafts with provenance, never proof, retained only as the retention permission allows. Advisory only — never a score, confidence or publication change, and not AGI/ASI.</p>
-      <div id="ur-panel" aria-live="polite"><p class="field-help">Loading runtime…</p></div>
+      <div id="ur-panel"><p class="field-help">Loading runtime…</p></div>
       <div class="signal-form" id="ur-controls">
         <label for="ur-mode">Mode</label>
         <select id="ur-mode">
@@ -253,7 +253,7 @@
         <h3 id="clr-title">Continuous Learning &amp; Resilience — compounding reliability</h3>
       </div>
       <p class="field-help">Continuous Learning &amp; Self-Preservation (clr-v1): every scan, investigation, development task, bug, failure, correction, audit, audio and offline operation can be captured as a persistent hash-chained learning event; lessons move recorded → proposed → validated (recomputed against a control, never asserted) → approved (owner only). Historical defects — signal demotion, asserted-field promotion bypasses, stale deliverable hashes, memory rollback — are seeded with root cause, correction and prevention, retrieved before related operations, and recognized when the same weakness class reappears. The Resilience Engine isolates module failures so the core continues, monitors near-failure trends, checkpoints state, detects corruption and regressions, and verifies backup restore before trusting it. No automatic promotion, publication or production self-modification; advisory only, never a score or confidence change, and not AGI/ASI.</p>
-      <div id="clr-panel" aria-live="polite"><p class="field-help">Loading learning ledger…</p></div>
+      <div id="clr-panel"><p class="field-help">Loading learning ledger…</p></div>
     </section>
 
     <section class="intelligence-method" aria-labelledby="method-title">

@@ -196,3 +196,5 @@ details.avx-acc .sum-t{font-family:var(--font-display);font-size:1.25rem;font-we
 /* Small draft note shown on the hidden published copy. */
 .avx-draft-note{max-width:72rem;margin:0 auto;padding:.45rem 1rem 0;font-size:.75rem;letter-spacing:.04em;color:var(--color-gold);}
 @media (min-width:640px){.avx-draft-note{padding:.45rem 1.5rem 0;}}
+
+.avx-noscript{padding:1rem}

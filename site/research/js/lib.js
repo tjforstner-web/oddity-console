@@ -34,6 +34,7 @@
         else if (k === "text") el.textContent = AVX.mask(v);
         else if (k === "value") el.value = v;
         else if (k === "checked") el.checked = !!v;
+        else if (k === "style") el.style.cssText = v; // CSSOM, not a style attribute: strict CSP style-src stays intact
         else if (v === true) el.setAttribute(k, "");
         else el.setAttribute(k, v);
       });
