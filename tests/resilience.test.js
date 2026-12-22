@@ -392,4 +392,27 @@ t('panel sequence: import+seed idempotent across loads', () => {
   }
 });
 
+t('strategic: causal, health, revise, rebuild, compounding, limits', () => {
+  const l = clr.createLedger(); l.seedHistorical();
+  assert.strictEqual(clr.causalMemory(l).links.length, 4);
+  const h = clr.intelligenceHealth({ dimensions: {
+    accuracy: { score: .5, sample: 0 }, learning: { score: .5, sample: 10 },
+    evidence: { score: .8, sample: 10 }, research: { score: .4, sample: 10 },
+    security: { score: .8, sample: 10 }, offline: { score: .8, sample: 10 },
+    efficiency: { score: .6, sample: 10 } } });
+  assert.strictEqual(h.composite, null);
+  assert.strictEqual(h.dimensions.accuracy.evidence,
+    'insufficient evidence');
+  assert.strictEqual(clr.reviseKnowledge(l, { subject: 's',
+    previous: 'a', revised: 'a', why: 'w', evidenceRef: 'r' }).ok,
+    false);
+  assert.strictEqual(clr.rebuildIndexes(l).matchesLive, true);
+  const c = (p, w) => Array.from({ length: 10 },
+    (_, i) => ({ caseId: p + i, success: i < w }));
+  assert.strictEqual(clr.compoundingTest({ repeated: c('r', 10),
+    unseen: c('u', 5), control: c('c', 5), noLearning: c('n', 5),
+    longitudinal: c('l', 5) }).compounding, false);
+  assert.ok(clr.discoverLimitations(l, null).limitations.length >= 1);
+});
+
 console.log(n + ' resilience tests passed');
