@@ -439,10 +439,11 @@
         ? " — at/over 450: export a verified backup; nothing will be silently deleted at 500"
         : "");
     calEl.textContent = cal.resolved
-      ? "Calibration: " + cal.resolved + " resolved · Brier " + cal.brier +
-        " (0.25 = coin flip, lower is better) · learned weights active on " +
+      ? "Vault click-outcome calibration (not governed claim Brier): " + cal.resolved +
+        " resolved · click-Brier " + cal.brier +
+        " (0.25 = coin flip, lower is better; governed claim Brier separate, N=0) · learned weights active on " +
         Object.keys(cal.weights).filter(function (k) { return Math.abs(cal.weights[k]) >= 0.1; }).length + " checks."
-      : "Calibration: no resolved verdicts yet. Mark outcomes below and the engine starts learning.";
+      : "Vault click-outcome calibration: no resolved verdicts yet (governed claim Brier separate, N=0).";
     try {
       if (window.ApexACI) {
         var aciStore2 = window.ApexACI.createStore(localStorage); aciStore2.load();
@@ -487,6 +488,19 @@
         return c.label + " (" + (c.base ? "" : c.points >= 0 ? "+" : "") + c.points + ")";
       }).join(" · ");
       card.appendChild(textElement("p", "signal-observation", checks));
+      if (entry.claimRecord) {
+        var cr = entry.claimRecord;
+        card.appendChild(textElement("p", "signal-observation",
+          "Evidence state: " + cr.evidenceState + " · atoms " + (cr.atoms || []).length
+          + " · independent evidence base " + (cr.independence ? cr.independence.independentBase : 0)
+          + " (raw sources " + (cr.independence ? cr.independence.rawSourceCount : 0) + ")"
+          + " · priority " + (cr.priority ? cr.priority.total : "n/a")
+          + " · history events " + (entry.history || []).length
+          + " · asserted corroboration is unverified until sources are recorded."));
+      } else {
+        card.appendChild(textElement("p", "signal-observation",
+          "Evidence record: none — filed before ef-v1; evidence state not-investigated (not backfilled)."));
+      }
       /* Decision trace (HODE): policy versions, evidence hashes,
          counter-evidence status — or its visible absence on legacy
          entries filed before traces existed. */
@@ -710,7 +724,8 @@
         var store = window.ApexACI.createStore(localStorage); store.load();
         var sum = window.ApexACI.summarise(store.state);
         aciDetail = sum.investigations + " investigation(s), " + sum.outcomes
-          + " outcome(s), Brier-eligible learning " + (cal.resolved ? "active" : "N=0");
+          + " outcome(s), vault click-outcome learning " + (cal.resolved ? "active" : "N=0")
+          + " (not governed claim Brier)";
         var times = (store.state.events || []).map(function (e) { return e.at; })
           .filter(Boolean).sort();
         aciLast = times.length ? times[times.length - 1] : null;
@@ -724,7 +739,7 @@
       subsystems: [
         { name: "Grader", state: "ok", detail: "policy " + (window.OddityGrader ? "loaded" : "scanner page") },
         { name: "Learning/Vault", state: window.OddityLearning ? "ok" : "failed",
-          detail: entries.length + " verdict(s), " + cal.resolved + " resolved, Brier "
+          detail: entries.length + " verdict(s), " + cal.resolved + " click-resolved, click-Brier "
             + (cal.brier === null ? "N=0" : cal.brier) },
         { name: "ACI", state: window.ApexACI ? "ok" : "failed", detail: aciDetail,
           lastRunAt: aciLast },
@@ -1114,6 +1129,8 @@
         note.textContent = "Imported " + result.added + " new verdict(s); vault now holds " +
           result.total + " (no silent truncation at 500)." + (result.adoptedLearning
             ? " Learned weights adopted (this device had none)." : "")
+          + (result.conflicts && result.conflicts.length
+            ? " " + result.conflicts.length + " import conflict(s) kept existing record and preserved incoming version in history for owner review." : "")
           + (result.total >= 450
             ? " Vault at/over 450: export a verified backup and confirm it saved." : "");
         renderVault();
