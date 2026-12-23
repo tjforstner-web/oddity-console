@@ -1642,11 +1642,12 @@
     }
     syncControls(); /* never let a stale checkbox resurrect auto-initiate */
   }
-  var state = load(), timer = null, inFlight = false;
+  var state = load(), timer = null, inFlight = false, pendingEstablish = null;
   var channel = (typeof BroadcastChannel !== "undefined")
     ? new BroadcastChannel("apexvoidx-native-browsing") : null;
   if (channel) channel.onmessage = function (e) {
     if (e.data && e.data.type === "apexvoidx-native-browsing-stop" && e.data.tabId !== tabId) {
+      pendingEstablish = null; /* later owner stop intent cancels queued establish */
       state.enabled = false; state.autoInitiate = false;
       var autoElX = document.getElementById("nb-auto-initiate");
       if (autoElX) autoElX.checked = false;
@@ -1672,7 +1673,21 @@
   function swStatus() { return ("serviceWorker" in navigator)
     ? (navigator.serviceWorker.controller ? "active" : "registered-or-none") : "unsupported"; }
   function mode() { var el = document.getElementById("ur-mode"); return el ? el.value : "unknown-mode-element-missing"; }
+  function syncSessionToggle() {
+    var toggle = document.getElementById("nb-session-toggle");
+    if (!toggle) return;
+    var active = state.enabled === true;
+    var label = active ? "End Session" : "Establish Browsing Session";
+    var labelEl = document.getElementById("nb-session-label");
+    if (labelEl) labelEl.textContent = label;
+    if (toggle.removeAttribute) toggle.removeAttribute("aria-pressed");
+    toggle.setAttribute("aria-busy", pendingEstablish ? "true" : "false");
+    toggle.setAttribute("aria-label", "ApexVoidX " + label +
+      (pendingEstablish ? " (queued until current run settles; press again to cancel)" : ""));
+    if (toggle.classList) toggle.classList.toggle("is-active", active);
+  }
   function render(msg) {
+    syncSessionToggle();
     var el = document.getElementById("nb-panel"); if (!el) return;
     el.textContent = "Autonomous Native Browsing " + VERSION + " — ApexVoidX itself browses; no agent feeds it. " +
       (state.running ? "BROWSING" : "stopped") + " · owner-enabled: " + state.enabled +
@@ -1730,6 +1745,12 @@
     }, POLICY.leaseHeartbeatMs);
   }
   var abortCurrent = null;
+  function settlePendingEstablish() {
+    if (!pendingEstablish || inFlight) return;
+    var pending = pendingEstablish; pendingEstablish = null;
+    if (!state.enabled) start(pending.initiatedBy, pending.autoInitiateOverride);
+    else syncSessionToggle();
+  }
   function runOnce() {
     if (inFlight) return Promise.resolve({ ok: false, reason: "already browsing" });
     reloadState();
@@ -1754,7 +1775,8 @@
     inFlight = true;
     startHeartbeat();
     var runStarted = nowMono();
-    if (state.usedMinutes >= state.dailyMinutes) { stop("daily budget reached", true);
+    if (state.usedMinutes >= state.dailyMinutes) { inFlight = false;
+      stop("daily budget reached", true); settlePendingEstablish();
       return Promise.resolve({ ok: false, reason: "daily budget" }); }
     var charged = Math.min(state.intervalMinutes,
       Math.max(0, state.dailyMinutes - state.usedMinutes));
@@ -1784,6 +1806,7 @@
         save();
         releaseRunLease();
         if (state.usedMinutes >= state.dailyMinutes) stop("daily budget reached", true);
+        settlePendingEstablish();
         return res;
       })
       .catch(function (e) {
@@ -1792,12 +1815,20 @@
         releaseRunLease();
         state.failures.push(structuredFailure("runner", e, Date.now()));
         save(); render("runner failure recorded: " + String(e.message || e).slice(0, 120));
+        settlePendingEstablish();
         return { ok: false, reason: String(e.message || e) };
       });
   }
   function start(initiatedBy, autoInitiateOverride) {
     initiatedBy = initiatedBy || "Owner button — ApexVoidX established session";
-    if (inFlight) { render("browsing already in flight; config unchanged"); return; }
+    if (inFlight) {
+      if (!state.enabled) {
+        pendingEstablish = { initiatedBy: initiatedBy,
+          autoInitiateOverride: autoInitiateOverride };
+        render("establish queued until current run settles; ApexVoidX will establish the session itself");
+      } else render("browsing already in flight; config unchanged");
+      return;
+    }
     reloadState();
     if (state.refused) { render(state.status); return; }
     var minsEl = document.getElementById("nb-minutes"), intEl = document.getElementById("nb-interval");
@@ -1873,15 +1904,23 @@
       timer = setInterval(runOnce, state.intervalMinutes * 60000);
       render("owner-enabled; next session at interval");
     }
-    var s = document.getElementById("nb-start"), x = document.getElementById("nb-stop");
-    var endBtn = document.getElementById("nb-end");
-    var establish = document.getElementById("nb-establish");
-    if (establish) establish.addEventListener("click", function () {
-      start("Owner button — ApexVoidX established session",
-        autoEl0 ? autoEl0.checked === true : state.autoInitiate === true); });
-    if (s) s.addEventListener("click", function () {
-      start("Owner button — ApexVoidX established session",
-        autoEl0 ? autoEl0.checked === true : state.autoInitiate === true); });
+    var sessionToggle = document.getElementById("nb-session-toggle");
+    syncSessionToggle();
+    if (sessionToggle) sessionToggle.addEventListener("click", function () {
+      if (pendingEstablish && !state.enabled) {
+        pendingEstablish = null;
+        render("queued establish cancelled by owner");
+      } else if (state.enabled) {
+        pendingEstablish = null;
+        state.enabled = false; state.autoInitiate = false;
+        if (autoEl0) autoEl0.checked = false;
+        stop("owner ended session; auto-initiate off", false, true);
+      } else {
+        start("Owner button — ApexVoidX established session",
+          autoEl0 ? autoEl0.checked === true : state.autoInitiate === true);
+      }
+      syncSessionToggle();
+    });
     if (autoEl0) autoEl0.addEventListener("change", function () {
       state.autoInitiate = autoEl0.checked === true;
       if (state.autoInitiate) {
@@ -1890,18 +1929,11 @@
       }
       else { save(); render("auto-initiate off; ApexVoidX will not start itself on load"); }
     });
-    if (endBtn) endBtn.addEventListener("click", function () {
-      state.enabled = false; state.autoInitiate = false;
-      if (autoEl0) autoEl0.checked = false;
-      stop("owner ended session; auto-initiate off", false, true); });
-    if (x) x.addEventListener("click", function () {
-      state.enabled = false; state.autoInitiate = false;
-      if (autoEl0) autoEl0.checked = false;
-      stop("owner disabled; auto-initiate off", false, true); });
     if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("storage", function (e) {
       if (e.key === KEY) {
         try { var stored = JSON.parse(e.newValue || "null");
-          if (stored && stored.enabled === false && state.enabled) {
+          if (stored && stored.enabled === false && (state.enabled || pendingEstablish)) {
+            pendingEstablish = null;
             state.enabled = false; state.autoInitiate = false;
             var autoElStore = document.getElementById("nb-auto-initiate");
             if (autoElStore) autoElStore.checked = false;
