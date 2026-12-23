@@ -107,15 +107,13 @@ test("learning: vault export/import round-trip merges, validates", () => {
   assert.throws(() => learning.importState({ schemaVersion: 99, vault: [] }));
 });
 
-test("schema v2 data: grade/strength split, sig-004=20 sig-005=60", () => {
+test("schema v2 public data: published only, no drafts shipped", () => {
   const data = require("../site/data/intelligence-signals.json");
   assert.strictEqual(data.schemaVersion, 2);
-  const byId = Object.fromEntries(data.signals.map((s) => [s.id, s]));
-  assert.strictEqual(byId["sig-004"].evidenceGrade, 20);
-  assert.strictEqual(byId["sig-004"].signalStrength, null);
-  assert.strictEqual(byId["sig-005"].evidenceGrade, 60);
-  assert.strictEqual(byId["sig-005"].signalStrength, null);
+  assert.deepStrictEqual(data.signals.map((s) => s.id),
+    ["sig-001", "sig-002", "sig-003"]);
   for (const s of data.signals) {
+    assert.strictEqual(s.published, true, s.id);
     assert.ok(s.signalStrength != null || s.evidenceGrade != null, s.id);
   }
 });
