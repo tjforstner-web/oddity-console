@@ -1,20 +1,38 @@
-/* ApexVoidX Autonomous Native Browsing nb-v3 (hardened).
+/* ApexVoidX Autonomous Native Browsing nb-v4 (hardened + probabilistic).
    ApexVoidX itself browses online — no AgentTJ, no other agents, no
    agent-fed companion. Deterministic/stateful autonomous agent:
    Planner (heuristics) -> Runner (Search/Open/Extract/LinkFollow/
    DecideNextStep action graph) -> append-only evidence ledger with
    canonical-JSON SHA-256 over ALL fields. Owner-enabled only, daily
    budget default 60 minutes, Private Offline fail-closed, recorded
-   only: no score, grading, publication or promotion. Runs in Chrome
+   only: no claim grading, publication or promotion. Before each task
+   attempt a deterministic probabilistic prediction (success_prob plus
+   per-source/per-domain hit probs, Beta posteriors from prior resolved
+   ledger tasks with stated priors/uncertainty) is hashed into the
+   ledger as intent, then resolved at finalization with Brier score,
+   log loss and calibration buckets — internal task-outcome scoring
+   only, separate from and never touching cohort/claim Brier. Runs in Chrome
    and Edge (Chromium, feature-detected standard APIs) while the app
    is open; service-worker background sync is best-effort where
    supported and NOT guaranteed when the browser is closed. */
 (function (root) {
   "use strict";
-  var VERSION = "nb-v3";
-  var STATE_SCHEMA_VERSION = 3;
+  var VERSION = "nb-v4";
+  var STATE_SCHEMA_VERSION = 4;
   var CANONICAL_CODEC_VERSION = "canon-v1";
   var CANONICAL_RULES = "canon-v1:sorted-keys;arrays-ordered;json-primitives;normalized-url-v1;extractor-output-post-normalization;policy-decisions-included";
+  /* Probabilistic outcomes prob-v1: deterministic Beta posteriors.
+     Priors are explicit and weak; history comes only from prior
+     resolved task-summary entries in this ledger. */
+  var PROB_MODEL = { version: "prob-v1",
+    successPrior: { alpha: 2, beta: 2 },
+    sourcePrior: { alpha: 1.5, beta: 1.5 },
+    domainPrior: { alpha: 1.5, beta: 1.5 },
+    probFloor: 0.02, probCeil: 0.98,
+    scope: "native-browsing-task-outcome-only",
+    cohortBrier: "separate-untouched" };
+  Object.freeze(PROB_MODEL.successPrior); Object.freeze(PROB_MODEL.sourcePrior);
+  Object.freeze(PROB_MODEL.domainPrior); Object.freeze(PROB_MODEL);
   var RETRY_BACKOFF_MS = { "rate-limited": 60000, timeout: 5000, "server-error": 15000, network: 10000 };
   var SOURCES = [
     { id: "hn", domain: "technology", url: "https://hn.algolia.com/api/v1/search_by_date?tags=story&hitsPerPage=10", extractor: "hn-story" },
@@ -176,7 +194,9 @@
   function originAllowed(u) { return allowlistDecision(u).allowed; }
   function createState() {
     return { version: VERSION, stateSchemaVersion: STATE_SCHEMA_VERSION,
-      enabled: false, running: false, dailyMinutes: 60,
+      enabled: false, running: false, autoInitiate: false,
+      lastSessionInitiatedBy: null, lastSessionInitiatedAt: null,
+      dailyMinutes: 60,
       intervalMinutes: 5, day: null, usedMinutes: 0, ledger: [], failures: [],
       lastRunAt: null, status: "owner-disabled", lease: null, task: null,
       pendingIntent: null, refused: false };
@@ -214,7 +234,11 @@
     else if (state.pendingIntent && state.pendingIntent.phase !== "intent")
       state.pendingIntent.phase = "intent"; /* replayable recovery, never bricked */
     state.version = VERSION; state.stateSchemaVersion = STATE_SCHEMA_VERSION;
-    state.running = false; if (schema < STATE_SCHEMA_VERSION) state.enabled = false;
+    state.running = false;
+    if (schema < STATE_SCHEMA_VERSION) { state.enabled = false; state.autoInitiate = false; }
+    state.autoInitiate = state.autoInitiate === true;
+    if (typeof state.lastSessionInitiatedBy !== "string") state.lastSessionInitiatedBy = null;
+    if (typeof state.lastSessionInitiatedAt !== "string") state.lastSessionInitiatedAt = null;
     state.lease = null;
     state.failures = Array.isArray(raw.failures) ? raw.failures.slice(-100).map(function (f) { return isObj(f) ? { at: String(f.at||'').slice(0,40), source: String(f.source||'').slice(0,40), class: String(f.class||'').slice(0,40), retryable: !!f.retryable, ms: Math.min(1e6,Math.max(0,Number(f.ms)||0)), error: redactText(String(f.error||'')).slice(0,200) } : null; }).filter(Boolean) : [];
     state.refused = false;
@@ -227,8 +251,14 @@
       t.stopRules = Object.assign({ maxActions: POLICY.maxActionsPerTask,
         noNewEvidenceRounds: 2, budgetMinutes: state.intervalMinutes }, t.stopRules);
       t.successCriteria = Object.assign({ minNewEvidence: 5, minDomains: 2 }, t.successCriteria);
-      ["triedSources","domainsHit","domainQuota","domainTried","sourceAttempts","failureBuckets"]
+      ["triedSources","domainsHit","domainQuota","domainTried","sourceAttempts","failureBuckets","sourceHits"]
         .forEach(function (k) { if (!isObj(t[k])) t[k] = {}; });
+      /* Prediction is derived from the hashed ledger entry, never
+         trusted from stored task state. */
+      t.prediction = null;
+      Object.keys(t.sourceHits).forEach(function (k) {
+        if (!SOURCES.some(function (x) { return x.id === k; })) delete t.sourceHits[k];
+        else t.sourceHits[k] = t.sourceHits[k] ? 1 : 0; });
       ["retryQueue","recentOutcomes","debugSnapshots","committedIntents","targetDomains"]
         .forEach(function (k) { if (!Array.isArray(t[k])) t[k] = []; });
       t.stopRules.maxActions = Math.min(POLICY.maxActionsPerTask,
@@ -304,6 +334,13 @@
     try {
       if (!Array.isArray(ledger)) return false;
       var prev = "genesis", prevId = "genesis", seenIds = Object.create(null), seenKeys = Object.create(null);
+      var probCounts = emptyProbCounts(), probPredictions = Object.create(null),
+        probResolutions = [], probTasks = Object.create(null);
+      function probTask(id) {
+        if (!probTasks[id]) probTasks[id] = { prediction: null, attempts: [],
+          evidence: [], summarySeen: false, resolved: false };
+        return probTasks[id];
+      }
       for (var i = 0; i < ledger.length; i++) {
         var e = ledger[i];
         if (!isObj(e) || e.prev !== prev || e.seq !== i || e.stage !== "recorded") return false;
@@ -319,7 +356,8 @@
           if (e.prevSeq !== i - 1 || e.prevEntryId !== prevId) return false;
           if (typeof e.entryId !== "string" || !e.entryId || seenIds[e.entryId]) return false;
           seenIds[e.entryId] = 1;
-          if (e.kind !== "evidence" && e.kind !== "task-summary") return false;
+          if (e.kind !== "evidence" && e.kind !== "task-summary" &&
+              e.kind !== "task-prediction" && e.kind !== "task-attempt") return false;
           if (e.kind === "evidence") {
             if (!/^https:\/\//.test(e.url)) return false;
             if (!e.extractorOutputHash) return false;
@@ -338,9 +376,99 @@
             else if (!isObj(pd) || !isObj(pd.allowlist) ||
                 pd.allowlist.allowed !== true ||
                 POLICY.allowedOrigins.indexOf(pd.allowlist.matchedPattern) < 0) return false;
+            else {
+              var evSrc = SOURCES.filter(function (x) { return x.id === e.source; })[0];
+              if (evSrc) {
+                if (e.provenance !== "native-browsing:" + VERSION) return false;
+                var evOrigin = new URL(evSrc.url).origin;
+                if (pd.allowlist.matchedPattern !== evOrigin ||
+                    e.extractor !== evSrc.extractor) return false;
+                try { if (new URL(e.effectiveUrl).origin !== evOrigin) return false; }
+                catch (err) { return false; }
+              }
+            }
           }
-          if (e.kind === "task-summary" &&
-              e.debugSnapshotHash !== sha256(canonical(e.debugSnapshots || []))) return false;
+          if (e.kind === "evidence" && e.taskId && e.taskId !== "adhoc") {
+            var et = probTask(e.taskId);
+            if (et.summarySeen) return false;
+            et.evidence.push(e);
+          }
+          if (e.kind === "task-attempt") {
+            var at = probTask(e.taskId);
+            var asrc = SOURCES.filter(function (x) { return x.id === e.source; })[0];
+            if (!asrc || e.domain !== asrc.domain || at.summarySeen ||
+                !isObj(e.probabilisticAttempt) ||
+                e.probabilisticAttempt.source !== e.source ||
+                e.probabilisticAttempt.domain !== e.domain ||
+                !Number.isInteger(e.probabilisticAttempt.attempt) ||
+                e.probabilisticAttempt.attempt < 1 ||
+                e.probabilisticAttempt.predictionSeq !==
+                  (at.prediction ? at.prediction.seq : null)) return false;
+            var priorAttempts = at.attempts.filter(function (a) {
+              return a.source === e.source; });
+            if (priorAttempts.length &&
+                e.probabilisticAttempt.attempt !==
+                  priorAttempts[priorAttempts.length - 1].probabilisticAttempt.attempt + 1)
+              return false;
+            if (e.extractor !== asrc.extractor || e.effectiveUrl !== asrc.url ||
+                e.provenance !== "native-browsing:" + VERSION ||
+                !isObj(e.policyDecisions) || !isObj(e.policyDecisions.allowlist) ||
+                e.policyDecisions.allowlist.allowed !== true ||
+                e.policyDecisions.allowlist.matchedPattern !== new URL(asrc.url).origin)
+              return false;
+            at.attempts.push(e);
+          }
+          if (e.kind === "task-prediction") {
+            var pp = e.probabilisticPrediction;
+            var pt = probTask(e.taskId);
+            if (pt.prediction || pt.attempts.length || pt.evidence.length ||
+                pt.summarySeen) return false; /* never backdated */
+            if (!isObj(pp) || pp.recordedBeforeAttempt !== true ||
+                pp.modelVersion !== PROB_MODEL.version ||
+                pp.scope !== PROB_MODEL.scope ||
+                pp.cohortBrier !== PROB_MODEL.cohortBrier ||
+                pp.ledgerLengthAtPrediction !== i ||
+                probPredictions[e.taskId]) return false;
+            if (!isObj(pp.successCriteria) ||
+                pp.successCriteria.minNewEvidence !== 5 ||
+                pp.successCriteria.minDomains !== 2) return false;
+            var expectP = predictionFromCounts(probCounts, pp.successCriteria,
+              pp.targetDomains, i);
+            if (canonical(expectP) !== canonical(pp)) return false;
+            probPredictions[e.taskId] = e; pt.prediction = e;
+          }
+          if (e.kind === "task-summary") {
+            if (e.debugSnapshotHash !== sha256(canonical(e.debugSnapshots || []))) return false;
+            var st = probTask(e.taskId);
+            var po = e.probabilisticOutcome;
+            if (st.prediction) {
+              /* A recorded prediction MUST resolve exactly once,
+                 regardless of provenance claims. Attempted/hit/
+                 new-evidence/domains are derived from attempt +
+                 qualifying evidence entries between prediction and
+                 summary — never from summary/resolution self-report. */
+              if (st.resolved || st.summarySeen || !isObj(po)) return false;
+              var derived = deriveFromTracked(st);
+              if (!isObj(e.taskSummary) ||
+                  e.taskSummary.newEvidence !== derived.newEvidence ||
+                  canonical((e.taskSummary.domainsHit || []).slice().sort()) !==
+                    canonical(derived.domainsHit)) return false;
+              if (po.predictionHash !== st.prediction.hash ||
+                  po.predictionSeq !== st.prediction.seq ||
+                  po.predictionEntryId !== st.prediction.entryId) return false;
+              var expectR = resolutionFromPrediction(st.prediction, e.taskSummary,
+                derived.attemptedSources, derived.hitSources, probResolutions);
+              if (canonical(expectR) !== canonical(po)) return false;
+              st.resolved = true;
+              probResolutions.push(po);
+              addResolutionToCounts(probCounts, po);
+            } else {
+              if (po != null) return false; /* no prediction, no outcome */
+              if (e.provenance === "native-browsing:" + VERSION &&
+                  typeof e.probabilisticOutcomeReason !== "string") return false;
+            }
+            st.summarySeen = true;
+          }
         }
         if (e.hash !== entryHash(e)) return false;
         prev = e.hash; prevId = e.entryId || prevId;
@@ -418,7 +546,7 @@
     state.ledger.push(e); /* append-only: history is never rewritten */
     return e;
   }
-  function capture(state, items, nowIso, meta) {
+  function captureInternal(state, items, nowIso, meta) {
     meta = meta || {};
     if (!chainValid(state.ledger)) return { ok: false, error: "ledger chain invalid; capture refused" };
     if (state.ledger.length >= 2000)
@@ -437,6 +565,15 @@
             host === "169.254.169.254" || host === "[::1]") return;
       } catch (e) { return; }
       var ext = Object.prototype.hasOwnProperty.call(EXTRACTORS, it.extractor) ? EXTRACTORS[it.extractor] : { version: "0", maxTitle: 300, fields: ["title", "url", "source", "domain"] };
+      if (meta.taskId && meta.taskId !== "adhoc" && isObj(meta.policyDecisions) &&
+          isObj(meta.policyDecisions.allowlist)) {
+        var itemSrc = SOURCES.filter(function (x) { return x.id === it.source; })[0];
+        var effOrigin = null;
+        try { effOrigin = meta.effectiveUrl ? new URL(meta.effectiveUrl).origin : null; } catch (e) {}
+        if (!itemSrc || meta.policyDecisions.allowlist.matchedPattern !== new URL(itemSrc.url).origin ||
+            (effOrigin && effOrigin !== new URL(itemSrc.url).origin) ||
+            it.extractor !== itemSrc.extractor) return; /* inconsistent fetch record: skip, never poison chain */
+      }
       var key = sha256(url + "|" + String(it.source || "unknown"));
       if (seenUrl[url] || seenKey[key]) { dupes++; return; }
       /* Extractor boundary: hash exactly the post-normalization output. */
@@ -473,7 +610,361 @@
     return { ok: true, added: added, dupes: dupes, total: state.ledger.length,
       capped: state.ledger.length >= 2000 };
   }
-  /* Task summary finalization commit, hashed into the chain. */
+
+  /* --- Probabilistic outcomes (prob-v1) ---
+     Before a task attempt, predict success_prob (task meets its
+     success criteria) and per-source/per-domain hit probabilities
+     (attempted source/domain yields >=1 new evidence). Deterministic
+     Beta posteriors: stated weak priors updated only by prior
+     resolved tasks in this same ledger. Uncertainty = posterior SD
+     and normal-approx 90% credible interval. The prediction is a
+     hashed ledger entry recorded BEFORE any fetch (intent), and is
+     resolved in the finalization commit with Brier score, log loss
+     and calibration buckets. Internal task scoring only: no claim
+     grading, publication or promotion; cohort Brier is separate and
+     untouched. Calibration is tracked, not assumed: with few resolved
+     tasks the probs are prior-dominated and must be read as such. */
+  function round6(x) { return Math.round(x * 1e6) / 1e6; }
+  function clampProb(x) {
+    return round6(Math.min(PROB_MODEL.probCeil, Math.max(PROB_MODEL.probFloor, x)));
+  }
+  function betaPosterior(prior, hits, attempts) {
+    var alpha = prior.alpha + hits, beta = prior.beta + (attempts - hits);
+    var mean = alpha / (alpha + beta);
+    var sd = Math.sqrt(alpha * beta /
+      (Math.pow(alpha + beta, 2) * (alpha + beta + 1)));
+    return { alpha: alpha, beta: beta, attempts: attempts, hits: hits,
+      prob: clampProb(mean), sd: round6(sd),
+      ci90: [round6(Math.max(0.01, mean - 1.645 * sd)),
+             round6(Math.min(0.99, mean + 1.645 * sd))] };
+  }
+  function probDomains() {
+    return SOURCES.map(function (x) { return x.domain; })
+      .filter(function (d, i, a) { return a.indexOf(d) === i; }).sort();
+  }
+  function emptyProbCounts() {
+    var c = { success: { attempts: 0, hits: 0 }, sources: {}, domains: {} };
+    SOURCES.forEach(function (x) { c.sources[x.id] = { attempts: 0, hits: 0 }; });
+    probDomains().forEach(function (d) { c.domains[d] = { attempts: 0, hits: 0 }; });
+    return c;
+  }
+  function addResolutionToCounts(counts, po) {
+    if (!isObj(po) || (po.successOutcome !== 0 && po.successOutcome !== 1)) return counts;
+    counts.success.attempts++; counts.success.hits += po.successOutcome;
+    (po.sourceResolutions || []).forEach(function (r) {
+      if (isObj(r) && (r.outcome === 0 || r.outcome === 1) && counts.sources[r.source]) {
+        counts.sources[r.source].attempts++;
+        counts.sources[r.source].hits += r.outcome; } });
+    (po.domainResolutions || []).forEach(function (r) {
+      if (isObj(r) && (r.outcome === 0 || r.outcome === 1) && counts.domains[r.domain]) {
+        counts.domains[r.domain].attempts++;
+        counts.domains[r.domain].hits += r.outcome; } });
+    return counts;
+  }
+  function probCountsFromLedger(ledger) {
+    var counts = emptyProbCounts();
+    (ledger || []).forEach(function (e) {
+      if (e.kind === "task-summary" && isObj(e.probabilisticOutcome))
+        addResolutionToCounts(counts, e.probabilisticOutcome);
+    });
+    return counts;
+  }
+  /* Ledger-derived task truth: attempted = hashed task-attempt
+     entries; hit/new-evidence = qualifying evidence (allowlisted
+     fetch-policy record, source/domain match, after prediction and
+     after an attempt of that source). Adhoc captures and task
+     counters never count. */
+  function qualifyingEvidence(e, tracked) {
+    var src = SOURCES.filter(function (x) { return x.id === e.source; })[0];
+    if (!src || e.domain !== src.domain) return false;
+    if (tracked.prediction && e.seq <= tracked.prediction.seq) return false;
+    if (!tracked.attempts.some(function (a) {
+      return a.source === e.source && a.seq < e.seq; })) return false;
+    var pd = e.policyDecisions;
+    if (!isObj(pd) || !isObj(pd.allowlist) || pd.allowlist.allowed !== true) return false;
+    /* Bind evidence to the actual fetch: matched origin must be this
+       source's origin, effectiveUrl must be on that origin, and the
+       extractor must be this source's extractor. Caller-asserted
+       policy records for other origins/extractors never qualify. */
+    var sourceOrigin = new URL(src.url).origin;
+    if (pd.allowlist.matchedPattern !== sourceOrigin) return false;
+    try { if (new URL(e.effectiveUrl).origin !== sourceOrigin) return false; }
+    catch (err) { return false; }
+    if (e.extractor !== src.extractor) return false;
+    var ext = EXTRACTORS[src.extractor];
+    if (ext && e.extractorVersion !== ext.version) return false;
+    return true;
+  }
+  function deriveFromTracked(tracked) {
+    var attempted = tracked.attempts.map(function (a) { return a.source; })
+      .filter(function (id, i, a) { return a.indexOf(id) === i; }).sort();
+    var qual = tracked.evidence.filter(function (e) {
+      return qualifyingEvidence(e, tracked); });
+    var hit = qual.map(function (e) { return e.source; })
+      .filter(function (id, i, a) { return a.indexOf(id) === i; }).sort();
+    var domainsHit = qual.map(function (e) { return e.domain; })
+      .filter(function (d, i, a) { return a.indexOf(d) === i; }).sort();
+    return { attemptedSources: attempted, hitSources: hit,
+      newEvidence: qual.length, domainsHit: domainsHit };
+  }
+  function deriveTaskLedger(state, taskId) {
+    var tracked = { prediction: null, attempts: [], evidence: [] };
+    state.ledger.forEach(function (e) {
+      if (e.taskId !== taskId) return;
+      if (e.kind === "task-prediction") tracked.prediction = e;
+      else if (e.kind === "task-attempt") tracked.attempts.push(e);
+      else if (e.kind === "evidence") tracked.evidence.push(e);
+    });
+    return deriveFromTracked(tracked);
+  }
+  function sanitizeCriteria(c) {
+    c = isObj(c) ? c : {};
+    return { minNewEvidence: Math.min(100, Math.max(1, Number(c.minNewEvidence) || 5)),
+      minDomains: Math.min(6, Math.max(1, Number(c.minDomains) || 2)) };
+  }
+  function predictionFromCounts(counts, criteria, targetDomains, ledgerLength) {
+    criteria = sanitizeCriteria(criteria);
+    var domains = probDomains();
+    targetDomains = (Array.isArray(targetDomains) ? targetDomains : [])
+      .filter(function (d) { return domains.indexOf(d) >= 0; })
+      .filter(function (d, i, a) { return a.indexOf(d) === i; }).sort();
+    if (!targetDomains.length) targetDomains = domains.slice();
+    var sourceHitProbs = {}, domainHitProbs = {};
+    SOURCES.forEach(function (x) {
+      var c = counts.sources[x.id] || { attempts: 0, hits: 0 };
+      sourceHitProbs[x.id] = Object.assign({ domain: x.domain },
+        betaPosterior(PROB_MODEL.sourcePrior, c.hits, c.attempts));
+    });
+    domains.forEach(function (d) {
+      var c = counts.domains[d] || { attempts: 0, hits: 0 };
+      domainHitProbs[d] = betaPosterior(PROB_MODEL.domainPrior, c.hits, c.attempts);
+    });
+    var successPost = betaPosterior(PROB_MODEL.successPrior,
+      counts.success.hits, counts.success.attempts);
+    /* Deterministic heuristic adjustment (disclosed, tracked by
+       calibration): target-domain hit outlook vs neutral 0.5, and
+       criteria difficulty vs the 5-evidence / 2-domain baseline. */
+    var domainOutlook = targetDomains.reduce(function (a, d) {
+      return a + domainHitProbs[d].prob; }, 0) / targetDomains.length;
+    var domainFactor = 0.75 + 0.5 * domainOutlook;
+    var evidenceFactor = Math.min(1.3, Math.max(0.7,
+      Math.sqrt(5 / criteria.minNewEvidence)));
+    var domainsFactor = Math.min(1.3, Math.max(0.7,
+      Math.sqrt(2 / criteria.minDomains)));
+    var adjustmentFactor = round6(domainFactor * evidenceFactor * domainsFactor);
+    var prediction = {
+      modelVersion: PROB_MODEL.version, scope: PROB_MODEL.scope,
+      cohortBrier: PROB_MODEL.cohortBrier, recordedBeforeAttempt: true,
+      successCriteria: criteria, targetDomains: targetDomains,
+      ledgerLengthAtPrediction: ledgerLength,
+      priorResolvedTasks: counts.success.attempts,
+      priors: { success: { alpha: PROB_MODEL.successPrior.alpha, beta: PROB_MODEL.successPrior.beta },
+        source: { alpha: PROB_MODEL.sourcePrior.alpha, beta: PROB_MODEL.sourcePrior.beta },
+        domain: { alpha: PROB_MODEL.domainPrior.alpha, beta: PROB_MODEL.domainPrior.beta } },
+      successPosterior: successPost,
+      adjustment: { domainOutlook: round6(domainOutlook),
+        domainFactor: round6(domainFactor),
+        evidenceFactor: round6(evidenceFactor),
+        domainsFactor: round6(domainsFactor),
+        adjustmentFactor: adjustmentFactor },
+      successProb: clampProb(successPost.prob * adjustmentFactor),
+      sourceHitProbs: sourceHitProbs, domainHitProbs: domainHitProbs,
+      effects: { score: "internal-task-outcome-only", grading: "none",
+        publication: "none", promotion: "none" } };
+    prediction.inputsHash = sha256(canonical({
+      modelVersion: prediction.modelVersion, criteria: criteria,
+      targetDomains: targetDomains, counts: counts,
+      priors: prediction.priors, ledgerLengthAtPrediction: ledgerLength }));
+    return prediction;
+  }
+  function predictOutcomes(state, task) {
+    return predictionFromCounts(probCountsFromLedger(state.ledger),
+      task && task.successCriteria, task && task.targetDomains,
+      state.ledger.length);
+  }
+  function predictionEntryFor(state, taskId) {
+    return state.ledger.filter(function (e) {
+      return e.kind === "task-prediction" && e.taskId === taskId; })[0] || null;
+  }
+  /* Record the prediction as a hashed ledger intent BEFORE the task
+     attempt fetches anything. Idempotent per task. */
+  function recordPrediction(state, task, meta) {
+    meta = meta || {};
+    if (!task || typeof task.taskId !== "string")
+      return { ok: false, error: "prediction refused: no task" };
+    if (!chainValid(state.ledger))
+      return { ok: false, error: "ledger chain invalid; prediction refused" };
+    var existingFirst = predictionEntryFor(state, task.taskId);
+    if (existingFirst) { task.prediction = existingFirst.probabilisticPrediction;
+      return { ok: true, added: 0, entry: existingFirst }; }
+    var crit = sanitizeCriteria(task.successCriteria);
+    if (crit.minNewEvidence !== 5 || crit.minDomains !== 2)
+      return { ok: false, error: "prediction refused: prob-v1 criteria are fixed 5 evidence / 2 domains" };
+    if ((task.actionsRun || 0) > 0 || (task.newEvidence || 0) > 0 ||
+        (task.committedIntents || []).length ||
+        Object.keys(task.sourceAttempts || {}).some(function (k) {
+          return (task.sourceAttempts[k] || 0) > 0; }) ||
+        state.ledger.some(function (e) { return e.taskId === task.taskId &&
+          (e.kind === "evidence" || e.kind === "task-attempt" ||
+           e.kind === "task-summary"); }))
+      return { ok: false, error: "prediction refused: task already attempted; never backdated" };
+    var existing = predictionEntryFor(state, task.taskId);
+    if (existing) { task.prediction = existing.probabilisticPrediction;
+      return { ok: true, added: 0, entry: existing }; }
+    if (state.ledger.length >= 2000)
+      return { ok: false, error: "ledger full (2000); prediction refused" };
+    var prediction = predictOutcomes(state, task);
+    var entry = appendEntry(state, { kind: "task-prediction",
+      at: meta.nowIso || new Date().toISOString(), action: "Predict",
+      taskId: task.taskId,
+      idempotencyKey: sha256("predict|" + task.taskId),
+      source: "native-browsing", domain: "task-prediction", extractor: "none",
+      extractorVersion: "0",
+      title: "Task prediction " + task.taskId + " success_prob=" + prediction.successProb,
+      url: "apexvoidx://task/" + task.taskId + "/prediction",
+      effectiveUrl: "apexvoidx://task/" + task.taskId + "/prediction",
+      extractorCompleteness: null, extractorOutputHash: null,
+      policyDecisions: { recorded: "probabilistic-intent", scope: PROB_MODEL.scope,
+        cohortBrier: PROB_MODEL.cohortBrier },
+      leaseOwnerInstanceId: meta.leaseOwnerInstanceId || null,
+      swStatus: String(meta.swStatus || "unknown").slice(0, 40),
+      budgetDebitMinutes: 0, successEval: "pending",
+      probabilisticPrediction: prediction,
+      provenance: "native-browsing:" + VERSION });
+    task.prediction = prediction;
+    return { ok: true, added: 1, entry: entry };
+  }
+  function brierOf(prob, outcome) { return round6(Math.pow(prob - outcome, 2)); }
+  function logLossOf(prob, outcome) {
+    var p = Math.min(1 - 1e-6, Math.max(1e-6, prob));
+    return round6(-(outcome * Math.log(p) + (1 - outcome) * Math.log(1 - p)));
+  }
+  function calibrationOf(pairs) {
+    var buckets = [];
+    for (var i = 0; i < 10; i++)
+      buckets.push({ lo: i / 10, hi: (i + 1) / 10, n: 0, probSum: 0, outcomeSum: 0 });
+    var brierSum = 0, logSum = 0;
+    pairs.forEach(function (pr) {
+      var idx = Math.min(9, Math.floor(pr.prob * 10));
+      buckets[idx].n++; buckets[idx].probSum += pr.prob;
+      buckets[idx].outcomeSum += pr.outcome;
+      brierSum += Math.pow(pr.prob - pr.outcome, 2);
+      logSum += logLossOf(pr.prob, pr.outcome);
+    });
+    return { n: pairs.length,
+      brier: pairs.length ? round6(brierSum / pairs.length) : null,
+      logLoss: pairs.length ? round6(logSum / pairs.length) : null,
+      buckets: buckets.map(function (b) {
+        return { lo: b.lo, hi: b.hi, n: b.n,
+          meanProb: b.n ? round6(b.probSum / b.n) : null,
+          observedRate: b.n ? round6(b.outcomeSum / b.n) : null }; }) };
+  }
+  function resolutionPairs(resolutions) {
+    var pairs = { success: [], source: [], domain: [], overall: [] };
+    resolutions.forEach(function (po) {
+      pairs.success.push({ prob: po.successProb, outcome: po.successOutcome });
+      pairs.overall.push({ prob: po.successProb, outcome: po.successOutcome });
+      (po.sourceResolutions || []).forEach(function (r) {
+        pairs.source.push({ prob: r.prob, outcome: r.outcome });
+        pairs.overall.push({ prob: r.prob, outcome: r.outcome }); });
+      (po.domainResolutions || []).forEach(function (r) {
+        pairs.domain.push({ prob: r.prob, outcome: r.outcome });
+        pairs.overall.push({ prob: r.prob, outcome: r.outcome }); });
+    });
+    return pairs;
+  }
+  function calibrationSummary(ledger) {
+    var resolutions = (ledger || []).filter(function (e) {
+      return e.kind === "task-summary" && isObj(e.probabilisticOutcome);
+    }).map(function (e) { return e.probabilisticOutcome; });
+    var pairs = resolutionPairs(resolutions);
+    return { resolvedTasks: resolutions.length,
+      pooledNote: "overall pools correlated success/source/domain pairs; quote success/source/domain separately",
+      success: calibrationOf(pairs.success), source: calibrationOf(pairs.source),
+      domain: calibrationOf(pairs.domain), overall: calibrationOf(pairs.overall),
+      scope: PROB_MODEL.scope, cohortBrier: PROB_MODEL.cohortBrier };
+  }
+  /* Pure resolution: same prediction + summary + attempted/hit sources
+     + prior resolutions always yields the identical record, so
+     chainValid can recompute it exactly. Attempted sources/domains
+     only are resolved; unattempted predictions stay unresolved and
+     never enter calibration counts. */
+  function resolutionFromPrediction(predEntry, summary, attemptedSources,
+      hitSources, priorResolutions) {
+    var pp = predEntry.probabilisticPrediction;
+    var criteria = sanitizeCriteria(pp.successCriteria);
+    summary = isObj(summary) ? summary : {};
+    var domainsHit = Array.isArray(summary.domainsHit) ? summary.domainsHit : [];
+    var successOutcome = ((Number(summary.newEvidence) || 0) >= criteria.minNewEvidence &&
+      domainsHit.length >= criteria.minDomains) ? 1 : 0;
+    var validIds = SOURCES.map(function (x) { return x.id; });
+    attemptedSources = (Array.isArray(attemptedSources) ? attemptedSources : [])
+      .filter(function (id) { return validIds.indexOf(id) >= 0; })
+      .filter(function (id, i, a) { return a.indexOf(id) === i; }).sort();
+    hitSources = (Array.isArray(hitSources) ? hitSources : [])
+      .filter(function (id) { return attemptedSources.indexOf(id) >= 0; })
+      .filter(function (id, i, a) { return a.indexOf(id) === i; }).sort();
+    var sourceResolutions = attemptedSources.map(function (id) {
+      var src = SOURCES.filter(function (x) { return x.id === id; })[0];
+      var prob = pp.sourceHitProbs[id].prob;
+      var outcome = hitSources.indexOf(id) >= 0 ? 1 : 0;
+      return { source: id, domain: src.domain, prob: prob, outcome: outcome,
+        brier: brierOf(prob, outcome), logLoss: logLossOf(prob, outcome) };
+    });
+    var attemptedDomains = attemptedSources.map(function (id) {
+      return SOURCES.filter(function (x) { return x.id === id; })[0].domain;
+    }).filter(function (d, i, a) { return a.indexOf(d) === i; }).sort();
+    var hitDomains = sourceResolutions.filter(function (r) { return r.outcome === 1; })
+      .map(function (r) { return r.domain; })
+      .filter(function (d, i, a) { return a.indexOf(d) === i; }).sort();
+    var domainResolutions = attemptedDomains.map(function (d) {
+      var prob = pp.domainHitProbs[d].prob;
+      var outcome = hitDomains.indexOf(d) >= 0 ? 1 : 0;
+      return { domain: d, prob: prob, outcome: outcome,
+        brier: brierOf(prob, outcome), logLoss: logLossOf(prob, outcome) };
+    });
+    var resolution = {
+      modelVersion: PROB_MODEL.version, scope: PROB_MODEL.scope,
+      cohortBrier: PROB_MODEL.cohortBrier,
+      predictionEntryId: predEntry.entryId, predictionSeq: predEntry.seq,
+      predictionHash: predEntry.hash,
+      successProb: pp.successProb, successOutcome: successOutcome,
+      successBrier: brierOf(pp.successProb, successOutcome),
+      successLogLoss: logLossOf(pp.successProb, successOutcome),
+      attemptedSources: attemptedSources, hitSources: hitSources,
+      attemptedDomains: attemptedDomains, hitDomains: hitDomains,
+      sourceResolutions: sourceResolutions,
+      domainResolutions: domainResolutions,
+      effects: { score: "internal-task-outcome-only", grading: "none",
+        publication: "none", promotion: "none" } };
+    var allPairs = resolutionPairs((priorResolutions || []).concat([resolution]));
+    resolution.calibration = {
+      pooledNote: "overall pools correlated success/source/domain pairs; quote success/source/domain separately",
+      resolvedTasks: (priorResolutions || []).length + 1,
+      success: calibrationOf(allPairs.success),
+      source: calibrationOf(allPairs.source),
+      domain: calibrationOf(allPairs.domain),
+      overall: calibrationOf(allPairs.overall) };
+    resolution.aggregate = { n: allPairs.overall.length -
+        resolutionPairs(priorResolutions || []).overall.length,
+      brier: calibrationOf(resolutionPairs([resolution]).overall).brier,
+      logLoss: calibrationOf(resolutionPairs([resolution]).overall).logLoss };
+    return resolution;
+  }
+  function resolvePrediction(state, task, summary) {
+    var predEntry = predictionEntryFor(state, task.taskId);
+    if (!predEntry) return null;
+    var derived = deriveTaskLedger(state, task.taskId);
+    var attempted = derived.attemptedSources, hit = derived.hitSources;
+    var prior = state.ledger.filter(function (e) {
+        return e.kind === "task-summary" && isObj(e.probabilisticOutcome) &&
+          e.taskId !== task.taskId; })
+      .map(function (e) { return e.probabilisticOutcome; });
+    return resolutionFromPrediction(predEntry, summary, attempted, hit, prior);
+  }
+  /* Task summary finalization commit, hashed into the chain.
+     Resolves the pre-task probabilistic prediction (Brier/log loss/
+     calibration) inside the same hashed commit. */
   function finalizeTask(state, task, meta) {
     meta = meta || {};
     if (!task || task.finalized) return { ok: true, added: 0 };
@@ -489,6 +980,12 @@
       failureBreakdown: Object.assign({}, task.failureBuckets || {}),
       budgetRemainingMinutes: Math.max(0, (state.dailyMinutes || 0) - (state.usedMinutes || 0)),
       stopReason: task.stopReason || task.status || "stopped", status: task.status || "stopped" };
+    if (predictionEntryFor(state, task.taskId)) {
+      var derivedFin = deriveTaskLedger(state, task.taskId);
+      summary.newEvidence = derivedFin.newEvidence;
+      summary.domainsHit = derivedFin.domainsHit;
+    }
+    var probOutcome = resolvePrediction(state, task, summary);
     appendEntry(state, { kind: "task-summary", at: meta.nowIso || new Date().toISOString(),
       action: "Stop", taskId: task.taskId, idempotencyKey: key,
       source: "native-browsing", domain: "task-summary", extractor: "none",
@@ -500,6 +997,9 @@
       swStatus: String(meta.swStatus || "unknown").slice(0, 40),
       budgetDebitMinutes: 0, successEval: task.status,
       taskSummary: summary, debugSnapshots: snapshots,
+      probabilisticOutcome: probOutcome,
+      probabilisticOutcomeReason: probOutcome ? null :
+        "no prediction recorded before attempt (legacy or skipped task); not fabricated",
       debugSnapshotHash: sha256(canonical(snapshots)),
       provenance: "native-browsing:" + VERSION });
     task.finalized = true;
@@ -585,6 +1085,7 @@
       actionsRun: 0, newEvidence: 0, domainsHit: {}, emptyRounds: 0, triedSources: {},
       domainQuota: quota, domainTried: {}, sourceAttempts: {}, retryQueue: [],
       failureBuckets: {}, recentOutcomes: [], debugSnapshots: [], committedIntents: [],
+      sourceHits: {}, prediction: null,
       finalized: false, status: "running", startedAt: nowIso };
   }
   function failureThrottled(task) {
@@ -693,6 +1194,7 @@
               throw Object.assign(new Error("redirect final origin not allowlisted"),
                 { policyDecisions: policy });
             }
+            policy.allowlist = finalDecision;
             current = finalDecision.effectiveUrl;
           }
           if (r.status >= 300 && r.status < 400) {
@@ -776,7 +1278,9 @@
   function runTask(state, fetchFn, opts) {
     opts = opts || {};
     var nowIso = opts.nowIso || new Date().toISOString();
-    var persist = typeof opts.persist === "function" ? opts.persist : function () {};
+    var persistRaw = typeof opts.persist === "function" ? opts.persist : function () {};
+    var persist = function (st) {
+      try { return persistRaw(st); } catch (e) { return false; } };
     var instanceId = opts.instanceId || (state.lease && state.lease.leaseOwnerInstanceId) || null;
     var swStatus = opts.swStatus || "unknown";
     if (state.refused || !state.enabled)
@@ -798,16 +1302,28 @@
       });
     }
     if (state.task && state.task !== task && (state.task.retryQueue || []).length) {
+      /* Retry queue carries over, but attempts belong to the prior
+         taskId and must never enter this task's prediction/resolution. */
       task.retryQueue = state.task.retryQueue.slice();
-      task.sourceAttempts = Object.assign({}, state.task.sourceAttempts);
-      task.triedSources = Object.assign({}, state.task.triedSources);
+      task.inheritedAttempts = Object.assign({}, state.task.sourceAttempts);
     }
     var runStartedMono = nowMono();
     state.task = task;
     ["triedSources","domainsHit","domainQuota","domainTried","sourceAttempts",
-     "failureBuckets"].forEach(function (k) { task[k] = task[k] || {}; });
+     "failureBuckets","sourceHits"].forEach(function (k) { task[k] = task[k] || {}; });
     ["retryQueue","recentOutcomes","debugSnapshots","committedIntents"]
       .forEach(function (k) { task[k] = task[k] || []; });
+    /* Prediction eligibility is decided BEFORE crash-recovery refunds
+       can zero the attempt counters of an already-attempted task. */
+    var attemptedBeforePrediction = !predictionEntryFor(state, task.taskId) &&
+      (!!(state.pendingIntent && state.pendingIntent.taskId === task.taskId) ||
+       (task.actionsRun || 0) > 0 || (task.newEvidence || 0) > 0 ||
+       (task.committedIntents || []).length > 0 ||
+       Object.keys(task.sourceAttempts || {}).some(function (k) {
+         return (task.sourceAttempts[k] || 0) > 0; }) ||
+       state.ledger.some(function (e) { return e.taskId === task.taskId &&
+         (e.kind === "evidence" || e.kind === "task-attempt" ||
+          e.kind === "task-summary"); }));
     /* Crash recovery: replay an uncommitted intent deterministically. */
     if (state.pendingIntent && state.pendingIntent.phase === "intent") {
       var intent = state.pendingIntent;
@@ -833,6 +1349,25 @@
         persist(state);
       }
       persist(state);
+    }
+    /* Probabilistic intent: record success_prob + hit probs in the
+       hashed ledger BEFORE this task attempt fetches anything. A
+       resumed legacy task that already attempted without a prediction
+       is never backdated — its outcome stays unresolved. */
+    var existingPrediction = predictionEntryFor(state, task.taskId);
+    if (existingPrediction) task.prediction = existingPrediction.probabilisticPrediction;
+    else if (!attemptedBeforePrediction) {
+      task.successCriteria = { minNewEvidence: 5, minDomains: 2 };
+      var ledgerBeforePred = state.ledger.length;
+      var predRes = recordPrediction(state, task,
+        { nowIso: nowIso, leaseOwnerInstanceId: instanceId, swStatus: swStatus });
+      if (!predRes.ok)
+        return Promise.resolve({ ok: false, reason: predRes.error, added: 0, task: task });
+      if (persist(state) === false) {
+        state.ledger.length = ledgerBeforePred; task.prediction = null;
+        return Promise.resolve({ ok: false,
+          reason: "prediction persistence failed; browsing refused", added: 0, task: task });
+      }
     }
     function persistChecked() {
       if (persist(state) === false) throw new Error("intent persistence failed; fetch refused");
@@ -904,7 +1439,31 @@
         failureClass: plan.failureClass || null,
         leaseOwnerInstanceId: instanceId,
         startedAt: new Date().toISOString() };
+      var ledgerBeforeAttempt = state.ledger.length;
+      var attemptKey = sha256("attempt|" + intentKey);
+      if (!state.ledger.some(function (e) { return e.idempotencyKey === attemptKey; })) {
+        var predEntryNow = predictionEntryFor(state, task.taskId);
+        appendEntry(state, { kind: "task-attempt",
+          at: new Date().toISOString(), action: "Search", taskId: task.taskId,
+          idempotencyKey: attemptKey, source: src.id, domain: src.domain,
+          extractor: src.extractor, extractorVersion: "0",
+          title: "Task attempt " + task.taskId + " " + src.id +
+            " #" + task.sourceAttempts[src.id],
+          url: "apexvoidx://task/" + task.taskId + "/attempt/" + src.id +
+            "/" + task.sourceAttempts[src.id],
+          effectiveUrl: src.url, extractorCompleteness: null,
+          extractorOutputHash: null,
+          policyDecisions: { recorded: "attempt-intent",
+            allowlist: allowlistDecision(src.url) },
+          leaseOwnerInstanceId: instanceId, swStatus: swStatus,
+          budgetDebitMinutes: 0, successEval: "pending",
+          probabilisticAttempt: { source: src.id, domain: src.domain,
+            attempt: task.sourceAttempts[src.id],
+            predictionSeq: predEntryNow ? predEntryNow.seq : null },
+          provenance: "native-browsing:" + VERSION });
+      }
       try { persistChecked(); } catch (e) {
+        state.ledger.length = ledgerBeforeAttempt;
         state.pendingIntent = null;
         if (plan.retry) task.retryQueue.push({ source: src.id, attempt: plan.attempt || 1,
           failureClass: plan.failureClass || "network", notBeforeMs: Date.now() });
@@ -935,7 +1494,7 @@
           var taskBefore = JSON.parse(JSON.stringify(task));
           var intentBefore = state.pendingIntent;
           var items = extract(src.id, src.domain, fetched.data);
-          var res = capture(state, items, new Date().toISOString(),
+          var res = captureInternal(state, items, new Date().toISOString(),
             { action: "Extract", taskId: task.taskId, budgetDebitMinutes: 0,
               successEval: "pending", effectiveUrl: fetched.effectiveUrl,
               policyDecisions: fetched.policyDecisions,
@@ -943,6 +1502,12 @@
           if (!res.ok) throw new Error(res.error);
           task.committedIntents.push(intentKey);
           state.pendingIntent = null; /* phase 2: commit */
+          task.recentOutcomes.push("success");
+          task.recentOutcomes = task.recentOutcomes.slice(-20);
+          if (res.added > 0) {
+            task.newEvidence += res.added; task.domainsHit[src.domain] = 1;
+            task.sourceHits[src.id] = 1; task.emptyRounds = 0;
+          } else task.emptyRounds++;
           if (persist(state) === false) {
             state.ledger.length = ledgerBefore;
             Object.keys(task).forEach(function (k) { delete task[k]; });
@@ -951,11 +1516,6 @@
             return { ok: false, reason: "commit persistence failed; rolled back",
               added: task.newEvidence, task: task };
           }
-          task.recentOutcomes.push("success");
-          task.recentOutcomes = task.recentOutcomes.slice(-20);
-          if (res.added > 0) {
-            task.newEvidence += res.added; task.domainsHit[src.domain] = 1; task.emptyRounds = 0;
-          } else task.emptyRounds++;
           /* LinkFollow candidates recorded in debug snapshot only;
              evidence URLs are not fetched (no arbitrary navigation). */
           task.debugSnapshots.push({ linkFollowCandidates: items
@@ -1006,7 +1566,15 @@
     canonicalRulesHash: canonicalRulesHash, SOURCES: SOURCES, POLICY: POLICY,
     EXTRACTORS: EXTRACTORS, ACTION_GRAPH: ACTION_GRAPH, createState: createState,
     migrateState: migrateState, validateConfig: validateConfig,
-    chainValid: chainValid, capture: capture, finalizeTask: finalizeTask,
+    chainValid: chainValid,
+    /* Exported capture is adhoc-only: caller-supplied taskId/policy/
+       effectiveUrl are ignored, so it can never fabricate qualifying
+       task evidence. The fetch-bound internal path is closure-private. */
+    capture: function (state, items, nowIso) {
+      return captureInternal(state, items, nowIso,
+        { taskId: "adhoc", policyDecisions: { recorded: "adhoc-capture" } });
+    },
+    finalizeTask: finalizeTask,
     coverage: coverage, orderedSources: orderedSources, extract: extract,
     canBrowse: canBrowse, canonical: canonical, sha256: sha256,
     normalizeUrl: normalizeUrl, originAllowed: originAllowed,
@@ -1016,13 +1584,17 @@
     failureThrottled: failureThrottled, fetchPolicy: fetchPolicy,
     fetchPolicyDetailed: fetchPolicyDetailed,
     structuredFailure: structuredFailure, runTask: runTask, nowMono: nowMono,
+    PROB_MODEL: PROB_MODEL, predictOutcomes: predictOutcomes,
+    recordPrediction: recordPrediction, resolvePrediction: resolvePrediction,
+    calibrationSummary: calibrationSummary, predictionEntryFor: predictionEntryFor,
+    deriveTaskLedger: deriveTaskLedger,
     effects: { score: "none", confidence: "none", publication: "none", promotion: "none" } };
   root.ApexNativeBrowsing = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 
   /* Browser panel: ApexVoidX browses itself in Chrome/Edge. */
   if (typeof document === "undefined") return;
-  var KEY = "apexvoidx-native-browsing-v2" /* key retained; state migrates to schema 3 */, LEASE_KEY = KEY + "-lease";
+  var KEY = "apexvoidx-native-browsing-v2" /* key retained; state migrates to schema 4 */, LEASE_KEY = KEY + "-lease";
   var tabId = (function () {
     try {
       var existing = sessionStorage.getItem("apexvoidx-nb-tab");
@@ -1054,19 +1626,31 @@
     }
     return createState();
   }
+  function syncControls() {
+    var autoEl = document.getElementById("nb-auto-initiate");
+    if (autoEl) autoEl.checked = state.autoInitiate === true;
+    var minsEl = document.getElementById("nb-minutes");
+    if (minsEl && document.activeElement !== minsEl) minsEl.value = state.dailyMinutes;
+    var intEl = document.getElementById("nb-interval");
+    if (intEl && document.activeElement !== intEl) intEl.value = state.intervalMinutes;
+  }
   function reloadState() {
     var fresh = load();
-    if (fresh.refused) { state = fresh; return; }
+    if (fresh.refused) { state = fresh; syncControls(); return; }
     if (fresh.ledger.length >= state.ledger.length) {
       var wasRunning = state.running; state = fresh; state.running = wasRunning;
     }
+    syncControls(); /* never let a stale checkbox resurrect auto-initiate */
   }
   var state = load(), timer = null, inFlight = false;
   var channel = (typeof BroadcastChannel !== "undefined")
     ? new BroadcastChannel("apexvoidx-native-browsing") : null;
   if (channel) channel.onmessage = function (e) {
     if (e.data && e.data.type === "apexvoidx-native-browsing-stop" && e.data.tabId !== tabId) {
-      state.enabled = false; stop("disabled in another tab");
+      state.enabled = false; state.autoInitiate = false;
+      var autoElX = document.getElementById("nb-auto-initiate");
+      if (autoElX) autoElX.checked = false;
+      stop("disabled in another tab; auto-initiate off");
     } else if (!inFlight) { reloadState(); render(); }
   };
   function save() { if (state.refused) return false;
@@ -1092,11 +1676,23 @@
     var el = document.getElementById("nb-panel"); if (!el) return;
     el.textContent = "Autonomous Native Browsing " + VERSION + " — ApexVoidX itself browses; no agent feeds it. " +
       (state.running ? "BROWSING" : "stopped") + " · owner-enabled: " + state.enabled +
+      " · auto-initiate on load: " + !!state.autoInitiate +
+      (state.lastSessionInitiatedBy ? " · session initiated by " + state.lastSessionInitiatedBy : "") +
       " · daily budget " + state.dailyMinutes + " min, used " + Math.round(state.usedMinutes) +
-      " min today · ledger " + state.ledger.length + " evidence events, SHA-256 chain " +
+      " min today · ledger " + state.ledger.length + " entries, SHA-256 chain " +
       (chainValid(state.ledger) ? "valid" : "INVALID") + " · coverage " +
       JSON.stringify(coverage(state)) + " · failures " + state.failures.length +
       (state.task ? " · task " + state.task.status + " (" + state.task.newEvidence + " new)" : "") +
+      (function () { var cal = calibrationSummary(state.ledger);
+        var lastPred = state.ledger.filter(function (e) {
+          return e.kind === "task-prediction"; }).slice(-1)[0];
+        return (lastPred ? " · last success_prob " +
+            lastPred.probabilisticPrediction.successProb : "") +
+          " · internal task Brier " +
+          (cal.success.brier == null ? "n/a (no resolved tasks yet)" :
+            cal.success.brier + " / log loss " + cal.success.logLoss +
+            " over " + cal.resolvedTasks + " resolved task(s)") +
+          " (cohort Brier separate)"; })() +
       (msg ? " · " + msg : "") +
       " · Runs while this app is open in Chrome/Edge; closed-browser background sync is best-effort, not guaranteed. Recorded only — nothing publishes, grades or promotes.";
   }
@@ -1175,6 +1771,10 @@
       .then(function (res) {
         inFlight = false;
         state.lastRunAt = new Date().toISOString(); save();
+        try { window.dispatchEvent(new CustomEvent(
+          "apexvoidx-native-browsing-finalized",
+          { detail: { taskStatus: res.task ? res.task.status : null,
+              ledgerLength: state.ledger.length } })); } catch (e) {}
         render(res.task ? ("task " + res.task.status + ": " + res.added + " new evidence, " +
           res.task.actionsRun + " actions, stop: " + (res.task.stopReason || ""))
           : ("browsing refused: " + (res.reason || "unknown")));
@@ -1195,7 +1795,8 @@
         return { ok: false, reason: String(e.message || e) };
       });
   }
-  function start() {
+  function start(initiatedBy, autoInitiateOverride) {
+    initiatedBy = initiatedBy || "Owner button — ApexVoidX established session";
     if (inFlight) { render("browsing already in flight; config unchanged"); return; }
     reloadState();
     if (state.refused) { render(state.status); return; }
@@ -1206,7 +1807,13 @@
       render("Private Offline: browsing denied, not enabled"); return;
     }
     state.dailyMinutes = mins; state.intervalMinutes = interval;
+    var autoEl = document.getElementById("nb-auto-initiate");
+    if (typeof autoInitiateOverride === "boolean") state.autoInitiate = autoInitiateOverride;
+    else if (autoEl) state.autoInitiate = autoEl.checked === true;
+    if (autoEl) autoEl.checked = state.autoInitiate === true;
     state.enabled = true; state.running = true; state.justEnabled = true;
+    state.lastSessionInitiatedBy = initiatedBy;
+    state.lastSessionInitiatedAt = new Date().toISOString();
     if (!save()) { state.enabled = false; state.running = false;
       render("state persistence failed; browsing not started"); return; }
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("../sw.js").then(function (reg) {
@@ -1214,7 +1821,9 @@
         { minInterval: interval * 60000 }).catch(function () {});
     }).catch(function () {});
     startHeartbeat();
-    render("owner enabled; ApexVoidX browsing now");
+    render(initiatedBy.indexOf("ApexVoidX (auto-initiate") === 0
+      ? "ApexVoidX initiated this browsing session itself on load (owner auto-initiate setting); no agent initiated it"
+      : "owner button instructed ApexVoidX; ApexVoidX established the browsing session itself");
     runOnce();
     if (timer) clearInterval(timer);
     timer = setInterval(runOnce, interval * 60000);
@@ -1227,7 +1836,12 @@
     } catch (e) {}
   }
   function stop(reason, keepEnabled, broadcast) {
-    state.running = false; if (!keepEnabled) state.enabled = false;
+    state.running = false;
+    if (!keepEnabled) {
+      state.enabled = false; state.autoInitiate = false;
+      var autoElStop = document.getElementById("nb-auto-initiate");
+      if (autoElStop) autoElStop.checked = false;
+    }
     if (abortCurrent) abortCurrent();
     if (channel && broadcast && !keepEnabled)
       channel.postMessage({ type: "apexvoidx-native-browsing-stop", tabId: tabId });
@@ -1243,23 +1857,55 @@
     var minsEl0 = document.getElementById("nb-minutes"), intEl0 = document.getElementById("nb-interval");
     if (minsEl0) minsEl0.value = state.dailyMinutes;
     if (intEl0) intEl0.value = state.intervalMinutes;
+    var autoEl0 = document.getElementById("nb-auto-initiate");
+    if (autoEl0) autoEl0.checked = state.autoInitiate === true;
     render();
-    if (state.enabled && !state.refused &&
+    /* ApexVoidX initiates itself on load when the owner setting is on:
+       no AgentTJ, no agent click. Budget/mode/policy gates in start()
+       and runOnce() still apply; Private Offline denies. */
+    if (state.autoInitiate && !state.refused)
+      start("ApexVoidX (auto-initiate owner setting)");
+    else if (state.enabled && !state.refused &&
         (!state.lastRunAt || Date.now() - Date.parse(state.lastRunAt) >= state.intervalMinutes * 60000))
-      start();
+      start("ApexVoidX (resuming owner-enabled session)");
     else if (state.enabled && !state.refused) {
       state.running = true;
       timer = setInterval(runOnce, state.intervalMinutes * 60000);
       render("owner-enabled; next session at interval");
     }
     var s = document.getElementById("nb-start"), x = document.getElementById("nb-stop");
-    if (s) s.addEventListener("click", start);
-    if (x) x.addEventListener("click", function () { state.enabled = false; stop("owner disabled", false, true); });
+    var endBtn = document.getElementById("nb-end");
+    var establish = document.getElementById("nb-establish");
+    if (establish) establish.addEventListener("click", function () {
+      start("Owner button — ApexVoidX established session",
+        autoEl0 ? autoEl0.checked === true : state.autoInitiate === true); });
+    if (s) s.addEventListener("click", function () {
+      start("Owner button — ApexVoidX established session",
+        autoEl0 ? autoEl0.checked === true : state.autoInitiate === true); });
+    if (autoEl0) autoEl0.addEventListener("change", function () {
+      state.autoInitiate = autoEl0.checked === true;
+      if (state.autoInitiate) {
+        save(); /* persist owner setting before start reloads state */
+        start("Owner button — ApexVoidX established session", true);
+      }
+      else { save(); render("auto-initiate off; ApexVoidX will not start itself on load"); }
+    });
+    if (endBtn) endBtn.addEventListener("click", function () {
+      state.enabled = false; state.autoInitiate = false;
+      if (autoEl0) autoEl0.checked = false;
+      stop("owner ended session; auto-initiate off", false, true); });
+    if (x) x.addEventListener("click", function () {
+      state.enabled = false; state.autoInitiate = false;
+      if (autoEl0) autoEl0.checked = false;
+      stop("owner disabled; auto-initiate off", false, true); });
     if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("storage", function (e) {
       if (e.key === KEY) {
         try { var stored = JSON.parse(e.newValue || "null");
           if (stored && stored.enabled === false && state.enabled) {
-            state.enabled = false; stop("disabled in another tab"); return;
+            state.enabled = false; state.autoInitiate = false;
+            var autoElStore = document.getElementById("nb-auto-initiate");
+            if (autoElStore) autoElStore.checked = false;
+            stop("disabled in another tab; auto-initiate off"); return;
           } } catch (err) {}
         if (!inFlight) { reloadState(); render("state reloaded from another tab"); }
       }

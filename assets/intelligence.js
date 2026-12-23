@@ -642,6 +642,53 @@
     }
   }
 
+  /* Refresh System status when a native browsing session finalizes
+     in this tab, or another tab writes the native ledger. */
+  if (typeof window !== "undefined" && window.addEventListener) {
+    window.addEventListener("apexvoidx-native-browsing-finalized", function () {
+      try { renderVault(); } catch (error) { /* advisory */ }
+    });
+    window.addEventListener("storage", function (e) {
+      if (e.key === "apexvoidx-native-browsing-v2") {
+        try { renderVault(); } catch (error) { /* advisory */ }
+      }
+    });
+  }
+
+  /* Native browsing status from its own hashed ledger: the last
+     task-summary finalization IS the last autonomous run. Chain is
+     verified before trusting it; invalid state stays visible. */
+  function nativeBrowsingStatus() {
+    var out = { loaded: !!window.ApexNativeBrowsing, lastRunAt: null,
+      detail: "not loaded", error: null };
+    if (!window.ApexNativeBrowsing) return out;
+    try {
+      var raw = JSON.parse(localStorage.getItem("apexvoidx-native-browsing-v2") || "null");
+      if (!raw) { out.detail = "no native browsing session recorded yet"; return out; }
+      var mig = window.ApexNativeBrowsing.migrateState(raw);
+      if (!mig.ok) { out.error = mig.error; out.detail = "state refused: " + mig.error; return out; }
+      var nbState = mig.state;
+      if (!window.ApexNativeBrowsing.chainValid(nbState.ledger)) {
+        out.error = "ledger chain invalid"; out.detail = "ledger chain INVALID"; return out;
+      }
+      var summaries = nbState.ledger.filter(function (e) { return e.kind === "task-summary"; });
+      var last = summaries.length ? summaries[summaries.length - 1] : null;
+      out.lastRunAt = last ? last.at : null;
+      var calNb = window.ApexNativeBrowsing.calibrationSummary(nbState.ledger);
+      out.detail = "ApexVoidX browses itself · owner-enabled " + nbState.enabled
+        + " · ledger " + nbState.ledger.length + " entries, chain valid"
+        + " · " + summaries.length + " finalized task(s)"
+        + (last ? " · last task " + (last.taskSummary ? last.taskSummary.status : "unknown") : "")
+        + " · internal task Brier " + (calNb.success.brier === null
+            ? "n/a (no resolved tasks yet)"
+            : calNb.success.brier + " over " + calNb.resolvedTasks + " resolved")
+        + " (cohort Brier separate)";
+      return out;
+    } catch (error) {
+      out.error = error.message; out.detail = "state unreadable: " + error.message; return out;
+    }
+  }
+
   function renderOic(entries, cal) {
     renderOdi(entries);
     renderAcs(entries);
@@ -668,6 +715,9 @@
         aciLast = times.length ? times[times.length - 1] : null;
       }
     } catch (error) { failures.push("ACI state unreadable: " + error.message); }
+    var nbStatus = nativeBrowsingStatus();
+    if (nbStatus.error) failures.push("Native browsing: " + nbStatus.error);
+    var lastAutonomous = [aciLast, nbStatus.lastRunAt].filter(Boolean).sort().slice(-1)[0] || null;
     var traced = entries.filter(function (e) { return e.decision; }).length;
     var report = window.ApexHODE.statusReport({
       subsystems: [
@@ -677,12 +727,14 @@
             + (cal.brier === null ? "N=0" : cal.brier) },
         { name: "ACI", state: window.ApexACI ? "ok" : "failed", detail: aciDetail,
           lastRunAt: aciLast },
+        { name: "Native browsing", state: nbStatus.loaded && !nbStatus.error ? "ok" : "failed",
+          detail: nbStatus.detail, lastRunAt: nbStatus.lastRunAt },
         { name: "HODE discovery", state: "ok",
           detail: "mechanism hode-v1, not yet demonstrated on real resolved records; "
             + traced + "/" + entries.length + " verdict(s) carry a decision trace" }
       ],
       failures: failures,
-      lastAutonomousRunAt: aciLast,
+      lastAutonomousRunAt: lastAutonomous,
       recovery: { exportAvailable: true, restoreAvailable: true }
     });
     statusEl.textContent = "";
