@@ -61,7 +61,7 @@
     if (typeof value !== "string" || !value) return false;
     try {
       var url = new URL(value);
-      return url.protocol === "https:" || url.protocol === "http:";
+      return url.protocol === "https:";
     } catch (error) {
       return false;
     }
@@ -340,6 +340,7 @@
   async function importSignals(file) {
     var payload;
     try {
+      if (file.size > 5242880) throw new Error("Import file exceeds 5 MB limit.");
       payload = JSON.parse(await file.text());
     } catch (error) {
       throw new Error("Selected file is not valid JSON.");
@@ -1108,6 +1109,7 @@
       var file = importFile.files && importFile.files[0];
       if (!file) return;
       try {
+        if (file.size > 5242880) throw new Error("Import file exceeds 5 MB limit.");
         var result = window.OddityLearning.importState(JSON.parse(await file.text()));
         note.textContent = "Imported " + result.added + " new verdict(s); vault now holds " +
           result.total + " (no silent truncation at 500)." + (result.adoptedLearning
