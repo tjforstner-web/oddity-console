@@ -1927,7 +1927,8 @@
         save(); /* persist owner setting before start reloads state */
         start("Owner button — ApexVoidX established session", true);
       }
-      else { save(); render("auto-initiate off; ApexVoidX will not start itself on load"); }
+      else { if (pendingEstablish) pendingEstablish.autoInitiateOverride = false;
+        save(); render("auto-initiate off; ApexVoidX will not start itself on load"); }
     });
     if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("storage", function (e) {
       if (e.key === KEY) {
