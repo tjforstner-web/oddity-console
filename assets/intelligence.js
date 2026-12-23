@@ -420,6 +420,111 @@
   }
 
 
+  /* Vault ranking (Mission006 B): unresolved verdicts first, sorted
+     by investigation priority (not a grade) so the display cap
+     shows what most needs investigation, not whatever was filed
+     first. Stored priority is NEVER trusted at ranking: a
+     grandfathered or crafted record could carry total 9999 and
+     pin itself above every genuine verdict. Priority is recomputed
+     on the spot via the evidence foundation from the record's own
+     inputs (claim, recomputed evidence state, recorded priority
+     inputs) — derivation never rewrites the record. Only when the
+     evidence foundation is unavailable does ranking fall back to
+     the stored value, hard-bounded to the priority scale.
+     Deterministic tie-breaks: specificity desc, oldest filedAt
+     first (longest waiting), then id, then original position.
+     Resolved entries follow, most recently resolved/filed first. */
+  function boundedPriorityTotal(priority) {
+    if (!priority || !Number.isFinite(priority.total)) return -1;
+    return Math.max(0, Math.min(100, priority.total));
+  }
+  function vaultPriorityOf(entry) {
+    if (!entry || typeof entry.claim !== "string") return null;
+    var ef = typeof window !== "undefined"
+      ? window.ApexEvidenceFoundation : null;
+    if (ef && typeof ef.priorityFor === "function") {
+      try {
+        var cr = entry.claimRecord || null;
+        var inputs = (cr && cr.priorityInputs) || {};
+        /* Evidence state is recomputed from the record's evidence,
+           not read from the stored label, so a tampered
+           "contested" cannot buy uncertainty points either. */
+        var evidenceState = cr
+          ? (typeof ef.evidenceStateOf === "function"
+              ? ef.evidenceStateOf(cr) : cr.evidenceState)
+          : undefined;
+        var recomputed = ef.priorityFor({
+          claim: entry.claim,
+          evidenceState: evidenceState,
+          sourceUrl: inputs.sourceUrl,
+          primarySource: cr ? cr.primarySource : undefined,
+          resolutionDate: cr && cr.resolution
+            ? cr.resolution.expectedObservationDate : undefined,
+          significance: inputs.significance });
+        if (recomputed && Number.isFinite(recomputed.total)) {
+          return { total: boundedPriorityTotal(recomputed),
+            components: recomputed.components,
+            specificity: recomputed.specificity,
+            kind: recomputed.kind, recomputed: true };
+        }
+        return null;
+      } catch (error) { return null; }
+    }
+    var stored = (entry.claimRecord && entry.claimRecord.priority) ||
+      entry.priority || null;
+    if (stored && Number.isFinite(stored.total)) {
+      return { total: boundedPriorityTotal(stored),
+        specificity: stored.specificity, recomputed: false };
+    }
+    return null;
+  }
+  function vaultSpecificityOf(priority) {
+    if (!priority) return -1;
+    var s = priority.specificity;
+    var score = Number.isFinite(s) ? s
+      : (s && Number.isFinite(s.score) ? s.score : -1);
+    return score < 0 ? -1 : Math.min(10, score);
+  }
+  function sortVaultEntries(entries) {
+    return (entries || []).map(function (entry, index) {
+      return { entry: entry, index: index, priority: vaultPriorityOf(entry),
+        unresolved: !(entry && (entry.outcome === true || entry.outcome === false)) };
+    }).sort(function (a, b) {
+      if (a.unresolved !== b.unresolved) return a.unresolved ? -1 : 1;
+      var idA = String((a.entry && a.entry.id) || "");
+      var idB = String((b.entry && b.entry.id) || "");
+      if (a.unresolved) {
+        var totalA = boundedPriorityTotal(a.priority);
+        var totalB = boundedPriorityTotal(b.priority);
+        if (totalB !== totalA) return totalB - totalA;
+        var specDiff = vaultSpecificityOf(b.priority) -
+          vaultSpecificityOf(a.priority);
+        if (specDiff) return specDiff;
+        var filedA = Date.parse(a.entry && a.entry.filedAt);
+        var filedB = Date.parse(b.entry && b.entry.filedAt);
+        var okA = !Number.isNaN(filedA), okB = !Number.isNaN(filedB);
+        if (okA !== okB) return okA ? -1 : 1;
+        if (okA && filedA !== filedB) return filedA - filedB;
+      } else {
+        var whenA = Date.parse((a.entry &&
+          (a.entry.resolvedAt || a.entry.filedAt)) || "");
+        var whenB = Date.parse((b.entry &&
+          (b.entry.resolvedAt || b.entry.filedAt)) || "");
+        var validA = !Number.isNaN(whenA), validB = !Number.isNaN(whenB);
+        if (validA !== validB) return validA ? -1 : 1;
+        if (validA && whenA !== whenB) return whenB - whenA;
+      }
+      if (idA !== idB) return idA < idB ? -1 : 1;
+      return a.index - b.index;
+    }).map(function (row) { return row.entry; });
+  }
+  /* Pure ranking helpers exposed for tests; no state, no writes. */
+  if (typeof window !== "undefined") {
+    window.OddityVaultRanking = {
+      sortVaultEntries: sortVaultEntries, priorityOf: vaultPriorityOf
+    };
+  }
+
   function renderVault() {
     var container = document.getElementById("vault-results");
     var countEl = document.getElementById("vault-count");
@@ -435,15 +540,21 @@
     var entries = window.OddityLearning.vault();
     var cal = window.OddityLearning.calibration();
     countEl.textContent = entries.length + (entries.length === 1 ? " verdict" : " verdicts")
+      + " · unresolved first, by investigation priority (not a grade)"
       + (window.OddityLearning.vaultCapacity && window.OddityLearning.vaultCapacity().warning
         ? " — at/over 450: export a verified backup; nothing will be silently deleted at 500"
         : "");
+    /* Scoring frozen (2026-12-23): click-outcome weights are
+       recorded but never applied to grades — label them frozen,
+       never "active". */
     calEl.textContent = cal.resolved
       ? "Vault click-outcome calibration (not governed claim Brier): " + cal.resolved +
         " resolved · click-Brier " + cal.brier +
-        " (0.25 = coin flip, lower is better; governed claim Brier separate, N=0) · learned weights active on " +
-        Object.keys(cal.weights).filter(function (k) { return Math.abs(cal.weights[k]) >= 0.1; }).length + " checks."
-      : "Vault click-outcome calibration: no resolved verdicts yet (governed claim Brier separate, N=0).";
+        " (0.25 = coin flip, lower is better; governed claim Brier separate, N=0) · learned weights recorded on " +
+        Object.keys(cal.weights).filter(function (k) { return Math.abs(cal.weights[k]) >= 0.1; }).length +
+        " checks (frozen — not applied to grades; scoring is frozen)."
+      : "Vault click-outcome calibration: no resolved verdicts yet (governed claim Brier separate, N=0). " +
+        "Learned weights, if any, are frozen and not applied to grades.";
     try {
       if (window.ApexACI) {
         var aciStore2 = window.ApexACI.createStore(localStorage); aciStore2.load();
@@ -470,7 +581,10 @@
       renderOic(entries, cal);
       return;
     }
-    entries.slice(0, 30).forEach(function (entry) {
+    /* Unresolved first by investigation priority (see
+       sortVaultEntries); the 30-card cap therefore shows the
+       highest-priority unresolved verdicts, not the oldest filed. */
+    sortVaultEntries(entries).slice(0, 30).forEach(function (entry) {
       var card = document.createElement("article");
       card.className = "signal-card";
       var meta = document.createElement("div");
@@ -494,7 +608,7 @@
           "Evidence state: " + cr.evidenceState + " · atoms " + (cr.atoms || []).length
           + " · independent evidence base " + (cr.independence ? cr.independence.independentBase : 0)
           + " (raw sources " + (cr.independence ? cr.independence.rawSourceCount : 0) + ")"
-          + " · priority " + (cr.priority ? cr.priority.total : "n/a")
+          + " · priority " + (vaultPriorityOf(entry) ? vaultPriorityOf(entry).total : "n/a")
           + " · history events " + (entry.history || []).length
           + " · asserted corroboration is unverified until sources are recorded."));
       } else {
@@ -533,7 +647,10 @@
              fixed/sham testing -> apply verified only -> revert
              harmful). Advisory only; never publishes. */
           try {
-            if (window.ApexACI && pair[1] !== null) {
+            if (window.ApexACI && pair[1] === null) {
+              var aciStoreR = window.ApexACI.createStore(localStorage); aciStoreR.load();
+              if (aciStoreR.retractOutcome) aciStoreR.retractOutcome(entry.id);
+            } else if (window.ApexACI && pair[1] !== null) {
               var aciStore = window.ApexACI.createStore(localStorage); aciStore.load();
               /* neededAction derived inside captureOutcome from
                  baseline/actionTaken (counterfactual outcome-derived
@@ -724,7 +841,8 @@
         var store = window.ApexACI.createStore(localStorage); store.load();
         var sum = window.ApexACI.summarise(store.state);
         aciDetail = sum.investigations + " investigation(s), " + sum.outcomes
-          + " outcome(s), vault click-outcome learning " + (cal.resolved ? "active" : "N=0")
+          + " outcome(s), vault click-outcome weights " +
+          (cal.resolved ? "recorded (frozen, not applied to grades)" : "N=0 (frozen)")
           + " (not governed claim Brier)";
         var times = (store.state.events || []).map(function (e) { return e.at; })
           .filter(Boolean).sort();
@@ -1128,9 +1246,11 @@
         var result = window.OddityLearning.importState(JSON.parse(await file.text()));
         note.textContent = "Imported " + result.added + " new verdict(s); vault now holds " +
           result.total + " (no silent truncation at 500)." + (result.adoptedLearning
-            ? " Learned weights adopted (this device had none)." : "")
+            ? " Click calibration adopted from imported records; learned weights not transferred (scoring frozen)." : "")
           + (result.conflicts && result.conflicts.length
             ? " " + result.conflicts.length + " import conflict(s) kept existing record and preserved incoming version in history for owner review." : "")
+          + (result.duplicates ? " " + result.duplicates + " semantic duplicate(s) not double-counted." : "")
+          + (result.quarantined && result.quarantined.length ? " Corrupt prior state quarantined for review." : "")
           + (result.total >= 450
             ? " Vault at/over 450: export a verified backup and confirm it saved." : "");
         renderVault();

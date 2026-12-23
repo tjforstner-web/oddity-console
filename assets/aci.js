@@ -33,11 +33,21 @@
    crediting a correct escalated outcome does not prove the escalation
    caused the correctness. Sham arms are deterministic derangements
    keyed by case-id hash (sealed seeds below), never by input order.
-   Strategies record their minting-case ids and every tested holdout
-   id: minting/tested cases are excluded from later tests, and a
-   rejected strategy may retest only on genuinely fresh holdout cases
-   (margin rises per prior attempt); harmful-reverted and
-   ineligible-feature strategies never retest. Imported/unaudited state
+   Strategies record their minting-case ids AND content/claim hashes
+   and every tested holdout id/hash: minting/tested cases are
+   excluded from later tests by content hash, not merely by id, so
+   renaming a training/minting/tested case (or restating its claim
+   with different punctuation or a wire-attribution suffix) does not
+   make it fresh. A rejected strategy may retest only on genuinely
+   fresh holdout cases (margin rises per prior attempt);
+   harmful-reverted and ineligible-feature strategies never retest.
+   Holdout cases are deduped by content (context + neededAction,
+   claim text punctuation/suffix-insensitive, not id), measureArms
+   excludes training content when state is supplied, and retracting
+   or flipping an outcome re-evaluates applied strategies it fed —
+   reverting any whose minting weakness support is gone. Only hashes
+   of claim/context are retained on events, never the claim text.
+   Imported/unaudited state
    is de-privileged and quarantined (fail-closed).
    Policy-only: outputs an investigative action + attribution. Never a
    score, confidence, or publication decision (publication gate intact).
@@ -254,7 +264,11 @@
     x.every(function (v) { return typeof v === "string"; }) ? x.slice() : null; }
   /* Legacy strategies (pre-fix2) recorded no minting set: conservatively
      assume every retained outcome may have minted them, so only cases
-     arriving after this stamp can form a fresh holdout for them. */
+     arriving after this stamp can form a fresh holdout for them.
+     Minting content/claim hashes are (re)derived from the retained
+     minting outcome events whenever those events carry hashes, so a
+     strategy minted before hashes existed still excludes renamed
+     copies of its minting content once the events are known. */
   function stampLegacyStrategies(state) {
     var outcomeIds = (state.events || []).filter(function (e) {
       return e.kind === "outcome"; }).map(function (e) { return e.id; });
@@ -262,6 +276,16 @@
     (state.strategies || []).forEach(function (x) {
       if (!stringIds(x.mintedFromIds)) { x.mintedFromIds = outcomeIds.slice(); changed = true; }
       if (!stringIds(x.testedOnIds)) { x.testedOnIds = []; changed = true; }
+      if (!stringIds(x.testedContentHashes)) { x.testedContentHashes = []; changed = true; }
+      if (!stringIds(x.testedClaimHashes)) { x.testedClaimHashes = []; changed = true; }
+      if (!stringIds(x.mintedFromContentHashes)) { x.mintedFromContentHashes = []; changed = true; }
+      if (!stringIds(x.mintedFromClaimHashes)) { x.mintedFromClaimHashes = []; changed = true; }
+      var derived = mintedHashesFromEvents(state, x.mintedFromIds);
+      [["mintedFromContentHashes", derived.content],
+       ["mintedFromClaimHashes", derived.claim]].forEach(function (pair) {
+        var merged = uniq(x[pair[0]].concat(pair[1]));
+        if (merged.length !== x[pair[0]].length) { x[pair[0]] = merged; changed = true; }
+      });
       if (!Number.isInteger(x.attempts) || x.attempts < 0) { x.attempts = 0; changed = true; }
       if (!Number.isInteger(x.neutral) || x.neutral < 0) { x.neutral = 0; changed = true; }
     });
@@ -270,7 +294,7 @@
   function createStore(storage, nowFn) {
     var now = nowFn || function () { return new Date().toISOString(); };
     var state = emptyState();
-    function persist() { try { storage.setItem(ACI_KEY, JSON.stringify(state)); } catch (e) {} }
+    function persist() { try { storage.setItem(ACI_KEY, JSON.stringify(state)); return true; } catch (e) { return false; } }
     function audit(action, detail) { var prev = state.audit.length ?
         state.audit[state.audit.length - 1].hash : "0";
       state.audit.push({ at: now(), action: action, detail: String(detail), prev: prev,
@@ -281,7 +305,7 @@
         e.appliedStrategyIds = []; } });
       state.strategies.forEach(function (x) { if (x.status === "applied")
         x.status = "candidate"; x.test = null; x.helpful = 0; x.harmful = 0;
-        x.neutral = 0; /* mintedFromIds/testedOnIds/attempts kept:
+        x.neutral = 0; /* minted/tested ids+hashes/attempts kept:
           quarantine must not reset leakage or multiplicity accounting */ });
       state.quarantined = true;
       if (auditIt) audit("quarantine", reason);
@@ -338,7 +362,14 @@
         if (!rec || typeof rec.id !== "string" || !rec.id) throw new Error("investigation id required");
         if (rec.origin === "import" || rec.origin === "restore") return null; /* poisoning defence */
         var sig = structuralSignature(rec.context || rec);
+        /* Content identity for later leakage exclusion: hashes only,
+           never claim text. Carried onto the outcome event so a
+           renamed/restated copy of this case can be recognised as
+           training/minting content, not fresh holdout. */
+        var hashCase = captureHashCase(rec);
         var ev = { kind: "investigation", id: rec.id, signature: sig,
+          contextHash: caseContextHash(hashCase),
+          claimHash: caseClaimHash(hashCase),
           action: ACTIONS.includes(rec.action) ? rec.action : fixedPolicy(rec.context || rec),
           baselineAction: fixedPolicy(rec.context || rec),
           score: Number.isInteger(rec.score) ? rec.score : null,
@@ -346,7 +377,7 @@
           at: now() };
         var i = state.events.findIndex(function (e) { return e.kind === "investigation" && e.id === ev.id; });
         if (i >= 0) state.events[i] = ev; else state.events.push(ev);
-        prune(); persist(); return ev;
+        prune(); ev.persisted = persist(); return ev;
       },
       /* Capture a resolved outcome; derives lesson signals from facts.
          neededAction (owner/evaluator label) makes it a labelled case
@@ -381,21 +412,67 @@
         var actionTaken = inv ? inv.action
           : ACTIONS.includes(rec.actionTaken) ? rec.actionTaken : null;
         var supplied = ACTIONS.includes(rec.neededAction) ? rec.neededAction : null;
+        var neededAction = supplied || deriveNeededAction({ score: score, held: held,
+          baselineAction: baselineAction, actionTaken: actionTaken });
+        /* Content identity: prefer the investigation event's hashes
+           (production captureOutcome carries no context); fall back
+           to a context supplied with the outcome, then to a prior
+           outcome event for the same id (flip/relabel). The full
+           content hash binds context hash + neededAction exactly as
+           caseContentHash does for a supplied holdout case. */
+        var priorOutcome = state.events.find(function (e) {
+          return e.kind === "outcome" && e.id === rec.id; });
+        var hashCase = (rec.context || rec.claim) ? captureHashCase(rec) : null;
+        var contextHash = (inv && validHash(inv.contextHash)) ? inv.contextHash
+          : hashCase ? caseContextHash(hashCase)
+          : (priorOutcome && validHash(priorOutcome.contextHash))
+            ? priorOutcome.contextHash : null;
+        var claimHash = (inv && validHash(inv.claimHash)) ? inv.claimHash
+          : hashCase ? caseClaimHash(hashCase)
+          : (priorOutcome && validHash(priorOutcome.claimHash))
+            ? priorOutcome.claimHash : null;
         var ev = { kind: "outcome", id: rec.id, signature: sig, held: held,
           score: score, signals: uniq(signals),
-          neededAction: supplied || deriveNeededAction({ score: score, held: held,
-            baselineAction: baselineAction, actionTaken: actionTaken }),
+          contextHash: contextHash, claimHash: claimHash,
+          contentHash: contextHash
+            ? contentHashFromContextHash(contextHash, neededAction) : null,
+          neededAction: neededAction,
           neededActionSource: supplied ? "supplied" : "outcome-derived",
           baselineAction: baselineAction, actionTaken: actionTaken,
           appliedStrategyIds: inv ? inv.appliedStrategyIds
             : Array.isArray(rec.appliedStrategyIds) ? rec.appliedStrategyIds.slice() : [],
           at: now() };
         var i = state.events.findIndex(function (e) { return e.kind === "outcome" && e.id === ev.id; });
+        var prior = i >= 0 ? state.events[i] : null;
         if (i >= 0) state.events[i] = ev; else state.events.push(ev);
         audit("outcome", ev.id + ":" + (held ? "held" : "failed"));
         prune(); persist();
-        monitorHarm(state, audit); persist();
+        monitorHarm(state, audit);
+        /* Flip/relabel of an existing outcome re-evaluates applied
+           strategies it minted/tested/was credited to: if the
+           minting weakness support is gone, the strategy reverts
+           instead of escalating forever on corrected labels. A
+           brand-new outcome is monitoring data, not a correction,
+           and does not trigger support re-evaluation. */
+        if (prior) reevaluateAppliedStrategies(state, audit,
+          { changedId: ev.id, priorAppliedStrategyIds: prior.appliedStrategyIds,
+            appliedStrategyIds: ev.appliedStrategyIds, reason: "outcome-flipped" });
+        ev.persisted = persist();
         return ev;
+      },
+      retractOutcome: function (id) {
+        var prior = state.events.find(function (e) {
+          return e.kind === "outcome" && e.id === id; });
+        if (!prior) return { retracted: false, persisted: true, reverted: [] };
+        state.events = state.events.filter(function (e) {
+          return !(e.kind === "outcome" && e.id === id); });
+        audit("outcome-retracted", String(id));
+        monitorHarm(state, audit);
+        var reverted = reevaluateAppliedStrategies(state, audit,
+          { changedId: String(id),
+            priorAppliedStrategyIds: prior.appliedStrategyIds,
+            reason: "outcome-retracted" });
+        return { retracted: true, persisted: persist(), reverted: reverted };
       },
       quarantineAll: function (reason) { state.quarantined = true;
         audit("quarantine", reason || "manual"); persist(); },
@@ -563,10 +640,26 @@
     /* Minting set = every scored outcome weakness identification
        considered. Recorded on the strategy so those cases can never
        later form its holdout (minting-case leakage). */
-    var mintedFromIds = (state.events || []).filter(function (e) {
+    var mintingEvents = (state.events || []).filter(function (e) {
       return e.kind === "outcome" && Number.isInteger(e.score) &&
-        (!onlyIds || onlyIds.has(e.id)); }).map(function (e) { return e.id; });
+        (!onlyIds || onlyIds.has(e.id)); });
+    var mintedFromIds = mintingEvents.map(function (e) { return e.id; });
+    /* Minting content identity, recorded on the strategy itself so
+       exclusion survives pruning/retraction of the minting events
+       and renaming of the minting cases. */
+    var mintedFromContentHashes = uniq(mintingEvents
+      .map(function (e) { return e.contentHash; }).filter(validHash));
+    var mintedFromClaimHashes = uniq(mintingEvents
+      .map(function (e) { return e.claimHash; }).filter(validHash));
+    var skippedUniversal = [];
     report.weaknesses.forEach(function (w) {
+      /* Universal-feature guard (Mission006): a feature present in
+         >90% of minting outcomes cannot discriminate — sham matches
+         as often as strategy, improvement test unreachable. */
+      if (mintedFromIds.length >= 20 && w.resolved / mintedFromIds.length > 0.9 &&
+          ["counter:absent-unrecorded","structure:stance-unknown"].includes(w.feature)) {
+        skippedUniversal.push(w.feature); return;
+      }
       var action = w.feature === "structure:undefined-denominator" ? "abstain-ungradeable"
         : (w.feature === "structure:contested" || w.feature === "extraordinariness:extraordinary" ||
            w.feature === "counter:absent-unrecorded") ? "require-counter-evidence"
@@ -582,12 +675,16 @@
           " over " + w.resolved + " resolved (base " + report.baseErrorRate + ")",
         evidence: { resolved: w.resolved, errors: w.errors, errorRate: w.errorRate,
           baseErrorRate: report.baseErrorRate },
-        mintedFromIds: mintedFromIds.slice(), testedOnIds: [], attempts: 0,
+        mintedFromIds: mintedFromIds.slice(),
+        mintedFromContentHashes: mintedFromContentHashes.slice(),
+        mintedFromClaimHashes: mintedFromClaimHashes.slice(),
+        testedOnIds: [], testedContentHashes: [], testedClaimHashes: [],
+        attempts: 0,
         test: null, helpful: 0, harmful: 0, neutral: 0 };
       state.strategies = state.strategies.filter(function (x) { return x.id !== id; });
       state.strategies.push(s); made.push(s);
     });
-    return { weaknesses: report, candidates: made };
+    return { weaknesses: report, candidates: made, skippedUniversal: skippedUniversal };
   }
 
   /* ---- Independent improvement testing: fixed vs sham vs ACI ----
@@ -644,21 +741,330 @@
       best = Math.max(best, hits); });
     return best;
   }
+  /* Holdout content identity (Mission006 challenger): a labelled case
+     is its context + neededAction, NOT its id. Claim text is
+     normalised punctuation- and suffix-insensitively (case, quotes,
+     commas/periods/exclamation, hyphenation, decimal/ordinal forms,
+     and trailing wire-attribution/boilerplate suffixes such as
+     "(Reuters)", "— Reuters", "[Update]" or "#breaking" are not
+     content), so renaming a duplicate, reordering context keys,
+     re-punctuating it, appending an attribution suffix, or
+     re-sourcing it does not mint a new holdout case: duplicated
+     content cannot inflate n past testMinCases or pad a margin.
+     Meaningful suffixes are content — a different number, entity,
+     negation or "variant 3" tail is a distinct claim. Distinct
+     claims with the same structure are distinct cases and still
+     count separately. Training/minting/tested exclusion uses these
+     content hashes (full context+label hash, plus a claim-only hash
+     so a restated training claim is excluded even if its context
+     metadata was tweaked), never id alone. */
+  function stableStringify(v) {
+    if (v === null || typeof v !== "object") return JSON.stringify(v);
+    if (Array.isArray(v)) {
+      /* Context arrays (flags, evidenceStances) are sets: order is
+         not content. */
+      var parts = v.map(stableStringify);
+      if (v.every(function (x) { return x === null || typeof x !== "object"; }))
+        parts.sort();
+      return "[" + parts.join(",") + "]";
+    }
+    return "{" + Object.keys(v).sort().map(function (k) {
+      return JSON.stringify(k) + ":" + stableStringify(v[k]); }).join(",") + "}";
+  }
+  /* Trailing suffixes that are presentation, not claim content:
+     wire/outlet attribution and update boilerplate. Stripping is
+     bounded (a real claim of >=3 tokens must remain, attribution
+     tails are short) and never touches numbers/entities/negation,
+     so genuinely distinct claims stay distinct. */
+  /* Bare trailing tag words only; "live"/"video"/"watch" etc. are
+     stripped in their bracket/dash/hashtag suffix forms above, but
+     bare they can be meaningful claim words ("will go live"). */
+  var SUFFIX_BOILERPLATE = ["update", "updated", "breaking", "developing"];
+  var SUFFIX_OUTLETS = [["associated", "press"], ["ap", "news"],
+    ["reuters", "news"], ["staff", "reports"], ["wire", "reports"],
+    ["press", "association"], ["reuters"], ["bloomberg"], ["afp"],
+    ["cnn"], ["bbc"], ["ap"]];
+  function normClaimText(s) {
+    if (typeof s !== "string") return s;
+    var t = s;
+    if (t.normalize) t = t.normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+    t = t.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
+      .replace(/[–—]/g, "-")
+      .replace(/^\s*(?:reuters|ap|associated press|bbc|cnn|bloomberg|cnbc|decrypt|cointelegraph)\s*:\s*/, "")
+      .replace(/\$\s*(\d[\d.]*)\s*(?:dollars?\b)?/g, "$1 dollars").replace(/(\d)\s*%/g, "$1 percent")
+      .replace(/\bper[- ]cent\b/g, "percent")
+      .replace(/°\s*c\b/g, " celsius").replace(/\bdegrees?[- ]celsius\b/g, "celsius")
+      .replace(/≤/g, " less than or equal to ").replace(/<\s*=/g, " less than or equal to ")
+      .replace(/≥/g, " greater than or equal to ").replace(/>\s*=/g, " greater than or equal to ");
+    function wordCount(x) {
+      var m = x.match(/[a-z0-9]+/g); return m ? m.length : 0;
+    }
+    for (var iter = 0; iter < 6; iter++) {
+      var before = t, m;
+      t = t.replace(/[\s.!?…,:;]+$/, "").trim();
+      /* trailing hashtag / mention */
+      t = t.replace(/\s+[#@][a-z0-9_]+$/, "");
+      /* trailing bracketed suffix: "(Reuters)", "[Update]", "(2)" */
+      m = t.match(/^(.*?)\s*[\[(][^\])]{1,80}[\])]$/);
+      if (m && wordCount(m[1]) >= 3) t = m[1];
+      /* trailing attribution after dash/pipe: "— Reuters",
+         "- staff reports", "| AP News" (short tail only, so a
+         clause after a dash is not stripped) */
+      m = t.match(/^(.*?)\s+[-|]\s*(?:via\s+)?([a-z][a-z .&']{0,40})$/);
+      if (m && wordCount(m[1]) >= 3 && wordCount(m[2]) <= 4) t = m[1];
+      /* trailing "via X" / "source: X" / "reported by X" */
+      m = t.match(/^(.*?)\s+(?:via|source:?|reported by|according to)\s+([a-z][a-z .&']{0,40})$/);
+      if (m && wordCount(m[1]) >= 3 && wordCount(m[2]) <= 4) t = m[1];
+      t = t.replace(/[\s.!?…,:;]+$/, "").trim();
+      if (t === before) break;
+    }
+    /* Punctuation-insensitive tokenisation: apostrophes, commas,
+       periods, quotes, hyphens, slashes, currency/percent marks are
+       presentation. Decimals and thousands separators keep their
+       numeric value; ordinal suffixes (1st/2nd) are presentation. */
+    t = t.replace(/'s\b/g, "").replace(/([a-z])'([a-z])/g, "$1$2")
+      .replace(/(\d),(?=\d)/g, "$1");
+    var tokens = t.match(/[a-z0-9]+(?:\.[0-9]+)?/g) || [];
+    tokens = tokens.map(function (tok) {
+      var ord = tok.match(/^(\d+)(?:st|nd|rd|th)$/);
+      if (ord) tok = ord[1];
+      if (/^\d+(?:\.\d+)?$/.test(tok) && tok.replace(".", "").length <= 15)
+        tok = String(parseFloat(tok));
+      return tok;
+    });
+    /* Bare trailing attribution/boilerplate with no punctuation
+       left to mark it: "... by 2027 reuters", "... threshold update" */
+    for (var guard = 0; guard < 4 && tokens.length > 3; guard++) {
+      var stripped = false;
+      for (var oi = 0; oi < SUFFIX_OUTLETS.length; oi++) {
+        var outlet = SUFFIX_OUTLETS[oi];
+        if (tokens.length - outlet.length >= 3 &&
+            outlet.every(function (w, k) {
+              return tokens[tokens.length - outlet.length + k] === w; })) {
+          tokens = tokens.slice(0, tokens.length - outlet.length);
+          stripped = true; break;
+        }
+      }
+      if (!stripped && SUFFIX_BOILERPLATE.includes(tokens[tokens.length - 1])) {
+        tokens = tokens.slice(0, -1); stripped = true;
+      }
+      if (!stripped) break;
+    }
+    return tokens.join(" ");
+  }
+  /* Every string in a context is normalised the same way, so
+     "absent-unrecorded" vs "absent unrecorded" or a re-punctuated
+     enum/flag is not new content either. Provenance/presentation
+     fields (ids, urls, outlet, byline, capture timestamps) are not
+     content: re-sourcing the same case does not mint a new one.
+     Structural fields (tier, corroboration, flags, dates that are
+     part of the claim) remain content. */
+  var PROVENANCE_KEYS = new Set(["id", "caseid", "sourceid", "sourceurl",
+    "url", "link", "outlet", "publisher", "author", "byline", "filedat",
+    "capturedat", "timestamp", "origin", "originid", "domain", "host"]);
+  function normalizeContextValue(v) {
+    if (typeof v === "string") return normClaimText(v);
+    if (Array.isArray(v)) return v.map(normalizeContextValue);
+    if (v && typeof v === "object") {
+      var out = {};
+      Object.keys(v).forEach(function (k) {
+        if (!PROVENANCE_KEYS.has(k.toLowerCase()))
+          out[k] = normalizeContextValue(v[k]);
+      });
+      return out;
+    }
+    return v === undefined ? null : v;
+  }
+  function caseContextKey(c) {
+    var ctx = c && c.context && typeof c.context === "object"
+      ? normalizeContextValue(c.context) : null;
+    return stableStringify({ context: ctx,
+      claim: (typeof (c && c.claim) === "string"
+        ? normClaimText(c.claim) : null) || null });
+  }
+  function caseContentKey(c) {
+    return stableStringify({ contextKey: caseContextKey(c),
+      neededAction: (c && c.neededAction) || null });
+  }
+  function validHash(h) {
+    return typeof h === "string" && /^[0-9a-f]{16}$/.test(h);
+  }
+  function caseContextHash(c) { return shamRank(caseContextKey(c)); }
+  /* Compositional: an outcome event that retained only the context
+     hash can still mint the exact content hash a supplied holdout
+     case with that context + neededAction would produce. */
+  function contentHashFromContextHash(contextHash, neededAction) {
+    return shamRank(contextHash + "|" + (neededAction || ""));
+  }
+  function caseContentHash(c) {
+    return contentHashFromContextHash(caseContextHash(c),
+      c && c.neededAction);
+  }
+  /* Claim-only identity (phrase claims only; short/generic text
+     relies on the full content hash). Catches a training/minting/
+     tested claim restated under a new id with tweaked context
+     metadata or a flipped label. */
+  function claimHashOfText(text) {
+    if (typeof text !== "string") return null;
+    var norm = normClaimText(text);
+    return norm && norm.split(" ").length >= 3
+      ? shamRank("claim:" + norm) : null;
+  }
+  function caseClaimHashes(c) {
+    var texts = [];
+    if (c && c.context && typeof c.context.claim === "string")
+      texts.push(c.context.claim);
+    if (c && typeof c.claim === "string") texts.push(c.claim);
+    return uniq(texts.map(claimHashOfText).filter(validHash));
+  }
+  function caseClaimHash(c) {
+    var hashes = caseClaimHashes(c);
+    return hashes.length ? hashes[0] : null;
+  }
+  /* Hash case for a capture record: its context object when present,
+     else the claim/structure fields carried flat on the record
+     (id/score/action are identity/presentation, never content). */
+  function captureHashCase(rec) {
+    if (rec && rec.context && typeof rec.context === "object")
+      return { context: rec.context, claim: rec.claim };
+    var ctx = {};
+    ["claim", "subject", "sourceTier", "source", "corroboration",
+     "corroborations", "extraordinary", "flags", "rawSources",
+     "independentSources", "counterSourceStatus", "evidenceStances",
+     "contested", "denominatorDefined", "modality", "claimModality"]
+      .forEach(function (k) { if (rec && rec[k] !== undefined) ctx[k] = rec[k]; });
+    return { context: ctx, claim: rec && rec.claim };
+  }
+  function hashSet(values) {
+    return new Set((values || []).filter(validHash));
+  }
+  /* A supplied case matches an exclusion set by its computed full
+     content hash or claim hash, or by hashes it carries itself
+     (labelled cases rebuilt from retained events). Carried hashes
+     can only exclude, never privilege, so trusting them is safe. */
+  function caseMatchesHashes(c, contentSet, claimSet) {
+    if (contentSet.has(caseContentHash(c)) ||
+        (validHash(c && c.contentHash) && contentSet.has(c.contentHash)))
+      return true;
+    var claimHashes = caseClaimHashes(c);
+    if (validHash(c && c.claimHash)) claimHashes.push(c.claimHash);
+    return claimHashes.some(function (h) { return claimSet.has(h); });
+  }
+  /* Minting hashes for a strategy: those recorded on it, plus any
+     derivable from retained minting outcome events in state (covers
+     strategies minted before hashes were recorded on the strategy). */
+  function mintedHashesFromEvents(state, mintedIds) {
+    var ids = new Set(stringIds(mintedIds) || []);
+    var content = [], claim = [];
+    ((state && state.events) || []).forEach(function (e) {
+      if (e.kind === "outcome" && ids.has(e.id)) {
+        if (validHash(e.contentHash)) content.push(e.contentHash);
+        if (validHash(e.claimHash)) claim.push(e.claimHash);
+      }
+    });
+    return { content: uniq(content), claim: uniq(claim) };
+  }
+  function strategyMintedHashSets(strategy, state) {
+    var derived = mintedHashesFromEvents(state,
+      strategy && strategy.mintedFromIds);
+    return {
+      content: hashSet([].concat(
+        stringIds(strategy && strategy.mintedFromContentHashes) || [],
+        derived.content)),
+      claim: hashSet([].concat(
+        stringIds(strategy && strategy.mintedFromClaimHashes) || [],
+        derived.claim)) };
+  }
+  /* Dedupe by id AND by content. Representative choice is
+     order-invariant (smallest id per content group; smallest content
+     key per id group) so grouped/interleaved presentation of the
+     same dataset scores identically, sham included. */
+  function dedupeCases(cases) {
+    var byContent = new Map(), order = [];
+    (cases || []).forEach(function (c) {
+      var key = caseContentKey(c), id = String(c && c.id);
+      if (!byContent.has(key)) { byContent.set(key, { c: c, id: id }); order.push(key); }
+      else if (id < byContent.get(key).id) byContent.set(key, { c: c, id: id });
+    });
+    var byId = new Map(), kept = [];
+    order.forEach(function (key) {
+      var entry = byContent.get(key);
+      if (!byId.has(entry.id)) { byId.set(entry.id, key); kept.push(entry.c); }
+      else if (key < byId.get(entry.id)) {
+        var at = kept.findIndex(function (x) { return String(x && x.id) === entry.id; });
+        kept[at] = entry.c; byId.set(entry.id, key);
+      }
+    });
+    return { cases: kept,
+      excludedDuplicates: (cases || []).length - kept.length };
+  }
   /* Fresh holdout for a strategy: supplied cases minus its minting
-     cases minus every case already used to test it. Only fresh cases
-     may test (or retest) it. */
-  function freshHoldoutCases(strategy, cases) {
+     cases minus every case already used to test it minus content
+     duplicates. Minting/tested exclusion is by content hash (full
+     content + claim-only), with id retained only as an identity-
+     collision guard: a renamed, re-punctuated, attribution-suffixed
+     or context-tweaked copy of minting/tested content is still
+     minting/tested content, never fresh. Only fresh, distinct
+     cases may test (or retest) it. */
+  function freshHoldoutCases(strategy, cases, state) {
     var minted = new Set(stringIds(strategy && strategy.mintedFromIds) || []);
+    var mintedHashes = strategyMintedHashSets(strategy, state);
     var tested = new Set(stringIds(strategy && strategy.testedOnIds) || []);
+    var testedContent = hashSet(
+      stringIds(strategy && strategy.testedContentHashes) || []);
+    var testedClaim = hashSet(
+      stringIds(strategy && strategy.testedClaimHashes) || []);
     var fresh = [], excludedMinting = 0, excludedTested = 0;
     (cases || []).forEach(function (c) { var id = String(c && c.id);
-      if (minted.has(id)) excludedMinting++;
-      else if (tested.has(id)) excludedTested++;
+      if (minted.has(id) ||
+          caseMatchesHashes(c, mintedHashes.content, mintedHashes.claim))
+        excludedMinting++;
+      else if (tested.has(id) ||
+          caseMatchesHashes(c, testedContent, testedClaim))
+        excludedTested++;
       else fresh.push(c); });
-    return { fresh: fresh, excludedMinting: excludedMinting,
-      excludedTested: excludedTested };
+    var deduped = dedupeCases(fresh);
+    return { fresh: deduped.cases, excludedMinting: excludedMinting,
+      excludedTested: excludedTested,
+      excludedDuplicates: deduped.excludedDuplicates };
   }
-  function measureArms(cases, state) {
+  function measureArms(suppliedCases, state) {
+    var supplied = suppliedCases || [];
+    /* Training leakage (Mission006 challenger): when state is
+       supplied, cases whose CONTENT trained the lessons/strategies
+       in that state are not holdout and are excluded before
+       scoring — by content/claim hash from retained outcome events
+       and strategy minting sets, not by id alone, so renaming a
+       training case, re-punctuating/suffixing its claim, or
+       tweaking its context metadata does not launder it into
+       holdout. Id is kept only as an identity-collision guard.
+       Without state there is no training set to leak from, so
+       nothing is excluded on that ground. Content duplicates
+       never count twice. */
+    var trainingIds = new Set(), excludedTraining = 0;
+    var trainingContent = new Set(), trainingClaim = new Set();
+    if (state) {
+      (state.events || []).forEach(function (e) {
+        if (e.kind !== "outcome") return;
+        trainingIds.add(String(e.id));
+        if (validHash(e.contentHash)) trainingContent.add(e.contentHash);
+        if (validHash(e.claimHash)) trainingClaim.add(e.claimHash);
+      });
+      (state.strategies || []).forEach(function (s) {
+        (stringIds(s.mintedFromIds) || []).forEach(function (id) {
+          trainingIds.add(id); });
+        var mintedHashes = strategyMintedHashSets(s, state);
+        mintedHashes.content.forEach(function (h) { trainingContent.add(h); });
+        mintedHashes.claim.forEach(function (h) { trainingClaim.add(h); });
+      });
+    }
+    var eligible = supplied.filter(function (c) {
+      if (state && (trainingIds.has(String(c && c.id)) ||
+          caseMatchesHashes(c, trainingContent, trainingClaim))) {
+        excludedTraining++; return false; }
+      return true;
+    });
+    var deduped = dedupeCases(eligible), cases = deduped.cases;
     var lessons = deriveLessons(state ? state.events : []);
     var retrievedSets = cases.map(function (c) {
       return retrieveLessons(structuralSignature(c.context), lessons); });
@@ -671,7 +1077,11 @@
       return planWithRetrieved(c.context, retrievedSets[donorIdx], [])
         .action === c.neededAction; });
     var n = cases.length;
-    return { n: n, fixed: arms.fixed, sham: arms.sham, aci: arms.aci,
+    return { n: n, suppliedCases: supplied.length,
+      excludedTrainingCases: excludedTraining,
+      excludedDuplicateCases: deduped.excludedDuplicates,
+      caseIds: cases.map(function (c) { return String(c.id); }),
+      fixed: arms.fixed, sham: arms.sham, aci: arms.aci,
       fixedAccuracy: n ? arms.fixed / n : null, shamAccuracy: n ? arms.sham / n : null,
       aciAccuracy: n ? arms.aci / n : null,
       shamSeeds: SHAM_SEEDS.slice(),
@@ -691,7 +1101,7 @@
      rejected strategy retesting on an overlapping holdout can leak. */
   function evaluateStrategy(strategy, holdoutCases, state, opts) {
     var supplied = holdoutCases || [];
-    var splitFresh = freshHoldoutCases(strategy, supplied);
+    var splitFresh = freshHoldoutCases(strategy, supplied, state);
     var cases = splitFresh.fresh;
     var n = cases.length, fixed = 0, sham = 0, withS = 0;
     var candidatesTested = Math.max(1, (opts && opts.candidatesTested) || 1);
@@ -727,13 +1137,16 @@
     return { n: n, suppliedCases: supplied.length,
       excludedMintingCases: splitFresh.excludedMinting,
       excludedTestedCases: splitFresh.excludedTested,
+      excludedDuplicateCases: splitFresh.excludedDuplicates,
       freshCaseIds: cases.map(function (c) { return String(c.id); }),
+      freshContentHashes: cases.map(caseContentHash),
+      freshClaimHashes: uniq(cases.flatMap(caseClaimHashes)),
       fixed: fixed, sham: sham, withStrategy: withS, verdict: verdict,
       requiredMargin: requiredMargin, candidatesTested: candidatesTested,
       priorAttempts: priorAttempts, shamSeeds: SHAM_SEEDS.slice(),
       shamMethod: "deterministic case-id-hash derangement, best of sealed seeds; order-invariant",
-      rule: "apply only if fresh n>=" + SPEC.testMinCases +
-        " (minting/tested cases excluded) and beats fixed and sham by >=" +
+      rule: "apply only if fresh distinct-content n>=" + SPEC.testMinCases +
+        " (minting/tested/duplicate content excluded by content hash, not id) and beats fixed and sham by >=" +
         requiredMargin + " case(s) (base " + SPEC.testMinMarginCases +
         " + multiplicity for " + candidatesTested + " candidate(s) + " +
         priorAttempts + " prior attempt(s))" };
@@ -741,7 +1154,7 @@
   /* Test/apply a candidate, or RETEST a rejected strategy — rejected
      is no longer permanent, but a retest consumes only genuinely
      fresh holdout cases (evaluateStrategy excludes minting/tested
-     ids) and faces a margin raised by its prior attempts. An
+     content by hash) and faces a margin raised by its prior attempts. An
      insufficient fresh holdout consumes nothing and changes no
      status, so fresh cases can accumulate. Harmful-reverted and
      ineligible-feature strategies never retest. */
@@ -754,8 +1167,11 @@
       throw new Error("strategy rejected for ineligible feature; never retestable: " + strategyId);
     if (s.status !== "candidate" && s.status !== "rejected")
       throw new Error("strategy not candidate or rejected-retestable: " + s.status);
-    if (!stringIds(s.mintedFromIds)) s.mintedFromIds = [];
-    if (!stringIds(s.testedOnIds)) s.testedOnIds = [];
+    /* Stamp legacy minting sets + derive minting hashes from
+       retained events before testing, so a direct testAndApply
+       cannot bypass the content-hash exclusion runCycle applies. */
+    stampLegacyStrategies(state);
+    if (!stringIds(s.testedClaimHashes)) s.testedClaimHashes = [];
     if (!Number.isInteger(s.attempts) || s.attempts < 0) s.attempts = 0;
     var wasRejected = s.status === "rejected";
     var result = evaluateStrategy(s, holdoutCases, state, opts);
@@ -765,6 +1181,8 @@
         result.verdict === "not-verified") {
       /* Consume exactly the fresh cases this verdict rested on. */
       s.testedOnIds = uniq(s.testedOnIds.concat(result.freshCaseIds));
+      s.testedContentHashes = uniq(s.testedContentHashes.concat(result.freshContentHashes));
+      s.testedClaimHashes = uniq(s.testedClaimHashes.concat(result.freshClaimHashes || []));
       s.attempts += 1;
     }
     if (result.verdict === "verified-improvement") { s.status = "applied";
@@ -817,6 +1235,65 @@
     });
     return reverted;
   }
+  /* Support re-evaluation on retract/flip (Mission006 challenger):
+     an applied strategy whose minting weakness no longer meets the
+     SAME criteria that minted it (identifyWeaknesses: >=
+     weaknessMinResolved matching scored minting outcomes, error
+     rate >= weaknessMinErrorRate, and > complement +
+     weaknessMarginOverBase when a complement exists) reverts
+     instead of escalating forever on retracted/corrected labels.
+     Only strategies the changed outcome actually fed (minting,
+     tested, or credited ids) are re-evaluated, and only when a
+     minting set was recorded: externally/manual strategies with no
+     recorded minting support are governed by monitorHarm, not by
+     absence of retained minting cases. Partial retraction that
+     leaves support intact keeps the strategy applied. */
+  function reevaluateAppliedStrategies(state, auditFn, change) {
+    var reverted = [], ch = change || {};
+    var credited = new Set([].concat(ch.priorAppliedStrategyIds || [],
+      ch.appliedStrategyIds || []));
+    (state.strategies || []).forEach(function (s) {
+      if (s.status !== "applied") return;
+      var mintedIds = stringIds(s.mintedFromIds) || [];
+      if (!mintedIds.length) return;
+      var fed = mintedIds.includes(ch.changedId) ||
+        (stringIds(s.testedOnIds) || []).includes(ch.changedId) ||
+        credited.has(s.id);
+      if (!fed) return;
+      var minted = new Set(mintedIds);
+      var matching = 0, matchingErrors = 0, complement = 0, complementErrors = 0;
+      (state.events || []).forEach(function (e) {
+        if (e.kind !== "outcome" || !minted.has(e.id) ||
+            !Number.isInteger(e.score)) return;
+        var wrong = isWrongGrade(e.score, e.held);
+        if (s.matchFeatures.every(function (f) {
+              return (e.signature || []).includes(f); })) {
+          matching++; if (wrong) matchingErrors++;
+        } else { complement++; if (wrong) complementErrors++; }
+      });
+      var errorRate = matching ? matchingErrors / matching : 0;
+      var complementRate = complement ? complementErrors / complement : null;
+      var supported = matching >= SPEC.weaknessMinResolved &&
+        errorRate >= SPEC.weaknessMinErrorRate &&
+        (complementRate === null ||
+         errorRate > complementRate + SPEC.weaknessMarginOverBase);
+      s.support = { matchingResolved: matching, matchingErrors: matchingErrors,
+        errorRate: Math.round(errorRate * 1000) / 1000,
+        complementResolved: complement,
+        complementErrorRate: complementRate === null ? null
+          : Math.round(complementRate * 1000) / 1000,
+        supported: supported, checkedOn: ch.reason || "reevaluate",
+        changedId: ch.changedId || null };
+      if (!supported) {
+        s.status = "reverted"; reverted.push(s.id);
+        if (auditFn) auditFn("strategy-reverted-support-gone",
+          s.id + " " + (ch.reason || "reevaluate") + " changed=" +
+          ch.changedId + " matching " + matchingErrors + "/" + matching +
+          " complement " + complementErrors + "/" + complement);
+      }
+    });
+    return reverted;
+  }
   function revertStrategy(store, strategyId, reason) {
     var s = store.state.strategies.find(function (x) { return x.id === strategyId; });
     if (!s) throw new Error("unknown strategy " + strategyId);
@@ -851,13 +1328,13 @@
            s.matchFeatures.every(strategyFeatureAllowed)); });
       var toTest = [];
       testable.forEach(function (s) {
-        var fresh = freshHoldoutCases(s, split.holdout);
+        var fresh = freshHoldoutCases(s, split.holdout, state);
         if (fresh.fresh.length >= SPEC.testMinCases) toTest.push(s);
         else deferred.push({ id: s.id, status: s.status,
           freshHoldoutCases: fresh.fresh.length,
           excludedMintingCases: fresh.excludedMinting,
           excludedTestedCases: fresh.excludedTested,
-          reason: "insufficient fresh holdout; minting/tested cases excluded, fresh cases not consumed" });
+          reason: "insufficient fresh holdout; minting/tested content excluded by hash, fresh cases not consumed" });
       });
       toTest.forEach(function (s) {
         tests.push(testAndApply(store, s.id, split.holdout,
@@ -877,6 +1354,12 @@
   function labelledCasesFromState(state) {
     return state.events.filter(function (e) { return e.kind === "outcome" && e.neededAction; })
       .map(function (e) { return { id: e.id, neededAction: e.neededAction,
+        /* Carry the retained content identity: the rebuilt context
+           is structural only, so without these hashes a minting
+           case rebuilt this way would not match its own minting
+           content hash. */
+        contentHash: validHash(e.contentHash) ? e.contentHash : null,
+        claimHash: validHash(e.claimHash) ? e.claimHash : null,
         context: contextFromSignature(e.signature) }; });
   }
   /* Rebuild a minimal context from a retained signature (features only;
@@ -931,7 +1414,7 @@
       note: "Denominators shown. Lessons are support-verified only " +
         "(>=3 errors, >=50% net after correct-outcome dilution; not " +
         "held-out verified); applied strategies only those verified on " +
-        "fresh held-out labelled cases (minting/tested cases excluded; " +
+        "fresh held-out labelled cases (minting/tested content excluded by hash, not id; " +
         "rejected strategies retest only on fresh cases) vs fixed and " +
         "an order-invariant case-id-hash sham (sealed seeds " +
         SHAM_SEEDS.join("/") + "); neededAction labels are " +
@@ -958,31 +1441,45 @@
       strategies: d.strategies || [] });
     if (hash(body) !== d.hash) throw new Error("ACI export hash mismatch");
     /* Fail-closed import: fabricated labelled/applied state is rejected.
-       Events keep only kind/id/signature/held; score, signals,
-       neededAction and applied-strategy credit are stripped, strategies
-       demote to candidate (ineligible features reject), and the whole
-       import arrives quarantined until the owner unquarantines. */
+       Events keep only kind/id/signature/held plus sanitised content
+       hashes (hashes can only exclude cases from holdout, never
+       privilege anything, so retaining them is fail-closed); score,
+       signals, neededAction and applied-strategy credit are stripped,
+       strategies demote to candidate (ineligible features reject),
+       and the whole import arrives quarantined until the owner
+       unquarantines. */
     var detail = "imported state de-privileged and quarantined";
+    var importedOutcomes = d.events.filter(function (e) {
+      return e && e.kind === "outcome" && typeof e.id === "string"; });
     return { version: SPEC.version,
       events: d.events.filter(validEvent).map(function (e) {
         return e.kind === "outcome"
           ? { kind: "outcome", id: e.id, signature: e.signature.slice(),
+              contextHash: validHash(e.contextHash) ? e.contextHash : null,
+              claimHash: validHash(e.claimHash) ? e.claimHash : null,
+              contentHash: validHash(e.contentHash) ? e.contentHash : null,
               held: e.held === true, score: null, signals: [],
               neededAction: null, neededActionSource: null,
               baselineAction: null, actionTaken: null,
               appliedStrategyIds: [], at: e.at || null }
           : { kind: "investigation", id: e.id, signature: e.signature.slice(),
+              contextHash: validHash(e.contextHash) ? e.contextHash : null,
+              claimHash: validHash(e.claimHash) ? e.claimHash : null,
               action: null, baselineAction: null, score: null,
               appliedStrategyIds: [], at: e.at || null }; }),
       strategies: (d.strategies || []).filter(validStrategy).map(function (s) {
         /* Imported minting/tested claims are not trusted: every
-           imported outcome is treated as a possible minting case, so
-           only genuinely new cases can test an imported strategy. */
+           imported outcome is treated as a possible minting case
+           (ids and content/claim hashes alike), so only genuinely
+           new content can test an imported strategy. */
         return Object.assign({}, s, { test: null, helpful: 0, harmful: 0,
-          neutral: 0, attempts: 0, testedOnIds: [],
-          mintedFromIds: d.events.filter(function (e) {
-            return e && e.kind === "outcome" && typeof e.id === "string";
-          }).map(function (e) { return e.id; }),
+          neutral: 0, attempts: 0, testedOnIds: [], testedContentHashes: [],
+          testedClaimHashes: [],
+          mintedFromIds: importedOutcomes.map(function (e) { return e.id; }),
+          mintedFromContentHashes: uniq(importedOutcomes
+            .map(function (e) { return e.contentHash; }).filter(validHash)),
+          mintedFromClaimHashes: uniq(importedOutcomes
+            .map(function (e) { return e.claimHash; }).filter(validHash)),
           status: !s.matchFeatures.every(strategyFeatureAllowed) ? "rejected"
             : s.status === "applied" ? "candidate" : s.status }); }),
       audit: [{ at: null, action: "quarantine", detail: detail, prev: "0",
@@ -998,6 +1495,10 @@
     measureArms: measureArms, splitCases: splitCases,
     evaluateStrategy: evaluateStrategy, testAndApply: testAndApply,
     monitorHarm: monitorHarm, revertStrategy: revertStrategy,
+    reevaluateAppliedStrategies: reevaluateAppliedStrategies,
+    dedupeCases: dedupeCases, caseContentHash: caseContentHash,
+    caseContextHash: caseContextHash, caseClaimHash: caseClaimHash,
+    normClaimText: normClaimText,
     deriveNeededAction: deriveNeededAction, outcomeCredit: outcomeCredit,
     SHAM_SEEDS: SHAM_SEEDS, shamDonorIndices: shamDonorIndices,
     freshHoldoutCases: freshHoldoutCases,
