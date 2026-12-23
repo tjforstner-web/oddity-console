@@ -261,15 +261,20 @@
       <div class="signal-group-heading"><h3 id="nb-title">Autonomous Native Browsing — ApexVoidX browses itself</h3></div>
       <p class="field-help">Owner-enabled only, off by default. ApexVoidX itself — not AgentTJ, not any other agent — runs a deterministic autonomous browsing agent in your Chrome or Edge: a heuristic planner chooses Search/Open/Extract/LinkFollow actions under a TaskSpec with success and stop rules, runtime origin allowlist, redirect/size/timeout caps, cross-tab lease so tabs never double-run, and every evidence commit hash-chained with SHA-256 over all fields. Daily budget default 60 minutes. Private Offline denies all network. Recorded only — nothing publishes, grades or promotes. Honest limit: browsing runs while this app is open; service-worker background sync is best-effort where supported, not guaranteed when the browser is closed. There is no agent-fed companion.</p>
       <div id="nb-panel"><p class="field-help">Loading native browsing…</p></div>
+      <div class="nb-session-actions">
+        <button type="button" class="button button-primary" id="nb-establish">Establish Browsing Session</button>
+        <button type="button" class="button button-secondary" id="nb-end">End Session</button>
+      </div>
+      <p class="field-help">ApexVoidX initiates and runs the session itself — AgentTJ does not initiate, browse, or feed it. One owner instruction here establishes the session under the budget and policy below.</p>
+      <label class="field-help" for="nb-auto-initiate">
+        <input id="nb-auto-initiate" type="checkbox">
+        Owner setting: ApexVoidX initiates browsing itself on load (within daily budget, mode and policy; no agent click needed thereafter)
+      </label>
       <div class="signal-form">
         <label for="nb-minutes">Daily browsing budget (minutes)</label>
         <input id="nb-minutes" type="number" min="1" max="1440" value="60">
         <label for="nb-interval">Poll interval (minutes)</label>
         <input id="nb-interval" type="number" min="1" max="240" value="5">
-        <div class="signal-file-actions">
-          <button type="button" class="button button-primary" id="nb-start">Enable &amp; start browsing</button>
-          <button type="button" class="button button-secondary" id="nb-stop">Stop &amp; disable</button>
-        </div>
       </div>
     </section>
 
