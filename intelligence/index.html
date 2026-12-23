@@ -10,6 +10,7 @@
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
   <link rel="stylesheet" href="../assets/console.css">
   <link rel="stylesheet" href="../assets/intelligence.css">
+  <script defer src="../assets/evidence-foundation.js"></script>
   <script defer src="../assets/learning.js"></script>
   <script defer src="../assets/aci.js"></script>
   <script defer src="../assets/hode.js"></script>
@@ -144,7 +145,7 @@
         <input id="vault-import-file" name="vault-import-file" type="file" accept="application/json,.json" hidden>
       </div>
       <p id="vault-transfer-note" class="signal-storage-note" role="status" aria-live="polite">Export the vault to carry verdicts and learned weights to another device; import merges without overwriting lessons earned here.</p>
-      <p class="field-help">Every claim graded in the Scanner is filed here. Mark the outcome when reality resolves it: the engine adjusts its check weights toward what actually happened, and the Brier score measures calibration — lower is better, 0.25 is a coin flip. All data stays in this browser.</p>
+      <p class="field-help">Every claim graded in the Scanner is filed here. Mark the outcome when reality resolves it: the engine adjusts its check weights toward what actually happened, and vault click-outcome calibration (not governed claim Brier, which is separate) is shown — lower is better, 0.25 is a coin flip. Evidence state, independent evidence base and append-only history are shown per verdict. All data stays in this browser.</p>
     </section>
 
     <section class="signal-group" aria-labelledby="oic-status-title">

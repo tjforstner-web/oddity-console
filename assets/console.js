@@ -232,16 +232,28 @@
     };
     /* Learned adjustment needs the check keys first: grade once to learn
        the keys, then re-grade with the adjustment applied. */
-    var preliminary = window.OddityGrader.grade(input, null);
-    var learning = window.OddityLearning
-      ? window.OddityLearning.adjustmentFor(preliminary.checks) : null;
-    var graded = learning && learning.points !== 0
-      ? window.OddityGrader.grade(input, learning) : preliminary;
+    /* Scoring frozen (Tyson 2026-12-23): vault click-outcome weights
+       no longer move grades. Click outcomes are retrospective-local
+       only; feeding them into scoring mixed performance systems and
+       risked cohort label leakage. Formula and inputs unchanged. */
+    var graded = window.OddityGrader.grade(input, null);
     var entry = {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
       claim: claim, subject: subject, score: graded.score, band: graded.band,
-      checks: graded.checks, filedAt: new Date().toISOString(), outcome: null
+      checks: graded.checks, filedAt: new Date().toISOString(), outcome: null,
+      originalScore: graded.score, history: [{ type: "filed", at: new Date().toISOString(),
+        score: graded.score, system: "claim" }]
     };
+    /* Evidence foundation ef-v1: structured claim record beside the
+       frozen grade. Scanner captures no sources/passages, so state
+       is honestly not-investigated and corroboration stays asserted. */
+    try {
+      if (window.ApexEvidenceFoundation) {
+        entry.claimRecord = window.ApexEvidenceFoundation.createClaimRecord({
+          claim: claim, assertedCorroboration: input.corroboration,
+          investigation: { searched: false, counterSearched: false } });
+      }
+    } catch (error) { /* evidence record failure never blocks grading */ }
     /* ACI (2026-12-21): structural compounding learning. Plan first,
        capture every investigation; policy-only, never alters the grade
        or publishes. Failure here never blocks grading. */
