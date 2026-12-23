@@ -33,7 +33,7 @@ test("DS-10 poisoned learning adjustment rejected", () => {
 test("DS-09 learning import validation", () => {
   const good = { schemaVersion: 1,
     vault: [{ id: "a", claim: "x", score: 52,
-              checks: [{ key: "corr:0", label: "n", points: -8 }],
+              checks: [{"key": "base:product", "label": "Base rate for product claims", "points": 50, "base": true}, {"key": "source:reporting", "label": "Reputable reporting behind it", "points": 10}, {"key": "corr:0", "label": "No independent corroboration", "points": -8}],
               outcome: null, filedAt: "2026-12-17T00:00:00Z" }],
     learning: { weights: {}, resolved: 0, brierSum: 0, events: 0 } };
   assert.strictEqual(learning.importState(structuredClone(good)).added, 1);

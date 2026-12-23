@@ -61,15 +61,16 @@ function seedVault(entries) {
 
 test("learning: outcome updates weights and Brier; flip reverses; reset zeroes", () => {
   seedVault([{ id: "a", claim: "c", score: 20, band: "Likely false", outcome: null,
-    checks: [{ key: "base:money", points: 42, base: true },
-             { key: "flag:urgency", points: -10 },
-             { key: "secrecy", points: -8 }] }]);
+    checks: [{ key: "base:technology", label: "Base rate for technology claims", points: 52, base: true },
+             { key: "source:anonymous", label: "Anonymous or unknown sourcing", points: -14 },
+             { key: "corr:0", label: "No independent corroboration", points: -8 },
+             { key: "flag:urgency", label: "Urgency pressure present", points: -10 }] }]);
   learning.recordOutcome("a", true); // graded 20, held: error +0.8
   let cal = learning.calibration();
   assert.strictEqual(cal.resolved, 1);
   assert.strictEqual(cal.brier, 0.64);
   assert.strictEqual(cal.weights["flag:urgency"], 3.2);
-  assert.strictEqual(cal.weights["base:money"], undefined); // base never taught
+  assert.strictEqual(cal.weights["base:technology"], undefined); // base never taught
 
   learning.recordOutcome("a", false); // flip: reverse, then error -0.2
   cal = learning.calibration();
@@ -97,9 +98,9 @@ test("learning: adjustment caps and cites taught checks", () => {
 });
 
 test("learning: vault export/import round-trip merges, validates", () => {
-  seedVault([{ id: "x", claim: "one", score: 60, checks: [], filedAt: "2026-12-14T00:00:00Z", outcome: null }]);
+  seedVault([{ id: "x", claim: "one", score: 60, checks: [{"key": "base:technology", "label": "Base rate for technology claims", "points": 52, "base": true}, {"key": "source:expert", "label": "Expert/institutional consensus behind it", "points": 16}, {"key": "corr:0", "label": "No independent corroboration", "points": -8}], filedAt: "2026-12-14T00:00:00Z", outcome: null }]);
   const payload = learning.exportState();
-  seedVault([{ id: "y", claim: "two", score: 40, checks: [], filedAt: "2026-12-13T00:00:00Z", outcome: null }]);
+  seedVault([{ id: "y", claim: "two", score: 40, checks: [{"key": "base:science", "label": "Base rate for science claims", "points": 55, "base": true}, {"key": "source:anonymous", "label": "Anonymous or unknown sourcing", "points": -14}, {"key": "corr:0", "label": "No independent corroboration", "points": -8}, {"key": "flag:dated", "label": "Dated and checkable specifics", "points": 7}], filedAt: "2026-12-13T00:00:00Z", outcome: null }]);
   const res = learning.importState(payload);
   assert.strictEqual(res.added, 1);
   assert.strictEqual(res.total, 2);
@@ -127,8 +128,8 @@ test("status log: 14 records, sortable newest-first, unique ids", () => {
 });
 
 test("AVX-003 vault: import beyond 500 loses nothing; verified export", () => {
-  const mk = (i) => ({ id: "v" + i, claim: "claim " + i, subject: "news",
-    score: 50, band: "Unresolved", checks: [], filedAt: "2026-01-01T00:00:00Z", outcome: null });
+  const mk = (i) => ({ id: "v" + i, claim: "claim " + i, subject: "product",
+    score: 50, band: "Unresolved", checks: [{"key": "base:product", "label": "Base rate for product claims", "points": 50, "base": true}, {"key": "source:social", "label": "Only a social post behind it", "points": -6}, {"key": "corr:1", "label": "1 independent corroboration(s)", "points": 6}], filedAt: "2026-01-01T00:00:00Z", outcome: null });
   const payload = { schemaVersion: 1, vault: Array.from({length: 505}, (_, i) => mk(i)), learning: null };
   const res = learning.importState(payload);
   assert.strictEqual(res.added, 505); assert.ok(res.total >= 505); // no silent truncation at 500

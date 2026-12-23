@@ -118,7 +118,7 @@ test("unified production export/import: vault+learning+ACI round-trip", () => {
       rawSources: null, independentSources: null },
     action: "verify-source-independence", score: 40, appliedStrategyIds: [] });
   store.set("oddity-intelligence-vault-v1", JSON.stringify([
-    { id: "v1", claim: "c", score: 52, checks: [], outcome: null,
+    { id: "v1", claim: "c", score: 52, checks: [{"key": "base:product", "label": "Base rate for product claims", "points": 50, "base": true}, {"key": "source:reporting", "label": "Reputable reporting behind it", "points": 10}, {"key": "corr:0", "label": "No independent corroboration", "points": -8}], outcome: null,
       filedAt: "2026-12-22T00:00:00Z" }]));
   const payload = learning.exportState();
   assert.deepStrictEqual(payload.unified.includes, ["vault", "learning", "aci"]);

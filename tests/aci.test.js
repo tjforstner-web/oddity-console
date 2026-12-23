@@ -15,6 +15,9 @@ function memStore() {
 const collapse = (subject) => ({ claim: "Repeated wire claim", subject,
   sourceTier: "reporting", corroboration: 3, rawSources: 4,
   independentSources: 1, counterSourceStatus: "absent-unrecorded" });
+/* Holdout cases must be distinct content: identical context under
+   new ids is one case (content dedupe), so fixtures vary claim text. */
+const distinct = (ctx, i) => ({ ...ctx, claim: ctx.claim + " variant " + i });
 
 test("aci: fixed policy structural categories; routine needs positive structure", () => {
   assert.strictEqual(aci.fixedPolicy({ claim: "90% love it", sourceTier: "reporting",
@@ -49,10 +52,11 @@ test("aci: arms vs fixed/sham; verified-only apply; harmful revert", () => {
       neededAction: "require-counter-evidence" });
   });
   const cases = [];
-  for (let i = 0; i < 10; i++) cases.push({ id: "c" + i, context: collapse("news"),
+  for (let i = 0; i < 10; i++) cases.push({ id: "c" + i,
+    context: distinct(collapse("news"), i),
     neededAction: "require-counter-evidence" });
   for (let i = 0; i < 10; i++) cases.push({ id: "r" + i,
-    context: { claim: "Count 42 in 2025-01-01", subject: "science",
+    context: { claim: "Count 42 in 2025-01-01 variant " + i, subject: "science",
       sourceTier: "primary", corroboration: 2, rawSources: 2,
       independentSources: 2, flags: ["dated"] }, neededAction: "routine" });
   const arms = aci.measureArms(cases, store.state);
@@ -137,9 +141,9 @@ test("aci fix: import/load poisoning, deadlock, under-escalation harm", () => {
     rationale: "earlier cycle", evidence: {}, test: null, helpful: 0, harmful: 0 });
   const cases = [];
   for (let i = 0; i < 20; i++) cases.push({ id: "dc" + i,
-    context: collapse("news"), neededAction: "require-counter-evidence" });
+    context: distinct(collapse("news"), i), neededAction: "require-counter-evidence" });
   for (let i = 0; i < 20; i++) cases.push({ id: "dr" + i,
-    context: { claim: "Count 42 in 2025-01-01", subject: "science",
+    context: { claim: "Count 42 in 2025-01-01 variant " + i, subject: "science",
       sourceTier: "primary", corroboration: 2, rawSources: 2,
       independentSources: 2, flags: ["dated"] }, neededAction: "routine" });
   const cycle = aci.runCycle(store, cases);
@@ -210,10 +214,11 @@ test("aci fix2: sham order-invariant; leakage excluded; rejected retests fresh",
     sourceTier: "primary", corroboration: 2, rawSources: 2,
     independentSources: 2, flags: ["dated"] };
   const cases = [];
-  for (let i = 0; i < 24; i++) cases.push({ id: "ca" + i, context: prod,
+  for (let i = 0; i < 24; i++) cases.push({ id: "ca" + i,
+    context: distinct(prod, i),
     neededAction: i < 22 ? "require-counter-evidence" : "verify-source-independence" });
-  for (let i = 0; i < 24; i++) cases.push({ id: "rt" + i, context: routine,
-    neededAction: "routine" });
+  for (let i = 0; i < 24; i++) cases.push({ id: "rt" + i,
+    context: distinct(routine, i), neededAction: "routine" });
   const interleaved = [];
   for (let i = 0; i < 24; i++) interleaved.push(cases[i], cases[24 + i]);
   const strat = { id: "s", matchFeatures: ["counter:absent-unrecorded"],
@@ -234,10 +239,11 @@ test("aci fix2: sham order-invariant; leakage excluded; rejected retests fresh",
     mintedFromIds: ["ca0", "ca1", "ca2", "ca3", "ca4"],
     testedOnIds: [], attempts: 0 });
   const bad = [];
-  for (let i = 0; i < 12; i++) bad.push({ id: "b" + i, context: prod,
+  for (let i = 0; i < 12; i++) bad.push({ id: "b" + i,
+    context: distinct(prod, "bad" + i),
     neededAction: "verify-source-independence" });
-  for (let i = 0; i < 12; i++) bad.push({ id: "br" + i, context: routine,
-    neededAction: "routine" });
+  for (let i = 0; i < 12; i++) bad.push({ id: "br" + i,
+    context: distinct(routine, "bad" + i), neededAction: "routine" });
   // Minting cases in the supplied holdout are excluded from the test.
   const leak = aci.evaluateStrategy(store.state.strategies[0],
     cases.slice(0, 5).concat(bad), null);
@@ -249,10 +255,11 @@ test("aci fix2: sham order-invariant; leakage excluded; rejected retests fresh",
   assert.strictEqual(same.test.verdict, "insufficient-held-out-cases");
   assert.strictEqual(same.strategy.status, "rejected"); // no fresh cases: deferred
   const fresh = [];
-  for (let i = 0; i < 20; i++) fresh.push({ id: "g" + i, context: prod,
+  for (let i = 0; i < 20; i++) fresh.push({ id: "g" + i,
+    context: distinct(prod, "fresh" + i),
     neededAction: "require-counter-evidence" });
-  for (let i = 0; i < 20; i++) fresh.push({ id: "gr" + i, context: routine,
-    neededAction: "routine" });
+  for (let i = 0; i < 20; i++) fresh.push({ id: "gr" + i,
+    context: distinct(routine, "fresh" + i), neededAction: "routine" });
   const retest = aci.testAndApply(store, "strategy-rej", fresh.concat(bad));
   assert.strictEqual(retest.test.retest, true);
   assert.strictEqual(retest.test.excludedTestedCases, 24);
