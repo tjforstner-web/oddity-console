@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#070705">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://hn.algolia.com https://api.openalex.org https://api.crossref.org https://earthquake.usgs.gov https://en.wikipedia.org https://api.dexscreener.com; object-src 'none'; base-uri 'self'; form-action 'none'">
   <meta name="description" content="Oddity Intelligence (Beta): a transparent, JSON-backed research notebook for signals, narratives, and watchlist items.">
   <title>Oddity Intelligence (Beta) — Oddity Console</title>
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
@@ -19,6 +19,7 @@
   <script defer src="../assets/possibility.js"></script>
   <script defer src="../assets/runtime.js"></script>
   <script defer src="../assets/resilience.js"></script>
+  <script defer src="../assets/native-browsing.js"></script>
   <script defer src="../assets/intelligence.js"></script>
 </head>
 <body>
@@ -254,6 +255,22 @@
       </div>
       <p class="field-help">Continuous Learning &amp; Self-Preservation (clr-v1): every scan, investigation, development task, bug, failure, correction, audit, audio and offline operation can be captured as a persistent hash-chained learning event; lessons move recorded → proposed → validated (recomputed against a control, never asserted) → approved (owner only). Historical defects — signal demotion, asserted-field promotion bypasses, stale deliverable hashes, memory rollback — are seeded with root cause, correction and prevention, retrieved before related operations, and recognized when the same weakness class reappears. The Resilience Engine isolates module failures so the core continues, monitors near-failure trends, checkpoints state, detects corruption and regressions, and verifies backup restore before trusting it. No automatic promotion, publication or production self-modification; advisory only, never a score or confidence change, and not AGI/ASI.</p>
       <div id="clr-panel"><p class="field-help">Loading learning ledger…</p></div>
+    </section>
+
+    <section class="signal-group" aria-labelledby="nb-title">
+      <div class="signal-group-heading"><h3 id="nb-title">Native Browsing — ApexVoidX browses itself</h3></div>
+      <p class="field-help">Owner-enabled only, off by default. When you start it, ApexVoidX itself polls public CORS APIs across technology, science, earth, knowledge and crypto, captures evidence to its local hash-chained ledger, dedupes, and orders sources by least-covered domain. Daily budget default 60 minutes. Private Offline denies all network. Recorded only — nothing publishes, grades or promotes. Compatible with Google Chrome and Microsoft Edge (Chromium; feature-detected, no browser-specific APIs required). Honest limit: browsing runs while this app is open; service-worker background sync is best-effort where supported, not guaranteed. The closed-browser companion cron is agent-fed, labelled separately, not native.</p>
+      <div id="nb-panel"><p class="field-help">Loading native browsing…</p></div>
+      <div class="signal-form">
+        <label for="nb-minutes">Daily browsing budget (minutes)</label>
+        <input id="nb-minutes" type="number" min="1" max="1440" value="60">
+        <label for="nb-interval">Poll interval (minutes)</label>
+        <input id="nb-interval" type="number" min="1" max="240" value="5">
+        <div class="signal-file-actions">
+          <button type="button" class="button button-primary" id="nb-start">Enable &amp; start browsing</button>
+          <button type="button" class="button button-secondary" id="nb-stop">Stop &amp; disable</button>
+        </div>
+      </div>
     </section>
 
     <section class="intelligence-method" aria-labelledby="method-title">
