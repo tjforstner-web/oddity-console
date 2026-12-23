@@ -176,3 +176,9 @@
   .nb-session-toggle { transition: none; }
   .nb-session-toggle:hover, .nb-session-toggle:active { transform: none; }
 }
+
+/* Master audit 2026-12-22 */
+.signal-form-row{grid-template-columns:repeat(3,minmax(0,1fr))}
+.signal-form input[type="checkbox"]{width:auto;min-height:auto}
+@media(max-width:900px){.intelligence-nav{flex-wrap:wrap;justify-content:flex-start;gap:.25rem .75rem}.intelligence-nav a{min-height:44px;display:inline-flex;align-items:center}}
+@media(max-width:680px){.signal-form-row{grid-template-columns:1fr}}

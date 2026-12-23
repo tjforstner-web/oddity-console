@@ -503,6 +503,7 @@
   async function importHistory(file) {
     var payload;
     try {
+      if (file.size > 5242880) throw new Error("Import file exceeds 5 MB limit.");
       payload = JSON.parse(await file.text());
     } catch (error) {
       throw new Error("Selected file is not valid JSON: " + error.message);
