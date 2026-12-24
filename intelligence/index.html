@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#070705">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://hn.algolia.com https://api.openalex.org https://api.crossref.org https://earthquake.usgs.gov https://en.wikipedia.org https://api.dexscreener.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="description" content="Oddity Intelligence (Beta): a transparent, JSON-backed research notebook for signals, narratives, and watchlist items.">
+  <title>Oddity Intelligence (Beta) — Oddity Console</title>
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <link rel="stylesheet" href="../assets/console.css">
+  <link rel="stylesheet" href="../assets/intelligence.css">
+  <script defer src="../assets/evidence-foundation.js"></script>
+  <script defer src="../assets/learning.js"></script>
+  <script defer src="../assets/aci.js"></script>
+  <script defer src="../assets/hode.js"></script>
+  <script defer src="../assets/beyond-frontier.js"></script>
+  <script defer src="../assets/superstructure.js"></script>
+  <script defer src="../assets/multiplication.js"></script>
+  <script defer src="../assets/possibility.js"></script>
+  <script defer src="../assets/runtime.js"></script>
+  <script defer src="../assets/resilience.js"></script>
+  <script defer src="../assets/native-browsing.js"></script>
+  <script defer src="../assets/intelligence.js"></script>
+</head>
+<body>
+  <noscript><p style="padding:1rem">ApexVoidX interactive tools require JavaScript. Published content and navigation links remain available.</p></noscript>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <header class="site-header">
+    <a class="brand" href="../" aria-label="ApexVoidX Oddity Console home">
+      <img src="../media/mark.svg" alt="" width="48" height="48">
+      <span><strong>ApexVoidX</strong><small>Oddity Console</small></span>
+    </a>
+    <nav class="primary-nav intelligence-nav" aria-label="Primary">
+      <a href="../">Home</a>
+      <a href="../log/">Status log</a>
+      <a href="../story/">The story</a>
+      <a href="../disclosure/">Disclosure</a>
+      <a href="./" aria-current="page">Oddity Intelligence (Beta)</a>
+      <a class="nav-action" href="../#oddity-scanner-drawer">Scanner</a>
+      <a class="nav-action search-action" href="../#oddity-scanner-drawer" aria-label="Search the status log in the Oddity Scanner">Search</a>
+    </nav>
+  </header>
+
+  <main id="content" class="intelligence-main">
+    <section class="intelligence-hero" aria-labelledby="intelligence-title">
+      <p class="eyebrow">ApexVoidX · Research notebook · Beta</p>
+      <h1 id="intelligence-title">Oddity Intelligence <span>(Beta)</span></h1>
+      <p>A transparent, locally rendered notebook of observations, emerging narratives, and items to watch.</p>
+      <p class="intelligence-disclaimer"><strong>Research notes, not verified claims.</strong> Signal strength is an editorial attention rating; an evidence grade is a 2–98 probability estimate. Neither is an endorsement or investment recommendation. Verify sources independently.</p>
+    </section>
+
+    <section class="intelligence-content" aria-labelledby="category-title">
+      <section class="signal-capture" aria-labelledby="capture-title">
+        <div class="signal-capture-heading">
+          <div>
+            <p class="eyebrow">Quick capture · saved in this browser</p>
+            <h2 id="capture-title">Add Signal</h2>
+          </div>
+          <div class="signal-file-actions">
+            <button type="button" class="button button-secondary" id="signals-export-button">Export JSON</button>
+            <button type="button" class="button button-secondary" id="signals-import-button">Import JSON</button>
+            <input id="signals-import-file" name="signals-import-file" type="file" accept="application/json,.json" hidden>
+          </div>
+        </div>
+        <form id="signal-form" class="signal-form">
+          <label for="signal-topic">Topic</label>
+          <input id="signal-topic" name="topic" type="text" maxlength="160" required>
+
+          <label for="signal-observation">Observation</label>
+          <textarea id="signal-observation" name="observation" rows="3" maxlength="1200" required></textarea>
+
+          <label for="signal-source-url">Source URL</label>
+          <input id="signal-source-url" name="sourceUrl" type="url" required placeholder="https://">
+
+          <div class="signal-form-row">
+            <div>
+              <label for="signal-strength">Signal Strength <span class="signal-label-note">(editorial, optional)</span></label>
+              <input id="signal-strength" name="signalStrength" type="number" min="0" max="100" step="1" value="50">
+            </div>
+            <div>
+              <label for="signal-evidence-grade">Evidence Grade <span class="signal-label-note">(2–98, optional)</span></label>
+              <input id="signal-evidence-grade" name="evidenceGrade" type="number" min="2" max="98" step="1" placeholder="e.g. 60">
+            </div>
+            <div>
+              <label for="signal-category">Category</label>
+              <select id="signal-category" name="category">
+                <option value="signals">Signals</option>
+                <option value="narratives">Narratives</option>
+                <option value="watchlist">Watchlist</option>
+              </select>
+            </div>
+          </div>
+
+          <label for="signal-tags">Tags <span class="signal-label-note">(comma separated)</span></label>
+          <input id="signal-tags" name="tags" type="text" maxlength="300" placeholder="e.g. launch, source">
+
+          <div class="signal-submit-row">
+            <p>New entries start as <strong>Draft</strong> and are not published.</p>
+            <button class="button button-primary" type="submit">Save as Draft</button>
+          </div>
+        </form>
+        <p id="signal-storage-note" class="signal-storage-note" role="status" aria-live="polite">Drafts and promotions stay in this browser until exported and added to the published JSON file.</p>
+      </section>
+
+      <div class="intelligence-section-heading">
+        <div>
+          <p class="eyebrow">Filed observations</p>
+          <h2 id="category-title">Signals</h2>
+        </div>
+        <p id="signal-count" class="intelligence-count" aria-live="polite">Loading signals…</p>
+      </div>
+      <div class="intelligence-tabs" role="group" aria-label="Intelligence categories">
+        <button type="button" class="intelligence-tab is-active" data-category="signals" aria-pressed="true">Signals</button>
+        <button type="button" class="intelligence-tab" data-category="narratives" aria-pressed="false">Narratives</button>
+        <button type="button" class="intelligence-tab" data-category="watchlist" aria-pressed="false">Watchlist</button>
+      </div>
+      <div id="intelligence-status" class="intelligence-status" role="status" aria-live="polite">Loading intelligence data…</div>
+      <section class="signal-group" aria-labelledby="published-title">
+        <div class="signal-group-heading">
+          <h3 id="published-title">Published Signals</h3>
+          <span id="published-count" class="signal-group-count"></span>
+        </div>
+        <div id="published-results" class="intelligence-grid"></div>
+      </section>
+      <section class="signal-group" aria-labelledby="draft-title">
+        <div class="signal-group-heading">
+          <h3 id="draft-title">Draft Signals</h3>
+          <span id="draft-count" class="signal-group-count"></span>
+        </div>
+        <div id="draft-results" class="intelligence-grid"></div>
+      </section>
+    </section>
+
+    <section class="signal-group" aria-labelledby="vault-title">
+      <div class="signal-group-heading">
+        <h3 id="vault-title">Verdict Vault — the learning record</h3>
+        <span id="vault-count" class="signal-group-count"></span>
+      </div>
+      <p id="vault-calibration" class="field-help">Loading calibration…</p>
+      <div id="vault-results" class="intelligence-grid"></div>
+      <div class="signal-file-actions">
+        <button type="button" class="button button-secondary" id="vault-export-button">Export vault JSON</button>
+        <button type="button" class="button button-secondary" id="vault-import-button">Import vault JSON</button>
+        <input id="vault-import-file" name="vault-import-file" type="file" accept="application/json,.json" hidden>
+      </div>
+      <p id="vault-transfer-note" class="signal-storage-note" role="status" aria-live="polite">Export the vault to carry verdicts and learned weights to another device; import merges without overwriting lessons earned here.</p>
+      <p class="field-help">Every claim graded in the Scanner is filed here. Mark the outcome when reality resolves it: vault click-outcome calibration is recorded locally (not governed claim Brier; scoring frozen, weights not applied to grades). All data stays in this browser.</p>
+    </section>
+
+    <section class="signal-group" aria-labelledby="oic-status-title">
+      <div class="signal-group-heading">
+        <h3 id="oic-status-title">System status — subsystems, failures, recovery</h3>
+      </div>
+      <div id="oic-status"><p class="field-help">Loading status…</p></div>
+    </section>
+
+    <section class="signal-group" aria-labelledby="oic-discovery-title">
+      <div class="signal-group-heading">
+        <h3 id="oic-discovery-title">Higher-order discovery — hypotheses that can be wrong</h3>
+      </div>
+      <p class="field-help">One deterministic mechanism (HODE hode-v1): causal candidates, competing abductive explanations, anticipatory predictions and the next most discriminating observation, each with a falsification test. It abstains when support is weak and never changes a score or publishes anything. Mechanism only — not yet demonstrated on real resolved records.</p>
+      <div id="oic-discovery"><p class="field-help">Loading discovery…</p></div>
+    </section>
+
+    <section class="signal-group" aria-labelledby="odi-title">
+      <div class="signal-group-heading">
+        <h3 id="odi-title">Beyond-frontier discovery — questions, blind spots, competing models</h3>
+      </div>
+      <p class="field-help">Open-Ended Discovery Intelligence (ODI odi-v1): world-model synthesis, problem-space invention, blind-spot discovery and evolutionary skill candidates over one shared memory. Advisory only — it never changes a score, a confidence, or a publication decision, and no skill is promoted without held-out evidence. Mechanism only, benchmarked on synthetic worlds — not yet demonstrated on real resolved records, and not AGI/ASI.</p>
+      <div id="odi-panel"><p class="field-help">Loading discovery…</p></div>
+    </section>
+
+    <section class="signal-group" aria-labelledby="acs-title">
+      <div class="signal-group-heading">
+        <h3 id="acs-title">Cognitive Superstructure — eight systems, one memory</h3>
+      </div>
+      <p class="field-help">Artificial Cognitive Evolution &amp; Discovery Intelligence (ACS acs-v1): Cognitive Kernel, Heterogeneous Reasoning, Open-Ended Discovery, Capability Factory, Multi-Reality World Modelling, Adversarial Laboratory, Evolution Laboratory and Autonomous Research Agency over one shared native memory, kernel + adversarial lab running here, delegating discovery/modelling/evolution to ACI/HODE/ODI. Advisory only — no auto-promotion, no publication, mechanism not yet demonstrated on real records, not AGI/ASI.</p>
+      <div id="acs-panel"><p class="field-help">Loading superstructure…</p></div>
+    </section>
+
+    <section class="signal-group" aria-labelledby="ime-title">
+      <div class="signal-group-heading">
+        <h3 id="ime-title">Beyond-model multiplication — representations, genomes, unknown unknowns</h3>
+      </div>
+      <p class="field-help">Intelligence Multiplication Engine (ime-v1): Reality Compiler, Uncreated Knowledge, Intelligence Genome, Possibility Archaeology, Causal Reality Reconstruction, Singularity Laboratory and Unknown-Unknown Observatory as seven roles (Genesis, Multiplicity, Evolutionary, Reality, Frontier, Recursive, Continuity) delegating to ACI/HODE/ODI/ACS. Advisory only — hypotheticals stay hypothetical, no auto-promotion, no publication, mechanism benchmarked on synthetic problems only, not yet demonstrated on real resolved records, and not AGI/ASI. Universal/domainless layer: six universal capabilities and seven fundamental powers delegated to single existing owners, prime directive never inherit a permanent ceiling; banking/law/health/industry/government/science are intended reach, not demonstrated competence, behind high-consequence authorization/oversight gates.</p>
+      <div id="ime-panel"><p class="field-help">Loading multiplication engine…</p></div>
+    </section>
+
+    <section class="signal-group" aria-labelledby="pel-title">
+      <div class="signal-group-heading">
+        <h3 id="pel-title">Possibility Engineering — engineering past our own limits</h3>
+      </div>
+      <p class="field-help">Possibility Engineering Laboratory (pel-v1): mines actual limitations of ApexVoidX's own grammars, proposes fundamentally different executable alternatives, benchmarks them against the existing implementation on held-out cases, and preserves any winner pending owner promotion — never auto-promoted, production code never self-modified. Mathematical possibility, computational demonstration and experimentally verified finding are kept distinct; mechanism benchmarked on synthetic problems only, not yet demonstrated on real resolved records, and not AGI/ASI.</p>
+      <div id="pel-panel"><p class="field-help">Loading possibility laboratory…</p></div>
+    </section>
+
+    <section class="signal-group" aria-labelledby="ur-title">
+      <div class="signal-group-heading">
+        <h3 id="ur-title">Universal Runtime + ApexVoice — dual intelligence, owner-governed</h3>
+      </div>
+      <p class="field-help">Universal Runtime (ur-v1): the native core is always on; AI extensions are opt-in per provider/agent grant, tagged ai:&lt;provider&gt; against native work under one evidence standard. Five modes (native, assisted, hybrid, autonomous, private-offline); revocation is immediate and nothing is inherited between agents. ApexVoice is push-to-talk by default. Honest limits: browser speech recognition and remote text-to-speech voices may use a vendor cloud in some browsers, so in Native and Private Offline modes both are disabled unless a local engine/voice is declared; text-to-speech uses only voices this browser reports. Transcripts are drafts with provenance, never proof, retained only as the retention permission allows. Advisory only — never a score, confidence or publication change, and not AGI/ASI.</p>
+      <div id="ur-panel"><p class="field-help">Loading runtime…</p></div>
+      <div class="signal-form" id="ur-controls">
+        <label for="ur-mode">Mode</label>
+        <select id="ur-mode">
+          <option value="native" selected>Native (AI off)</option>
+          <option value="assisted">Assisted</option>
+          <option value="hybrid">Hybrid</option>
+          <option value="autonomous">Autonomous (requires AI actions grant)</option>
+          <option value="private-offline">Private Offline (no network, no cloud recognition)</option>
+        </select>
+        <label for="ur-provider">AI provider id (opt-in grant)</label>
+        <input id="ur-provider" type="text" maxlength="80" placeholder="e.g. prov-a">
+        <div class="signal-file-actions">
+          <button type="button" class="button button-secondary" id="ur-grant-provider">Grant provider</button>
+          <button type="button" class="button button-secondary" id="ur-revoke-provider">Revoke provider</button>
+        </div>
+        <label><input type="checkbox" id="ur-egress"> Data egress</label>
+        <label><input type="checkbox" id="ur-ai-actions"> AI actions</label>
+        <label><input type="checkbox" id="ur-ai-learning"> AI learning</label>
+        <label><input type="checkbox" id="ur-online-fallback"> Online fallback</label>
+        <label for="ur-retention">Audio retention</label>
+        <select id="ur-retention">
+          <option value="none" selected>None (ephemeral transcript)</option>
+          <option value="transcript">Transcript text only</option>
+          <option value="audio">Audio (explicit grant)</option>
+        </select>
+        <label for="ur-language">Voice language</label>
+        <select id="ur-language">
+          <option value="en-CA" selected>English (Canada)</option>
+          <option value="en-US">English (US)</option>
+          <option value="fr-CA">Français (Canada)</option>
+          <option value="fr-FR">Français (France)</option>
+          <option value="es-ES">Español</option>
+        </select>
+        <label for="ur-voice">Synthesis voice (voices this browser reports)</label>
+        <select id="ur-voice"><option value="">Browser default</option></select>
+        <label for="ur-rate">Speech rate</label>
+        <input id="ur-rate" type="range" min="0.5" max="2" step="0.1" value="1">
+        <label for="ur-pitch">Speech pitch</label>
+        <input id="ur-pitch" type="range" min="0" max="2" step="0.1" value="1">
+        <div class="signal-file-actions">
+          <button type="button" class="button button-primary" id="ur-ptt">Push to talk</button>
+          <button type="button" class="button button-secondary" id="ur-speak">Speak summary</button>
+          <button type="button" class="button button-secondary" id="ur-interrupt">Interrupt speech</button>
+          <button type="button" class="button button-secondary" id="ur-convert">Convert transcript to Draft investigation</button>
+        </div>
+        <p id="ur-voice-status" class="signal-storage-note" role="status" aria-live="polite">Voice idle.</p>
+        <p id="ur-transcript" class="signal-observation" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section class="signal-group" aria-labelledby="clr-title">
+      <div class="signal-group-heading">
+        <h3 id="clr-title">Continuous Learning &amp; Resilience — compounding reliability</h3>
+      </div>
+      <p class="field-help">Continuous Learning &amp; Self-Preservation (clr-v1): every scan, investigation, development task, bug, failure, correction, audit, audio and offline operation can be captured as a persistent hash-chained learning event; lessons move recorded → proposed → validated (recomputed against a control, never asserted) → approved (owner only). Historical defects — signal demotion, asserted-field promotion bypasses, stale deliverable hashes, memory rollback — are seeded with root cause, correction and prevention, retrieved before related operations, and recognized when the same weakness class reappears. The Resilience Engine isolates module failures so the core continues, monitors near-failure trends, checkpoints state, detects corruption and regressions, and verifies backup restore before trusting it. No automatic promotion, publication or production self-modification; advisory only, never a score or confidence change, and not AGI/ASI.</p>
+      <div id="clr-panel"><p class="field-help">Loading learning ledger…</p></div>
+    </section>
+
+    <section class="signal-group" aria-labelledby="nb-title">
+      <div class="signal-group-heading"><h3 id="nb-title">Autonomous Native Browsing — ApexVoidX browses itself</h3></div>
+      <p class="field-help">Owner-enabled only, off by default. ApexVoidX itself — not AgentTJ, not any other agent — runs a deterministic autonomous browsing agent in your Chrome or Edge: a heuristic planner chooses Search/Open/Extract/LinkFollow actions under a TaskSpec with success and stop rules, runtime origin allowlist, redirect/size/timeout caps, cross-tab lease so tabs never double-run, and every evidence commit hash-chained with SHA-256 over all fields. Daily budget default 60 minutes. Private Offline denies all network. Recorded only — nothing publishes, grades or promotes. Honest limit: browsing runs while this app is open; service-worker background sync is best-effort where supported, not guaranteed when the browser is closed. There is no agent-fed companion.</p>
+      <div id="nb-panel"><p class="field-help">Loading native browsing…</p></div>
+      <div class="nb-session-actions">
+        <button type="button" class="nb-session-toggle" id="nb-session-toggle" aria-label="ApexVoidX Establish Browsing Session">
+          <span class="nb-session-toggle-brand">ApexVoidX</span>
+          <span class="nb-session-toggle-label" id="nb-session-label">Establish Browsing Session</span>
+        </button>
+      </div>
+      <p class="field-help">ApexVoidX initiates and runs the session itself — AgentTJ does not initiate, browse, or feed it. One owner instruction here establishes the session under the budget and policy below.</p>
+      <label class="field-help" for="nb-auto-initiate">
+        <input id="nb-auto-initiate" type="checkbox">
+        Owner setting: ApexVoidX initiates browsing itself on load (within daily budget, mode and policy; no agent click needed thereafter)
+      </label>
+      <div class="signal-form">
+        <label for="nb-minutes">Daily browsing budget (minutes)</label>
+        <input id="nb-minutes" type="number" min="1" max="1440" value="60">
+        <label for="nb-interval">Poll interval (minutes)</label>
+        <input id="nb-interval" type="number" min="1" max="240" value="5">
+      </div>
+    </section>
+
+    <section class="intelligence-method" aria-labelledby="method-title">
+      <h2 id="method-title">How to read this page</h2>
+      <p>Published cards are loaded from <code>data/intelligence-signals.json</code>. Drafts and promotions are stored locally until you export the JSON and update the published file. Dates and status describe the note, not independent confirmation. On published signal cards, signal strength is an editorial attention rating and an evidence grade (when shown) is a 2–98 probability estimate. In the Verdict Vault, scores are evidence grades: probabilities, never certainties, and never recommendations.</p>
+      <a class="text-link" href="../#oddity-scanner-drawer">Open Oddity Scanner →</a>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p class="footer-mantra">Process, then build, then compile. Observe. Verify. Reassess.</p>
+    <p>Oddity Intelligence is experimental research context, not financial advice or a guarantee of accuracy.</p>
+    <p class="signature">ApexVoidX</p>
+    <p class="eyebrow">Oddity Console</p>
+  </footer>
+</body>
+</html>

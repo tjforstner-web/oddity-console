@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 2,
+  "signals": [
+    {
+      "id": "sig-001",
+      "date": "2026-12-12",
+      "category": "signals",
+      "topic": "Public project status",
+      "observation": "The project homepage and status log consistently state that $STILLCOMP has not launched and no contract exists.",
+      "signalStrength": 92,
+      "evidenceGrade": null,
+      "status": "Observed",
+      "published": true,
+      "verdict": "This supports the project's published non-launch position; it is not an on-chain contract search."
+    },
+    {
+      "id": "sig-002",
+      "date": "2026-12-12",
+      "category": "signals",
+      "topic": "Build activity",
+      "observation": "The public status log records iterative site and scanner work, including dated project updates.",
+      "signalStrength": 68,
+      "evidenceGrade": null,
+      "status": "Documented",
+      "published": true,
+      "verdict": "The records show published updates, but do not independently verify every underlying development claim."
+    },
+    {
+      "id": "sig-003",
+      "date": "2026-12-12",
+      "category": "signals",
+      "topic": "Public source availability",
+      "observation": "Status-log entries link to public posts and are bundled as a local JSON record for review.",
+      "signalStrength": 74,
+      "evidenceGrade": null,
+      "status": "Observed",
+      "published": true,
+      "verdict": "Links improve traceability; post availability and accuracy should still be checked at the source."
+    }
+  ]
+}

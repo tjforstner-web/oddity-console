@@ -1,0 +1,1397 @@
+(function () {
+  "use strict";
+
+  var CATEGORIES = {
+    signals: "Signals",
+    narratives: "Narratives",
+    watchlist: "Watchlist"
+  };
+  var STORAGE_KEY = "oddity-intelligence-signals-v1";
+  var activeCategory = "signals";
+  var publishedSignals = [];
+  var localSignals = [];
+  var results = document.getElementById("published-results");
+  var drafts = document.getElementById("draft-results");
+  var status = document.getElementById("intelligence-status");
+  var count = document.getElementById("signal-count");
+  var publishedCount = document.getElementById("published-count");
+  var draftCount = document.getElementById("draft-count");
+  var title = document.getElementById("category-title");
+  var storageNote = document.getElementById("signal-storage-note");
+  var form = document.getElementById("signal-form");
+  var tabs = Array.from(document.querySelectorAll("[data-category]"));
+
+  function validScore(value, min, max) {
+    return value === undefined || value === null ||
+      (Number.isInteger(value) && value >= min && value <= max);
+  }
+
+  function isValidSignal(signal) {
+    return signal && typeof signal === "object" &&
+      typeof signal.id === "string" && signal.id.length > 0 &&
+      typeof signal.date === "string" && !Number.isNaN(Date.parse(signal.date)) &&
+      typeof signal.category === "string" && Object.prototype.hasOwnProperty.call(CATEGORIES, signal.category) &&
+      typeof signal.topic === "string" && signal.topic.trim().length > 0 &&
+      typeof signal.observation === "string" && signal.observation.trim().length > 0 &&
+      validScore(signal.signalStrength, 0, 100) && validScore(signal.evidenceGrade, 2, 98) &&
+      (signal.signalStrength != null || signal.evidenceGrade != null) &&
+      typeof signal.status === "string" && signal.status.length > 0 &&
+      typeof signal.verdict === "string" && signal.verdict.length > 0 &&
+      (signal.sourceUrl === undefined || signal.sourceUrl === "" || isHttpUrl(signal.sourceUrl)) &&
+      (signal.tags === undefined || (Array.isArray(signal.tags) && signal.tags.every(function (tag) { return typeof tag === "string"; })));
+    /* `published`/`approval` shape is NOT a validity gate: any
+       non-true/absent value normalizes fail-closed to Draft below
+       instead of rejecting the whole collection. */
+  }
+
+  /* Owner approval record required for a local promotion. A record
+     from the published data file (trusted source, committed by the
+     owner) needs no separate record; a local/imported record can
+     render Published only with explicit published:true AND this
+     record. Import strips both. */
+  function validApproval(approval) {
+    return approval && typeof approval === "object" &&
+      approval.actor === "owner-local" &&
+      approval.action === "promote-local" &&
+      typeof approval.at === "string" && !Number.isNaN(Date.parse(approval.at)) &&
+      typeof approval.priorStatus === "string" && approval.priorStatus.length > 0;
+  }
+
+  function isHttpUrl(value) {
+    if (typeof value !== "string" || !value) return false;
+    try {
+      var url = new URL(value);
+      return url.protocol === "https:";
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function normalizeSignal(signal, imported, trustedPublishedSource) {
+    /* Fail-closed publication (OIC 2026-12-22, auditor C §8):
+       DS-09 imported records can never arrive published; otherwise
+       ONLY explicit boolean true counts, and only from the published
+       data file (trustedPublishedSource) or with a valid owner
+       approval record from a local promotion. Absent/null/"true"/
+       false all render Draft — never auto-publish on a missing field. */
+    var approval = !imported && validApproval(signal.approval) ? {
+      actor: signal.approval.actor, action: signal.approval.action,
+      at: signal.approval.at, priorStatus: signal.approval.priorStatus,
+      scope: typeof signal.approval.scope === "string" ? signal.approval.scope : ""
+    } : null;
+    var published = !imported && signal.published === true &&
+      (trustedPublishedSource === true || approval !== null);
+    return {
+      id: signal.id,
+      date: signal.date,
+      category: signal.category,
+      topic: signal.topic.trim(),
+      observation: signal.observation.trim(),
+      sourceUrl: signal.sourceUrl || "",
+      signalStrength: signal.signalStrength == null ? null : signal.signalStrength,
+      evidenceGrade: signal.evidenceGrade == null ? null : signal.evidenceGrade,
+      status: published
+        ? (signal.status && signal.status !== "Draft" ? signal.status : "Published")
+        : (signal.status && signal.status !== "Published" ? signal.status : "Draft"),
+      published: published,
+      approval: published ? approval : null,
+      verdict: signal.verdict || "Pending review.",
+      tags: Array.isArray(signal.tags) ? signal.tags : []
+    };
+  }
+
+  function textElement(tag, className, value) {
+    var element = document.createElement(tag);
+    if (className) element.className = className;
+    element.textContent = value;
+    return element;
+  }
+
+  function allSignals() {
+    /* Published (trusted data file) records win: a local record with
+       a published ID must never shadow/override it in this browser
+       (thorough scan 2026-12-22; import already blocked this). */
+    var byId = new Map();
+    localSignals.forEach(function (signal) { byId.set(signal.id, signal); });
+    publishedSignals.forEach(function (signal) { byId.set(signal.id, signal); });
+    return Array.from(byId.values());
+  }
+
+  function makeCard(signal) {
+    var card = document.createElement("article");
+    card.className = "signal-card";
+
+    var meta = document.createElement("div");
+    meta.className = "signal-meta";
+    meta.append(
+      textElement("span", "signal-badge", signal.published ? "Published" : "Draft"),
+      textElement("span", "signal-category-badge", CATEGORIES[signal.category]),
+      textElement("time", "", new Date(signal.date).toLocaleDateString())
+    );
+    meta.lastElementChild.dateTime = signal.date;
+
+    var heading = textElement("h3", "", signal.topic);
+    var observation = textElement("p", "signal-observation", signal.observation);
+
+    var strength = document.createElement("div");
+    strength.className = "signal-strength";
+    function scoreRow(label, value, aria) {
+      var row = document.createElement("div");
+      row.className = "signal-score-row";
+      row.appendChild(textElement("span", "", label));
+      var progress = document.createElement("progress");
+      progress.max = 100;
+      progress.value = value;
+      progress.setAttribute("aria-label", aria + " for " + signal.topic);
+      row.append(progress, textElement("strong", "", value + "/100"));
+      return row;
+    }
+    if (signal.evidenceGrade != null) {
+      strength.appendChild(scoreRow("Evidence grade", signal.evidenceGrade,
+        "Evidence grade (probability the claim holds)"));
+    }
+    if (signal.signalStrength != null) {
+      strength.appendChild(scoreRow("Signal strength (editorial)", signal.signalStrength,
+        "Editorial signal strength (attention rating, not a probability)"));
+    }
+
+    var footer = document.createElement("div");
+    footer.className = "signal-card-footer";
+    var tags = document.createElement("div");
+    tags.className = "signal-tags";
+    signal.tags.forEach(function (tag) {
+      tags.appendChild(textElement("span", "signal-tag", tag));
+    });
+    footer.appendChild(tags);
+
+    if (signal.sourceUrl) {
+      var source = document.createElement("a");
+      source.href = signal.sourceUrl;
+      source.target = "_blank";
+      source.rel = "noopener noreferrer";
+      source.textContent = "Open source for “" + signal.topic + "”";
+      source.setAttribute("aria-label", "Open source for " + signal.topic + " (opens in a new tab)");
+      footer.appendChild(source);
+    }
+
+    card.append(meta, heading, observation, strength, footer);
+    if (!signal.published) {
+      var promote = document.createElement("button");
+      promote.type = "button";
+      promote.className = "button button-secondary signal-promote";
+      promote.textContent = "Promote to Published (owner approval, local only)";
+      promote.addEventListener("click", function () { promoteSignal(signal.id); });
+      card.appendChild(promote);
+    }
+    return card;
+  }
+
+  function appendCards(container, items, emptyText) {
+    container.textContent = "";
+    if (!items.length) {
+      container.appendChild(textElement("p", "signal-empty", emptyText));
+      return;
+    }
+    items.forEach(function (signal) { container.appendChild(makeCard(signal)); });
+  }
+
+  function render() {
+    var filtered = allSignals()
+      .filter(function (signal) { return signal.category === activeCategory; })
+      .sort(function (a, b) { return Date.parse(b.date) - Date.parse(a.date); });
+    var published = filtered.filter(function (signal) { return signal.published; });
+    var draft = filtered.filter(function (signal) { return !signal.published; });
+    title.textContent = CATEGORIES[activeCategory];
+    count.textContent = filtered.length + (filtered.length === 1 ? " item" : " items");
+    publishedCount.textContent = String(published.length);
+    draftCount.textContent = String(draft.length);
+    tabs.forEach(function (tab) {
+      var selected = tab.dataset.category === activeCategory;
+      tab.classList.toggle("is-active", selected);
+      tab.setAttribute("aria-pressed", selected ? "true" : "false");
+    });
+    appendCards(results, published, "No published signals in this category.");
+    appendCards(drafts, draft, "No draft signals in this category.");
+  }
+
+  function showError(message) {
+    status.textContent = "Intelligence data could not be loaded: " + message;
+  }
+
+  function persistLocal(nextSignals) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextSignals));
+      localSignals = nextSignals;
+      render();
+      return true;
+    } catch (error) {
+      storageNote.textContent = "Could not save signals in this browser: " + error.message;
+      return false;
+    }
+  }
+
+  function promoteSignal(id) {
+    var target = allSignals().find(function (signal) { return signal.id === id; });
+    if (!target || target.published) return;
+    /* Owner approval gate: promotion requires an explicit owner
+       confirmation and writes an approval record (actor/at/prior
+       status/scope). It is local-browser only; making it public
+       still requires the owner to update the published data file. */
+    if (!window.confirm("Owner approval: promote “" + target.topic +
+        "” to Published in THIS browser only? This does not publish "
+        + "anything publicly; that still requires you to export JSON "
+        + "and update the published data file yourself.")) {
+      storageNote.textContent = "Promotion cancelled — no owner approval given, record stays Draft.";
+      return;
+    }
+    var approval = { actor: "owner-local", action: "promote-local",
+      at: new Date().toISOString(), priorStatus: target.status || "Draft",
+      scope: "local-browser-only; public requires owner data-file update" };
+    var promoted = Object.assign({}, target,
+      { published: true, status: "Published", approval: approval });
+    var replaced = false;
+    var nextSignals = localSignals.map(function (signal) {
+      if (signal.id !== id) return signal;
+      replaced = true;
+      return promoted;
+    });
+    if (!replaced) nextSignals = [promoted].concat(nextSignals);
+    if (persistLocal(nextSignals)) {
+      storageNote.textContent = "Promoted locally with owner approval record (" +
+        approval.at + "). Export JSON and update the published data file to make it public.";
+    }
+  }
+
+  function makeId() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  }
+
+  function saveDraft(event) {
+    event.preventDefault();
+    var formData = new FormData(form);
+    var sourceUrl = String(formData.get("sourceUrl") || "").trim();
+    var strengthRaw = String(formData.get("signalStrength") || "").trim();
+    var gradeRaw = String(formData.get("evidenceGrade") || "").trim();
+    var strength = strengthRaw === "" ? null : Number(strengthRaw);
+    var grade = gradeRaw === "" ? null : Number(gradeRaw);
+    if (!isHttpUrl(sourceUrl)) {
+      storageNote.textContent = "Enter a valid http or https source URL.";
+      return;
+    }
+    if (strength !== null && (!Number.isInteger(strength) || strength < 0 || strength > 100)) {
+      storageNote.textContent = "Signal strength must be a whole number from 0 to 100, or blank.";
+      document.getElementById("signal-strength").focus();
+      return;
+    }
+    if (grade !== null && (!Number.isInteger(grade) || grade < 2 || grade > 98)) {
+      storageNote.textContent = "Evidence grade must be a whole number from 2 to 98, or blank.";
+      document.getElementById("signal-evidence-grade").focus();
+      return;
+    }
+    if (strength === null && grade === null) {
+      storageNote.textContent = "Give the draft a signal strength, an evidence grade, or both.";
+      document.getElementById("signal-strength").focus();
+      return;
+    }
+    var tags = String(formData.get("tags") || "").split(",").map(function (tag) { return tag.trim(); }).filter(Boolean);
+    var entry = {
+      id: makeId(),
+      date: new Date().toISOString().slice(0, 10),
+      category: String(formData.get("category")),
+      topic: String(formData.get("topic")).trim(),
+      observation: String(formData.get("observation")).trim(),
+      sourceUrl: sourceUrl,
+      signalStrength: strength,
+      evidenceGrade: grade,
+      status: "Draft",
+      published: false,
+      verdict: "Pending review.",
+      tags: Array.from(new Set(tags))
+    };
+    if (!isValidSignal(entry)) {
+      storageNote.textContent = "Check the topic, observation, source URL, and signal strength.";
+      return;
+    }
+    if (persistLocal([entry].concat(localSignals))) {
+      form.reset();
+      document.getElementById("signal-strength").value = "50";
+      storageNote.textContent = "Draft saved in this browser. Export JSON to keep or publish it elsewhere.";
+    }
+  }
+
+  function exportSignals() {
+    /* allSignals() is already normalized (published only if trusted
+       data-file true or owner-approved), so export preserves that
+       exact state incl. approval records; re-import still forces Draft. */
+    var payload = { schemaVersion: 2, signals: allSignals().map(function (signal) { return normalizeSignal(signal, false, true); }) };
+    var blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    var objectUrl = URL.createObjectURL(blob);
+    var link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = "intelligence-signals-LOCAL-EXPORT-review-before-publishing.json";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(function () { URL.revokeObjectURL(objectUrl); }, 1000);
+    storageNote.textContent = "Exported the current collection. Review it before replacing the published JSON file.";
+  }
+
+  async function importSignals(file) {
+    var payload;
+    try {
+      if (file.size > 5242880) throw new Error("Import file exceeds 5 MB limit.");
+      payload = JSON.parse(await file.text());
+    } catch (error) {
+      throw new Error("Selected file is not valid JSON.");
+    }
+    if (!payload || (payload.schemaVersion !== 1 && payload.schemaVersion !== 2) ||
+        !Array.isArray(payload.signals) || payload.signals.length > 1000 ||
+        !payload.signals.every(function (signal) {
+          return isValidSignal(signal) &&
+            signal.topic.length <= 500 && signal.observation.length <= 5000 &&
+            (signal.verdict === undefined || String(signal.verdict).length <= 2000) &&
+            (signal.tags === undefined || signal.tags.length <= 20);
+        })) {
+      throw new Error("Expected an Oddity Intelligence JSON file (schema v1 or v2) with at most 1000 valid, bounded signals.");
+    }
+    var existing = new Map(allSignals().map(function (signal) { return [signal.id, signal]; }));
+    payload.signals.forEach(function (raw) {
+      var signal = normalizeSignal(raw, true);
+      var prior = existing.get(signal.id);
+      if (prior && prior.published) return; // DS-09: import never shadows/overwrites a published record
+      existing.set(signal.id, signal);
+    });
+    var merged = Array.from(existing.values());
+    if (new Set(merged.map(function (signal) { return signal.id; })).size !== merged.length) {
+      throw new Error("Signal IDs must be unique.");
+    }
+    if (persistLocal(merged)) storageNote.textContent = "Imported and merged " + payload.signals.length + " signal(s) into this browser.";
+  }
+
+  function bindFileControls() {
+    document.getElementById("signals-export-button").addEventListener("click", exportSignals);
+    var importButton = document.getElementById("signals-import-button");
+    var importFile = document.getElementById("signals-import-file");
+    importButton.addEventListener("click", function () { importFile.click(); });
+    importFile.addEventListener("change", async function () {
+      var file = importFile.files && importFile.files[0];
+      if (!file) return;
+      try {
+        await importSignals(file);
+      } catch (error) {
+        storageNote.textContent = error.message;
+      } finally {
+        importFile.value = "";
+      }
+    });
+  }
+
+  async function loadSignals() {
+    try {
+      var response = await fetch("../data/intelligence-signals.json", { cache: "no-cache" });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      var payload = await response.json();
+      if (!payload || (payload.schemaVersion !== 1 && payload.schemaVersion !== 2) ||
+          !Array.isArray(payload.signals) ||
+          !payload.signals.every(isValidSignal)) {
+        throw new Error("data file does not match the supported signal schema");
+      }
+      var ids = payload.signals.map(function (signal) { return signal.id; });
+      if (new Set(ids).size !== ids.length) throw new Error("signal IDs must be unique");
+      /* The published data file is the trusted source: only its
+         explicit published:true renders Published. */
+      publishedSignals = payload.signals.map(function (signal) { return normalizeSignal(signal, false, true); });
+      try {
+        var stored = localStorage.getItem(STORAGE_KEY);
+        if (stored) {
+          var parsed = JSON.parse(stored);
+          if (!Array.isArray(parsed) || !parsed.every(isValidSignal)) throw new Error("saved collection has an invalid shape");
+          localSignals = parsed.map(function (signal) { return normalizeSignal(signal); });
+        }
+      } catch (error) {
+        storageNote.textContent = "Saved local signals could not be read: " + error.message;
+      }
+      status.textContent = "";
+      render();
+    } catch (error) {
+      showError(error.message || "unknown error");
+    }
+  }
+
+
+  /* Vault ranking (Mission006 B): unresolved verdicts first, sorted
+     by investigation priority (not a grade) so the display cap
+     shows what most needs investigation, not whatever was filed
+     first. Stored priority is NEVER trusted at ranking: a
+     grandfathered or crafted record could carry total 9999 and
+     pin itself above every genuine verdict. Priority is recomputed
+     on the spot via the evidence foundation from the record's own
+     inputs (claim, recomputed evidence state, recorded priority
+     inputs) — derivation never rewrites the record. Only when the
+     evidence foundation is unavailable does ranking fall back to
+     the stored value, hard-bounded to the priority scale.
+     Deterministic tie-breaks: specificity desc, oldest filedAt
+     first (longest waiting), then id, then original position.
+     Resolved entries follow, most recently resolved/filed first. */
+  function boundedPriorityTotal(priority) {
+    if (!priority || !Number.isFinite(priority.total)) return -1;
+    return Math.max(0, Math.min(100, priority.total));
+  }
+  function vaultPriorityOf(entry) {
+    if (!entry || typeof entry.claim !== "string") return null;
+    var ef = typeof window !== "undefined"
+      ? window.ApexEvidenceFoundation : null;
+    if (ef && typeof ef.priorityFor === "function") {
+      try {
+        var cr = entry.claimRecord || null;
+        var inputs = (cr && cr.priorityInputs) || {};
+        /* Evidence state is recomputed from the record's evidence,
+           not read from the stored label, so a tampered
+           "contested" cannot buy uncertainty points either. */
+        var evidenceState = cr
+          ? (typeof ef.evidenceStateOf === "function"
+              ? ef.evidenceStateOf(cr) : cr.evidenceState)
+          : undefined;
+        var recomputed = ef.priorityFor({
+          claim: entry.claim,
+          evidenceState: evidenceState,
+          sourceUrl: inputs.sourceUrl,
+          primarySource: cr ? cr.primarySource : undefined,
+          resolutionDate: cr && cr.resolution
+            ? cr.resolution.expectedObservationDate : undefined,
+          significance: inputs.significance });
+        if (recomputed && Number.isFinite(recomputed.total)) {
+          return { total: boundedPriorityTotal(recomputed),
+            components: recomputed.components,
+            specificity: recomputed.specificity,
+            kind: recomputed.kind, recomputed: true };
+        }
+        return null;
+      } catch (error) { return null; }
+    }
+    var stored = (entry.claimRecord && entry.claimRecord.priority) ||
+      entry.priority || null;
+    if (stored && Number.isFinite(stored.total)) {
+      return { total: boundedPriorityTotal(stored),
+        specificity: stored.specificity, recomputed: false };
+    }
+    return null;
+  }
+  function vaultSpecificityOf(priority) {
+    if (!priority) return -1;
+    var s = priority.specificity;
+    var score = Number.isFinite(s) ? s
+      : (s && Number.isFinite(s.score) ? s.score : -1);
+    return score < 0 ? -1 : Math.min(10, score);
+  }
+  function sortVaultEntries(entries) {
+    return (entries || []).map(function (entry, index) {
+      return { entry: entry, index: index, priority: vaultPriorityOf(entry),
+        unresolved: !(entry && (entry.outcome === true || entry.outcome === false)) };
+    }).sort(function (a, b) {
+      if (a.unresolved !== b.unresolved) return a.unresolved ? -1 : 1;
+      var idA = String((a.entry && a.entry.id) || "");
+      var idB = String((b.entry && b.entry.id) || "");
+      if (a.unresolved) {
+        var totalA = boundedPriorityTotal(a.priority);
+        var totalB = boundedPriorityTotal(b.priority);
+        if (totalB !== totalA) return totalB - totalA;
+        var specDiff = vaultSpecificityOf(b.priority) -
+          vaultSpecificityOf(a.priority);
+        if (specDiff) return specDiff;
+        var filedA = Date.parse(a.entry && a.entry.filedAt);
+        var filedB = Date.parse(b.entry && b.entry.filedAt);
+        var okA = !Number.isNaN(filedA), okB = !Number.isNaN(filedB);
+        if (okA !== okB) return okA ? -1 : 1;
+        if (okA && filedA !== filedB) return filedA - filedB;
+      } else {
+        var whenA = Date.parse((a.entry &&
+          (a.entry.resolvedAt || a.entry.filedAt)) || "");
+        var whenB = Date.parse((b.entry &&
+          (b.entry.resolvedAt || b.entry.filedAt)) || "");
+        var validA = !Number.isNaN(whenA), validB = !Number.isNaN(whenB);
+        if (validA !== validB) return validA ? -1 : 1;
+        if (validA && whenA !== whenB) return whenB - whenA;
+      }
+      if (idA !== idB) return idA < idB ? -1 : 1;
+      return a.index - b.index;
+    }).map(function (row) { return row.entry; });
+  }
+  /* Pure ranking helpers exposed for tests; no state, no writes. */
+  if (typeof window !== "undefined") {
+    window.OddityVaultRanking = {
+      sortVaultEntries: sortVaultEntries, priorityOf: vaultPriorityOf
+    };
+  }
+
+  function renderVault() {
+    var container = document.getElementById("vault-results");
+    var countEl = document.getElementById("vault-count");
+    var calEl = document.getElementById("vault-calibration");
+    if (!container) return;
+    if (!window.OddityLearning) {
+      /* Panels must not stay stuck on Loading if learning.js failed;
+         they are independent modules (thorough scan 2026-12-22). */
+      if (countEl) countEl.textContent = "Vault unavailable (learning module failed to load).";
+      try { renderOic([], null); } catch (error) { /* advisory */ }
+      return;
+    }
+    var entries = window.OddityLearning.vault();
+    var cal = window.OddityLearning.calibration();
+    countEl.textContent = entries.length + (entries.length === 1 ? " verdict" : " verdicts")
+      + " · unresolved first, by investigation priority (not a grade)"
+      + (window.OddityLearning.vaultCapacity && window.OddityLearning.vaultCapacity().warning
+        ? " — at/over 450: export a verified backup; nothing will be silently deleted at 500"
+        : "");
+    /* Scoring frozen (2026-12-23): click-outcome weights are
+       recorded but never applied to grades — label them frozen,
+       never "active". */
+    calEl.textContent = cal.resolved
+      ? "Vault click-outcome calibration (not governed claim Brier): " + cal.resolved +
+        " resolved · click-Brier " + cal.brier +
+        " (0.25 = coin flip, lower is better; governed claim Brier separate, N=0) · learned weights recorded on " +
+        Object.keys(cal.weights).filter(function (k) { return Math.abs(cal.weights[k]) >= 0.1; }).length +
+        " checks (frozen — not applied to grades; scoring is frozen)."
+      : "Vault click-outcome calibration: no resolved verdicts yet (governed claim Brier separate, N=0). " +
+        "Learned weights, if any, are frozen and not applied to grades.";
+    try {
+      if (window.ApexACI) {
+        var aciStore2 = window.ApexACI.createStore(localStorage); aciStore2.load();
+        var aciSum = window.ApexACI.summarise(aciStore2.state);
+        calEl.textContent += " ACI: " + aciSum.investigations + " investigation(s) retained, "
+          + aciSum.outcomes + " outcome(s) (" + aciSum.labelledOutcomes + " labelled), "
+          + aciSum.lessons + " support-verified structural lesson(s) "
+          + "(>=3 errors, >=50% net after dilution; not held-out verified; "
+          + aciSum.lessonCandidates + " candidate), strategies "
+          + JSON.stringify(aciSum.strategies)
+          + ". Scanner unknowns disclosed: it records no "
+          + "counter-source attempt, evidence stance, or raw-vs-independent "
+          + "split, so contested/raw/independent are null (unknown), stance "
+          + "unknown, counter absent-unrecorded — never fabricated as "
+          + "uncontested or independently confirmed; "
+          + "production generalisation is scoped to tier/corroboration/"
+          + "extraordinariness/flags/form.";
+      }
+    } catch (error) { /* summary is advisory */ }
+    container.textContent = "";
+    if (!entries.length) {
+      container.appendChild(textElement("p", "signal-empty",
+        "No verdicts filed yet. Grade a claim in the Scanner and it lands here."));
+      renderOic(entries, cal);
+      return;
+    }
+    /* Unresolved first by investigation priority (see
+       sortVaultEntries); the 30-card cap therefore shows the
+       highest-priority unresolved verdicts, not the oldest filed. */
+    sortVaultEntries(entries).slice(0, 30).forEach(function (entry) {
+      var card = document.createElement("article");
+      card.className = "signal-card";
+      var meta = document.createElement("div");
+      meta.className = "signal-meta";
+      meta.append(
+        textElement("span", "signal-badge", entry.score + "/100 · " + entry.band),
+        textElement("span", "signal-category-badge", entry.subject || "other"),
+        textElement("span", "signal-category-badge",
+          entry.outcome === true ? "Outcome: held" :
+          entry.outcome === false ? "Outcome: failed" : "Unresolved")
+      );
+      card.appendChild(meta);
+      card.appendChild(textElement("p", "signal-observation", entry.claim));
+      var checks = (entry.checks || []).map(function (c) {
+        return c.label + " (" + (c.base ? "" : c.points >= 0 ? "+" : "") + c.points + ")";
+      }).join(" · ");
+      card.appendChild(textElement("p", "signal-observation", checks));
+      if (entry.claimRecord) {
+        var cr = entry.claimRecord;
+        card.appendChild(textElement("p", "signal-observation",
+          "Evidence state: " + cr.evidenceState + " · atoms " + (cr.atoms || []).length
+          + " · independent evidence base " + (cr.independence ? cr.independence.independentBase : 0)
+          + " (raw sources " + (cr.independence ? cr.independence.rawSourceCount : 0) + ")"
+          + " · priority " + (vaultPriorityOf(entry) ? vaultPriorityOf(entry).total : "n/a")
+          + " · history events " + (entry.history || []).length
+          + " · asserted corroboration is unverified until sources are recorded."));
+      } else {
+        card.appendChild(textElement("p", "signal-observation",
+          "Evidence record: none — filed before ef-v1; evidence state not-investigated (not backfilled)."));
+      }
+      /* Decision trace (HODE): policy versions, evidence hashes,
+         counter-evidence status — or its visible absence on legacy
+         entries filed before traces existed. */
+      if (entry.decision) {
+        var d = entry.decision;
+        card.appendChild(textElement("p", "signal-observation",
+          "Decision trace " + d.id + " · filed " + (d.filedAt || "unknown")
+          + " · policy grader " + (d.policyVersions.grader || "unrecorded")
+          + " / ACI " + (d.policyVersions.aci || "unrecorded")
+          + " / HODE " + d.policyVersions.hode
+          + " · evidence " + d.evidence.map(function (e) {
+              return e.id + " sha256:" + e.sha256.slice(0, 12) + "…"; }).join(", ")
+          + " · counter-evidence: " + d.counterEvidenceStatus
+          + " · trace sha256:" + String(d.traceSha256 || "").slice(0, 12) + "…"));
+      } else {
+        card.appendChild(textElement("p", "signal-observation",
+          "Decision trace: none — filed before traces existed; evidence and policy version unrecorded (not backfilled)."));
+      }
+      var actions = document.createElement("div");
+      actions.className = "signal-tags";
+      [["Held true", true], ["Failed", false], ["Reset", null]].forEach(function (pair) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "button button-secondary signal-promote";
+        btn.textContent = pair[0];
+        btn.addEventListener("click", function () {
+          window.OddityLearning.recordOutcome(entry.id, pair[1]);
+          /* ACI: capture the resolved outcome and run the compounding
+             cycle (weaknesses -> candidate strategies -> held-out
+             fixed/sham testing -> apply verified only -> revert
+             harmful). Advisory only; never publishes. */
+          try {
+            if (window.ApexACI && pair[1] === null) {
+              var aciStoreR = window.ApexACI.createStore(localStorage); aciStoreR.load();
+              if (aciStoreR.retractOutcome) aciStoreR.retractOutcome(entry.id);
+            } else if (window.ApexACI && pair[1] !== null) {
+              var aciStore = window.ApexACI.createStore(localStorage); aciStore.load();
+              /* neededAction derived inside captureOutcome from
+                 baseline/actionTaken (counterfactual outcome-derived
+                 proxy, disclosed in aci.js) so its source is honestly
+                 "outcome-derived", not "supplied": correct + escalated
+                 earns helpful credit, wrong is harmful only if a
+                 stronger action existed. */
+              aciStore.captureOutcome({ id: entry.id, outcome: pair[1],
+                score: entry.score,
+                baselineAction: entry.aciBaselineAction,
+                actionTaken: entry.aciAction,
+                appliedStrategyIds: entry.aciAppliedStrategyIds || [] });
+              window.ApexACI.runCycle(aciStore);
+            }
+          } catch (error) { /* learning failure never blocks the vault */ }
+          renderVault();
+        });
+        actions.appendChild(btn);
+      });
+      card.appendChild(actions);
+      container.appendChild(card);
+    });
+    renderOic(entries, cal);
+  }
+
+  /* OIC status + higher-order discovery panels. Facts only: module
+     presence, vault/calibration counts, last ACI event, storage
+     failures. Unknown stays unknown; failures stay visible. */
+  /* Beyond-frontier ODI panel: blind spots + invented questions over
+     the vault record. Read-only advisory; failure never blocks. */
+  function renderOdi(entries) {
+    var el = document.getElementById("odi-panel");
+    if (!el) return;
+    if (!window.ApexODI) {
+      el.textContent = "ODI module failed to load — beyond-frontier discovery unavailable (grading and vault unaffected).";
+      return;
+    }
+    try {
+      var advice = window.ApexODI.advise({ records: entries });
+      el.textContent = "";
+      var worst = advice.blindSpots.filter(function (b) { return b.missingIn > 0; })
+        .slice(0, 4).map(function (b) {
+          return b.label + " missing in " + b.missingIn + "/" + b.of; }).join("; ");
+      el.appendChild(textElement("p", "signal-observation",
+        "Records read: " + advice.recordsRead + ". Blind spots: " +
+        (worst || "none above zero on current records") + ". " + advice.note));
+      advice.questions.slice(0, 5).forEach(function (q) {
+        el.appendChild(textElement("p", "signal-observation",
+          "[invented question · worth " + q.worth.toFixed(3) + "] " + q.question +
+          " Falsification: " + q.falsificationTest.wouldRefuteIf));
+      });
+    } catch (error) {
+      el.textContent = "ODI advisory unavailable: " + error.message;
+    }
+  }
+
+  function renderAcs(entries) {
+    var el = document.getElementById("acs-panel");
+    if (!el) return;
+    if (!window.ApexACS) { el.textContent = "ACS module failed to load — superstructure unavailable (grading and vault unaffected)."; return; }
+    try {
+      var plan = window.ApexACS.kernelPlan({ unknown: true, observations: entries.slice(0, 5).map(function(){return {features:{},label:0};}), budget: 20 });
+      var adv = window.ApexACS.adversarialLab({ evidence: [], counterEvidenceStatus: "absent-unrecorded" });
+      el.textContent = "";
+      el.appendChild(textElement("p", "signal-observation",
+        "Kernel plan: " + (plan.ok ? plan.steps.map(function(x){return x.system;}).join(" → ") : "abstained") +
+        ". Adversarial Lab challenges on empty evidence: " + adv.challenges.length +
+        ". Capability Factory: candidates only, owner approval required. Agency: bounded, never publishes."));
+    } catch (error) { el.textContent = "ACS advisory unavailable: " + error.message; }
+  }
+
+  function renderIme(entries) {
+    var el = document.getElementById("ime-panel");
+    if (!el) return;
+    if (!window.ApexIME) { el.textContent = "IME module failed to load — multiplication engine unavailable (grading and vault unaffected)."; return; }
+    try {
+      var advice = window.ApexIME.advise({ records: entries });
+      el.textContent = "";
+      el.appendChild(textElement("p", "signal-observation",
+        "Roles: " + advice.roles.join(", ") + ". Horizons: " + advice.horizons.join(", ") +
+        ". Records read: " + advice.recordsRead +
+        ". Systematically excluded evidence: " +
+        (advice.excludedEvidence.map(function (e) { return e.evidenceType; }).join(", ") || "none") +
+        ". " + advice.note));
+      advice.possibilities.slice(0, 3).forEach(function (p) {
+        el.appendChild(textElement("p", "signal-observation",
+          "[hypothetical possibility] " + p.possibility));
+      });
+    } catch (error) { el.textContent = "IME advisory unavailable: " + error.message; }
+  }
+
+
+  function renderPel(entries) {
+    var el = document.getElementById("pel-panel");
+    if (!el) return;
+    if (!window.ApexPEL) { el.textContent = "PEL module failed to load — possibility laboratory unavailable (grading and vault unaffected)."; return; }
+    try {
+      var advice = window.ApexPEL.advise({ records: entries });
+      el.textContent = "";
+      el.appendChild(textElement("p", "signal-observation",
+        "Domains: " + advice.domains.join(", ") + ". Cycle: " +
+        advice.evolutionCycle.join(" → ") + ". Records read: " +
+        advice.recordsRead + ". Limitation mined: " +
+        advice.limitation.statement + " " + advice.note));
+      el.appendChild(textElement("p", "signal-observation",
+        "Universal layer (Beyond the Beyond): " +
+        advice.universalCapabilities.join(", ") + ". Powers: " +
+        advice.fundamentalPowers.join(", ") + ". Prime directive: " +
+        advice.primeDirective + ". Commercial domains (" +
+        advice.commercialDomains.join(", ") + ") are intended " +
+        "reach, not demonstrated competence; high-consequence " +
+        "actions require owner authorization and oversight, and " +
+        "money movement, court manipulation, privacy violation " +
+        "and system compromise are refused."));
+      advice.alternatives.forEach(function (a) {
+        el.appendChild(textElement("p", "signal-observation",
+          "[hypothetical · mathematical possibility] " + a.family + ": " + a.idea));
+      });
+    } catch (error) {
+      el.textContent = "PEL advisory unavailable: " + error.message;
+    }
+  }
+
+  /* Refresh System status when a native browsing session finalizes
+     in this tab, or another tab writes the native ledger. */
+  if (typeof window !== "undefined" && window.addEventListener) {
+    window.addEventListener("apexvoidx-native-browsing-finalized", function () {
+      try { renderVault(); } catch (error) { /* advisory */ }
+    });
+    window.addEventListener("storage", function (e) {
+      if (e.key === "apexvoidx-native-browsing-v2") {
+        try { renderVault(); } catch (error) { /* advisory */ }
+      }
+    });
+  }
+
+  /* Native browsing status from its own hashed ledger: the last
+     task-summary finalization IS the last autonomous run. Chain is
+     verified before trusting it; invalid state stays visible. */
+  function nativeBrowsingStatus() {
+    var out = { loaded: !!window.ApexNativeBrowsing, lastRunAt: null,
+      detail: "not loaded", error: null };
+    if (!window.ApexNativeBrowsing) return out;
+    try {
+      var raw = JSON.parse(localStorage.getItem("apexvoidx-native-browsing-v2") || "null");
+      if (!raw) { out.detail = "no native browsing session recorded yet"; return out; }
+      var mig = window.ApexNativeBrowsing.migrateState(raw);
+      if (!mig.ok) { out.error = mig.error; out.detail = "state refused: " + mig.error; return out; }
+      var nbState = mig.state;
+      if (!window.ApexNativeBrowsing.chainValid(nbState.ledger)) {
+        out.error = "ledger chain invalid"; out.detail = "ledger chain INVALID"; return out;
+      }
+      var summaries = nbState.ledger.filter(function (e) { return e.kind === "task-summary"; });
+      var last = summaries.length ? summaries[summaries.length - 1] : null;
+      out.lastRunAt = last ? last.at : null;
+      var calNb = window.ApexNativeBrowsing.calibrationSummary(nbState.ledger);
+      out.detail = "ApexVoidX browses itself · owner-enabled " + nbState.enabled
+        + " · ledger " + nbState.ledger.length + " entries, chain valid"
+        + " · " + summaries.length + " finalized task(s)"
+        + (last ? " · last task " + (last.taskSummary ? last.taskSummary.status : "unknown") : "")
+        + " · internal task Brier " + (calNb.success.brier === null
+            ? "n/a (no resolved tasks yet)"
+            : calNb.success.brier + " over " + calNb.resolvedTasks + " resolved")
+        + " (cohort Brier separate)";
+      return out;
+    } catch (error) {
+      out.error = error.message; out.detail = "state unreadable: " + error.message; return out;
+    }
+  }
+
+  function renderOic(entries, cal) {
+    renderOdi(entries);
+    renderAcs(entries);
+    renderIme(entries);
+    renderPel(entries);
+    var statusEl = document.getElementById("oic-status");
+    var discEl = document.getElementById("oic-discovery");
+    if (!statusEl || !discEl) return;
+    if (!window.ApexHODE) {
+      statusEl.textContent = "HODE module failed to load — status and discovery unavailable (grading and vault unaffected).";
+      discEl.textContent = "Unavailable: hode.js did not load.";
+      return;
+    }
+    var failures = [];
+    var aciLast = null, aciDetail = "not loaded";
+    try {
+      if (window.ApexACI) {
+        var store = window.ApexACI.createStore(localStorage); store.load();
+        var sum = window.ApexACI.summarise(store.state);
+        aciDetail = sum.investigations + " investigation(s), " + sum.outcomes
+          + " outcome(s), vault click-outcome weights " +
+          (cal.resolved ? "recorded (frozen, not applied to grades)" : "N=0 (frozen)")
+          + " (not governed claim Brier)";
+        var times = (store.state.events || []).map(function (e) { return e.at; })
+          .filter(Boolean).sort();
+        aciLast = times.length ? times[times.length - 1] : null;
+      }
+    } catch (error) { failures.push("ACI state unreadable: " + error.message); }
+    var nbStatus = nativeBrowsingStatus();
+    if (nbStatus.error) failures.push("Native browsing: " + nbStatus.error);
+    var lastAutonomous = [aciLast, nbStatus.lastRunAt].filter(Boolean).sort().slice(-1)[0] || null;
+    var traced = entries.filter(function (e) { return e.decision; }).length;
+    var report = window.ApexHODE.statusReport({
+      subsystems: [
+        { name: "Grader", state: "ok", detail: "policy " + (window.OddityGrader ? "loaded" : "scanner page") },
+        { name: "Learning/Vault", state: window.OddityLearning ? "ok" : "failed",
+          detail: entries.length + " verdict(s), " + cal.resolved + " click-resolved, click-Brier "
+            + (cal.brier === null ? "N=0" : cal.brier) },
+        { name: "ACI", state: window.ApexACI ? "ok" : "failed", detail: aciDetail,
+          lastRunAt: aciLast },
+        { name: "Native browsing", state: nbStatus.loaded && !nbStatus.error ? "ok" : "failed",
+          detail: nbStatus.detail, lastRunAt: nbStatus.lastRunAt },
+        { name: "HODE discovery", state: "ok",
+          detail: "mechanism hode-v1, not yet demonstrated on real resolved records; "
+            + traced + "/" + entries.length + " verdict(s) carry a decision trace" }
+      ],
+      failures: failures,
+      lastAutonomousRunAt: lastAutonomous,
+      recovery: { exportAvailable: true, restoreAvailable: true }
+    });
+    statusEl.textContent = "";
+    report.subsystems.forEach(function (sub) {
+      statusEl.appendChild(textElement("p", "signal-observation",
+        sub.name + ": " + sub.state + (sub.detail ? " — " + sub.detail : "")
+        + (sub.lastRunAt ? " · last run " + sub.lastRunAt : "")));
+    });
+    statusEl.appendChild(textElement("p", "signal-observation",
+      "Last autonomous run: " + (report.lastAutonomousRunAt || "none recorded")
+      + " · Failures: " + (report.failures.length ? report.failures.join("; ") : "none")
+      + " · Recovery: verified export + import available above; " + report.recovery.note
+      + " Publication gate: " + report.publicationGate + "."));
+    var disc = window.ApexHODE.discover(entries);
+    discEl.textContent = "";
+    discEl.appendChild(textElement("p", "signal-observation",
+      "Verdict: " + disc.verdict
+      + (disc.abstainReason ? " — " + disc.abstainReason : "")
+      + " Cross-mission: " + disc.crossMission.contradictions.length
+      + " contradiction(s), " + disc.crossMission.failurePatterns.length
+      + " failure pattern(s) above threshold. " + disc.crossMission.note));
+    disc.hypotheses.slice(0, 6).forEach(function (h) {
+      discEl.appendChild(textElement("p", "signal-observation",
+        "[" + h.kind + " · " + h.status + " · strength " + h.strength + "] "
+        + h.statement + " Falsification: " + h.falsificationTest.wouldRefuteIf
+        + (h.competingIds.length ? " Competing: " + h.competingIds.join(", ") + "." : "")));
+    });
+    if (disc.nextObservation) {
+      discEl.appendChild(textElement("p", "signal-observation",
+        "Next most discriminating observation: " + disc.nextObservation.observation
+        + " (" + disc.nextObservation.rationale + ")"));
+    }
+  }
+
+  /* Universal Runtime + ApexVoice (ur-v1) control centre.
+     Native core always on; AI opt-in per grant. Browser speech
+     recognition and remote synthesis voices may use a vendor
+     cloud in some browsers, so Native/Private Offline disable
+     both (no local engine is declared by this page; synthesis
+     locality comes from the voice the browser reports)
+     reports. No external calls: CSP connect-src 'self' holds. */
+  var urPermissions = null;
+  var urSession = null;
+  var urRecognition = null;
+  var urLastTranscript = "";
+  var urLastTranscriptId = null;
+  var urLastRetained = false;
+
+  function urStatus(message) {
+    var el = document.getElementById("ur-voice-status");
+    if (el) el.textContent = message;
+  }
+  function urSummaryText() {
+    if (!window.ApexRuntime || !urPermissions) return "Runtime unavailable.";
+    var eff = window.ApexRuntime.effectivePermissions(urPermissions);
+    return "Mode " + eff.mode + ". AI " + (eff.aiEnabled ? "enabled" : "disabled") +
+      ". Providers granted: " + (eff.providers.join(", ") || "none") +
+      ". Egress " + (eff.dataEgress ? "granted" : "denied") +
+      ". Audio retention " + eff.audioRetention + ".";
+  }
+  function renderRuntime() {
+    var el = document.getElementById("ur-panel");
+    if (!el) return;
+    if (!window.ApexRuntime) {
+      el.textContent = "Runtime module failed to load — Universal Runtime " +
+        "and ApexVoice unavailable (grading and vault unaffected).";
+      return;
+    }
+    if (!urPermissions) {
+      urPermissions = window.ApexRuntime.defaultPermissions();
+      urSession = window.ApexRuntime.createVoiceSession(
+        { permissions: urPermissions });
+    }
+    var caps = window.ApexRuntime.detectVoiceCapabilities(window);
+    el.textContent = "";
+    el.appendChild(textElement("p", "signal-observation", urSummaryText()));
+    el.appendChild(textElement("p", "signal-observation",
+      "Speech recognition: " + (caps.speechRecognition
+        ? "available in this browser" +
+          (caps.recognitionMayUseVendorCloud
+            ? " (may use a vendor cloud; disabled in Private Offline)"
+            : " (local engine declared)")
+        : "not available in this browser — push-to-talk will say so honestly") +
+      ". Speech synthesis: " + (caps.speechSynthesis
+        ? "available, " + caps.voices.length + " voice(s) reported by this browser"
+        : "not available in this browser") + "."));
+  }
+  /* Controls always mirror the real permission state, including
+     after a refusal (a refused mode/grant must not leave the UI
+     showing a state the runtime never adopted). */
+  function urSyncControls() {
+    if (!urPermissions) return;
+    var modeSelect = document.getElementById("ur-mode");
+    if (modeSelect) modeSelect.value = urPermissions.mode;
+    [["ur-egress", "dataEgress"], ["ur-ai-actions", "aiActions"],
+     ["ur-ai-learning", "aiLearning"],
+     ["ur-online-fallback", "onlineFallback"]].forEach(function (pair) {
+      var box = document.getElementById(pair[0]);
+      if (box) box.checked = urPermissions[pair[1]] === true;
+    });
+    var retention = document.getElementById("ur-retention");
+    if (retention) retention.value = urPermissions.audioRetention;
+  }
+  function urApply(result, okMessage) {
+    if (!result || !result.ok) {
+      urStatus("Refused: " + (result && result.reason ? result.reason : "unknown"));
+      urSyncControls();
+      renderRuntime();
+      return false;
+    }
+    if (result.state && result.state.mode) {
+      urPermissions = result.state;
+      if (urSession) urSession.setPermissions(urPermissions);
+      urSyncControls();
+      /* Mode/retention changes bite immediately in the panel:
+         cloud recognition aborts in native/private-offline and
+         a retention-none transcript is cleared, not kept. */
+      if (urPermissions.mode === "private-offline" ||
+            urPermissions.mode === "native") {
+        if (urRecognition) {
+          try { urRecognition.abort(); } catch (e) { /* already ended */ }
+          urRecognition = null;
+        }
+        if (window.speechSynthesis) window.speechSynthesis.cancel();
+        if (urSession && urSession.state() === "speaking")
+          urSession.finishSpeaking();
+      }
+      if (urPermissions.audioRetention === "none" && urLastTranscript) {
+        urLastTranscript = ""; urLastTranscriptId = null;
+        urLastRetained = false;
+        var shown = document.getElementById("ur-transcript");
+        if (shown) shown.textContent = "";
+      }
+    }
+    if (okMessage) urStatus(okMessage);
+    renderRuntime();
+    return true;
+  }
+  function bindRuntimeControls() {
+    var panel = document.getElementById("ur-panel");
+    if (!panel || !window.ApexRuntime) { renderRuntime(); return; }
+    renderRuntime();
+    var rt = window.ApexRuntime;
+    document.getElementById("ur-mode").addEventListener("change", function (event) {
+      urApply(rt.setMode(urPermissions, event.target.value),
+        "Mode updated.");
+    });
+    document.getElementById("ur-grant-provider").addEventListener("click", function () {
+      var id = document.getElementById("ur-provider").value.trim();
+      urApply(rt.grant(urPermissions, { kind: "provider", provider: id }),
+        "Provider granted (opt-in): " + id + ".");
+    });
+    document.getElementById("ur-revoke-provider").addEventListener("click", function () {
+      var id = document.getElementById("ur-provider").value.trim();
+      var result = rt.revoke(urPermissions, { kind: "provider", provider: id });
+      urApply(result, "Provider revoked immediately: " + id +
+        (result.killedAgents && result.killedAgents.length
+          ? " (agents killed: " + result.killedAgents.join(", ") + ")" : "") + ".");
+    });
+    [["ur-egress", "dataEgress"], ["ur-ai-actions", "aiActions"],
+     ["ur-ai-learning", "aiLearning"],
+     ["ur-online-fallback", "onlineFallback"]].forEach(function (pair) {
+      document.getElementById(pair[0]).addEventListener("change", function (event) {
+        var result = event.target.checked
+          ? rt.grant(urPermissions, { kind: pair[1] })
+          : rt.revoke(urPermissions, { kind: pair[1] });
+        if (!urApply(result, pair[1] + (event.target.checked
+            ? " granted." : " revoked.")))
+          event.target.checked = urPermissions[pair[1]] === true;
+      });
+    });
+    document.getElementById("ur-retention").addEventListener("change", function (event) {
+      urApply(rt.grant(urPermissions,
+        { kind: "audioRetention", value: event.target.value }),
+        "Audio retention: " + event.target.value + ".");
+    });
+    document.getElementById("ur-language").addEventListener("change", function (event) {
+      var result = urSession.switchLanguage(event.target.value);
+      urStatus(result.ok ? "Voice language: " + event.target.value + "."
+        : "Refused: " + result.reason);
+    });
+    var voiceSelect = document.getElementById("ur-voice");
+    function fillVoices() {
+      if (!window.speechSynthesis) return;
+      var voices = window.speechSynthesis.getVoices() || [];
+      voiceSelect.textContent = "";
+      var fallback = document.createElement("option");
+      fallback.value = ""; fallback.textContent = "Browser default";
+      voiceSelect.appendChild(fallback);
+      voices.forEach(function (voice) {
+        var option = document.createElement("option");
+        option.value = voice.name;
+        option.textContent = voice.name + " (" + voice.lang + ")" +
+          (voice.localService ? " · local" : "");
+        voiceSelect.appendChild(option);
+      });
+    }
+    fillVoices();
+    if (window.speechSynthesis &&
+        typeof window.speechSynthesis.addEventListener === "function")
+      window.speechSynthesis.addEventListener("voiceschanged", fillVoices);
+    voiceSelect.addEventListener("change", function (event) {
+      urSession.setSettings({ voice: event.target.value || null });
+    });
+    document.getElementById("ur-rate").addEventListener("change", function (event) {
+      urSession.setSettings({ rate: Number(event.target.value) });
+    });
+    document.getElementById("ur-pitch").addEventListener("change", function (event) {
+      urSession.setSettings({ pitch: Number(event.target.value) });
+    });
+    document.getElementById("ur-ptt").addEventListener("click", function () {
+      var Recognition = window.SpeechRecognition ||
+        window.webkitSpeechRecognition;
+      if (!Recognition) {
+        urStatus("Speech recognition is not available in this browser; " +
+          "no transcript can be captured here. Nothing was sent anywhere.");
+        return;
+      }
+      var started = urSession.startListening({ localEngine: false });
+      if (!started.ok) { urStatus("Refused: " + started.reason); return; }
+      urRecognition = new Recognition();
+      urRecognition.lang = urSession.settings().language;
+      urRecognition.interimResults = false;
+      urRecognition.continuous = false; /* push-to-talk */
+      urRecognition.onresult = function (event) {
+        /* Late result after a mode switch revoked listening: drop it. */
+        if (urSession.state() !== "listening") return;
+        var text = "";
+        for (var i = 0; i < event.results.length; i++)
+          text += event.results[i][0].transcript;
+        urLastTranscript = text.trim();
+        var added = urSession.addTranscript({ text: urLastTranscript });
+        urLastTranscriptId = added.ok && added.record ? added.record.id : null;
+        urLastRetained = !!(added.ok && added.retained);
+        document.getElementById("ur-transcript").textContent =
+          "Transcript (draft, not proof): " + urLastTranscript;
+        urStatus(added.ok
+          ? (added.retained ? "Transcript retained per permission."
+             : "Transcript ephemeral only (retention none).")
+          : "Refused: " + added.reason);
+      };
+      urRecognition.onerror = function (event) {
+        urStatus("Recognition error: " + event.error +
+          ". No transcript captured.");
+      };
+      urRecognition.onend = function () {
+        urRecognition = null;
+        if (urSession.state() === "listening") {
+          urSession.stopListening();
+          urSession.finishProcessing();
+        }
+      };
+      urStatus("Listening (push-to-talk, " +
+        urSession.settings().language + ")…");
+      urRecognition.start();
+    });
+    document.getElementById("ur-speak").addEventListener("click", function () {
+      if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+        urStatus("Speech synthesis is not available in this browser.");
+        return;
+      }
+      var summary = urSummaryText();
+      var settings = urSession.settings();
+      var match = settings.voice
+        ? (window.speechSynthesis.getVoices() || [])
+          .filter(function (v) { return v.name === settings.voice; })[0]
+        : null;
+      /* Locality from the voice the browser itself reports; the
+         browser-default voice is unknown, hence not local. */
+      var spoken = urSession.speak(summary,
+        { localVoice: !!(match && match.localService === true) });
+      if (!spoken.ok) { urStatus("Refused: " + spoken.reason +
+        " Pick a local voice or switch to Assisted/Hybrid."); return; }
+      var utterance = new window.SpeechSynthesisUtterance(summary);
+      utterance.lang = settings.language;
+      utterance.rate = settings.rate;
+      utterance.pitch = settings.pitch;
+      if (match) utterance.voice = match;
+      utterance.onend = function () {
+        if (urSession.state() === "speaking") urSession.finishSpeaking();
+        urStatus("Speech finished.");
+      };
+      window.speechSynthesis.speak(utterance);
+      urStatus("Speaking summary… Interrupt barges in.");
+    });
+    document.getElementById("ur-interrupt").addEventListener("click", function () {
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+      var result = urSession.interrupt({ localEngine: false });
+      urStatus(result.ok
+        ? "Speech interrupted; now listening (barge-in). Push to talk to capture."
+        : (result.cancelledSpeech
+          ? "Speech interrupted. Listening refused: " + result.reason
+          : "Nothing to interrupt."));
+      if (result.ok) {
+        /* Return to idle: capture still needs an explicit
+           push-to-talk press in this panel. */
+        urSession.stopListening();
+        urSession.finishProcessing();
+      }
+    });
+    document.getElementById("ur-convert").addEventListener("click", function () {
+      if (!urLastTranscript) {
+        urStatus("No transcript yet; push to talk first.");
+        return;
+      }
+      var converted = urSession.convert({ text: urLastTranscript,
+        kind: "investigation", transcriptId: urLastTranscriptId,
+        retained: urLastRetained });
+      if (!converted.ok) { urStatus("Refused: " + converted.reason); return; }
+      var record = converted.record;
+      var entry = {
+        id: makeId(),
+        date: new Date().toISOString().slice(0, 10),
+        category: "signals",
+        topic: record.title,
+        observation: record.body +
+          " [ApexVoice spoken draft — provenance apexvoice-transcript, " +
+          "not proof, not verified.]",
+        sourceUrl: "",
+        signalStrength: 50,
+        evidenceGrade: null,
+        status: "Draft",
+        published: false,
+        verdict: "Pending review — spoken draft, not verified.",
+        tags: ["apexvoice", "draft-investigation"]
+      };
+      if (isValidSignal(entry) && persistLocal([entry].concat(localSignals))) {
+        urStatus("Saved as Draft signal in this browser (not published). " +
+          "Structured record: " + JSON.stringify(record));
+      } else {
+        urStatus("Structured record (not saved): " + JSON.stringify(record));
+      }
+    });
+  }
+
+  function bindVaultControls() {
+    var exportBtn = document.getElementById("vault-export-button");
+    var importBtn = document.getElementById("vault-import-button");
+    var importFile = document.getElementById("vault-import-file");
+    var note = document.getElementById("vault-transfer-note");
+    if (!exportBtn || !window.OddityLearning) return;
+    exportBtn.addEventListener("click", function () {
+      /* DS-06/AVX-003: verified export is the UI path — re-read,
+         count and checksum before download; the exact verified text
+         is what downloads, so the checksum matches the file. Export
+         is a copy and never deletes/truncates the vault. */
+      var exp = window.OddityLearning.exportVerified();
+      if (!exp.verified) {
+        note.textContent = "Verified export failed its re-read check (" + exp.count
+          + " verdicts); nothing was downloaded and the vault is unchanged. Try again.";
+        return;
+      }
+      var blob = new Blob([exp.text], { type: "application/json" });
+      var url = URL.createObjectURL(blob);
+      var link = document.createElement("a");
+      link.href = url;
+      link.download = "oddity-verdict-vault.json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      note.textContent = "Verified vault export downloaded: " + exp.count
+        + " verdict(s), checksum " + exp.checksum + ". Confirm the file actually saved — "
+        + "a started download is not proof of saving. Nothing was deleted from this vault."
+        + (exp.capacityWarning
+          ? " Vault is at/over 450 verdicts: keep this verified backup safe; no verdict will be silently deleted at 500."
+          : "");
+    });
+    importBtn.addEventListener("click", function () { importFile.click(); });
+    importFile.addEventListener("change", async function () {
+      var file = importFile.files && importFile.files[0];
+      if (!file) return;
+      try {
+        if (file.size > 5242880) throw new Error("Import file exceeds 5 MB limit.");
+        var result = window.OddityLearning.importState(JSON.parse(await file.text()));
+        note.textContent = "Imported " + result.added + " new verdict(s); vault now holds " +
+          result.total + " (no silent truncation at 500)." + (result.adoptedLearning
+            ? " Click calibration adopted from imported records; learned weights not transferred (scoring frozen)." : "")
+          + (result.conflicts && result.conflicts.length
+            ? " " + result.conflicts.length + " import conflict(s) kept existing record and preserved incoming version in history for owner review." : "")
+          + (result.duplicates ? " " + result.duplicates + " semantic duplicate(s) not double-counted." : "")
+          + (result.quarantined && result.quarantined.length ? " Corrupt prior state quarantined for review." : "")
+          + (result.total >= 450
+            ? " Vault at/over 450: export a verified backup and confirm it saved." : "");
+        renderVault();
+      } catch (error) {
+        note.textContent = "Vault import failed: " + error.message;
+      } finally {
+        importFile.value = "";
+      }
+    });
+  }
+
+  form.addEventListener("submit", saveDraft);
+  bindFileControls();
+  tabs.forEach(function (tab) {
+    tab.addEventListener("click", function () {
+      activeCategory = tab.dataset.category;
+      render();
+    });
+  });
+
+  /* Continuous Learning & Resilience (clr-v1). Fault-isolated:
+     any failure here leaves grading, vault and runtime intact.
+     The ledger persists per-browser; historical lessons seed
+     once, each session captures a real operation event, and
+     the acceptance demo is recomputed live, not asserted. */
+  function renderResilience() {
+    var el = document.getElementById("clr-panel");
+    if (!el) return;
+    if (!window.ApexResilience) {
+      el.textContent = "Resilience module failed to load — " +
+        "learning ledger unavailable (grading and vault unaffected).";
+      return;
+    }
+    try {
+      var clr = window.ApexResilience;
+      var ledger = clr.createLedger();
+      var KEY = "apexvoidx-clr-ledger-v1";
+      var PIN = "apexvoidx-clr-pin-v1";
+      var restored = false;
+      var quarantined = false;
+      try {
+        var raw = localStorage.getItem(KEY);
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          var pin = null;
+          try { pin = JSON.parse(localStorage.getItem(PIN)); }
+          catch (e) { pin = null; }
+          /* Cross-session anti-rollback: the separately pinned
+             head/length must not exceed or diverge from the
+             stored ledger. First-load trust is unverifiable
+             and is stated as such in the panel. */
+          if (pin && (!Number.isInteger(pin.length) ||
+              typeof pin.head !== "string" ||
+              typeof pin.lessonsDigest !== "string" ||
+              parsed.length < pin.length ||
+              (parsed.length === pin.length &&
+               parsed.head !== pin.head) ||
+              (pin.length > 0 && Array.isArray(parsed.events) &&
+               (!parsed.events[pin.length - 1] ||
+                parsed.events[pin.length - 1].hash !== pin.head)) ||
+              (pin.lessonsDigest &&
+               parsed.lessonsDigest !== pin.lessonsDigest))) {
+            quarantined = true;
+          } else {
+            restored = ledger.importState(parsed).ok;
+            if (!restored) quarantined = true;
+          }
+          if (quarantined) {
+            /* Preserve the failed record; never overwrite it. */
+            try {
+              localStorage.setItem(KEY + "-quarantine", raw);
+            } catch (e) { /* quarantine best-effort */ }
+          }
+        }
+      } catch (e) { restored = false; quarantined = true; }
+      ledger.seedHistorical();
+      /* Capture at most one session event per day so the
+         ledger does not grow unboundedly per page load. */
+      var today = new Date().toISOString().slice(0, 10);
+      var alreadyToday = ledger._events().some(function (e) {
+        return e.title === "Intelligence page session" &&
+          String(e.at).slice(0, 10) === today;
+      });
+      if (!alreadyToday)
+        ledger.capture({ category: "operation",
+          title: "Intelligence page session",
+          detail: "Session captured by the live learning ledger; " +
+            "historical lessons retrieved and chain verified.",
+          component: "intelligence-page", tags: ["session"],
+          outcome: "neutral" });
+      var sup = clr.createSupervisor();
+      sup.register("evidence-core", { critical: true });
+      sup.register("learning-ledger", { critical: true });
+      var demo = clr.acceptanceDemo();
+      var backup = sup.verifiedBackup(ledger);
+      var st = ledger.status();
+      if (!quarantined) {
+        try {
+          var exported = ledger.exportState().state;
+          localStorage.setItem(KEY, JSON.stringify(exported));
+          localStorage.setItem(PIN, JSON.stringify(
+            { length: exported.length, head: exported.head,
+              lessonsDigest: exported.lessonsDigest }));
+        } catch (e) { /* storage full/blocked: panel still renders */ }
+      }
+      el.textContent = "";
+      el.appendChild(textElement("p", "signal-observation",
+        "Learning ledger " + (restored ? "restored" : "started") +
+        ": " + st.events + " persistent events, " + st.lessons +
+        " lessons (" + st.byStage.validated + " validated, " +
+        st.byStage.approved + " approved), chain " +
+        (st.chainValid ? "valid" : "INVALID") + ", head " +
+        st.head + "."));
+      el.appendChild(textElement("p", "signal-observation",
+        "Acceptance recomputed live: remembered " +
+        demo.rememberedDefects + " historical defects, weakness " +
+        "recognition " + (demo.recognizedWeakness ? "yes" : "no") +
+        ", measured improvement vs no-lesson control " +
+        (demo.measuredImprovement === null ? "none"
+          : demo.measuredImprovement.toFixed(3)) +
+        " (synthetic attack cases), module crash isolated " +
+        (demo.moduleCrashIsolated ? "yes" : "no") +
+        ", core continued " +
+        (demo.coreContinuedAfterCrash ? "yes" : "no") +
+        ", verified backup restore " +
+        (backup.ok && backup.verifiedRestore ? "yes" : "no") +
+        (quarantined ? ". Stored ledger failed verification: " +
+          "preserved under a quarantine key, not overwritten; " +
+          "showing a fresh seeded ledger." : "") + "."));
+    } catch (err) {
+      el.textContent = "Learning ledger error contained: " +
+        String(err && err.message || err) +
+        " (grading and vault unaffected).";
+    }
+  }
+  bindVaultControls();
+  bindRuntimeControls();
+  renderResilience();
+  renderVault();
+  loadSignals();
+  /* Pure publication-gate functions, exposed for regression tests. */
+  window.OdditySignalsGate = { normalizeSignal: normalizeSignal,
+    validApproval: validApproval, isValidSignal: isValidSignal };
+})();

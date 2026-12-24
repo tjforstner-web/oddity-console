@@ -1,0 +1,5 @@
+# Public Oddity Console site.
+User-agent: *
+Allow: /
+
+Sitemap: https://tjforstner-web.github.io/oddity-console/sitemap.xml
