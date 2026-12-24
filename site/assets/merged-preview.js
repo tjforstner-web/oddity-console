@@ -24,8 +24,8 @@ var stage=document.querySelector(".design-cover-stage");
 var cover=document.querySelector(".design-cover");
 if(!stage||!cover)return;
 var eyes=[
- {el:document.querySelector(".design-eyelid-left"),x:.608,y:.292,w:.044,h:.052},
- {el:document.querySelector(".design-eyelid-right"),x:.754,y:.252,w:.066,h:.056}
+ {el:document.querySelector(".design-eyelid-left"),x:.612,y:.298,w:.036,h:.040},
+ {el:document.querySelector(".design-eyelid-right"),x:.760,y:.260,w:.050,h:.042}
 ];
 function alignEyelids(){
  var w=stage.clientWidth,h=stage.clientHeight;
@@ -43,6 +43,14 @@ function alignEyelids(){
   eye.el.style.top=(oy+eye.y*rh)+"px";
   eye.el.style.width=(eye.w*rw)+"px";
   eye.el.style.height=(eye.h*rh)+"px";
+ });
+ [].slice.call(stage.querySelectorAll(".design-orb")).forEach(function(orb){
+  var cx=parseFloat(orb.getAttribute("data-x")),cy=parseFloat(orb.getAttribute("data-y")),d=parseFloat(orb.getAttribute("data-w"))*rw;
+  if(!isFinite(cx)||!isFinite(cy)||!isFinite(d))return;
+  orb.style.left=(ox+cx*rw-d/2)+"px";
+  orb.style.top=(oy+cy*rh-d/2)+"px";
+  orb.style.width=d+"px";
+  orb.style.height=d+"px";
  });
 }
 if(cover.complete)alignEyelids();else cover.addEventListener("load",alignEyelids,{once:true});

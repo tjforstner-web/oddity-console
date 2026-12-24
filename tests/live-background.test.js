@@ -28,7 +28,7 @@ test("live background and casual blink are transform/opacity only", () => {
   assert.match(css, /@keyframes design-cover-drift/);
   assert.match(css, /@keyframes design-live-glow/);
   assert.match(css, /@keyframes design-blink/);
-  assert.match(css, /animation:design-blink 12\.8s/);
+  assert.match(css, /animation:design-blink 8\.6s/);
   assert.match(js, /objectPosition/);
   assert.match(js, /ResizeObserver/);
 });
@@ -36,4 +36,32 @@ test("live background and casual blink are transform/opacity only", () => {
 test("reduced motion disables live background and blinking", () => {
   assert.match(css, /prefers-reduced-motion:reduce/);
   assert.match(css, /\.design-eyelid\{transform:rotate\(var\(--tilt,0deg\)\) scaleY\(0\)\}/);
+});
+
+test("live 3D theme: recessed smaller hero, flowing DNA, live spheres", () => {
+  // hero content pushed further behind + smaller for 3D depth
+  assert.match(css, /\.design-hero\{[^}]*perspective:1100px/);
+  assert.match(css, /\.design-main\{[^}]*scale\(\.875\)/);
+  assert.match(css, /@keyframes design-depth-float/);
+  assert.match(css, /\.design-wordmark\{[^}]*width:min\(468px,72vw\)/);
+  assert.match(css, /\.design-h1\{[^}]*clamp\(31px,4\.3vw,44px\)/);
+  // DNA strand visibly flows, code pulses
+  assert.match(html, /design-dna-strands/);
+  assert.match(css, /@keyframes design-dna-flow/);
+  assert.match(css, /@keyframes design-dna-live/);
+  assert.match(css, /stroke-dasharray:19 7/);
+  // spheres: 7 cover-aligned orbs + foreground depth orbs, JS crop alignment
+  assert.strictEqual((html.match(/class="design-orb orb-/g) || []).length, 7);
+  assert.match(html, /design-fg-orbs/);
+  assert.match(css, /@keyframes design-orb-live/);
+  assert.match(css, /@keyframes design-fg-float/);
+  assert.match(js, /querySelectorAll\("\.design-orb"\)/);
+  assert.match(js, /data-x/);
+});
+
+test("reduced motion stills orbs, DNA flow and depth float", () => {
+  const rm = css.slice(css.indexOf("prefers-reduced-motion:reduce"));
+  for (const sel of [".design-orb", ".fg-orb", ".design-main", ".design-dna-strands polyline", ".design-dna-code"])
+    assert.ok(rm.includes(sel), sel + " must be stilled under reduced motion");
+  assert.match(rm, /animation:none!important/);
 });
