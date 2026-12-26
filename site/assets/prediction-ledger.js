@@ -1,0 +1,119 @@
+"use strict";
+/* ApexVoidX prediction ledger: lock-before-resolution evidence tooling.
+   Pure functions, no storage, no publication, no scoring-formula change.
+   A locked record's original probability is immutable; regrades never
+   replace it for Brier. Rating is never computed or awarded here. */
+(function(root){
+  var ce=(typeof module!=="undefined"&&module.exports)?require("./competitive-engine.js"):root.ApexCompetitiveEngine;
+  function sha(s){if(!ce||!ce.sha256Hex)throw new Error("competitive-engine sha256 unavailable");return ce.sha256Hex(s);}
+  function canonical(v){
+    if(v===null||typeof v!=="object")return JSON.stringify(v);
+    if(Array.isArray(v))return "["+v.map(canonical).join(",")+"]";
+    return "{"+Object.keys(v).sort().map(function(k){return JSON.stringify(k)+":"+canonical(v[k]);}).join(",")+"}";
+  }
+  function isDate(s){return typeof s==="string"&&!isNaN(Date.parse(s));}
+  var REQUIRED=["id","proposition","resolutionTest","sourceOfTruth","deadline","timezone","tieRule","voidRule","subject","probability","comparatorProbability","counterSearch","independenceRoots","notAlreadyResolved","duplicateCheck"];
+  function validateDraft(d,opts){
+    opts=opts||{};var errors=[],warnings=[];
+    if(!d||typeof d!=="object")return {ok:false,errors:["draft must be an object"],warnings:[]};
+    REQUIRED.forEach(function(k){if(d[k]===undefined||d[k]===null||d[k]==="")errors.push("missing "+k);});
+    ["probability","comparatorProbability"].forEach(function(k){
+      if(typeof d[k]!=="number"||d[k]<0.02||d[k]>0.98)errors.push(k+" must be a number in [0.02,0.98] (score/100 as decimal, clamped band)");
+    });
+    if(!isDate(d.deadline))errors.push("deadline must be a parseable date/time");
+    var now=opts.now?Date.parse(opts.now):Date.now();
+    if(isDate(d.deadline)&&Date.parse(d.deadline)<=now)errors.push("deadline must be in the future at locking (no backdating / already-resolved)");
+    if(d.notAlreadyResolved!==true)errors.push("notAlreadyResolved must be explicitly true");
+    if(d.duplicateCheck!=="passed")errors.push("duplicateCheck must be 'passed'");
+    if(!Array.isArray(d.evidence)||!d.evidence.length)errors.push("at least one evidence passage with provenance is required");
+    else d.evidence.forEach(function(ev,i){
+      ["passage","source","url","retrievedAt","locator","passageSha256"].forEach(function(k){
+        if(!ev||!ev[k])errors.push("evidence["+i+"] missing "+k);});
+      if(ev&&ev.passage&&ev.passageSha256&&sha(String(ev.passage))!==String(ev.passageSha256).toLowerCase())
+        errors.push("evidence["+i+"] passage hash mismatch (quarantine)");
+      if(ev&&isDate(ev.retrievedAt)&&Date.parse(ev.retrievedAt)>now)errors.push("evidence["+i+"] retrievedAt is in the future");
+    });
+    if(!Array.isArray(d.independenceRoots)||!d.independenceRoots.length)errors.push("independenceRoots must list at least one root");
+    if(typeof d.counterSearch!=="string"||d.counterSearch.length<10)errors.push("counterSearch must describe the counter-evidence search performed");
+    if(isDate(d.deadline)){var days=(Date.parse(d.deadline)-now)/86400000;
+      if(days<7)warnings.push("horizon under 7 days: check this is not easy base-rate farming");
+      if(days>365)warnings.push("horizon over 365 days: slows the resolved-prediction record");}
+    return {ok:errors.length===0,errors:errors,warnings:warnings};
+  }
+  function lockPrediction(d,prevHash,opts){
+    opts=opts||{};var v=validateDraft(d,opts);
+    if(!v.ok)throw new Error("cannot lock invalid prediction: "+v.errors.join("; "));
+    var lockedAt=opts.now||new Date().toISOString();
+    var record=Object.assign({},d,{lockedAt:lockedAt,prevHash:prevHash||"GENESIS",status:"locked"});
+    record.hash=sha(canonical(record));
+    return Object.freeze(record);
+  }
+  function verifyLedger(records){
+    var prev="GENESIS",errors=[];
+    (records||[]).forEach(function(r,i){
+      if(r.prevHash!==prev)errors.push("record "+i+" prevHash break");
+      var copy=Object.assign({},r);var h=copy.hash;delete copy.hash;
+      if(sha(canonical(copy))!==h)errors.push("record "+i+" hash mismatch (tampered or regraded in place)");
+      prev=h;
+    });
+    return {ok:errors.length===0,errors:errors,count:(records||[]).length,head:prev};
+  }
+  /* resolutions: {id: {outcome:0|1|null, excluded?:bool, exclusionReason?:string, resolvedAt, executedCheck:true}}
+     Exclusions count only if reason was pre-registered (passed in opts.preregisteredExclusions). */
+  function scoreResolved(records,resolutions,opts){
+    opts=opts||{};var allowed=opts.preregisteredExclusions||[];
+    var rows=[],excluded=[],unresolved=[];
+    (records||[]).forEach(function(r){
+      var res=(resolutions||{})[r.id];
+      if(!res||res.outcome===null||res.outcome===undefined){unresolved.push(r.id);return;}
+      if(res.excluded){
+        if(allowed.indexOf(res.exclusionReason)>=0)excluded.push({id:r.id,reason:res.exclusionReason});
+        else rows.push({id:r.id,p:r.probability,c:r.comparatorProbability,y:res.outcome?1:0,note:"exclusion not pre-registered: counted"});
+        return;}
+      if(res.executedCheck!==true){unresolved.push(r.id+" (no executed resolution check)");return;}
+      rows.push({id:r.id,p:r.probability,c:r.comparatorProbability,y:res.outcome?1:0});
+    });
+    function metrics(get){if(!rows.length)return null;
+      var b=0,l=0;rows.forEach(function(r){var p=Math.min(.999,Math.max(.001,get(r)));
+        b+=Math.pow(p-r.y,2);l+=-(r.y*Math.log(p)+(1-r.y)*Math.log(1-p));});
+      return {brier:Number((b/rows.length).toFixed(4)),logLoss:Number((l/rows.length).toFixed(4))};}
+    var buckets={};rows.forEach(function(r){var k=Math.floor(r.p*10)/10;
+      buckets[k]=buckets[k]||{n:0,predicted:0,observed:0};
+      buckets[k].n++;buckets[k].predicted+=r.p;buckets[k].observed+=r.y;});
+    Object.keys(buckets).forEach(function(k){var b=buckets[k];
+      b.meanPredicted=Number((b.predicted/b.n).toFixed(3));b.observedRate=Number((b.observed/b.n).toFixed(3));
+      delete b.predicted;delete b.observed;});
+    var engine=metrics(function(r){return r.p;}),comp=metrics(function(r){return r.c;});
+    return {n:rows.length,engine:engine,comparator:comp,
+      beatsComparator:!!(engine&&comp&&engine.brier<comp.brier),
+      calibrationBuckets:buckets,excluded:excluded,unresolved:unresolved,
+      gate20:rows.length>=20,gate50:rows.length>=50,
+      interpretation:"Resolved locked predictions only. Beating the locked comparator at n>=20 is one 4.0 route; n>=50 plus replication/labelling/review is proposed 4.5 evidence. This function awards no rating."};
+  }
+  function cohortReadiness(c){
+    c=c||{};var included=c.included||0,excluded=c.excluded||0;
+    return {included:included,excluded:excluded,target:60,minimum:48,
+      toMinimum:Math.max(0,48-included),toTarget:Math.max(0,60-included),
+      minimumMet:included>=48,targetMet:included>=60,
+      earliestDaysAtCap6:Math.ceil(Math.max(0,60-included)/6),
+      nextStep:included>=60?"STOP intake. Blind extension check before any arms; labels sealed before outputs."
+        :"Consecutive intake only, counts-only reporting, no claim content to anyone tuning the system."};
+  }
+  /* pairs: [[labelA,labelB],...] from two independent human labellers, pre-adjudication */
+  function labellingAgreement(pairs){
+    pairs=pairs||[];if(!pairs.length)return {n:0,agreement:null,kappa:null,verdict:"no labels yet"};
+    var cats={},agree=0,a={},b={};
+    pairs.forEach(function(p){cats[p[0]]=1;cats[p[1]]=1;if(p[0]===p[1])agree++;
+      a[p[0]]=(a[p[0]]||0)+1;b[p[1]]=(b[p[1]]||0)+1;});
+    var po=agree/pairs.length,pe=0;
+    Object.keys(cats).forEach(function(k){pe+=((a[k]||0)/pairs.length)*((b[k]||0)/pairs.length);});
+    var kappa=pe===1?1:(po-pe)/(1-pe);
+    return {n:pairs.length,agreement:Number(po.toFixed(4)),kappa:Number(kappa.toFixed(4)),
+      verdict:kappa<0.40?"kappa below 0.40: verdict capped at conditional":"kappa at or above 0.40 floor (report raw agreement too)"};
+  }
+  var api={VERSION:"prediction-ledger-v1-2026-12-26",canonical:canonical,validateDraft:validateDraft,
+    lockPrediction:lockPrediction,verifyLedger:verifyLedger,scoreResolved:scoreResolved,
+    cohortReadiness:cohortReadiness,labellingAgreement:labellingAgreement};
+  root.ApexPredictionLedger=api;
+  if(typeof module!=="undefined"&&module.exports)module.exports=api;
+})(typeof window!=="undefined"?window:globalThis);
