@@ -5,8 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#070705">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://hn.algolia.com https://api.openalex.org https://api.crossref.org https://earthquake.usgs.gov https://en.wikipedia.org https://api.dexscreener.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="robots" content="index,follow">
   <meta name="description" content="ApexVoidX Oddity Intelligence Engine: grade claims, challenge evidence, collapse copied sources, abstain when insufficient, and keep score.">
   <title>Oddity Intelligence (Beta) — Oddity Console</title>
+  <link rel="canonical" href="https://tjforstner-web.github.io/oddity-console/intelligence/">
+  <meta property="og:type" content="website"><meta property="og:site_name" content="ApexVoidX"><meta property="og:locale" content="en_CA"><meta property="og:title" content="Oddity Intelligence Engine — ApexVoidX"><meta property="og:description" content="Grade claims, challenge evidence, collapse copied sources, abstain when insufficient, and keep score."><meta property="og:url" content="https://tjforstner-web.github.io/oddity-console/intelligence/"><meta property="og:image" content="https://tjforstner-web.github.io/oddity-console/cover-gem.jpg"><meta property="og:image:alt" content="ApexVoidX cover artwork">
+  <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Oddity Intelligence Engine — ApexVoidX"><meta name="twitter:description" content="Evidence governs what it can claim. Grades are estimates, not verified truth."><meta name="twitter:image" content="https://tjforstner-web.github.io/oddity-console/cover-gem.jpg"><meta name="twitter:image:alt" content="ApexVoidX cover artwork">
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
   <link rel="stylesheet" href="../assets/console.css">
   <link rel="stylesheet" href="../assets/intelligence.css">
@@ -26,7 +30,7 @@
   <script defer src="../assets/competitive-engine-ui.js"></script>
 </head>
 <body>
-  <noscript><p style="padding:1rem">ApexVoidX interactive tools require JavaScript. Published content and navigation links remain available.</p></noscript>
+  <noscript><p class="noscript-note">ApexVoidX interactive tools require JavaScript. Published content and navigation links remain available.</p></noscript>
   <a class="skip-link" href="#content">Skip to content</a>
   <header class="site-header">
     <a class="brand" href="../" aria-label="ApexVoidX Oddity Console home">
@@ -44,7 +48,7 @@
     </nav>
   </header>
 
-  <main id="content" class="intelligence-main">
+  <main id="content" class="intelligence-main" tabindex="-1">
     <section class="intelligence-hero" aria-labelledby="intelligence-title">
       <p class="eyebrow">ApexVoidX · Research notebook · Beta</p>
       <h1 id="intelligence-title">Oddity Intelligence <span>(Beta)</span></h1>
@@ -287,9 +291,9 @@
     <section class="signal-group" aria-labelledby="ce-title"><div class="signal-group-heading"><h2 id="ce-title">Competitive Engine — claim &amp; evidence analysis</h2></div>
 <p>Generalized local analysis: decompose the claim, separate supporting from contradicting evidence, collapse copies, widen uncertainty when roots are few or conflicted, and abstain when evidence is insufficient. This does not publish anything and does not change the frozen grader.</p>
 <label for="ce-claim">Claim</label><textarea id="ce-claim" rows="3" maxlength="1200" placeholder="Example: Revenue rose 5% in 2026 and will exceed 10% by 2027"></textarea>
-<label for="ce-support">Supporting evidence (one passage per line)</label><textarea id="ce-support" rows="3" maxlength="4000"></textarea>
-<label for="ce-contra">Contradicting evidence (one passage per line)</label><textarea id="ce-contra" rows="3" maxlength="4000"></textarea>
-<p><button type="button" class="button button-primary" id="ce-run">Analyze claim</button> <button type="button" class="button button-secondary" id="ce-benchmark">Run synthetic benchmark</button></p>
+<label for="ce-support">Supporting evidence (one passage per line)</label><textarea id="ce-support" rows="3" maxlength="4000" placeholder="Paste each supporting passage on its own line"></textarea>
+<label for="ce-contra">Contradicting evidence (one passage per line)</label><textarea id="ce-contra" rows="3" maxlength="4000" placeholder="Paste each contradicting passage on its own line"></textarea>
+<p class="ce-actions"><button type="button" class="button button-primary" id="ce-run">Analyze claim</button> <button type="button" class="button button-secondary" id="ce-benchmark" aria-describedby="ce-benchmark-note">Run synthetic benchmark</button></p><p class="signal-storage-note" id="ce-benchmark-note">The synthetic benchmark checks the mechanism on constructed cases only. It is not evidence of real-world accuracy.</p>
 <pre id="ce-output" role="status" aria-live="polite">Enter a claim and evidence. No evidence means abstention, not a verdict.</pre></section>
 <section class="intelligence-method" aria-labelledby="method-title">
       <h2 id="method-title">How to read this page</h2>

@@ -1,8 +1,114 @@
-(function(){"use strict";var b=document.getElementById("ce-run");if(!b||!window.ApexCompetitiveEngine)return;
-function lines(id,stance,quality){return document.getElementById(id).value.split(/\n+/).map(function(x){return x.trim();}).filter(Boolean).map(function(text,i){return{id:stance+"-"+(i+1),text:text,stance:stance,quality:quality};});}
-b.addEventListener("click",function(){var claim=document.getElementById("ce-claim").value.trim();var out=document.getElementById("ce-output");
-if(!claim){out.textContent="Enter a claim first.";return;}
-var ev=lines("ce-support","supporting","reporting").concat(lines("ce-contra","contradicting","reporting"));
-var a=window.ApexCompetitiveEngine.assess({claim:claim,evidence:ev});
-out.textContent=["State: "+a.state+(a.abstain?" (abstain — do not treat as settled)":""),"Evidence probability: "+Math.round(a.probability*100)+"%  interval "+Math.round(a.interval[0]*100)+"–"+Math.round(a.interval[1]*100)+"%","Independent roots: "+a.independentRoots+" · raw evidence: "+a.rawEvidence+" · copies collapsed: "+a.copiesCollapsed,"Specificity: "+a.classification.specificity+"/100 · falsifiability: "+a.classification.falsifiability+"/100","Atoms: "+a.classification.atoms.map(function(x){return x.text;}).join(" | "),"Missing: "+(a.missingEvidence.join("; ")||"none identified"),"Next checks:",a.nextChecks.map(function(x){return "- "+x.role+": "+x.question;}).join("\n")].join("\n");});
-var bench=document.getElementById("ce-benchmark");if(bench)bench.addEventListener("click",function(){var r=window.ApexCompetitiveEngine.benchmark(window.ApexCompetitiveEngine.syntheticCases());document.getElementById("ce-output").textContent="Synthetic mechanism benchmark (not real-world accuracy): n="+r.n+", accuracy="+r.engine.accuracy+", Brier="+r.engine.brier+", AUC="+r.engine.auc+", coverage="+r.engine.coverage+"; fixed accuracy="+r.fixedBaseRate.accuracy+", Brier="+r.fixedBaseRate.brier+"; sham accuracy="+r.sham.accuracy+", Brier="+r.sham.brier+". "+r.interpretation;});})();
+(function () {
+  "use strict";
+  var run = document.getElementById("ce-run");
+  if (!run || !window.ApexCompetitiveEngine) return;
+
+  var FIELD_ALIASES = {
+    source: "source", publisher: "source", organisation: "source", organization: "source",
+    author: "author", title: "title", url: "url", link: "url",
+    retrievedat: "retrievedAt", retrieved: "retrievedAt", capturedat: "retrievedAt", accessedat: "retrievedAt",
+    publishedat: "publishedAt", locator: "locator", location: "locator", page: "locator",
+    quality: "quality", root: "rootId", rootid: "rootId", originid: "rootId",
+    derivedfrom: "derivedFrom", syndicatedfrom: "derivedFrom", copiedfrom: "derivedFrom",
+    datasetid: "datasetId", wireid: "datasetId", pressreleaseid: "datasetId",
+    hash: "passageSha256", sha256: "passageSha256", passagesha256: "passageSha256",
+    exact: "exactPassage", exactpassage: "exactPassage"
+  };
+
+  function parseLine(line, stance, index) {
+    var trimmed = line.trim();
+    if (trimmed.charAt(0) === "{") {
+      try {
+        var parsed = JSON.parse(trimmed);
+        if (parsed && typeof parsed === "object") {
+          if (!parsed.id) parsed.id = stance + "-" + (index + 1);
+          if (!parsed.stance) parsed.stance = stance;
+          if (!parsed.quality) parsed.quality = "reporting";
+          return parsed;
+        }
+      } catch (e) { /* fall through: treat as a plain passage */ }
+    }
+    var parts = trimmed.split(/\s*\|\|\s*/);
+    var record = {
+      id: stance + "-" + (index + 1),
+      passage: parts[0],
+      stance: stance,
+      quality: "reporting"
+    };
+    var recognized = 0;
+    parts.slice(1).forEach(function (part) {
+      var match = part.match(/^([A-Za-z][A-Za-z0-9_-]*)\s*=\s*(.+)$/);
+      if (!match) return;
+      var field = FIELD_ALIASES[match[1].toLowerCase().replace(/[-_]/g, "")];
+      if (!field) return;
+      recognized++;
+      var value = match[2].trim();
+      record[field] = field === "exactPassage" ? /^(true|yes|1)$/i.test(value) : value;
+    });
+    /* A passage containing "||" but no provenance fields stays intact. */
+    if (!recognized) record.passage = trimmed;
+    return record;
+  }
+
+  function lines(id, stance) {
+    var el = document.getElementById(id);
+    if (!el) return [];
+    return el.value.split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean)
+      .map(function (line, i) { return parseLine(line, stance, i); });
+  }
+
+  run.addEventListener("click", function () {
+    var claimEl = document.getElementById("ce-claim");
+    var out = document.getElementById("ce-output");
+    var claim = claimEl ? claimEl.value.trim() : "";
+    if (!claim) { out.textContent = "Enter a claim first."; return; }
+
+    var evidence = lines("ce-support", "supporting").concat(lines("ce-contra", "contradicting"));
+    var a = window.ApexCompetitiveEngine.assess({ claim: claim, evidence: evidence });
+    var shownWarnings = a.warnings.slice(0, 14);
+    if (a.warnings.length > shownWarnings.length) {
+      shownWarnings.push("…and " + (a.warnings.length - shownWarnings.length) + " more provenance/independence warnings");
+    }
+    var groupLines = a.evidenceGroups.map(function (g) {
+      return "- " + g.groupId + " [" + g.stance + (g.counted ? ", counted" : ", not counted") + "] " +
+        g.memberIds.join(", ") +
+        (g.collapseReasons.length ? " — collapsed: " + g.collapseReasons.join("; ") : "");
+    });
+
+    out.textContent = [
+      "State: " + a.state + (a.abstain ? " (abstain — do not treat as settled: " + a.abstainReasons.join("; ") + ")" : ""),
+      "Evidence probability: " + Math.round(a.probability * 100) + "%  interval " +
+        Math.round(a.interval[0] * 100) + "–" + Math.round(a.interval[1] * 100) + "%",
+      "Independent roots counted: " + a.independentRoots + " · evidence groups: " + a.totalGroups +
+        " · raw evidence: " + a.rawEvidence + " · copies collapsed: " + a.copiesCollapsed +
+        " · quarantined: " + a.quarantinedEvidence,
+      "Independence confidence: " + Math.round(a.independenceConfidence * 100) + "%" +
+        (a.independence.dependentPairs.length ? " · possible dependence between " + a.independence.dependentPairs.length + " root pair(s)" : ""),
+      "Provenance: average completeness " + Math.round(a.provenance.averageCompleteness) + "/100 · complete " +
+        a.provenance.complete + " · incomplete " + a.provenance.incomplete + " · invalid " + a.provenance.invalid +
+        " · passage hashes verified " + a.provenance.hashVerified,
+      "Stance/passage contradictions: " + a.stanceConflictCount + " · conflicted roots: " + a.conflictedRoots,
+      "Specificity: " + a.classification.specificity + "/100 · falsifiability: " + a.classification.falsifiability + "/100",
+      "Atoms: " + a.classification.atoms.map(function (x) { return x.text; }).join(" | "),
+      "Evidence roots:",
+      groupLines.length ? groupLines.join("\n") : "- none counted",
+      "Warnings:",
+      shownWarnings.length ? shownWarnings.map(function (w) { return "- " + w; }).join("\n") : "- none",
+      "Missing: " + (a.missingEvidence.join("; ") || "none identified"),
+      "Provenance format (one passage per line): exact passage || source=Name || url=https://… || retrievedAt=2026-12-26T12:00:00Z || locator=paragraph 3 || quality=primary || exact=true",
+      "Next checks:",
+      a.nextChecks.map(function (x) { return "- " + x.role + ": " + x.question; }).join("\n")
+    ].join("\n");
+  });
+
+  var bench = document.getElementById("ce-benchmark");
+  if (bench) bench.addEventListener("click", function () {
+    var r = window.ApexCompetitiveEngine.benchmark(window.ApexCompetitiveEngine.syntheticCases());
+    document.getElementById("ce-output").textContent =
+      "Synthetic mechanism benchmark (not real-world accuracy): n=" + r.n +
+      ", accuracy=" + r.engine.accuracy + ", Brier=" + r.engine.brier +
+      ", AUC=" + r.engine.auc + ", coverage=" + r.engine.coverage +
+      "; fixed accuracy=" + r.fixedBaseRate.accuracy + ", Brier=" + r.fixedBaseRate.brier +
+      "; sham accuracy=" + r.sham.accuracy + ", Brier=" + r.sham.brier + ". " + r.interpretation;
+  });
+})();
