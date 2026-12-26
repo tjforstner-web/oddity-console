@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#070705">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://hn.algolia.com https://api.openalex.org https://api.crossref.org https://earthquake.usgs.gov https://en.wikipedia.org https://api.dexscreener.com; object-src 'none'; base-uri 'self'; form-action 'none'">
-  <meta name="description" content="Oddity Intelligence (Beta): a transparent, JSON-backed research notebook for signals, narratives, and watchlist items.">
+  <meta name="description" content="ApexVoidX Oddity Intelligence Engine: grade claims, challenge evidence, collapse copied sources, abstain when insufficient, and keep score.">
   <title>Oddity Intelligence (Beta) — Oddity Console</title>
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
   <link rel="stylesheet" href="../assets/console.css">
@@ -22,6 +22,8 @@
   <script defer src="../assets/resilience.js"></script>
   <script defer src="../assets/native-browsing.js"></script>
   <script defer src="../assets/intelligence.js"></script>
+  <script defer src="../assets/competitive-engine.js"></script>
+  <script defer src="../assets/competitive-engine-ui.js"></script>
 </head>
 <body>
   <noscript><p style="padding:1rem">ApexVoidX interactive tools require JavaScript. Published content and navigation links remain available.</p></noscript>
@@ -46,7 +48,7 @@
     <section class="intelligence-hero" aria-labelledby="intelligence-title">
       <p class="eyebrow">ApexVoidX · Research notebook · Beta</p>
       <h1 id="intelligence-title">Oddity Intelligence <span>(Beta)</span></h1>
-      <p>A transparent, locally rendered notebook of observations, emerging narratives, and items to watch.</p>
+      <p>Grades live claims before reality answers, shows its arithmetic, and keeps score on itself.</p>
       <p class="intelligence-disclaimer"><strong>Research notes, not verified claims.</strong> Signal strength is an editorial attention rating; an evidence grade is a 2–98 probability estimate. Neither is an endorsement or investment recommendation. Verify sources independently.</p>
     </section>
 
@@ -282,7 +284,14 @@
       </div>
     </section>
 
-    <section class="intelligence-method" aria-labelledby="method-title">
+    <section class="signal-group" aria-labelledby="ce-title"><div class="signal-group-heading"><h2 id="ce-title">Competitive Engine — claim &amp; evidence analysis</h2></div>
+<p>Generalized local analysis: decompose the claim, separate supporting from contradicting evidence, collapse copies, widen uncertainty when roots are few or conflicted, and abstain when evidence is insufficient. This does not publish anything and does not change the frozen grader.</p>
+<label for="ce-claim">Claim</label><textarea id="ce-claim" rows="3" maxlength="1200" placeholder="Example: Revenue rose 5% in 2026 and will exceed 10% by 2027"></textarea>
+<label for="ce-support">Supporting evidence (one passage per line)</label><textarea id="ce-support" rows="3" maxlength="4000"></textarea>
+<label for="ce-contra">Contradicting evidence (one passage per line)</label><textarea id="ce-contra" rows="3" maxlength="4000"></textarea>
+<p><button type="button" class="button button-primary" id="ce-run">Analyze claim</button> <button type="button" class="button button-secondary" id="ce-benchmark">Run synthetic benchmark</button></p>
+<pre id="ce-output" role="status" aria-live="polite">Enter a claim and evidence. No evidence means abstention, not a verdict.</pre></section>
+<section class="intelligence-method" aria-labelledby="method-title">
       <h2 id="method-title">How to read this page</h2>
       <p>Published cards are loaded from <code>data/intelligence-signals.json</code>. Drafts and promotions are stored locally until you export the JSON and update the published file. Dates and status describe the note, not independent confirmation. On published signal cards, signal strength is an editorial attention rating and an evidence grade (when shown) is a 2–98 probability estimate. In the Verdict Vault, scores are evidence grades: probabilities, never certainties, and never recommendations.</p>
       <a class="text-link" href="../#oddity-scanner-drawer">Open Oddity Scanner →</a>

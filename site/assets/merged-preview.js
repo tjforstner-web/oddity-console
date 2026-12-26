@@ -57,3 +57,5 @@ if(cover.complete)alignEyelids();else cover.addEventListener("load",alignEyelids
 if(window.ResizeObserver)new ResizeObserver(alignEyelids).observe(stage);
 window.addEventListener("resize",alignEyelids,{passive:true});
 })();
+(function(){"use strict";var hero=document.querySelector(".design-hero");if(!hero)return;function setPaused(p){hero.classList.toggle("hero-paused",p);}if(window.IntersectionObserver)new IntersectionObserver(function(e){setPaused(!e[0].isIntersecting||document.hidden);},{threshold:0.02}).observe(hero);document.addEventListener("visibilitychange",function(){setPaused(document.hidden);});
+document.addEventListener("keydown",function(e){var open=document.querySelector(".dd.open");if(!open)return;var items=[].slice.call(open.querySelectorAll(".dd-menu a,.dd-menu button"));var i=items.indexOf(document.activeElement);if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();var n=e.key==="ArrowDown"?(i+1)%items.length:(i-1+items.length)%items.length;if(items[n])items[n].focus();}if(e.key==="Escape"){var b=open.querySelector(":scope > button");if(b)b.focus();}});})();
