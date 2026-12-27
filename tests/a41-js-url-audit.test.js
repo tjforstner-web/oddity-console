@@ -26,14 +26,15 @@
    /__grok/manifest.webmanifest and /__grok/icon-180.png. None
    resolves under the /oddity-console/ base (no __grok/ in site/),
    and none appears in the SSR HTML (which carries
-   /oddity-console/favicon.svg and no manifest), so the deployed
-   pages do not reference them today. Fixing them needs a bundle
+   /oddity-console/favicon.svg and no manifest), so the served
+   pages do not reference them. Fixing them needs a bundle
    rebuild from source outside this repo, or a build postprocess —
-   not a hand-edit of minified output. Whether client-side head
-   management re-injects them on hydration/navigation is NOT
-   verified here (offline audit, no browser); that needs a browser
-   retest. No broken constructed target was found in source JS, so
-   no source fix was made. Rating unchanged: 3.8/5.
+   not a hand-edit of minified output. A42 browser retest then
+   CONFIRMED hydration re-injects all three on every legacy SSR
+   route (persisting across client navigation); source fix is
+   assets/head-link-guard.js (see tests/a42-head-link-guard.test.js),
+   whose repair-target literals are classified guard-repair below.
+   The compiled literals stay pinned known-broken. Rating: 3.8/5.
 
    Limits: literal extraction is regex-based and can desync on
    template literals / regex literals containing quotes (mitigated
@@ -199,6 +200,12 @@ const SOURCE_CLASSIFIED = {
   "grader/Brier": "non-url",
   "intelligence/": "link-target",
   "n/a": "non-url",
+  // A42 head-link-guard: bad literals it removes/rewrites (must stay
+  // broken-as-documented, guard file only) + the good icon it writes.
+  "/favicon.svg": "guard-repair",
+  "/__grok/icon-180.png": "guard-repair",
+  "/__grok/manifest.webmanifest": "guard-repair",
+  "/oddity-console/favicon.svg": "link-target",
 };
 
 test("A41 source local literals are classified and real targets resolve", () => {
@@ -224,6 +231,14 @@ test("A41 source local literals are classified and real targets resolve", () => 
           if (r.error) broken.push(`${f} "${lit}" from ${page}: ${r.error}`);
         }
       }
+    } else if (kind === "guard-repair") {
+      // Only the guard may name a known-broken literal, to repair it;
+      // it must not start resolving (then the pin is stale).
+      if (files.length !== 1 || files[0] !== "head-link-guard.js") {
+        broken.push(`${lit} guard-repair outside head-link-guard.js (${files})`);
+      }
+      const r = resolveFromPage("log/index.html", lit);
+      if (!r.error) broken.push(`${lit} now resolves (${r.file}): update guard-repair pin`);
     } else if (kind === "download-name") {
       if (lit.includes("/")) broken.push(`${lit}: download name must be a bare filename`);
     }
@@ -254,10 +269,11 @@ test("A41 source URL sinks are inventoried; no other construction routes", () =>
     for (const [re, label] of banned) {
       assert.ok(!re.test(text[f]), `${f}: new URL sink ${label} — audit before allowing`);
     }
-    // setAttribute('href', …) only in platform-pointer's link() helper.
-    if (f !== "platform-pointer.js") {
+    // setAttribute('href', …) only in platform-pointer's link() helper
+    // and head-link-guard's icon repair (A42, literal-pinned above).
+    if (f !== "platform-pointer.js" && f !== "head-link-guard.js") {
       assert.ok(!/setAttribute\(\s*['"]href['"]/.test(text[f]),
-        `${f}: setAttribute href outside platform-pointer`);
+        `${f}: setAttribute href outside platform-pointer/head-link-guard`);
     }
   }
   // Blob object URLs (downloads), plus two data-driven hrefs gated by
