@@ -17,7 +17,7 @@ function draft(over){
 }
 test("valid draft locks with hash chain; tamper breaks verification",()=>{
   const a=pl.lockPrediction(draft(),"GENESIS",{now:NOW});
-  const b=pl.lockPrediction(draft({id:"pred-test-2"}),a.hash,{now:NOW});
+  const b=pl.lockPrediction(draft({id:"pred-test-2",proposition:"Measured value exceeds 20 by 2027-03-01"}),a.hash,{now:NOW});
   assert.strictEqual(pl.verifyLedger([a,b]).ok,true);
   const tampered=Object.assign({},a,{probability:0.99});
   assert.strictEqual(pl.verifyLedger([tampered,b]).ok,false);
@@ -32,17 +32,17 @@ test("backdating, already-resolved, missing provenance and hash mismatch are ref
 });
 test("scoring: Brier vs locked comparator, calibration, exclusion discipline",()=>{
   const recs=[];let prev="GENESIS";
-  for(let i=0;i<20;i++){const r=pl.lockPrediction(draft({id:"p"+i,probability:i<15?0.8:0.2}),prev,{now:NOW});recs.push(r);prev=r.hash;}
+  for(let i=0;i<20;i++){const r=pl.lockPrediction(draft({id:"p"+i,proposition:"Measured value exceeds "+(10+i)+" by 2027-03-01",probability:i<15?0.8:0.2}),prev,{now:NOW});recs.push(r);prev=r.hash;}
   const res={};recs.forEach((r,i)=>res[r.id]={outcome:i<15?1:0,executedCheck:true,resolvedAt:"2027-03-02T00:00:00Z",checkSource:"Official dataset first release"});
-  const s=pl.scoreResolved(recs,res);
+  const s=pl.scoreResolved(recs,res,{now:"2027-03-03T00:00:00Z"});
   assert.strictEqual(s.n,20);assert.strictEqual(s.gate20,true);assert.strictEqual(s.gate50,false);
   assert.ok(s.engine.brier<s.comparator.brier);assert.strictEqual(s.beatsComparator,true);
   assert.ok(Object.keys(s.calibrationBuckets).length>=2);
   const sneaky=Object.assign({},res);sneaky.p0={outcome:0,excluded:true,exclusionReason:"looked bad",executedCheck:true,resolvedAt:"2027-03-02T00:00:00Z",checkSource:"Official dataset first release"};
-  const s2=pl.scoreResolved(recs,sneaky);
+  const s2=pl.scoreResolved(recs,sneaky,{now:"2027-03-03T00:00:00Z"});
   assert.strictEqual(s2.n,20,"non-pre-registered exclusion must still count");
   const legit=Object.assign({},res);legit.p0={outcome:null,excluded:true,exclusionReason:"dataset discontinued",executedCheck:true,resolvedAt:"2027-03-02T00:00:00Z",checkSource:"Official dataset discontinuation notice"};
-  assert.strictEqual(pl.scoreResolved(recs,legit,{preregisteredExclusions:["dataset discontinued"]}).n,19);
+  assert.strictEqual(pl.scoreResolved(recs,legit,{preregisteredExclusions:["dataset discontinued"],now:"2027-03-03T00:00:00Z"}).n,19);
 });
 test("cohort readiness arithmetic and stop rule",()=>{
   const c=pl.cohortReadiness({included:45,excluded:3});
@@ -104,10 +104,10 @@ test("auditor: duplicate copies and selective resolution cannot pass gates",()=>
     {"pred-test-1":{outcome:1,executedCheck:true,resolvedAt:"2027-03-02T00:00:00Z",checkSource:"Official dataset first release"}});
   assert.strictEqual(dup.n,0);assert.strictEqual(dup.gate20,false);
   const recs=[];let prev="GENESIS";
-  for(let i=0;i<21;i++){const r=pl.lockPrediction(draft({id:"s"+i}),prev,{now:NOW});recs.push(r);prev=r.hash;}
+  for(let i=0;i<21;i++){const r=pl.lockPrediction(draft({id:"s"+i,proposition:"Measured value exceeds "+(100+i)+" by 2027-03-01"}),prev,{now:NOW});recs.push(r);prev=r.hash;}
   const res={};recs.slice(0,20).forEach(r=>res[r.id]={outcome:1,executedCheck:true,
     resolvedAt:"2027-03-02T00:00:00Z",checkSource:"Official dataset first release"});
-  const selective=pl.scoreResolved(recs,res);
+  const selective=pl.scoreResolved(recs,res,{now:"2027-03-03T00:00:00Z"});
   assert.strictEqual(selective.n,20);
   assert.deepStrictEqual(selective.unresolvedDue,["s20"]);
   assert.strictEqual(selective.gate20,false);

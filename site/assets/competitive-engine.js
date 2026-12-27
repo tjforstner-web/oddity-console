@@ -476,8 +476,12 @@
     if(records.some(function(r){return r.passage&&!r.hashVerified;}))missing.push("verified passage SHA-256");
     if(stanceConflicts.length)missing.push("resolve stance/passage contradictions");
     if(conflictedGroups)missing.push("resolve conflicting stances within a root");
+    var abstain=abstainReasons.length>0;
     return {version:VERSION,claim:claim,classification:cls,state:state,
-      probability:round(probability,4),interval:[round(clamp(probability-width,0,1),4),round(clamp(probability+width,0,1),4)],
+      /* Uncalibrated evidence balance, not a calibrated probability.
+         When abstaining there is no headline number to quote. */
+      probability:round(probability,4),probabilityKind:"uncalibrated-evidence-balance",
+      headlineProbability:abstain?null:round(probability,4),interval:[round(clamp(probability-width,0,1),4),round(clamp(probability+width,0,1),4)],
       supportWeight:round(support,3),contradictionWeight:round(contra,3),
       independentRoots:independentRoots,totalGroups:groups.length,rawEvidence:rawEv.length,
       usableEvidence:usable.length,quarantinedEvidence:records.length-usable.length,
@@ -507,7 +511,7 @@
           provenanceCompleteness:r.provenanceCompleteness,effectiveWeight:r.effectiveWeight,
           stanceMismatch:r.stanceMismatch,direction:r.direction,issues:r.issues};
       }),
-      abstain:abstainReasons.length>0,abstainReasons:uniq(abstainReasons),
+      abstain:abstain,abstainReasons:uniq(abstainReasons),
       warnings:uniq(warnings),warningDetails:warningDetails,
       missingEvidence:uniq(missing.concat(cls.missing)),
       nextChecks:researchPlan(claim).checks};

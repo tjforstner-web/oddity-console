@@ -36,6 +36,14 @@
       s = { weights: {}, resolved: 0, brierSum: 0, events: 0 };
     }
     if (!s.weights || typeof s.weights !== "object" || Array.isArray(s.weights)) s.weights = {};
+    /* Tampered/corrupt weights must never move a verdict: keep only
+       finite numbers, clamped to the per-check cap, no proto keys. */
+    Object.keys(s.weights).forEach(function (k) {
+      var w = s.weights[k];
+      if (k === "__proto__" || k === "constructor" || k === "prototype" ||
+          typeof w !== "number" || !Number.isFinite(w)) delete s.weights[k];
+      else s.weights[k] = clamp(Math.round(w * 10) / 10, -CAP, CAP);
+    });
     if (!Number.isInteger(s.resolved) || s.resolved < 0) s.resolved = 0;
     if (!Number.isFinite(s.brierSum) || s.brierSum < 0) s.brierSum = 0;
     if (!Number.isInteger(s.events) || s.events < 0) s.events = 0;
@@ -49,22 +57,17 @@
     entry.history.push(Object.assign({ at: new Date().toISOString() }, event));
     return entry;
   }
-  function recomputeClickCalibration(entries) {
-    var resolved = 0, brierSum = 0;
-    var seenIds = new Set(), seenIdentity = [];
+  /* Deduped, validated, resolved entries: same id or same semantic
+     identity (filedAt within a day) counts once, so duplicate
+     marking/import copies cannot mint extra lessons or calibration. */
+  function resolvedEntries(entries) {
+    var out = [], seenIds = new Set(), seenIdentity = [];
     (entries || []).forEach(function (e) {
       if (!e || (e.outcome !== true && e.outcome !== false)) return;
       var scored = e.originalScore !== undefined ? e.originalScore : e.score;
       if (!Number.isInteger(scored) || scored < 2 || scored > 98 ||
           scored !== e.score) return;
-      /* Only checked records count: a grandfathered local record
-         that never passed grader-shape validation (no checks, a
-         learned adjustment, a tampered claimRecord, ...) must not
-         enter calibration adoption just because it was already in
-         the vault when an import merged around it. */
       if (validateEntry(e, 0)) return;
-      /* The same verdict twice (same id, or same semantic identity
-         under another id, filedAt within a day) counts once. */
       if (typeof e.id === "string") {
         if (seenIds.has(e.id)) return;
         seenIds.add(e.id);
@@ -76,18 +79,49 @@
       });
       if (duplicate) return;
       seenIdentity.push({ key: identity, filedAt: e.filedAt || null });
+      out.push(e);
+    });
+    return out;
+  }
+  function recomputeClickCalibration(entries) {
+    var resolved = 0, brierSum = 0;
+    resolvedEntries(entries).forEach(function (e) {
+      var scored = e.originalScore !== undefined ? e.originalScore : e.score;
       var err = (e.outcome ? 1 : 0) - scored / 100;
       brierSum += err * err; resolved += 1;
     });
     return { resolved: resolved, brierSum: brierSum };
   }
+  /* Weights recomputed from the vault record, clamped once at the
+     end. Incremental apply/reverse was not invertible at the cap:
+     marking, unmarking and re-marking drifted weights away from
+     what the resolved record actually teaches. */
+  function recomputeWeights(entries, priorWeights) {
+    var weights = {};
+    Object.keys(priorWeights || {}).forEach(function (k) { weights[k] = 0; });
+    resolvedEntries(entries).forEach(function (e) {
+      var scored = e.originalScore !== undefined ? e.originalScore : e.score;
+      var error = (e.outcome ? 1 : 0) - scored / 100;
+      var seenKeys = new Set();
+      (e.checks || []).forEach(function (check) {
+        if (!check.key || check.base || seenKeys.has(check.key)) return;
+        seenKeys.add(check.key);
+        weights[check.key] = (weights[check.key] || 0) + LR * error;
+      });
+    });
+    Object.keys(weights).forEach(function (k) {
+      weights[k] = clamp(Math.round(weights[k] * 10) / 10, -CAP, CAP);
+    });
+    return weights;
+  }
 
   /* Sum of learned adjustments for a set of checks (by stable key). */
   function adjustmentFor(checks) {
     var s = state();
-    var total = 0, taught = [];
+    var total = 0, taught = [], seenKeys = new Set();
     (checks || []).forEach(function (check) {
-      if (!check.key || check.base) return;
+      if (!check.key || check.base || seenKeys.has(check.key)) return;
+      seenKeys.add(check.key);
       var w = s.weights[check.key];
       if (typeof w === "number" && Math.abs(w) >= 0.1) {
         total += w;
@@ -116,25 +150,23 @@
        load, before any call.) */
     if (validateEntry(entry, 0)) return null;
     var s = state();
-    function apply(entry, outcome, direction) {
-      var error = (outcome ? 1 : 0) - (entry.originalScore !== undefined ? entry.originalScore : entry.score) / 100;
-      s.brierSum += direction * error * error;
-      s.resolved += direction;
-      (entry.checks || []).forEach(function (check) {
-        if (!check.key || check.base) return;
-        var w = (s.weights[check.key] || 0) + direction * LR * error;
-        s.weights[check.key] = clamp(Math.round(w * 10) / 10, -CAP, CAP);
-      });
-    }
     if (entry.originalScore === undefined) entry.originalScore = entry.score;
-    if (entry.outcome === true || entry.outcome === false) apply(entry, entry.outcome, -1);
     appendHistory(entry, { type: "outcome", from: entry.outcome === undefined ? null : entry.outcome,
       to: outcome, scoreAtMarking: entry.score, system: "retrospective-vault-click" });
     entry.outcome = outcome;
     entry.resolvedAt = new Date().toISOString();
-    if (outcome === true || outcome === false) apply(entry, outcome, 1);
+    var cal = recomputeClickCalibration(entries);
+    s.resolved = cal.resolved; s.brierSum = cal.brierSum;
+    s.weights = recomputeWeights(entries, s.weights);
     s.events += 1;
-    if (!write(VAULT_KEY, entries) || !write(LEARN_KEY, s)) return null;
+    /* All-or-nothing: vault and learning state must not diverge if
+       the second write fails (quota). Snapshot + rollback. */
+    var snapshot = snapshotKeys([VAULT_KEY, LEARN_KEY]);
+    if (!writeRawVerified(VAULT_KEY, JSON.stringify(entries)) ||
+        !writeRawVerified(LEARN_KEY, JSON.stringify(s))) {
+      restoreSnapshot(snapshot);
+      return null;
+    }
     return entry;
   }
 

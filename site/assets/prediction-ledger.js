@@ -18,12 +18,14 @@
   }
   function isDate(s){return typeof s==="string"&&!isNaN(Date.parse(s));}
   var REQUIRED=["id","proposition","resolutionTest","sourceOfTruth","deadline","timezone","tieRule","voidRule","subject","probability","comparatorProbability","counterSearch","independenceRoots","notAlreadyResolved","duplicateCheck"];
+  function normalizeProposition(t){return String(t).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();}
+  function deepFreeze(o){if(o&&typeof o==="object"){Object.keys(o).forEach(function(k){deepFreeze(o[k]);});Object.freeze(o);}return o;}
   function validateDraft(d,opts){
     opts=opts||{};var errors=[],warnings=[];
     if(!d||typeof d!=="object")return {ok:false,errors:["draft must be an object"],warnings:[]};
     REQUIRED.forEach(function(k){if(d[k]===undefined||d[k]===null||d[k]==="")errors.push("missing "+k);});
     ["probability","comparatorProbability"].forEach(function(k){
-      if(typeof d[k]!=="number"||d[k]<0.02||d[k]>0.98)errors.push(k+" must be a number in [0.02,0.98] (score/100 as decimal, clamped band)");
+      if(typeof d[k]!=="number"||!isFinite(d[k])||d[k]<0.02||d[k]>0.98)errors.push(k+" must be a number in [0.02,0.98] (score/100 as decimal, clamped band)");
     });
     ["proposition","resolutionTest","sourceOfTruth","tieRule","voidRule"].forEach(function(k){
       if(typeof d[k]!=="string"||d[k].trim().length<8)errors.push(k+" must be a substantive string");});
@@ -35,6 +37,9 @@
     if(d.notAlreadyResolved!==true)errors.push("notAlreadyResolved must be explicitly true");
     if(typeof d.id!=="string"||!/^[A-Za-z0-9][A-Za-z0-9._-]{1,80}$/.test(d.id))errors.push("id must be a stable slug");
     if(opts.existingIds&&opts.existingIds.indexOf(d.id)>=0)errors.push("duplicate prediction id already locked");
+    if(opts.existingPropositions&&typeof d.proposition==="string"&&
+      opts.existingPropositions.indexOf(normalizeProposition(d.proposition))>=0)
+      errors.push("duplicate proposition already locked (distinct predictions required for gates)");
     if(d.duplicateCheck!=="passed")errors.push("duplicateCheck must be 'passed'");
     if(!Array.isArray(d.evidence)||!d.evidence.length)errors.push("at least one evidence passage with provenance is required");
     else d.evidence.forEach(function(ev,i){
@@ -59,12 +64,15 @@
     opts=opts||{};var v=validateDraft(d,opts);
     if(!v.ok)throw new Error("cannot lock invalid prediction: "+v.errors.join("; "));
     var lockedAt=opts.now||new Date().toISOString();
-    var record=Object.assign({},d,{lockedAt:lockedAt,prevHash:prevHash||"GENESIS",status:"locked"});
+    /* Deep copy + deep freeze: mutating the caller's draft after
+       locking must not mutate the locked record. */
+    var record=Object.assign(JSON.parse(JSON.stringify(d)),
+      {lockedAt:lockedAt,prevHash:prevHash||"GENESIS",status:"locked"});
     record.hash=sha(canonical(record));
-    return Object.freeze(record);
+    return deepFreeze(record);
   }
   function verifyLedger(records){
-    var prev="GENESIS",errors=[],seenIds=[],prevLockedAt=null;
+    var prev="GENESIS",errors=[],seenIds=[],seenProps=[],prevLockedAt=null;
     if(!Array.isArray(records))return {ok:false,errors:["records must be an array"],count:0,head:prev};
     records.forEach(function(r,i){
       if(!r||typeof r!=="object"){errors.push("record "+i+" is not an object");return;}
@@ -77,10 +85,11 @@
         /* Revalidate the draft as of its own lock time: a rehashed record
            with impossible probability/deadline/provenance must not verify
            merely because its hash was recomputed. */
-        var v=validateDraft(r,{now:r.lockedAt,existingIds:seenIds});
+        var v=validateDraft(r,{now:r.lockedAt,existingIds:seenIds,existingPropositions:seenProps});
         v.errors.forEach(function(e){errors.push("record "+i+" invalid at lock time: "+e);});
       }
       if(r.id)seenIds.push(r.id);
+      if(typeof r.proposition==="string")seenProps.push(normalizeProposition(r.proposition));
       if(r.prevHash!==prev)errors.push("record "+i+" prevHash break");
       var copy=Object.assign({},r);var h=copy.hash;delete copy.hash;
       try{if(sha(canonical(copy))!==h)errors.push("record "+i+" hash mismatch (tampered or regraded in place)");}
@@ -103,6 +112,9 @@
       var res=(resolutions||{})[r.id];
       if(!res){unresolved.push(r.id);return;}
       if(res.executedCheck!==true){unresolved.push(r.id+" (no executed resolution check)");return;}
+      if(isDate(res.resolvedAt)&&Date.parse(res.resolvedAt)>Date.now()&&
+        !(opts.now&&Date.parse(res.resolvedAt)<=Date.parse(opts.now))){
+        unresolved.push(r.id+" (resolution check is future-dated)");return;}
       if(!isDate(res.resolvedAt)||Date.parse(res.resolvedAt)<Date.parse(r.lockedAt)){
         unresolved.push(r.id+" (resolution check must carry resolvedAt at/after lock)");return;}
       if(typeof res.checkSource!=="string"||res.checkSource.trim().length<8){
@@ -128,9 +140,13 @@
       b.meanPredicted=Number((b.predicted/b.n).toFixed(3));b.observedRate=Number((b.observed/b.n).toFixed(3));
       delete b.predicted;delete b.observed;});
     var engine=metrics(function(r){return r.p;}),comp=metrics(function(r){return r.c;});
-    var evalMs=isDate(opts.evaluationDate)?Date.parse(opts.evaluationDate):
+    /* Evaluation time is never earlier than the latest scored
+       resolution or actual now (opts.now for tests): a past
+       evaluationDate must not hide due unresolved records. */
+    var evalMs=Math.max(isDate(opts.evaluationDate)?Date.parse(opts.evaluationDate):0,
+      isDate(opts.now)?Date.parse(opts.now):Date.now(),
       Math.max.apply(null,[0].concat(Object.keys(resolutions||{}).map(function(k){
-        var r=resolutions[k];return r&&isDate(r.resolvedAt)?Date.parse(r.resolvedAt):0;})));
+        var r=resolutions[k];return r&&isDate(r.resolvedAt)?Date.parse(r.resolvedAt):0;}))));
     var unresolvedIds={};unresolved.forEach(function(u){unresolvedIds[String(u).split(" ")[0]]=1;});
     var unresolvedDue=(records||[]).filter(function(r){
       return unresolvedIds[r.id]&&Date.parse(r.deadline)<=evalMs;}).map(function(r){return r.id;});
@@ -143,25 +159,48 @@
       interpretation:"Resolved locked predictions only. Beating the locked comparator at n>=20 is one 4.0 route; n>=50 plus replication/labelling/review is proposed 4.5 evidence. This function awards no rating."};
   }
   function cohortReadiness(c){
-    c=c||{};var included=c.included||0,excluded=c.excluded||0;
-    return {included:included,excluded:excluded,target:60,minimum:48,
+    c=c||{};
+    function count(v){return Number.isInteger(v)&&v>=0?v:null;}
+    var included=count(c.included),excluded=count(c.excluded===undefined?0:c.excluded);
+    if(included===null||excluded===null)
+      return {valid:false,error:"included/excluded must be non-negative integers",
+        included:c.included,excluded:c.excluded,target:60,minimum:48,
+        minimumMet:false,targetMet:false,
+        nextStep:"Fix counts; do not run arms on invalid cohort accounting."};
+    return {valid:true,included:included,excluded:excluded,target:60,minimum:48,
       toMinimum:Math.max(0,48-included),toTarget:Math.max(0,60-included),
-      minimumMet:included>=48,targetMet:included>=60,
+      minimumMet:included>=48,targetMet:included>=60,overTarget:included>60,
       earliestDaysAtCap6:Math.ceil(Math.max(0,60-included)/6),
-      nextStep:included>=60?"STOP intake. Blind extension check before any arms; labels sealed before outputs."
+      nextStep:included>60?"OVER TARGET: intake should have stopped at 60. Do not run arms; owner/protocol review of over-intake required before any extension check."
+        :included>=60?"STOP intake. Blind extension check before any arms; labels sealed before outputs."
         :"Consecutive intake only, counts-only reporting, no claim content to anyone tuning the system."};
   }
-  /* pairs: [[labelA,labelB],...] from two independent human labellers, pre-adjudication */
+  /* pairs: [[labelA,labelB],...] from two independent human labellers, pre-adjudication.
+     Small samples and single-category sets cannot establish kappa:
+     report the numbers, cap the verdict, never overstate readiness. */
   function labellingAgreement(pairs){
-    pairs=pairs||[];if(!pairs.length)return {n:0,agreement:null,kappa:null,verdict:"no labels yet"};
+    if(!Array.isArray(pairs))return {n:0,agreement:null,kappa:null,valid:false,verdict:"invalid: pairs must be an array"};
+    var clean=pairs.filter(function(p){return Array.isArray(p)&&p.length===2&&
+      typeof p[0]==="string"&&p[0]&&typeof p[1]==="string"&&p[1];});
+    if(clean.length!==pairs.length)
+      return {n:clean.length,agreement:null,kappa:null,valid:false,
+        verdict:"invalid: every pair must be [labelA,labelB] non-empty strings; fix labelling record"};
+    pairs=clean;
+    if(!pairs.length)return {n:0,agreement:null,kappa:null,valid:true,verdict:"no labels yet"};
     var cats={},agree=0,a={},b={};
     pairs.forEach(function(p){cats[p[0]]=1;cats[p[1]]=1;if(p[0]===p[1])agree++;
       a[p[0]]=(a[p[0]]||0)+1;b[p[1]]=(b[p[1]]||0)+1;});
     var po=agree/pairs.length,pe=0;
     Object.keys(cats).forEach(function(k){pe+=((a[k]||0)/pairs.length)*((b[k]||0)/pairs.length);});
-    var kappa=pe===1?1:(po-pe)/(1-pe);
-    return {n:pairs.length,agreement:Number(po.toFixed(4)),kappa:Number(kappa.toFixed(4)),
-      verdict:kappa<0.40?"kappa below 0.40: verdict capped at conditional":"kappa at or above 0.40 floor (report raw agreement too)"};
+    var singleCategory=Object.keys(cats).length<2||pe===1;
+    var kappa=singleCategory?null:(po-pe)/(1-pe);
+    var verdict;
+    if(singleCategory)verdict="kappa undefined (single category): verdict capped at conditional; agreement alone does not establish labelling reliability";
+    else if(pairs.length<20)verdict="insufficient sample (n<20): kappa reported for record only, verdict capped at conditional";
+    else if(kappa<0.40)verdict="kappa below 0.40: verdict capped at conditional";
+    else verdict="kappa at or above 0.40 floor (report raw agreement too)";
+    return {n:pairs.length,agreement:Number(po.toFixed(4)),
+      kappa:kappa===null?null:Number(kappa.toFixed(4)),valid:true,verdict:verdict};
   }
   var api={VERSION:"prediction-ledger-v1-2026-12-26",canonical:canonical,validateDraft:validateDraft,
     lockPrediction:lockPrediction,verifyLedger:verifyLedger,scoreResolved:scoreResolved,

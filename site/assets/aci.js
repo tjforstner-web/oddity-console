@@ -1102,7 +1102,12 @@
   function evaluateStrategy(strategy, holdoutCases, state, opts) {
     var supplied = holdoutCases || [];
     var splitFresh = freshHoldoutCases(strategy, supplied, state);
-    var cases = splitFresh.fresh;
+    /* Invalid/missing labels never count toward the minimum n:
+       padding a holdout with unlabelled cases all arms miss must
+       not manufacture a verified improvement. */
+    var cases = splitFresh.fresh.filter(function (c) {
+      return ACTIONS.includes(c.neededAction); });
+    var excludedInvalidLabels = splitFresh.fresh.length - cases.length;
     var n = cases.length, fixed = 0, sham = 0, withS = 0;
     var candidatesTested = Math.max(1, (opts && opts.candidatesTested) || 1);
     var priorAttempts = Number.isInteger(strategy.attempts) && strategy.attempts > 0
@@ -1138,6 +1143,7 @@
       excludedMintingCases: splitFresh.excludedMinting,
       excludedTestedCases: splitFresh.excludedTested,
       excludedDuplicateCases: splitFresh.excludedDuplicates,
+      excludedInvalidLabelCases: excludedInvalidLabels,
       freshCaseIds: cases.map(function (c) { return String(c.id); }),
       freshContentHashes: cases.map(caseContentHash),
       freshClaimHashes: uniq(cases.flatMap(caseClaimHashes)),
@@ -1160,6 +1166,8 @@
      ineligible-feature strategies never retest. */
   function testAndApply(store, strategyId, holdoutCases, opts) {
     var state = store.state;
+    if (state.quarantined)
+      throw new Error("ACI state quarantined: strategies cannot be tested/applied until owner unquarantines");
     var s = state.strategies.find(function (x) { return x.id === strategyId; });
     if (!s) throw new Error("unknown strategy " + strategyId);
     var eligible = s.matchFeatures.every(strategyFeatureAllowed);
@@ -1309,7 +1317,11 @@
      developed from all retained data and remain unapplied — ACI never
      applies an untested improvement. */
   function runCycle(store, labelledCases) {
-    var state = store.state, cases = labelledCases || labelledCasesFromState(state);
+    var state = store.state;
+    if (state.quarantined)
+      return { quarantined: true, developed: [], tests: [], deferred: [],
+        reason: "quarantined: fixed policy only, no strategy testing/applying" };
+    var cases = labelledCases || labelledCasesFromState(state);
     var split = splitCases(cases), developed, tests = [], deferred = [];
     /* Legacy strategies with no recorded minting set: stamp
        conservatively from retained outcomes before any test. */

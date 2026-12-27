@@ -92,7 +92,8 @@
     }
     out.textContent = [
       "State: " + a.state + (a.abstain ? " (abstain — do not treat as settled: " + a.abstainReasons.join("; ") + ")" : ""),
-      "Evidence probability: " + Math.round(a.probability * 100) + "%  interval " +
+      (a.abstain ? "Evidence balance (uncalibrated, abstaining — no headline probability): "
+        : "Evidence balance (uncalibrated): ") + Math.round(a.probability * 100) + "%  interval " +
         Math.round(a.interval[0] * 100) + "–" + Math.round(a.interval[1] * 100) + "%",
       "Independent roots counted: " + a.independentRoots + " · evidence groups: " + a.totalGroups +
         " · raw evidence: " + a.rawEvidence + " · copies collapsed: " + a.copiesCollapsed +
