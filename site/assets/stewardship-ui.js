@@ -111,14 +111,17 @@
             { allowedStoreNames: window.ApexAtomicStore.KNOWN_STORES });
           pendingContent = content; pendingSummary = summary;
           if (confirmBtn) confirmBtn.disabled = false;
-          out.textContent = "Backup file verified (preview only — live stores NOT changed): " +
+          out.textContent = "Backup file internally consistent (preview only — live stores NOT changed): " +
             "created " + summary.createdAt + ", " + summary.totalRecords +
             " records in " + summary.stores.map(function (s) {
-              return s.name + " (" + s.count + ")"; }).join(", ") +
-            ". Stores not in this backup would be left as-is, not deleted. " +
+              return s.name + " (" + s.count + (s.corruptRaw ? ", corrupt raw bytes" : "") + ")"; }).join(", ") +
+            ". Authenticity caveat: " + summary.authenticity +
+            (summary.warnings && summary.warnings.length
+              ? " Warnings: " + summary.warnings.join("; ") + "." : " No shape/date warnings.") +
+            " Stores not in this backup would be left as-is, not deleted. " +
             "To overwrite the listed live stores, press the owner-confirm button; " +
-            "a rollback snapshot of current live stores will be offered for " +
-            "download afterwards (in memory only until downloaded).";
+            "a rollback snapshot of current live stores will be captured before " +
+            "the overwrite and offered for download (in memory only until downloaded).";
         } catch (e) {
           clearPending();
           out.textContent = "Import refused, live stores unchanged: " + e.message;
@@ -149,23 +152,32 @@
       var ok = window.confirm(
         "Owner confirmation: overwrite the listed live stores with the backup " +
         "created " + pendingSummary.createdAt + " (" + pendingSummary.totalRecords +
-        " records)? Stores not in the backup stay as-is. A rollback snapshot " +
-        "of current live stores will be held in memory and offered for " +
-        "download; it is lost on reload unless downloaded and kept.");
+        " records)? Stores not in the backup stay as-is. Authenticity caveat: " +
+        pendingSummary.authenticity +
+        (pendingSummary.warnings && pendingSummary.warnings.length
+          ? " Warnings: " + pendingSummary.warnings.join("; ") + "." : "") +
+        " A rollback snapshot of current live stores will be captured before " +
+        "the overwrite and held in memory for download; it is lost on reload " +
+        "unless downloaded and kept. If the write fails partway, some stores " +
+        "may already be overwritten — the rollback download is your way back.");
       if (!ok) {
         out.textContent = "Restore cancelled by owner; live stores unchanged. " +
-          "The verified backup preview is still loaded if you change your mind.";
+          "The backup preview is still loaded if you change your mind.";
         return;
       }
+      var result = null, capturedRollback = false;
       try {
         if (unavailable()) { sayUnavailable(); return; }
         var current = window.ApexAtomicStore.collectStores(window.localStorage);
-        var result = window.ApexStewardship.restoreBackupFile(pendingContent,
+        result = window.ApexStewardship.restoreBackupFile(pendingContent,
           current.stores, { ownerApproved: true,
             allowedStoreNames: window.ApexAtomicStore.KNOWN_STORES });
-        window.ApexAtomicStore.atomicWrite(window.localStorage, result.writes);
+        /* Capture + enable the rollback download BEFORE the write, so a
+           failed or partial overwrite still leaves a way back. */
         rollbackFile = result.rollbackFile;
+        capturedRollback = !!rollbackFile;
         if (rollbackBtn) rollbackBtn.disabled = !rollbackFile;
+        window.ApexAtomicStore.atomicWrite(window.localStorage, result.writes);
         var restoredNames = result.writes.map(function (w) { return w.key; }).join(", ");
         clearPending();
         out.textContent = "Restore complete: overwrote " + restoredNames +
@@ -177,8 +189,26 @@
             : "No prior live stores existed, so no rollback snapshot.") +
           " Reload the page to see restored data in other panels. Rating remains 3.8/5.";
       } catch (e) {
-        out.textContent = "Restore failed, overwrite not completed: " + e.message +
-          " (atomic write rolls back on failure; verify live state before retrying.)";
+        /* Even on failure, keep any captured rollback downloadable: the
+           overwrite may have partially completed before failing. */
+        if (result && result.rollbackFile) {
+          rollbackFile = result.rollbackFile;
+          capturedRollback = true;
+          if (rollbackBtn) rollbackBtn.disabled = false;
+        }
+        out.textContent = "Restore failed: " + e.message +
+          " The overwrite may have partially completed (some stores may " +
+          "already hold backup data) and automatic rollback may not have " +
+          "restored everything — verify live state before retrying." +
+          (capturedRollback
+            ? " The rollback snapshot (" + rollbackFile.filename + ") is " +
+              "captured in memory: download it now to restore the " +
+              "pre-overwrite state; it is lost on reload."
+            : rollbackFile
+              ? " No rollback snapshot was captured for this attempt; an " +
+                "earlier rollback snapshot (" + rollbackFile.filename +
+                ") remains downloadable."
+              : " No rollback snapshot was captured.");
       }
     }
 

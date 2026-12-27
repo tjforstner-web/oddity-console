@@ -361,7 +361,7 @@
 <p>Autonomy expands only with demonstrated reliability: verified backups with tested restore, corruption detection, self-criticism that can only downgrade, least-privilege authority, resource budgets, reversibility and incident fail-safe. Deploy, publish, spend and credentials can never be delegated.</p>
 <p class="ce-actions"><button type="button" class="button button-secondary" id="stewardship-check">Run backup + restore test</button>
 <button type="button" class="button button-secondary" id="stewardship-download">Download backup file (JSON)</button></p>
-<p>Creating a backup in this page persists nothing. A backup exists outside this browser only once you download the file and keep it; this page cannot confirm the file was saved.</p>
+<p>Creating a backup in this page persists nothing. A backup exists outside this browser only once you download the file and keep it; this page cannot confirm the file was saved. Import hashes prove only internal consistency, not authenticity — anyone can create a hash-valid file, so only restore a backup file you created yourself and kept. If a restore write fails partway, some stores may already be overwritten; the rollback snapshot captured before the overwrite is offered for download either way.</p>
 <p class="ce-actions"><label for="stewardship-import-file">Restore from backup file</label>
 <input type="file" id="stewardship-import-file" accept=".json,application/json">
 <button type="button" class="button button-secondary" id="stewardship-restore-confirm" disabled>Owner confirm: overwrite live stores with this backup</button>

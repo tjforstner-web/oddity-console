@@ -12,11 +12,64 @@
     "permissions", "destroy-history", "change-frozen-scoring"];
   var GRANTABLE = ["investigate", "draft", "test", "backup",
     "restore-test", "monitor", "propose-improvement"];
-  var SECRET_KEY = /(secret|password|passwd|\bpwd\b|api[\s_-]?key|private[\s_-]?key|token|bearer|authorization|cookie|session|credential|seed|mnemonic)/i;
+  var SECRET_KEY = /(secret|password|passwd|passphrase|\bpwd\b|api[\s_-]?key|private[\s_-]?key|token|bearer|authorization|cookie|session|credential|seed|mnemonic)/i;
+  /* Secret-like content inside string values (incl. __corruptRaw bytes):
+     a secret label with an assigned value, or a named secret phrase.
+     Bare prose mentions ("token launch", "seed funding") do not match. */
+  var SECRET_STRING = /(\b(?:api[\s_-]?key|private[\s_-]?key|password|passwd|passphrase|secret|token|seed|mnemonic|cookie|session|credentials?|authorization)\b\s*["']?\s*[:=]|\b(?:seed|mnemonic)\s+phrase\b|\b(?:mnemonic|seed|passphrase|password)\s+is\s+\S|\b(?:token|secret|credentials?|cookie|session)\s+is\s+(?:["'][^"']+["']|\S*\d\S*)|\b(?:access|refresh|auth|bearer|session)\s+token\b|\bsession\s+cookie\b|\bclient\s+secret\b|\bbearer\s+[A-Za-z0-9._-]{8,}|\bsk-[A-Za-z0-9]{16,})/i;
+  var MAX_NESTING_DEPTH = 200;
 
   function text(v) { return String(v == null ? "" : v).trim(); }
-  function clone(v) { return JSON.parse(JSON.stringify(v)); }
-  function canonical(v, seen) {
+  function clone(v) {
+    try { return JSON.parse(JSON.stringify(v)); }
+    catch (e) { throw new Error("value refused: not JSON-cloneable (" + e.message + ")"); }
+  }
+  function assertDepth(v) { // iterative: deep input refused cleanly, no stack overflow
+    var stack = [[v, 0]], seen = new Set();
+    while (stack.length) {
+      var item = stack.pop(), cur = item[0], depth = item[1];
+      if (!cur || typeof cur !== "object") continue;
+      if (depth > MAX_NESTING_DEPTH)
+        throw new Error("nesting too deep refused (over " + MAX_NESTING_DEPTH + " levels)");
+      if (seen.has(cur)) continue;
+      seen.add(cur);
+      Object.keys(cur).forEach(function (k) { stack.push([cur[k], depth + 1]); });
+    }
+  }
+  /* Single-read snapshot of plain data: getters fire once, so the bytes
+     verified are the bytes serialized/restored (no getter TOCTOU).
+     Non-plain values pass through by reference so canonical() still
+     refuses them. */
+  function snapshotValue(v, depth, ancestors) {
+    depth = depth || 0; ancestors = ancestors || [];
+    if (depth > MAX_NESTING_DEPTH)
+      throw new Error("nesting too deep refused (over " + MAX_NESTING_DEPTH + " levels)");
+    if (!v || typeof v !== "object") return v;
+    if (ancestors.indexOf(v) >= 0) throw new Error("circular value refused");
+    if (!Array.isArray(v)) {
+      var proto = Object.getPrototypeOf(v);
+      if (proto !== Object.prototype && proto !== null) return v;
+    }
+    ancestors.push(v);
+    var out = Array.isArray(v) ? [] : {};
+    Object.keys(v).forEach(function (k) {
+      out[k] = snapshotValue(v[k], depth + 1, ancestors);
+    });
+    ancestors.pop();
+    return out;
+  }
+  function isReadErrorStore(s) {
+    return !!(s && typeof s === "object" && !Array.isArray(s) &&
+      Object.keys(s).length === 1 && "__readError" in s);
+  }
+  function isCorruptRawStore(s) {
+    return !!(s && typeof s === "object" && !Array.isArray(s) &&
+      Object.keys(s).length === 1 && typeof s.__corruptRaw === "string");
+  }
+  function canonical(v, seen, depth) {
+    depth = depth || 0;
+    if (depth > MAX_NESTING_DEPTH)
+      throw new Error("nesting too deep refused (over " + MAX_NESTING_DEPTH + " levels)");
     if (v === null) return "null";
     var t = typeof v;
     if (t === "number") {
@@ -35,11 +88,11 @@
     seen.push(v);
     var out;
     if (Array.isArray(v)) {
-      out = "[" + v.map(function (x) { return canonical(x, seen); }).join(",") + "]";
+      out = "[" + v.map(function (x) { return canonical(x, seen, depth + 1); }).join(",") + "]";
     } else {
       out = "{" + Object.keys(v).sort().map(function (k) {
         if (v[k] === undefined) throw new Error("undefined value refused: " + k);
-        return JSON.stringify(k) + ":" + canonical(v[k], seen);
+        return JSON.stringify(k) + ":" + canonical(v[k], seen, depth + 1);
       }).join(",") + "}";
     }
     seen.pop();
@@ -56,17 +109,19 @@
     h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
     return (h2 >>> 0).toString(16).padStart(8, "0") + (h1 >>> 0).toString(16).padStart(8, "0");
   }
-  function findSecretKeys(v, path, found) {
+  function findSecretKeys(v, path, found, depth) {
+    depth = depth || 0;
+    if (depth > MAX_NESTING_DEPTH)
+      throw new Error("nesting too deep refused (over " + MAX_NESTING_DEPTH + " levels)");
     if (typeof v === "string") {
-      if (/(api[_\s-]?key|password|passwd|private[_\s-]?key|bearer\s+[A-Za-z0-9._-]{8,}|sk-[A-Za-z0-9]{16,})/i.test(v))
-        found.push(path || "(string value)");
+      if (SECRET_STRING.test(v)) found.push(path || "(string value)");
       return found;
     }
     if (!v || typeof v !== "object") return found;
     Object.keys(v).forEach(function (k) {
       var p = path ? path + "." + k : k;
       if (SECRET_KEY.test(k) && text(v[k])) found.push(p);
-      else findSecretKeys(v[k], p, found);
+      else findSecretKeys(v[k], p, found, depth + 1);
     });
     return found;
   }
@@ -76,9 +131,17 @@
     opts = opts || {};
     if (!stores || typeof stores !== "object" || Array.isArray(stores))
       throw new Error("stores object required");
+    stores = snapshotValue(stores); // getters fire once: scanned == stored
     var names = Object.keys(stores).sort();
     if (!names.length) throw new Error("backup of nothing refused");
-    stores = clone(stores); // snapshot first: scan/hash/store the same bytes (no getter TOCTOU)
+    assertDepth(stores);
+    stores = clone(stores);
+    /* A read-error placeholder is not data and can never be restored;
+       refuse here so no export or rollback snapshot is unrestorable. */
+    var readErrors = names.filter(function (n) { return isReadErrorStore(stores[n]); });
+    if (readErrors.length)
+      throw new Error("backup refused: store(s) " + readErrors.join(", ") +
+        " hold a read-error placeholder, not backed-up data (unrestorable)");
     var secrets = findSecretKeys(stores, "", []);
     if (secrets.length)
       throw new Error("backup refused: secret-like fields present at " + secrets.join(", "));
@@ -96,29 +159,57 @@
   }
   function verifyBackup(backup) {
     var problems = [];
-    if (!backup || backup.version !== VERSION) return { ok: false, problems: ["unknown backup version"] };
-    if (isNaN(Date.parse(backup.createdAt || ""))) problems.push("createdAt unparseable");
-    var names = Object.keys(backup.manifest || {}).sort();
+    if (!backup || typeof backup !== "object" || Array.isArray(backup))
+      return { ok: false, problems: ["backup is not an object"] };
+    try { backup = snapshotValue(backup); } // verified bytes are one snapshot
+    catch (e) { return { ok: false, problems: [e.message] }; }
+    if (backup.version !== VERSION) return { ok: false, problems: ["unknown backup version"] };
+    if (typeof backup.createdAt !== "string" || isNaN(Date.parse(backup.createdAt)))
+      problems.push("createdAt unparseable");
+    var manifestOk = backup.manifest && typeof backup.manifest === "object" &&
+      !Array.isArray(backup.manifest);
+    var storesOk = backup.stores && typeof backup.stores === "object" &&
+      !Array.isArray(backup.stores);
+    if (!manifestOk) problems.push("manifest is not an object");
+    if (!storesOk) problems.push("stores is not an object");
+    var manifest = manifestOk ? backup.manifest : {};
+    var stores = storesOk ? backup.stores : {};
+    var names = Object.keys(manifest).sort();
     if (!names.length) problems.push("empty manifest");
     names.forEach(function (n) {
-      if (!(n in (backup.stores || {}))) { problems.push("missing store: " + n); return; }
+      var entry = manifest[n];
+      if (!entry || typeof entry !== "object" || Array.isArray(entry) ||
+          typeof entry.hash !== "string" ||
+          typeof entry.count !== "number" || !isFinite(entry.count) ||
+          entry.count < 0 || Math.floor(entry.count) !== entry.count) {
+        problems.push("manifest entry malformed for store: " + n); return;
+      }
+      if (!(n in stores)) { problems.push("missing store: " + n); return; }
+      if (isReadErrorStore(stores[n]))
+        problems.push("store " + n + " holds a read-error placeholder, not backed-up data (unrestorable)");
       var actual;
-      try { actual = hash(canonical(backup.stores[n])); }
+      try { actual = hash(canonical(stores[n])); }
       catch (e) { problems.push("unhashable store " + n + ": " + e.message); return; }
-      if (actual !== backup.manifest[n].hash) problems.push("corruption detected in store: " + n);
-      var count = Array.isArray(backup.stores[n]) ? backup.stores[n].length : 1;
-      if (count !== backup.manifest[n].count) problems.push("count mismatch in store: " + n);
+      if (actual !== entry.hash) problems.push("corruption detected in store: " + n);
+      var count = Array.isArray(stores[n]) ? stores[n].length : 1;
+      if (count !== entry.count) problems.push("count mismatch in store: " + n);
     });
-    Object.keys(backup.stores || {}).forEach(function (n) {
-      if (!(n in (backup.manifest || {}))) problems.push("unmanifested store: " + n);
+    Object.keys(stores).forEach(function (n) {
+      if (!(n in manifest)) problems.push("unmanifested store: " + n);
     });
-    var expect = hash(canonical({ createdAt: backup.createdAt, manifest: backup.manifest }));
-    if (backup.integrity !== expect) problems.push("backup integrity tag mismatch");
-    if (findSecretKeys(backup.stores || {}, "", []).length)
-      problems.push("secret-like fields present in backup");
+    try {
+      var expect = hash(canonical({ createdAt: backup.createdAt, manifest: manifest }));
+      if (backup.integrity !== expect) problems.push("backup integrity tag mismatch");
+    } catch (e) { problems.push("unhashable manifest: " + e.message); }
+    try {
+      if (findSecretKeys(stores, "", []).length)
+        problems.push("secret-like fields present in backup");
+    } catch (e) { problems.push(e.message); }
     return { ok: problems.length === 0, problems: problems };
   }
   function testRestore(backup) { // dry-run: restoration tested, not asserted
+    try { backup = snapshotValue(backup); }
+    catch (e) { return { ok: false, problems: [e.message], restoredStores: 0 }; }
     var v = verifyBackup(backup);
     if (!v.ok) return { ok: false, problems: v.problems, restoredStores: 0 };
     var sandbox = clone(backup.stores); // isolated; live state untouched
@@ -133,6 +224,7 @@
     opts = opts || {};
     if (opts.ownerApproved !== true)
       throw new Error("restore requires explicit owner approval");
+    backup = snapshotValue(backup); // tested bytes are the restored bytes
     var t = testRestore(backup);
     if (!t.ok) // never sacrifice integrity to make recovery appear successful
       throw new Error("restore refused, backup failed verification: " + t.problems.join("; "));
@@ -166,21 +258,128 @@
      explicit owner approval and yields a rollback snapshot first. */
   var MAX_BACKUP_FILE_CHARS = 16 * 1024 * 1024;
   var BACKUP_FILE_KEYS = ["version", "createdAt", "manifest", "stores", "integrity"];
+  /* Hashes prove internal consistency only. They are not a signature:
+     anyone can create a hash-valid file, so a matching hash says
+     nothing about who made the file or whether it is genuine. */
+  var AUTHENTICITY_CAVEAT = "not authenticated: hashes prove only internal " +
+    "consistency (contents match the manifest), not who created this file " +
+    "or that it is genuine — anyone can create a hash-valid file. Only " +
+    "restore a backup file you created yourself and kept.";
+  /* Known-store shapes, warning-only: a mismatch is flagged for the
+     owner before overwrite, never silently accepted, but a legitimate
+     future shape change is not hard-blocked by this table. */
+  var EXPECTED_ARRAY_STORES = ["oddity-intelligence-signals-v1",
+    "oddity-intelligence-vault-v1", "apexvoidx-unknowns-register-v1",
+    "apexvoidx.native-store.v1", "oddity-console-scanner-history-v1"];
+  var EXPECTED_OBJECT_STORES = ["apexvoidx.aci.v1"];
+
+  function scanJsonDepth(content) { // string-aware bracket depth, pre-parse
+    var depth = 0, max = 0, inString = false, escaped = false;
+    for (var i = 0; i < content.length; i++) {
+      var c = content[i];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (c === "\\") escaped = true;
+        else if (c === '"') inString = false;
+      } else if (c === '"') inString = true;
+      else if (c === "{" || c === "[") { depth++; if (depth > max) max = depth; }
+      else if (c === "}" || c === "]") depth--;
+    }
+    return max;
+  }
+  function findDuplicateKey(content) {
+    /* JSON.parse silently keeps the last duplicate key; a file with
+       duplicate keys is ambiguous (other parsers may keep the first),
+       so refuse it. Runs only on text JSON.parse already accepted.
+       Keys are compared decoded, so "stores" vs "stor\u0065s" counts. */
+    var stack = [], i = 0;
+    while (i < content.length) {
+      var c = content[i];
+      if (c === '"') {
+        var j = i + 1;
+        while (j < content.length) {
+          if (content[j] === "\\") j += 2;
+          else if (content[j] === '"') break;
+          else j++;
+        }
+        var top = stack[stack.length - 1];
+        if (top && top.object && top.expectKey) {
+          var key;
+          try { key = JSON.parse(content.slice(i, j + 1)); }
+          catch (e) { key = content.slice(i, j + 1); }
+          if (top.keys[key]) return key;
+          top.keys[key] = 1;
+          top.expectKey = false;
+        }
+        i = j + 1;
+      } else if (c === "{") { stack.push({ object: true, expectKey: true, keys: Object.create(null) }); i++; }
+      else if (c === "[") { stack.push({ object: false }); i++; }
+      else if (c === "}" || c === "]") { stack.pop(); i++; }
+      else if (c === ",") {
+        var t2 = stack[stack.length - 1];
+        if (t2 && t2.object) t2.expectKey = true;
+        i++;
+      } else i++;
+    }
+    return null;
+  }
+  function storeShape(s) {
+    if (isCorruptRawStore(s)) return "corrupt-raw";
+    if (isReadErrorStore(s)) return "read-error";
+    if (Array.isArray(s)) return "array";
+    if (s && typeof s === "object") return "object";
+    return "scalar";
+  }
+  function backupWarnings(backup, opts) {
+    opts = opts || {};
+    var warnings = [];
+    var created = Date.parse(backup.createdAt || "");
+    var now = opts.now != null ? Date.parse(opts.now) : Date.now();
+    if (isNaN(now)) throw new Error("opts.now must parse");
+    if (!isNaN(created) && created > now + 24 * 3600 * 1000)
+      warnings.push("createdAt " + backup.createdAt + " is implausibly " +
+        "future-dated (over a day ahead): provenance suspect");
+    if (!isNaN(created) && created < Date.parse("2020-01-01T00:00:00.000Z"))
+      warnings.push("createdAt " + backup.createdAt + " is implausibly old " +
+        "(before 2020, predating this project): provenance suspect");
+    Object.keys(backup.stores || {}).sort().forEach(function (n) {
+      var s = backup.stores[n], shape = storeShape(s);
+      if (shape === "corrupt-raw")
+        warnings.push("store " + n + " holds corrupt raw bytes: restoring " +
+          "overwrites live " + n + " with those exact unparseable bytes");
+      else if (EXPECTED_ARRAY_STORES.indexOf(n) >= 0 && shape !== "array")
+        warnings.push("store " + n + " shape is " + shape +
+          ", expected a record array for this known store");
+      else if (EXPECTED_OBJECT_STORES.indexOf(n) >= 0 && shape !== "object")
+        warnings.push("store " + n + " shape is " + shape +
+          ", expected a state object for this known store");
+      else if (shape === "scalar" && Array.isArray(opts.allowedStoreNames) &&
+          opts.allowedStoreNames.indexOf(n) >= 0)
+        warnings.push("store " + n + " holds a scalar/null value, not a " +
+          "record list or state object: shape implausible for a known store");
+    });
+    return warnings;
+  }
 
   function backupFilename(createdAt) {
     return "apexvoidx-stewardship-backup-" +
       String(createdAt).replace(/[^0-9A-Za-z]+/g, "-").replace(/^-|-$/g, "") + ".json";
   }
   function serializeBackupFile(backup) {
+    /* Snapshot first (getters fire once): the bytes verified and
+       restore-tested are exactly the bytes serialized — no TOCTOU
+       swap between verification and JSON.stringify. */
+    backup = snapshotValue(backup);
     var v = verifyBackup(backup);
     if (!v.ok)
       throw new Error("backup file refused, backup failed verification: " + v.problems.join("; "));
     var t = testRestore(backup);
     if (!t.ok)
       throw new Error("backup file refused, restore test failed: " + t.problems.join("; "));
+    var content = JSON.stringify(backup, null, 2) + "\n";
     return { filename: backupFilename(backup.createdAt),
       mimeType: "application/json",
-      content: JSON.stringify(backup, null, 2) + "\n",
+      content: content,
       createdAt: backup.createdAt, totalRecords: t.totalRecords,
       storeNames: Object.keys(backup.stores).sort(),
       persisted: false,
@@ -197,9 +396,16 @@
       throw new Error("backup file refused: exceeds " + MAX_BACKUP_FILE_CHARS + " character limit");
     if (!text(content))
       throw new Error("backup file refused: empty or not text");
+    if (scanJsonDepth(content) > MAX_NESTING_DEPTH)
+      throw new Error("backup file refused: nesting too deep (over " +
+        MAX_NESTING_DEPTH + " levels)");
     var backup;
     try { backup = JSON.parse(content); }
     catch (e) { throw new Error("backup file refused: corrupt JSON (" + e.message + ")"); }
+    var duplicate = findDuplicateKey(content);
+    if (duplicate != null)
+      throw new Error("backup file refused: duplicate key \"" + duplicate +
+        "\" (ambiguous file; parsers disagree on which value wins)");
     if (!backup || typeof backup !== "object" || Array.isArray(backup))
       throw new Error("backup file refused: top level must be a backup object");
     var keys = Object.keys(backup).sort();
@@ -231,9 +437,7 @@
           unknown.join(", "));
     }
     names.forEach(function (n) {
-      var s = backup.stores[n];
-      if (s && typeof s === "object" && !Array.isArray(s) &&
-          Object.keys(s).length === 1 && "__readError" in s)
+      if (isReadErrorStore(backup.stores[n]))
         throw new Error("restore refused: store " + n +
           " holds a read-error placeholder, not backed-up data");
     });
@@ -244,19 +448,26 @@
     var names = checkRestorable(backup, opts);
     return { createdAt: backup.createdAt, version: backup.version,
       stores: names.map(function (n) {
-        return { name: n, count: backup.manifest[n].count }; }),
+        return { name: n, count: backup.manifest[n].count,
+          shape: storeShape(backup.stores[n]),
+          corruptRaw: isCorruptRawStore(backup.stores[n]) }; }),
       totalRecords: names.reduce(function (a, n) { return a + backup.manifest[n].count; }, 0),
-      integrity: backup.integrity, verified: true,
-      note: "verified preview only; live state unchanged until owner confirms overwrite" };
+      integrity: backup.integrity,
+      /* "verified" means internal consistency ONLY (see caveat). */
+      verified: true, internallyConsistent: true,
+      authenticity: AUTHENTICITY_CAVEAT,
+      warnings: backupWarnings(backup, opts),
+      note: "preview only; hashes prove internal consistency, not " +
+        "authenticity; live state unchanged until owner confirms overwrite" };
   }
   function restoreWrites(restoredStores, opts) {
     // Map restored stores to storage writes. A lone __corruptRaw wrapper
     // restores its original raw bytes; anything else is JSON-encoded.
-    checkRestorable({ stores: restoredStores || {} }, opts);
-    return Object.keys(restoredStores || {}).sort().map(function (n) {
+    restoredStores = snapshotValue(restoredStores || {}); // checked == written
+    checkRestorable({ stores: restoredStores }, opts);
+    return Object.keys(restoredStores).sort().map(function (n) {
       var s = restoredStores[n];
-      var raw = s && typeof s === "object" && !Array.isArray(s) &&
-        Object.keys(s).length === 1 && typeof s.__corruptRaw === "string";
+      var raw = isCorruptRawStore(s);
       var value = raw ? s.__corruptRaw : JSON.stringify(s);
       if (typeof value !== "string")
         throw new Error("restore refused: store " + n + " is not JSON-serializable");
@@ -271,19 +482,31 @@
     checkRestorable(backup, opts);
     var hasCurrent = currentStores && typeof currentStores === "object" &&
       Object.keys(currentStores).length > 0;
-    var result;
+    var result, writes, rollbackFile = null;
     try {
       result = restoreBackup(backup, hasCurrent ? currentStores : null, opts);
+      writes = restoreWrites(result.restored, opts);
+      if (result.rollbackSnapshot) {
+        rollbackFile = serializeBackupFile(result.rollbackSnapshot);
+        /* Prove the rollback file itself restores through this same
+           path (parse + allowlist + read-error + writes) BEFORE any
+           overwrite. An unrestorable rollback means no restore. */
+        var rollbackParsed = parseBackupFile(rollbackFile.content);
+        checkRestorable(rollbackParsed, opts);
+        restoreWrites(rollbackParsed.stores, opts);
+      }
     } catch (e) {
-      // No rollback snapshot (e.g. secret-like fields in live stores)
-      // means no overwrite: fail safe, name the reason.
+      // No restorable rollback snapshot (secret-like or read-error
+      // live stores, unknown live store names, ...) means no
+      // overwrite: fail safe, name the reason.
       throw new Error("restore-from-file refused before overwrite: " + e.message);
     }
     return { restored: result.restored,
-      writes: restoreWrites(result.restored, opts),
+      writes: writes,
       rollbackSnapshot: result.rollbackSnapshot,
-      rollbackFile: result.rollbackSnapshot
-        ? serializeBackupFile(result.rollbackSnapshot) : null,
+      rollbackFile: rollbackFile,
+      authenticity: AUTHENTICITY_CAVEAT,
+      warnings: backupWarnings(backup, opts),
       restoredAt: result.restoredAt, backupCreatedAt: backup.createdAt,
       note: result.rollbackSnapshot
         ? "rollback snapshot held in memory only until downloaded and kept"
@@ -493,7 +716,8 @@
       "Authority records are local and self-asserted until externally anchored.",
       "Self-criticism downgrades only; surviving it is not proof of correctness.",
       "Acceptance VERIFIED requires a genuinely independent auditor; identity here is self-asserted.",
-      "A backup file persists nothing until the owner downloads and keeps it; the page cannot confirm the file was saved."
+      "A backup file persists nothing until the owner downloads and keeps it; the page cannot confirm the file was saved.",
+      "Backup hashes prove internal consistency only, not authenticity: anyone can create a hash-valid file."
     ]) });
 
   var api = { VERSION: VERSION, SPEC: SPEC, createBackup: createBackup,
@@ -503,6 +727,7 @@
     parseBackupFile: parseBackupFile, inspectBackupFile: inspectBackupFile,
     restoreBackupFile: restoreBackupFile, restoreWrites: restoreWrites,
     MAX_BACKUP_FILE_CHARS: MAX_BACKUP_FILE_CHARS,
+    MAX_NESTING_DEPTH: MAX_NESTING_DEPTH,
     selfCriticize: selfCriticize, grantAuthority: grantAuthority,
     revokeAuthority: revokeAuthority, checkAuthority: checkAuthority,
     assessResources: assessResources, declareIncident: declareIncident,
