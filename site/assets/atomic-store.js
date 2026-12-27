@@ -55,14 +55,22 @@
     /^apexvoidx-ce-assessments-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
   var UNKNOWNS_QUARANTINE_RE =
     /^apexvoidx-unknowns-register-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
+  var PREDICTION_LEDGER_KEY = "apexvoidx-prediction-ledger-v1";
+  var PREDICTION_RESOLUTIONS_KEY = "apexvoidx-prediction-resolutions-v1";
+  var PREDICTION_QUARANTINE_RE =
+    /^apexvoidx-prediction-(?:ledger|resolutions)-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
   function isCeQuarantineKey(name) {
     return typeof name === "string" && CE_QUARANTINE_RE.test(name);
   }
   function isUnknownsQuarantineKey(name) {
     return typeof name === "string" && UNKNOWNS_QUARANTINE_RE.test(name);
   }
+  function isPredictionQuarantineKey(name) {
+    return typeof name === "string" && PREDICTION_QUARANTINE_RE.test(name);
+  }
   function isQuarantineKey(name) {
-    return isCeQuarantineKey(name) || isUnknownsQuarantineKey(name);
+    return isCeQuarantineKey(name) || isUnknownsQuarantineKey(name) ||
+      isPredictionQuarantineKey(name);
   }
   function quarantineKeysFor(mainKey) { // every slot that store can claim
     var keys = [mainKey + ".corrupt"];
@@ -71,6 +79,14 @@
   }
   function ceQuarantineKeys() { return quarantineKeysFor(CE_ASSESSMENTS_KEY); }
   function unknownsQuarantineKeys() { return quarantineKeysFor(UNKNOWNS_KEY); }
+  function predictionQuarantineKeys() {
+    return quarantineKeysFor(PREDICTION_LEDGER_KEY)
+      .concat(quarantineKeysFor(PREDICTION_RESOLUTIONS_KEY));
+  }
+  function allQuarantineKeys() {
+    return ceQuarantineKeys().concat(unknownsQuarantineKeys(),
+      predictionQuarantineKeys());
+  }
   var KNOWN_STORES = [
     "oddity-intelligence-signals-v1", "oddity-intelligence-vault-v1",
     "oddity-learning-v1", "apexvoidx.aci.v1",
@@ -95,7 +111,7 @@
      ...) stay refused as unknown. */
   function backupAllowlist() {
     var names = KNOWN_STORES.slice();
-    ceQuarantineKeys().concat(unknownsQuarantineKeys()).forEach(function (k) {
+    allQuarantineKeys().forEach(function (k) {
       if (names.indexOf(k) < 0) names.push(k);
     });
     return names;
@@ -220,7 +236,7 @@
     }
     keys.forEach(function (k) { collectOne(k, false); });
     if (discover) {
-      ceQuarantineKeys().concat(unknownsQuarantineKeys()).forEach(function (k) {
+      allQuarantineKeys().forEach(function (k) {
         if (keys.indexOf(k) < 0) collectOne(k, true);
       });
     }
@@ -710,6 +726,8 @@
     isCeQuarantineKey: isCeQuarantineKey, ceQuarantineKeys: ceQuarantineKeys,
     isUnknownsQuarantineKey: isUnknownsQuarantineKey,
     unknownsQuarantineKeys: unknownsQuarantineKeys,
+    isPredictionQuarantineKey: isPredictionQuarantineKey,
+    predictionQuarantineKeys: predictionQuarantineKeys,
     isQuarantineKey: isQuarantineKey,
     backupAllowlist: backupAllowlist, isKnownStoreName: isKnownStoreName,
     MAX_LEASE_TTL_MS: MAX_LEASE_TTL_MS,

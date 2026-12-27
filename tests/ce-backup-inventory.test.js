@@ -88,7 +88,7 @@ test("A11 quarantine key pattern: exactly the keys the CE store can create", () 
   for (const k of [KEY + ".corrupt.1", KEY + ".corrupt.101"])
     assert.ok(!ALLOWED.includes(k), k + " never created, stays refused");
   assert.equal(new Set(ALLOWED).size, ALLOWED.length);
-  assert.equal(ALLOWED.length, A.KNOWN_STORES.length + 198); // CE + unknowns numbered quarantine (A12)
+  assert.equal(ALLOWED.length, A.KNOWN_STORES.length + 396); // CE + unknowns + prediction numbered quarantine (A12/A14)
   // UI must restore against the full allowlist, not the static list.
   const ui = fs.readFileSync(
     path.join(__dirname, "../site/assets/stewardship-ui.js"), "utf8");

@@ -295,16 +295,23 @@
     /^apexvoidx-ce-assessments-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
   var UNKNOWNS_QUARANTINE_RE =
     /^apexvoidx-unknowns-register-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
+  var PREDICTION_QUARANTINE_RE =
+    /^apexvoidx-prediction-(?:ledger|resolutions)-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
   function isCeQuarantineKey(name) { return CE_QUARANTINE_RE.test(name); }
   function isUnknownsQuarantineKey(name) {
     return UNKNOWNS_QUARANTINE_RE.test(name);
   }
+  function isPredictionQuarantineKey(name) {
+    return typeof name === "string" && PREDICTION_QUARANTINE_RE.test(name);
+  }
   function isQuarantineKey(name) {
-    return isCeQuarantineKey(name) || isUnknownsQuarantineKey(name);
+    return isCeQuarantineKey(name) || isUnknownsQuarantineKey(name) ||
+      isPredictionQuarantineKey(name);
   }
   function quarantineLabel(name) {
-    return isCeQuarantineKey(name)
-      ? "CE assessment quarantine" : "unknowns register quarantine";
+    return isCeQuarantineKey(name) ? "CE assessment quarantine"
+      : isPredictionQuarantineKey(name) ? "prediction ledger quarantine"
+      : "unknowns register quarantine";
   }
   function looksLikeCeStore(s) {
     return !!(s && typeof s === "object" && !Array.isArray(s) &&
@@ -961,6 +968,7 @@
     EXPECTED_OBJECT_STORES: EXPECTED_OBJECT_STORES.slice(),
     isCeQuarantineKey: isCeQuarantineKey,
     isUnknownsQuarantineKey: isUnknownsQuarantineKey,
+    isPredictionQuarantineKey: isPredictionQuarantineKey,
     isQuarantineKey: isQuarantineKey,
     MAX_BACKUP_FILE_CHARS: MAX_BACKUP_FILE_CHARS,
     MAX_NESTING_DEPTH: MAX_NESTING_DEPTH,
