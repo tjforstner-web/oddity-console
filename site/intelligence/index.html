@@ -399,7 +399,23 @@
 <pre id="stewardship-output" role="status" aria-live="polite">Stewardship check loading…</pre></section>
 <section class="signal-group" id="evaluation" aria-labelledby="evaluation-title"><div class="signal-group-heading"><h2 id="evaluation-title">Evaluation mechanisms — pre-registration &amp; three-role pipeline</h2></div>
 <p>Mechanism only. Learning changes count only if a pre-registered experiment, sealed before results exist, beats both the fixed and sham comparators on exactly its held-out set with real data; synthetic results can never verify. The Discoverer → Investigator → Verifier pipeline seals each blind stage before the next sees anything and abstains on disagreement or failed deterministic checks. Same-model agreement is not independent corroboration, the human audit error rate is unknown until human labels exist, and no learning improvement is claimed. Rating remains 3.8/5.</p>
-<pre id="evaluation-output" role="status" aria-live="polite">Evaluation mechanism status loading…</pre></section>
+<pre id="evaluation-output" role="status" aria-live="polite">Evaluation mechanism status loading…</pre>
+<h3>Pre-register a learning experiment (owner)</h3>
+<p>Mechanism only. Registering seals the hypothesis, comparators, held-out case set (by hash), success bar and data kind in this browser before results exist; an id can never be re-registered under a changed bar. Recording results is once-only, must cover exactly the sealed held-out set, and correctness flags are caller-asserted — the harness checks shape and coverage, not truth. Synthetic or mixed results can never verify, no learning improvement is claimed, and the rating remains 3.8/5. A corrupt existing store is refused untouched and quarantined byte-for-byte, never overwritten or deleted by this writer. This browser store is not a trusted timestamp: anchor the registration hash somewhere auditable before results exist.</p>
+<div class="signal-form">
+<label for="evaluation-register-spec">Registration spec (JSON, harness schema)</label>
+<textarea id="evaluation-register-spec" rows="10" spellcheck="false" placeholder="Load the template, then replace every template value before registering"></textarea>
+<p class="ce-actions"><button type="button" class="button button-secondary" id="evaluation-register-template">Load template (not a registration)</button></p>
+<label><input type="checkbox" id="evaluation-register-confirm"> I confirm this experiment is pre-registered before its results exist, the held-out cases are untouched by training and prior testing, and the data kind is declared honestly.</label>
+<p class="ce-actions"><button type="button" class="button button-secondary" id="evaluation-register-button">Pre-register experiment</button></p>
+<label for="evaluation-results-id">Experiment id (results)</label>
+<input id="evaluation-results-id" type="text" maxlength="81" placeholder="exp-1">
+<label for="evaluation-results-spec">Results (JSON: dataKind, cases[{caseId, candidateCorrect, fixedCorrect, shamCorrect, synthetic}], optional trainingCaseIds/burnedCaseIds)</label>
+<textarea id="evaluation-results-spec" rows="8" spellcheck="false" placeholder="{&quot;dataKind&quot;:&quot;synthetic&quot;,&quot;cases&quot;:[{&quot;caseId&quot;:&quot;held-0&quot;,&quot;candidateCorrect&quot;:true,&quot;fixedCorrect&quot;:false,&quot;shamCorrect&quot;:false,&quot;synthetic&quot;:true}]}"></textarea>
+<label><input type="checkbox" id="evaluation-results-confirm"> I confirm these results cover exactly the sealed held-out set, are recorded once, and the correctness flags are caller-asserted, not independently verified.</label>
+<p class="ce-actions"><button type="button" class="button button-secondary" id="evaluation-results-button">Record results once</button></p>
+</div>
+<pre id="evaluation-writer-output" role="status" aria-live="polite">No registration or results recorded through this writer yet in this page view.</pre></section>
 <section class="intelligence-method" aria-labelledby="method-title">
       <h2 id="method-title">How to read this page</h2>
       <p>Published cards are loaded from <code>data/intelligence-signals.json</code>. Drafts and promotions are stored locally until you export the JSON and update the published file. Dates and status describe the note, not independent confirmation. On published signal cards, signal strength is an editorial attention rating and an evidence grade (when shown) is a 2–98 probability estimate. In the Verdict Vault, scores are evidence grades: probabilities, never certainties, and never recommendations.</p>
