@@ -110,7 +110,9 @@
       if(Date.parse(res.resolvedAt)<Date.parse(r.deadline)&&
         (typeof res.earlyResolutionEvidence!=="string"||res.earlyResolutionEvidence.trim().length<20)){
         unresolved.push(r.id+" (pre-deadline resolution requires early-resolution evidence)");return;}
-      if(res.excluded&&allowed.indexOf(res.exclusionReason)>=0){excluded.push({id:r.id,reason:res.exclusionReason});return;}
+      if(res.excluded&&allowed.indexOf(res.exclusionReason)>=0&&
+        String(r.voidRule||"").toLowerCase().indexOf(String(res.exclusionReason).toLowerCase())>=0){
+        excluded.push({id:r.id,reason:res.exclusionReason});return;}
       if(res.outcome!==0&&res.outcome!==1){unresolved.push(r.id+" (outcome must be 0 or 1)");return;}
       rows.push({id:r.id,p:r.probability,c:r.comparatorProbability,y:res.outcome,
         note:res.excluded?"exclusion not pre-registered: counted":undefined});
@@ -126,10 +128,18 @@
       b.meanPredicted=Number((b.predicted/b.n).toFixed(3));b.observedRate=Number((b.observed/b.n).toFixed(3));
       delete b.predicted;delete b.observed;});
     var engine=metrics(function(r){return r.p;}),comp=metrics(function(r){return r.c;});
+    var evalMs=isDate(opts.evaluationDate)?Date.parse(opts.evaluationDate):
+      Math.max.apply(null,[0].concat(Object.keys(resolutions||{}).map(function(k){
+        var r=resolutions[k];return r&&isDate(r.resolvedAt)?Date.parse(r.resolvedAt):0;})));
+    var unresolvedIds={};unresolved.forEach(function(u){unresolvedIds[String(u).split(" ")[0]]=1;});
+    var unresolvedDue=(records||[]).filter(function(r){
+      return unresolvedIds[r.id]&&Date.parse(r.deadline)<=evalMs;}).map(function(r){return r.id;});
     return {n:rows.length,engine:engine,comparator:comp,verification:verification,
       beatsComparator:!!(engine&&comp&&engine.brier<comp.brier),
       calibrationBuckets:buckets,excluded:excluded,unresolved:unresolved,
-      gate20:rows.length>=20,gate50:rows.length>=50,
+      unresolvedDue:unresolvedDue,
+      gate20:rows.length>=20&&unresolvedDue.length===0,
+      gate50:rows.length>=50&&unresolvedDue.length===0,
       interpretation:"Resolved locked predictions only. Beating the locked comparator at n>=20 is one 4.0 route; n>=50 plus replication/labelling/review is proposed 4.5 evidence. This function awards no rating."};
   }
   function cohortReadiness(c){

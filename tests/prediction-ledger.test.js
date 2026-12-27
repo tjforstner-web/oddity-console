@@ -97,3 +97,23 @@ test("AVX-M45 auditor: pre-deadline resolution needs early evidence",()=>{
     earlyResolutionEvidence:"Official dataset published final value early with release note"}});
   assert.strictEqual(justified.n,1);
 });
+
+test("auditor: duplicate copies and selective resolution cannot pass gates",()=>{
+  const one=pl.lockPrediction(draft(),"GENESIS",{now:NOW});
+  const dup=pl.scoreResolved(Array(20).fill(one),
+    {"pred-test-1":{outcome:1,executedCheck:true,resolvedAt:"2027-03-02T00:00:00Z",checkSource:"Official dataset first release"}});
+  assert.strictEqual(dup.n,0);assert.strictEqual(dup.gate20,false);
+  const recs=[];let prev="GENESIS";
+  for(let i=0;i<21;i++){const r=pl.lockPrediction(draft({id:"s"+i}),prev,{now:NOW});recs.push(r);prev=r.hash;}
+  const res={};recs.slice(0,20).forEach(r=>res[r.id]={outcome:1,executedCheck:true,
+    resolvedAt:"2027-03-02T00:00:00Z",checkSource:"Official dataset first release"});
+  const selective=pl.scoreResolved(recs,res);
+  assert.strictEqual(selective.n,20);
+  assert.deepStrictEqual(selective.unresolvedDue,["s20"]);
+  assert.strictEqual(selective.gate20,false);
+  const posthoc=Object.assign({},res);
+  posthoc.s0={outcome:null,excluded:true,exclusionReason:"invented reason",executedCheck:true,
+    resolvedAt:"2027-03-02T00:00:00Z",checkSource:"Official dataset first release"};
+  assert.strictEqual(pl.scoreResolved(recs,posthoc,
+    {preregisteredExclusions:["invented reason"]}).excluded.length,0);
+});
