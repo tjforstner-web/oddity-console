@@ -86,3 +86,14 @@ test("AVX-M45 auditor: rehashed invalid record neither verifies nor scores",()=>
   const noProv=pl.scoreResolved([a],{"pred-test-1":{outcome:1,executedCheck:true}});
   assert.strictEqual(noProv.n,0,"resolution without date/source must stay unresolved");
 });
+
+test("AVX-M45 auditor: pre-deadline resolution needs early evidence",()=>{
+  const a=pl.lockPrediction(draft(),"GENESIS",{now:NOW});
+  const early=pl.scoreResolved([a],{"pred-test-1":{outcome:1,executedCheck:true,
+    resolvedAt:"2026-12-27T00:00:00Z",checkSource:"Official dataset first release"}});
+  assert.strictEqual(early.n,0);
+  const justified=pl.scoreResolved([a],{"pred-test-1":{outcome:1,executedCheck:true,
+    resolvedAt:"2026-12-27T00:00:00Z",checkSource:"Official dataset first release",
+    earlyResolutionEvidence:"Official dataset published final value early with release note"}});
+  assert.strictEqual(justified.n,1);
+});

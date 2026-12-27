@@ -27,10 +27,14 @@
   <script defer src="../assets/native-browsing.js"></script>
   <script defer src="../assets/intelligence.js"></script>
   <script defer src="../assets/competitive-engine.js"></script>
+  <script defer src="../assets/unknowns-register.js"></script>
   <script defer src="../assets/competitive-engine-ui.js"></script>
   <script defer src="../assets/prediction-ledger.js"></script>
   <script defer src="../assets/prediction-ledger-ui.js"></script>
-  <script defer src="../assets/unknowns-register.js"></script>
+  <script defer src="../assets/native-intelligence.js"></script>
+  <script defer src="../assets/native-intelligence-ui.js"></script>
+  <script defer src="../assets/native-store.js"></script>
+  <script defer src="../assets/native-store-ui.js"></script>
 </head>
 <body>
   <noscript><p class="noscript-note">ApexVoidX interactive tools require JavaScript. Published content and navigation links remain available.</p></noscript>
@@ -300,7 +304,10 @@
 <p class="ce-actions"><button type="button" class="button button-primary" id="ce-run">Analyze claim</button> <button type="button" class="button button-secondary" id="ce-benchmark" aria-describedby="ce-benchmark-note">Run synthetic benchmark</button></p><p class="signal-storage-note" id="ce-benchmark-note">The synthetic benchmark checks the mechanism on constructed cases only. It is not evidence of real-world accuracy.</p>
 <pre id="ce-output" role="status" aria-live="polite">Enter a claim and evidence. No evidence means abstention, not a verdict.</pre>
 <h3>Unknowns register</h3><p>Missing evidence and abstention reasons persist here with an owner and resolution test. Closing an unknown requires evidence; unknowns are never silently deleted.</p>
-<pre id="unknowns-output" role="status" aria-live="polite">No assessment run yet this session.</pre></section>
+<pre id="unknowns-output" role="status" aria-live="polite">No assessment run yet this session.</pre>
+<label for="unknowns-evidence">Evidence to close oldest open unknown</label><input id="unknowns-evidence" type="text" maxlength="500" placeholder="Exact evidence / record that resolves it">
+<p class="ce-actions"><button type="button" class="button button-secondary" id="unknowns-resolve">Resolve oldest open unknown</button>
+<button type="button" class="button button-secondary" id="unknowns-export">Export unknowns JSON</button></p></section>
 <section class="signal-group" aria-labelledby="pl-title"><div class="signal-group-heading"><h2 id="pl-title">Prediction ledger — lock before reality answers</h2></div>
 <p>Lock an exact proposition, resolution test, deadline, comparator and passage provenance before the outcome is known. Records stay in this browser until exported; nothing is published and no rating is awarded here. Resolved N=0 remains disclosed until genuine resolutions occur.</p>
 <div class="pl-grid">
@@ -324,6 +331,18 @@
 <button type="button" class="button button-secondary" id="pl-export">Export ledger JSON</button>
 <label class="button button-secondary" for="pl-import">Import ledger JSON</label><input id="pl-import" type="file" accept="application/json" hidden></p>
 <pre id="pl-output" role="status" aria-live="polite">Prediction ledger loading…</pre></section>
+<section class="signal-group" aria-labelledby="native-title"><div class="signal-group-heading"><h2 id="native-title">Pillar F — Native Intelligence &amp; Self-Improvement</h2></div>
+<p>Native reasoning, memory, investigation, learning, autonomy and knowledge integrity must work in owner and autonomous modes over shared memory, with AI optional. Self-improvement counts only against frozen, pre-registered, held-out benchmarks beating fixed and sham. No AGI claim; rating remains 3.8/5 until evidence supports reassessment.</p>
+<pre id="native-output" role="status" aria-live="polite">Native intelligence gate loading…</pre>
+<h3>Offline-native store</h3>
+<p>Store an investigation locally, close and reopen the page, retrieve it with provenance, add investigation steps and record an outcome. No AI, no network, nothing published.</p>
+<label for="native-title-input">Investigation title</label><input id="native-title-input" type="text" maxlength="120">
+<label for="native-claim-input">Claim</label><input id="native-claim-input" type="text" maxlength="300">
+<label for="native-source-input">Provenance source</label><input id="native-source-input" type="text" maxlength="160" placeholder="Primary record / dataset / owner entry">
+<p class="ce-actions"><button type="button" class="button" id="native-store-save">Store investigation</button>
+<button type="button" class="button button-secondary" id="native-store-export">Export native store</button></p>
+<label for="native-search-input">Retrieve</label><input id="native-search-input" type="search" maxlength="120" placeholder="Search stored investigations">
+<pre id="native-store-output" role="status" aria-live="polite">No native investigations stored yet.</pre></section>
 <section class="intelligence-method" aria-labelledby="method-title">
       <h2 id="method-title">How to read this page</h2>
       <p>Published cards are loaded from <code>data/intelligence-signals.json</code>. Drafts and promotions are stored locally until you export the JSON and update the published file. Dates and status describe the note, not independent confirmation. On published signal cards, signal strength is an editorial attention rating and an evidence grade (when shown) is a 2–98 probability estimate. In the Verdict Vault, scores are evidence grades: probabilities, never certainties, and never recommendations.</p>

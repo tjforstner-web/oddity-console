@@ -107,6 +107,9 @@
         unresolved.push(r.id+" (resolution check must carry resolvedAt at/after lock)");return;}
       if(typeof res.checkSource!=="string"||res.checkSource.trim().length<8){
         unresolved.push(r.id+" (resolution check must name its source)");return;}
+      if(Date.parse(res.resolvedAt)<Date.parse(r.deadline)&&
+        (typeof res.earlyResolutionEvidence!=="string"||res.earlyResolutionEvidence.trim().length<20)){
+        unresolved.push(r.id+" (pre-deadline resolution requires early-resolution evidence)");return;}
       if(res.excluded&&allowed.indexOf(res.exclusionReason)>=0){excluded.push({id:r.id,reason:res.exclusionReason});return;}
       if(res.outcome!==0&&res.outcome!==1){unresolved.push(r.id+" (outcome must be 0 or 1)");return;}
       rows.push({id:r.id,p:r.probability,c:r.comparatorProbability,y:res.outcome,

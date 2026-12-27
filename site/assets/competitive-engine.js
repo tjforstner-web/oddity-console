@@ -453,7 +453,7 @@
     var atomCoverage=cls.atoms.map(function(atom){
       var covering=countedGroups.filter(function(g){
         var rep=usable.filter(function(x){return x.id===g.representativeId;})[0];
-        return rep&&overlap(atom.text,rep.passage)>=0.35;
+        return rep&&rep.direction.relevance!=="low"&&overlap(atom.text,rep.passage)>=0.35;
       });
       return {atomId:atom.id,text:atom.text,
         supportingRoots:covering.filter(function(g){return g.stance==="supporting";}).map(function(g){return g.groupId;}),
@@ -461,7 +461,7 @@
         covered:covering.length>0};
     });
     var uncoveredAtoms=atomCoverage.filter(function(a){return !a.covered;});
-    if(cls.atoms.length>1&&uncoveredAtoms.length&&countedGroups.length){
+    if(uncoveredAtoms.length&&countedGroups.length){
       abstainReasons.push("uncovered claim atom: "+uncoveredAtoms.map(function(a){return a.atomId;}).join(", "));
       warn("uncovered-atom","evidence does not cover atom(s): "+uncoveredAtoms.map(function(a){return a.text;}).join(" | "));
     }

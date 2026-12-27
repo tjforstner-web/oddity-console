@@ -131,3 +131,36 @@
       "; sham accuracy=" + r.sham.accuracy + ", Brier=" + r.sham.brier + ". " + r.interpretation;
   });
 })();
+
+(function () {
+  "use strict";
+  var resolveBtn = document.getElementById("unknowns-resolve");
+  var exportBtn = document.getElementById("unknowns-export");
+  if (!window.ApexUnknownsRegister || (!resolveBtn && !exportBtn)) return;
+  var adapter = window.ApexUnknownsRegister.storageAdapter(localStorage);
+  function render(register, message) {
+    var list = document.getElementById("unknowns-output");
+    if (!list) return;
+    var open = register.filter(function (e) { return e.status !== "resolved"; });
+    list.textContent = (message ? message + "\n" : "") + (open.slice(-12).map(function (e) {
+      return "- [" + e.status + "] " + e.unknown + " (owner: " + e.owner + ")";
+    }).join("\n") || "No open unknowns.");
+  }
+  if (resolveBtn) resolveBtn.addEventListener("click", function () {
+    try {
+      var register = adapter.load();
+      var oldest = register.filter(function (e) { return e.status === "open" || e.status === "investigating"; })[0];
+      if (!oldest) { render(register, "No open unknown to resolve."); return; }
+      var evidence = document.getElementById("unknowns-evidence").value.trim();
+      var next = window.ApexUnknownsRegister.transition(register, oldest.id, "resolved", { evidence: evidence });
+      adapter.save(next); render(next, "Resolved: " + oldest.unknown);
+    } catch (e) { render(adapter.load(), "Not resolved: " + e.message); }
+  });
+  if (exportBtn) exportBtn.addEventListener("click", function () {
+    var blob = new Blob([adapter.exportJson(adapter.load())], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "apexvoidx-unknowns-register.json";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  });
+})();

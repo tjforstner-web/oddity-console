@@ -168,3 +168,14 @@ test("AVX-M45: uncovered atom and single root abstain; empty benchmark is null n
   assert.strictEqual(empty.engine.accuracy,null);
   assert.strictEqual(empty.sham.brier,null);
 });
+
+test("AVX-M45 auditor: single-atom irrelevant evidence abstains",()=>{
+  function ev(id,passage,source){return{id,passage,exactPassage:true,stance:"supporting",quality:"primary",
+    source,url:"https://"+source+".test/x",retrievedAt:"2026-12-26T12:00:00Z",locator:"p1",
+    passageSha256:ce.passageHash(passage)}}
+  const a=ce.assess({claim:"Revenue rose 5% in 2026",evidence:[
+    ev("a","Ocean temperature anomaly measured by buoy network","weather"),
+    ev("b","Mountain snowfall totals exceeded seasonal averages","alpine")]});
+  assert.deepStrictEqual(a.uncoveredAtoms,["atom-1"]);
+  assert.strictEqual(a.abstain,true);
+});

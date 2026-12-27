@@ -20,7 +20,8 @@
       message || "Prediction ledger (local only; nothing is published).",
       "Locked records: " + records.length + " · verification: " + (v.ok ? "PASS" : "FAIL — " + v.errors.join("; ")),
       "Resolved scored: " + score.n + " · Brier: " + (score.engine ? score.engine.brier : "not yet available (N=0 is disclosed, never filled in)"),
-      "Rating is not computed or awarded here. Frozen grader unchanged."
+      "Rating is not computed or awarded here. Frozen grader unchanged.",
+      "Integrity note: hash chain is self-attested until the head hash is anchored externally (export and timestamp it); it is not tamper-proof against the operator."
     ].join("\n");
   }
   function parseEvidence() {
@@ -95,6 +96,11 @@
       var records = Array.isArray(parsed) ? parsed : parsed.records;
       var v = window.ApexPredictionLedger.verifyLedger(records || []);
       if (!v.ok) throw new Error("import refused, ledger verification failed: " + v.errors.join("; "));
+      var existing = load();
+      var importedHashes = {}; (records || []).forEach(function (r) { importedHashes[r.hash] = 1; });
+      var missing = existing.filter(function (r) { return !importedHashes[r.hash]; });
+      if (missing.length) throw new Error("import refused: it would erase " + missing.length +
+        " existing locked record(s); imports must contain the full existing chain");
       save(records); render("Imported and verified " + records.length + " locked record(s).");
     }).catch(function (e) { out.textContent = "Import refused: " + e.message; });
   });

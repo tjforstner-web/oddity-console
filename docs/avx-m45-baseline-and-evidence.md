@@ -13,6 +13,9 @@ or changes the frozen grader/scoring methodology.
 - Frozen grader SHA-256:
   `543152154773aa67029b1e901f29f9060bccc8deb4514c225a9a77b113defa30`
   (identical on main and branch).
+- Ledger integrity is self-attested: hash chain has no signature or
+  external timestamp anchor yet; export/head-hash anchoring is required
+  before citing it as tamper-evident against the operator.
 - Prediction ledger file (outside git): 5 new locked records, passage
   hashes recompute, chain verifies; plus 4 prior eligible predictions.
   **Resolved N=0.** Cohort: **45 included / 3 excluded**, target 60.
@@ -67,9 +70,24 @@ E. **Competitive advancement:** see comparison below. No superiority claim.
 | Perplexity | Retrieval with inline citations at scale | Independent audits find material citation-support failures | ApexVoidX does not retrieve at scale; Perplexity does not collapse copied sources or keep score on locked claims |
 | Elicit | Systematic-review search/screen/extract | Extraction validated in studies; screening sensitivity weaker independently | ApexVoidX lacks corpus search/extraction; Elicit lacks prediction calibration core |
 
-Differentiation is architectural and inferred, not demonstrated superiority.
+Sources for competitor rows are documented-at-best in this file; see
+specialist report citations (Hermes/Letta/Perplexity/Elicit vendor and
+independent-audit pages) before quoting externally. Differentiation is
+architectural and inferred, not demonstrated superiority.
 All four demonstrate working retrieval/memory/extraction loops with users;
 ApexVoidX must close its loop with resolved predictions and cohort results.
+
+F. **Native Intelligence & Self-Improvement (Sixth Pillar):** native
+   reasoning/memory/investigative/learning/autonomous/knowledge-integrity
+   capabilities; owner and autonomous modes over identical shared memory;
+   AI optional/replaceable and native core demonstrated with AI disabled;
+   self-improvement loop experience→capture→remember→retrieve→reason→
+   apply→evaluate→adapt→improve credited only on frozen, pre-registered,
+   held-out benchmarks (n≥20) beating fixed and sham by required margin.
+   Mandatory acceptance criteria are implemented in
+   `site/assets/native-intelligence.js`; pillar is complete only when all
+   pass. Current state: mechanism documented, real-record learning and
+   resolved-outcome improvement unverified, no AGI/ASI claim.
 
 ## Specialist disagreement (preserved)
 
@@ -98,3 +116,12 @@ ApexVoidX must close its loop with resolved predictions and cohort results.
 
 Revert the AVX-M45 commit on `improve/competitive-engine-2026-12-26`.
 Production main/gh-pages are untouched by this work.
+
+## Pristine Product Requirement
+
+No known critical defects, no superficial completion and no premature
+excellence claim. Holistic acceptance covers integrated functionality,
+security, reliability, recovery, offline use, data integrity,
+performance and UAT. Limitations are disclosed, not buried. Directives
+do not guarantee results; evidence decides. Current branch does not yet
+meet pristine/4.5 acceptance for the reasons listed under blockers.
