@@ -347,7 +347,7 @@
       return {
         results: [{
           title: "Intelligence verdict: " + entry.score + "/100 · " + entry.band,
-          summary: checkText + ". Filed to the local vault; mark the outcome when reality resolves it." + (entry.aciAction ? " ACI investigative action: " + entry.aciAction + " (advisory; Scanner records no counter-source/stance/raw-vs-independent split, so those ACI fields are honestly unknown (contested/raw/independent null, stance unknown, counter absent-unrecorded), never fabricated as checked or independently confirmed)." : ""),
+          summary: "Based on your selections. Sources not checked. " + checkText + ". Filed to the local vault; mark the outcome when reality resolves it." + (entry.aciAction ? " ACI investigative action: " + entry.aciAction + " (advisory; Scanner records no counter-source/stance/raw-vs-independent split, so those ACI fields are honestly unknown (contested/raw/independent null, stance unknown, counter absent-unrecorded), never fabricated as checked or independently confirmed)." : ""),
           date: new Date(entry.filedAt).toLocaleDateString("en-CA") + " · " + entry.subject,
           url: "intelligence/",
           linkLabel: "Open Oddity Intelligence"
