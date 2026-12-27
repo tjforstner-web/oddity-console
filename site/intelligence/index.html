@@ -35,6 +35,8 @@
   <script defer src="../assets/native-intelligence-ui.js"></script>
   <script defer src="../assets/native-store.js"></script>
   <script defer src="../assets/native-store-ui.js"></script>
+  <script defer src="../assets/stewardship.js"></script>
+  <script defer src="../assets/stewardship-ui.js"></script>
 </head>
 <body>
   <noscript><p class="noscript-note">ApexVoidX interactive tools require JavaScript. Published content and navigation links remain available.</p></noscript>
@@ -342,7 +344,11 @@
 <p class="ce-actions"><button type="button" class="button" id="native-store-save">Store investigation</button>
 <button type="button" class="button button-secondary" id="native-store-export">Export native store</button></p>
 <label for="native-search-input">Retrieve</label><input id="native-search-input" type="search" maxlength="120" placeholder="Search stored investigations">
-<pre id="native-store-output" role="status" aria-live="polite">No native investigations stored yet.</pre></section>
+<pre id="native-store-output" role="status" aria-live="polite">No native investigations stored yet.</pre>
+<h3>Stewardship safeguards (AVX-ASC-01)</h3>
+<p>Autonomy expands only with demonstrated reliability: verified backups with tested restore, corruption detection, self-criticism that can only downgrade, least-privilege authority, resource budgets, reversibility and incident fail-safe. Deploy, publish, spend and credentials can never be delegated.</p>
+<p class="ce-actions"><button type="button" class="button button-secondary" id="stewardship-check">Run backup + restore test</button></p>
+<pre id="stewardship-output" role="status" aria-live="polite">Stewardship check loading…</pre></section>
 <section class="intelligence-method" aria-labelledby="method-title">
       <h2 id="method-title">How to read this page</h2>
       <p>Published cards are loaded from <code>data/intelligence-signals.json</code>. Drafts and promotions are stored locally until you export the JSON and update the published file. Dates and status describe the note, not independent confirmation. On published signal cards, signal strength is an editorial attention rating and an evidence grade (when shown) is a 2–98 probability estimate. In the Verdict Vault, scores are evidence grades: probabilities, never certainties, and never recommendations.</p>

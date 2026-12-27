@@ -26,6 +26,14 @@ documented evidence, not independent corroboration.
 | LEARN-01 | Learning layers 1–5 measurable | aci/learning/resilience | aci/shared-learning tests | IN DEVELOPMENT | Layers documented; compounding unproven |
 | STRAT-01 | Catch-up vs Hermes/Letta/Perplexity/Elicit | STRATEGIC-INTELLIGENCE-DOCTRINE.md | avx-unified-master.test.js | IN DEVELOPMENT | Documented-at-best comparisons; no head-to-head run |
 
+| ASC-01 | Backup + tested restore, corruption detection | stewardship.js | stewardship.test.js | IMPLEMENTED — UNVERIFIED | Sandbox restore test; owner-approved restore; hashes tamper-evidence only |
+| ASC-02 | Self-criticism downgrade-only | stewardship.js selfCriticize | stewardship.test.js | IMPLEMENTED — UNVERIFIED | Leakage/stale/no-counter-search challenged; survival is not proof |
+| ASC-03 | Least-privilege, protected scopes undelegable | stewardship.js grantAuthority | stewardship.test.js | IMPLEMENTED — UNVERIFIED | Owner+readiness+expiry; local self-asserted records |
+| ASC-04 | Resource budgets, cost per verified result | stewardship.js assessResources | stewardship.test.js | IMPLEMENTED — UNVERIFIED | Zero-verified spend flagged |
+| ASC-05 | Reversibility: revoke, rollback snapshot | stewardship.js | stewardship.test.js | IMPLEMENTED — UNVERIFIED | Owner revocation; restore returns rollback |
+| ASC-06 | Incident fail-safe suspend/close discipline | stewardship.js declare/closeIncident | stewardship.test.js | IMPLEMENTED — UNVERIFIED | Close needs corrective action + recurrence test + owner |
+| ASC-07 | Stewardship acceptance, no self-VERIFIED | stewardship.js acceptanceGate | stewardship.test.js | BLOCKED | Independent auditor not secured; same-model caps at UNVERIFIED |
+
 Dependencies: cohort completion, prediction resolutions (2027), independent
 human labelling + reproduction, external anchoring decision, physical-device
 UAT, owner deploy decision. A status rises only with new evidence.
