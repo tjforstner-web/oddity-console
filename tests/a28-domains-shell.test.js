@@ -127,7 +127,9 @@ test("design assets preserved: existing CSS layered, shell CSS last, no scripts"
     assert.ok(at.every((i) => i > -1), `${name} css refs`);
     assert.deepStrictEqual(at, [...at].sort((a, b) => a - b), `${name} css order`);
     assert.ok(html.includes(`href="${prefix}favicon.svg"`), name);
-    assert.ok(html.includes(`src="${prefix}media/mark.svg"`), name);
+    // A45: 144px derivative of the same mark (displayed 44-48px);
+    // the 760px mark.svg stays for the SSR pages. See a45 test.
+    assert.ok(html.includes(`src="${prefix}media/mark-144.jpg"`), name);
     assert.doesNotMatch(html, /<script/, `${name} no scripts`);
     assert.doesNotMatch(html, / style="/, `${name} no inline styles`);
     assert.match(html, /script-src 'none'/, name);
