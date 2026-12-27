@@ -2,7 +2,43 @@
 /* Atomic-ish multi-key localStorage writes + full store inventory.
    localStorage has no transactions: snapshot every key, write with
    read-back verification, roll the whole snapshot back on any
-   failure. Rollback failure is reported, never hidden. */
+   failure. Rollback failure is reported, never hidden.
+
+   Cross-tab CAS + lease (Milestone A5). HONEST LIMITS: localStorage
+   offers no true atomic compare-and-swap and no lock primitive.
+   Each getItem/setItem is individually atomic, but the
+   check-then-write sequence is not: another tab (separate process)
+   can write between our final read and our setItem, and in that
+   race window the later setItem wins. Read-back verification
+   catches a rival write that lands after ours and before our
+   read-back (reported as a conflict, rival value preserved), but
+   a rival write that lands before ours is silently overwritten by
+   ours, and one that lands after our read-back is invisible until
+   the next read/CAS. The lease narrows the window cooperatively —
+   writers that honour it serialise in the common case — but lease
+   acquisition itself is check-then-write, so two tabs can both
+   observe an absent/expired lease and both believe they hold it
+   if their writes and read-backs interleave unfavourably. Lease
+   expiry uses each tab's wall clock; a lease is a cooperative
+   convention, not a security boundary: any same-origin script can
+   ignore, overwrite or delete it. Real mutual exclusion would need
+   the Web Locks API (navigator.locks, async, not universally
+   available); that is an integration decision, not implemented
+   here. CAS with an exact expected value compares the stored
+   string exactly (never via its hash) and revalidates that
+   expectation against the atomic-write snapshot — the last read
+   before writing — so a rival write landing between the initial
+   check and the snapshot refuses the write instead of being
+   overwritten; the remaining window is snapshot-read to setItem.
+   Hash-only CAS additionally accepts the (small) collision risk
+   of a 64-bit non-cryptographic hash. Storage read failures in
+   the CAS/lease APIs are returned as explicit read-failed
+   results (uncertain:true when a write may already have landed),
+   never thrown and never treated as "absent"; programming errors
+   (bad spec, non-finite now, ttlMs over the 1-hour cap) throw.
+   spec.now may be a finite number (a frozen instant, for tests)
+   or a clock function returning one, called afresh wherever the
+   current time is needed — notably leaseStillHeld after a write. */
 (function (root) {
   var KNOWN_STORES = [
     "oddity-intelligence-signals-v1", "oddity-intelligence-vault-v1",
@@ -19,6 +55,13 @@
     "apexvoidx-native-browsing-v2-lease"
   ];
   function atomicWrite(storage, writes) {
+    return atomicWriteGuarded(storage, writes, null);
+  }
+  /* snapshotGuard(snapshot), when given, runs after the snapshot
+     reads and before any write; throwing from it aborts the write
+     with nothing written and no rollback attempted. CAS uses it to
+     revalidate expectations at snapshot time. */
+  function atomicWriteGuarded(storage, writes, snapshotGuard) {
     if (!storage || typeof storage.getItem !== "function" ||
         typeof storage.setItem !== "function")
       throw new Error("storage with getItem/setItem required");
@@ -36,10 +79,16 @@
     var snapshot = writes.map(function (w) {
       var raw;
       try { raw = storage.getItem(w.key); }
-      catch (e) { throw new Error("atomic write aborted before any write: " +
-        "snapshot read failed for " + w.key + " (" + e.message + ")"); }
+      catch (e) {
+        var abort = new Error("atomic write aborted before any write: " +
+          "snapshot read failed for " + w.key + " (" + e.message + ")");
+        abort.snapshotReadFailedKey = w.key;
+        abort.snapshotReadError = e.message;
+        throw abort;
+      }
       return { key: w.key, raw: raw == null ? null : String(raw) };
     });
+    if (snapshotGuard) snapshotGuard(snapshot);
     try {
       writes.forEach(function (w) {
         if (w.value === null) {
@@ -91,8 +140,490 @@
     return { stores: stores, present: present, missing: missing, corrupt: corrupt,
       coverage: present.length + "/" + keys.length };
   }
-  var api = { VERSION: "atomic-store-v1-2026-12-27", KNOWN_STORES: KNOWN_STORES.slice(),
-    atomicWrite: atomicWrite, collectStores: collectStores };
+  function requireStorage(storage) {
+    if (!storage || typeof storage.getItem !== "function" ||
+        typeof storage.setItem !== "function")
+      throw new Error("storage with getItem/setItem required");
+  }
+  function normRaw(raw) { return raw == null ? null : String(raw); }
+  /* Two-lane 32-bit FNV over UTF-16 code units; deterministic across
+     tabs/engines. null (absent) hashes distinctly from "" (present). */
+  function valueHash(raw) {
+    if (raw == null) return "absent";
+    var s = String(raw), h1 = 0x811c9dc5, h2 = 0x811c9dc5, i, c;
+    for (i = 0; i < s.length; i++) {
+      c = s.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 0x01000193);
+      h2 = Math.imul(h2, 0x01000193) ^ c;
+    }
+    function hex(h) { return ("0000000" + (h >>> 0).toString(16)).slice(-8); }
+    return "fnv64:" + hex(h1) + hex(h2) + ":" + s.length;
+  }
+  function readRaw(storage, key) { return normRaw(storage.getItem(key)); }
+  /* A read failure is returned (ok:false, present/hash null =
+     unknown), never thrown and never disguised as an absent key. */
+  function readVersioned(storage, key) {
+    requireStorage(storage);
+    if (typeof key !== "string" || !key) throw new Error("key required");
+    var raw;
+    try { raw = readRaw(storage, key); }
+    catch (e) {
+      return { ok: false, key: key, value: null, present: null, hash: null,
+        error: e.message };
+    }
+    return { ok: true, key: key, value: raw, present: raw !== null,
+      hash: valueHash(raw) };
+  }
+  function checkCasSpec(spec) {
+    if (!spec || typeof spec.key !== "string" || !spec.key)
+      throw new Error("CAS write needs a key");
+    if (!Object.prototype.hasOwnProperty.call(spec, "value") ||
+        (spec.value !== null && typeof spec.value !== "string"))
+      throw new Error("CAS value must be string or null (delete): " + spec.key);
+    var hasExpected = Object.prototype.hasOwnProperty.call(spec, "expected");
+    var hasHash = Object.prototype.hasOwnProperty.call(spec, "expectedHash");
+    if (!hasExpected && !hasHash)
+      throw new Error("CAS write must state expected value or expectedHash " +
+        "(use atomicWrite for an unconditional write): " + spec.key);
+    if (hasExpected && spec.expected !== null && typeof spec.expected !== "string")
+      throw new Error("CAS expected must be string or null (absent): " + spec.key);
+    if (hasHash && typeof spec.expectedHash !== "string")
+      throw new Error("CAS expectedHash must be a string: " + spec.key);
+    if (hasExpected && hasHash && valueHash(spec.expected) !== spec.expectedHash)
+      throw new Error("CAS expected and expectedHash disagree: " + spec.key);
+    return { expectedHash: hasExpected ? valueHash(spec.expected) : spec.expectedHash,
+      hasExpected: hasExpected };
+  }
+  /* Exact expected values compare as strings, so a hash collision
+     can never satisfy them; only hash-only specs compare hashes. */
+  function expectationMet(prepared, actual) {
+    return prepared.hasExpected ? actual === prepared.spec.expected
+      : valueHash(actual) === prepared.expectedHash;
+  }
+  function prepareCas(spec) {
+    var checked = checkCasSpec(spec);
+    return { spec: spec, expectedHash: checked.expectedHash,
+      hasExpected: checked.hasExpected, actual: null };
+  }
+  function casConflict(spec, expectedHash, actualRaw, reason) {
+    return { ok: false, conflict: true, reason: reason || "stale-expected",
+      key: spec.key, expectedHash: expectedHash,
+      actualHash: valueHash(actualRaw), actualValue: actualRaw };
+  }
+  /* Compare-and-swap one key. Refuses (writes nothing) when the stored
+     value no longer matches the caller's expectation, returning an
+     explicit conflict result instead of silently clobbering a rival
+     tab's write. Programming errors throw; conflicts and storage
+     failures are returned. See header for the unavoidable race window. */
+  function compareAndSwap(storage, spec) {
+    requireStorage(storage);
+    var prepared = prepareCas(spec), expectedHash = prepared.expectedHash;
+    try { prepared.actual = readRaw(storage, spec.key); }
+    catch (e) {
+      return { ok: false, conflict: false, reason: "read-failed", key: spec.key,
+        expectedHash: expectedHash, error: e.message };
+    }
+    var actual = prepared.actual;
+    if (!expectationMet(prepared, actual))
+      return casConflict(spec, expectedHash, actual);
+    if (Object.prototype.hasOwnProperty.call(spec, "expected") &&
+        spec.expected === spec.value)
+      return { ok: true, conflict: false, noop: true, key: spec.key,
+        previousHash: expectedHash, hash: expectedHash, value: spec.value };
+    if (spec.value === null && typeof storage.removeItem !== "function")
+      return { ok: false, conflict: false, reason: "delete-unsupported",
+        key: spec.key, expectedHash: expectedHash };
+    try {
+      /* Revalidate at snapshot time: a rival write landing after the
+         check above but before the snapshot refuses here, unwritten. */
+      atomicWriteGuarded(storage, [{ key: spec.key, value: spec.value }],
+        function (snapshot) {
+          if (!expectationMet(prepared, snapshot[0].raw)) {
+            var abort = new Error("CAS expectation changed before write: " + spec.key);
+            abort.casConflicts = [casConflict(spec, expectedHash,
+              snapshot[0].raw, "concurrent-change")];
+            throw abort;
+          }
+        });
+    } catch (err) {
+      if (err.casConflicts) return err.casConflicts[0];
+      if (err.snapshotReadFailedKey)
+        return { ok: false, conflict: false, reason: "read-failed", key: spec.key,
+          expectedHash: expectedHash, error: err.snapshotReadError,
+          uncertain: false };
+      var nowRaw;
+      try { nowRaw = readRaw(storage, spec.key); }
+      catch (e) {
+        /* The write may have landed; do not fabricate a conflict
+           (or a success) from an assumed absent value. */
+        return { ok: false, conflict: false, reason: "read-failed", key: spec.key,
+          expectedHash: expectedHash, error: e.message,
+          writeError: err.message, uncertain: true };
+      }
+      if (nowRaw !== actual && nowRaw !== spec.value)
+        return casConflict(spec, expectedHash, nowRaw, "concurrent-change");
+      return { ok: false, conflict: false, reason: "write-failed",
+        key: spec.key, expectedHash: expectedHash, error: err.message };
+    }
+    return { ok: true, conflict: false, key: spec.key,
+      previousHash: expectedHash, hash: valueHash(spec.value), value: spec.value };
+  }
+  /* Multi-key CAS: every expectation is checked before any write; one
+     stale key refuses the whole batch (nothing written). */
+  function compareAndSwapAll(storage, specs) {
+    requireStorage(storage);
+    if (!Array.isArray(specs) || !specs.length)
+      throw new Error("at least one CAS write required");
+    var seen = Object.create(null), prepared = specs.map(function (spec) {
+      var p = prepareCas(spec);
+      if (seen[spec.key]) throw new Error("duplicate key in CAS write: " + spec.key);
+      seen[spec.key] = 1;
+      return p;
+    });
+    for (var i = 0; i < prepared.length; i++) {
+      try { prepared[i].actual = readRaw(storage, prepared[i].spec.key); }
+      catch (e) {
+        return { ok: false, conflict: false, reason: "read-failed",
+          key: prepared[i].spec.key, conflicts: [], error: e.message };
+      }
+    }
+    var conflicts = prepared.filter(function (p) {
+      return !expectationMet(p, p.actual);
+    }).map(function (p) { return casConflict(p.spec, p.expectedHash, p.actual); });
+    if (conflicts.length)
+      return { ok: false, conflict: true, reason: "stale-expected", conflicts: conflicts };
+    var writes = prepared.filter(function (p) {
+      return !(Object.prototype.hasOwnProperty.call(p.spec, "expected") &&
+        p.spec.expected === p.spec.value);
+    }).map(function (p) { return { key: p.spec.key, value: p.spec.value }; });
+    if (!writes.length)
+      return { ok: true, conflict: false, noop: true,
+        keys: specs.map(function (s) { return s.key; }) };
+    /* A delete in the batch needs removeItem, exactly as single CAS:
+       refuse before any write rather than letting atomicWrite turn
+       the delete into an empty-string write that then rolls back. */
+    var deletes = writes.filter(function (w) { return w.value === null; });
+    if (deletes.length && typeof storage.removeItem !== "function")
+      return { ok: false, conflict: false, reason: "delete-unsupported",
+        key: deletes[0].key,
+        keys: deletes.map(function (w) { return w.key; }), conflicts: [] };
+    try {
+      /* Revalidate every expectation at snapshot time (noop keys,
+         absent from the snapshot, are re-read); any change aborts
+         the whole batch before any write. */
+      atomicWriteGuarded(storage, writes, function (snapshot) {
+        var atSnapshot = Object.create(null), raced = [], readFailed = [];
+        snapshot.forEach(function (s) { atSnapshot[s.key] = s.raw; });
+        prepared.forEach(function (p) {
+          var at;
+          if (Object.prototype.hasOwnProperty.call(atSnapshot, p.spec.key))
+            at = atSnapshot[p.spec.key];
+          else {
+            try { at = readRaw(storage, p.spec.key); }
+            catch (e) { readFailed.push({ key: p.spec.key, error: e.message }); return; }
+          }
+          if (!expectationMet(p, at))
+            raced.push(casConflict(p.spec, p.expectedHash, at, "concurrent-change"));
+        });
+        if (readFailed.length || raced.length) {
+          var abort = new Error(readFailed.length
+            ? "CAS snapshot revalidation read failed for " +
+              readFailed.map(function (r) { return r.key; }).join(", ")
+            : "CAS expectation changed before write: " +
+              raced.map(function (r) { return r.key; }).join(", "));
+          abort.casConflicts = raced;
+          abort.casReadFailures = readFailed;
+          throw abort;
+        }
+      });
+    } catch (err) {
+      if (err.casReadFailures && err.casReadFailures.length)
+        return { ok: false, conflict: err.casConflicts.length > 0,
+          reason: "read-failed", conflicts: err.casConflicts,
+          readFailedKeys: err.casReadFailures.map(function (r) { return r.key; }),
+          error: err.casReadFailures[0].error, uncertain: false };
+      if (err.casConflicts)
+        return { ok: false, conflict: true, reason: "concurrent-change",
+          conflicts: err.casConflicts };
+      if (err.snapshotReadFailedKey)
+        return { ok: false, conflict: false, reason: "read-failed",
+          key: err.snapshotReadFailedKey, conflicts: [],
+          readFailedKeys: [err.snapshotReadFailedKey],
+          error: err.snapshotReadError, uncertain: false };
+      var raced = [], readFailed = [];
+      prepared.forEach(function (p) {
+        var cur;
+        try { cur = readRaw(storage, p.spec.key); }
+        catch (e) { readFailed.push({ key: p.spec.key, error: e.message }); return; }
+        if (cur !== p.actual && cur !== p.spec.value)
+          raced.push(casConflict(p.spec, p.expectedHash, cur, "concurrent-change"));
+      });
+      if (readFailed.length)
+        return { ok: false, conflict: raced.length > 0, reason: "read-failed",
+          conflicts: raced,
+          readFailedKeys: readFailed.map(function (r) { return r.key; }),
+          error: readFailed[0].error, writeError: err.message, uncertain: true };
+      return { ok: false, conflict: raced.length > 0,
+        reason: raced.length ? "concurrent-change" : "write-failed",
+        conflicts: raced, error: err.message };
+    }
+    /* Null-prototype: a "__proto__" key must be a real entry. */
+    var hashes = Object.create(null);
+    specs.forEach(function (s) { hashes[s.key] = valueHash(s.value); });
+    return { ok: true, conflict: false,
+      keys: specs.map(function (s) { return s.key; }), hashes: hashes };
+  }
+  /* Cooperative cross-tab lease stored at "<key>.lease" (or an explicit
+     leaseKey). Token, not owner label, is the identity. A corrupt lease
+     record is never silently overwritten or deleted. */
+  var leaseCounter = 0;
+  /* A cooperative write lease is seconds-to-minutes; the cap stops
+     an absurd ttlMs from locking a store effectively forever (and
+     keeps now + ttlMs finite for any sane now). */
+  var MAX_LEASE_TTL_MS = 3600000;
+  function resolveNow(spec) {
+    var now = spec && spec.now !== undefined
+      ? (typeof spec.now === "function" ? spec.now() : spec.now)
+      : Date.now();
+    if (typeof now !== "number" || !isFinite(now))
+      throw new Error("now must be a finite number " +
+        "(or a clock function returning one)");
+    return now;
+  }
+  function leaseExpiry(now, ttlMs) {
+    var expiresAt = now + ttlMs;
+    if (!isFinite(expiresAt))
+      throw new Error("lease expiry (now + ttlMs) must be finite");
+    return expiresAt;
+  }
+  function leaseReadFailed(existing, leaseKey) {
+    return { ok: false, conflict: false, reason: "read-failed",
+      leaseKey: leaseKey, error: existing.error };
+  }
+  function leaseKeyFor(key) {
+    if (typeof key !== "string" || !key) throw new Error("key required");
+    return key + ".lease";
+  }
+  function resolveLeaseKey(spec) {
+    if (spec && typeof spec.leaseKey === "string" && spec.leaseKey) return spec.leaseKey;
+    if (spec && typeof spec.key === "string" && spec.key) return leaseKeyFor(spec.key);
+    throw new Error("lease needs a key or leaseKey");
+  }
+  function parseLease(raw) {
+    if (raw === null) return { state: "absent", lease: null };
+    try {
+      var lease = JSON.parse(raw);
+      if (!lease || typeof lease.owner !== "string" || !lease.owner ||
+          typeof lease.token !== "string" || !lease.token ||
+          typeof lease.expiresAt !== "number" || !isFinite(lease.expiresAt) ||
+          (lease.acquiredAt !== undefined &&
+            (typeof lease.acquiredAt !== "number" || !isFinite(lease.acquiredAt))) ||
+          (lease.renewedAt !== undefined &&
+            (typeof lease.renewedAt !== "number" || !isFinite(lease.renewedAt))))
+        return { state: "corrupt", lease: null, raw: raw };
+      return { state: "present", lease: lease };
+    } catch (e) { return { state: "corrupt", lease: null, raw: raw }; }
+  }
+  function inspectLease(storage, spec) {
+    requireStorage(storage);
+    spec = spec || {};
+    var leaseKey = resolveLeaseKey(spec);
+    var now = resolveNow(spec), raw;
+    try { raw = readRaw(storage, leaseKey); }
+    catch (e) {
+      /* Unknown, not absent: callers must not overwrite on this. */
+      return { leaseKey: leaseKey, state: "read-failed", held: false,
+        lease: null, error: e.message };
+    }
+    var parsed = parseLease(raw);
+    if (parsed.state !== "present")
+      return { leaseKey: leaseKey, state: parsed.state, held: false, lease: null };
+    var expired = parsed.lease.expiresAt <= now;
+    return { leaseKey: leaseKey, state: expired ? "expired" : "held",
+      held: !expired, expired: expired, lease: parsed.lease };
+  }
+  function checkLeaseSpec(spec, needToken) {
+    if (!spec || typeof spec.owner !== "string" || !spec.owner)
+      throw new Error("lease needs an owner label");
+    if (needToken && (typeof spec.token !== "string" || !spec.token))
+      throw new Error("lease operation needs the holder token");
+    if (spec.ttlMs !== undefined &&
+        (typeof spec.ttlMs !== "number" || !isFinite(spec.ttlMs) || spec.ttlMs <= 0))
+      throw new Error("lease ttlMs must be a positive finite number");
+    if (spec.ttlMs !== undefined && spec.ttlMs > MAX_LEASE_TTL_MS)
+      throw new Error("lease ttlMs must not exceed " + MAX_LEASE_TTL_MS +
+        " ms (1 hour cap)");
+  }
+  /* Returns null when the record read back as ours, the parsed
+     rival/corrupt record on a race, or {readError} when the
+     post-write read itself failed (the lease may be ours). */
+  function writeLeaseRecord(storage, leaseKey, lease) {
+    storage.setItem(leaseKey, JSON.stringify(lease));
+    var raw;
+    try { raw = readRaw(storage, leaseKey); }
+    catch (e) { return { state: "read-failed", lease: null, readError: e.message }; }
+    var back = parseLease(raw);
+    return back.state === "present" && back.lease.token === lease.token
+      ? null : back;
+  }
+  function leaseWriteOutcome(raced, leaseKey, lease) {
+    if (!raced) return null;
+    if (raced.readError)
+      return { ok: false, conflict: false, reason: "read-failed",
+        leaseKey: leaseKey, lease: lease, uncertain: true, error: raced.readError };
+    return { ok: false, conflict: true, reason: "lease-race", leaseKey: leaseKey,
+      heldBy: raced.lease ? raced.lease.owner : null,
+      expiresAt: raced.lease ? raced.lease.expiresAt : null };
+  }
+  function acquireLease(storage, spec) {
+    requireStorage(storage);
+    checkLeaseSpec(spec, false);
+    if (spec.ttlMs === undefined) throw new Error("lease acquire needs ttlMs");
+    var leaseKey = resolveLeaseKey(spec);
+    var now = resolveNow(spec), expiresAt = leaseExpiry(now, spec.ttlMs);
+    var existing = inspectLease(storage, { leaseKey: leaseKey, now: now });
+    if (existing.state === "read-failed") return leaseReadFailed(existing, leaseKey);
+    if (existing.state === "corrupt")
+      return { ok: false, conflict: true, reason: "lease-corrupt", leaseKey: leaseKey };
+    if (existing.held && !(spec.token && existing.lease.token === spec.token))
+      return { ok: false, conflict: true, reason: "lease-held", leaseKey: leaseKey,
+        heldBy: existing.lease.owner, expiresAt: existing.lease.expiresAt };
+    var token = spec.token || (spec.owner + ":" + now.toString(36) + ":" +
+      (++leaseCounter).toString(36) + ":" +
+      Math.floor(Math.random() * 0xffffffff).toString(16));
+    var lease = { version: 1, owner: spec.owner, token: token,
+      acquiredAt: existing.held &&
+        typeof existing.lease.acquiredAt === "number"
+        ? existing.lease.acquiredAt : now,
+      expiresAt: expiresAt };
+    try {
+      var outcome = leaseWriteOutcome(
+        writeLeaseRecord(storage, leaseKey, lease), leaseKey, lease);
+      if (outcome) return outcome;
+    } catch (err) {
+      return { ok: false, conflict: false, reason: "write-failed",
+        leaseKey: leaseKey, error: err.message };
+    }
+    return { ok: true, conflict: false, leaseKey: leaseKey, lease: lease,
+      reacquired: !!existing.held,
+      tookOverExpired: existing.state === "expired",
+      previousOwner: existing.state === "expired" ? existing.lease.owner : null };
+  }
+  function renewLease(storage, spec) {
+    requireStorage(storage);
+    checkLeaseSpec(spec, true);
+    if (spec.ttlMs === undefined) throw new Error("lease renew needs ttlMs");
+    var leaseKey = resolveLeaseKey(spec);
+    var now = resolveNow(spec), expiresAt = leaseExpiry(now, spec.ttlMs);
+    var existing = inspectLease(storage, { leaseKey: leaseKey, now: now });
+    if (existing.state === "read-failed") return leaseReadFailed(existing, leaseKey);
+    if (existing.state === "corrupt")
+      return { ok: false, conflict: true, reason: "lease-corrupt", leaseKey: leaseKey };
+    if (existing.state === "absent")
+      return { ok: false, conflict: true, reason: "lease-lost", leaseKey: leaseKey };
+    if (existing.lease.token !== spec.token)
+      return { ok: false, conflict: true, reason: "lease-held", leaseKey: leaseKey,
+        heldBy: existing.lease.owner, expiresAt: existing.lease.expiresAt };
+    /* Still our record even if expired-but-not-taken-over: renewing is safe. */
+    var lease = { version: 1, owner: spec.owner, token: spec.token,
+      acquiredAt: typeof existing.lease.acquiredAt === "number"
+        ? existing.lease.acquiredAt : now,
+      renewedAt: now, expiresAt: expiresAt };
+    try {
+      var outcome = leaseWriteOutcome(
+        writeLeaseRecord(storage, leaseKey, lease), leaseKey, lease);
+      if (outcome) return outcome;
+    } catch (err) {
+      return { ok: false, conflict: false, reason: "write-failed",
+        leaseKey: leaseKey, error: err.message };
+    }
+    return { ok: true, conflict: false, leaseKey: leaseKey, lease: lease,
+      wasExpired: !!existing.expired };
+  }
+  function releaseLease(storage, spec) {
+    requireStorage(storage);
+    checkLeaseSpec(spec, true);
+    var leaseKey = resolveLeaseKey(spec);
+    var now = resolveNow(spec);
+    var existing = inspectLease(storage, { leaseKey: leaseKey, now: now });
+    if (existing.state === "read-failed") return leaseReadFailed(existing, leaseKey);
+    if (existing.state === "corrupt")
+      return { ok: false, conflict: true, reason: "lease-corrupt", leaseKey: leaseKey };
+    if (existing.state === "absent")
+      return { ok: true, conflict: false, released: false,
+        reason: "already-absent", leaseKey: leaseKey };
+    if (existing.lease.token !== spec.token)
+      return { ok: false, conflict: true, reason: "lease-held", leaseKey: leaseKey,
+        heldBy: existing.lease.owner, expiresAt: existing.lease.expiresAt };
+    if (typeof storage.removeItem !== "function")
+      return { ok: false, conflict: false, reason: "delete-unsupported",
+        leaseKey: leaseKey };
+    try { storage.removeItem(leaseKey); }
+    catch (err) {
+      return { ok: false, conflict: false, reason: "write-failed",
+        leaseKey: leaseKey, error: err.message };
+    }
+    var backRaw;
+    try { backRaw = readRaw(storage, leaseKey); }
+    catch (e) {
+      /* The delete may have landed; released is unknown, not false. */
+      return { ok: false, conflict: false, reason: "read-failed",
+        leaseKey: leaseKey, released: null, uncertain: true, error: e.message };
+    }
+    var back = parseLease(backRaw);
+    if (back.state === "present" && back.lease.token === spec.token)
+      return { ok: false, conflict: false, reason: "write-failed",
+        leaseKey: leaseKey, error: "lease still present after release" };
+    return { ok: true, conflict: false, released: true, leaseKey: leaseKey };
+  }
+  /* CAS guarded by a held, unexpired lease. Refuses without writing when
+     the lease is absent, expired, corrupt, or held under another token. */
+  function writeUnderLease(storage, spec) {
+    requireStorage(storage);
+    checkLeaseSpec(spec, true);
+    var leaseKey = resolveLeaseKey(spec);
+    var now = resolveNow(spec);
+    var existing = inspectLease(storage, { leaseKey: leaseKey, now: now });
+    if (existing.state === "read-failed") return leaseReadFailed(existing, leaseKey);
+    if (existing.state !== "held" || existing.lease.token !== spec.token)
+      return { ok: false, conflict: true, leaseKey: leaseKey,
+        reason: existing.state === "corrupt" ? "lease-corrupt"
+          : existing.state === "expired" && existing.lease.token === spec.token
+            ? "lease-expired" : "lease-not-held",
+        heldBy: existing.lease ? existing.lease.owner : null,
+        expiresAt: existing.lease ? existing.lease.expiresAt : null };
+    var result = compareAndSwap(storage, spec);
+    result.leaseKey = leaseKey;
+    result.leaseExpiresAt = existing.lease.expiresAt;
+    /* Fresh time, not the pre-write instant: a lease that expired
+       (or was taken over) during the write must not read as held.
+       A numeric spec.now is a caller-frozen instant and stays so;
+       a clock function / Date.now() is re-read here. A post-write
+       read/clock failure leaves leaseStillHeld null (unknown). */
+    try {
+      var after = inspectLease(storage,
+        { leaseKey: leaseKey, now: resolveNow(spec) });
+      if (after.state === "read-failed") {
+        result.leaseStillHeld = null;
+        result.leaseReadError = after.error;
+      } else {
+        result.leaseStillHeld = after.state === "held" &&
+          after.lease.token === spec.token;
+      }
+    } catch (e) {
+      result.leaseStillHeld = null;
+      result.leaseReadError = e.message;
+    }
+    return result;
+  }
+  var api = { VERSION: "atomic-store-v3-2026-12-27", KNOWN_STORES: KNOWN_STORES.slice(),
+    MAX_LEASE_TTL_MS: MAX_LEASE_TTL_MS,
+    atomicWrite: atomicWrite, collectStores: collectStores,
+    valueHash: valueHash, readVersioned: readVersioned,
+    compareAndSwap: compareAndSwap, compareAndSwapAll: compareAndSwapAll,
+    leaseKeyFor: leaseKeyFor, inspectLease: inspectLease,
+    acquireLease: acquireLease, renewLease: renewLease,
+    releaseLease: releaseLease, writeUnderLease: writeUnderLease };
   root.ApexAtomicStore = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
