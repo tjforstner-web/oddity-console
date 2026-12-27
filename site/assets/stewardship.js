@@ -157,6 +157,139 @@
     return { ok: problems.length === 0, problems: problems };
   }
 
+  /* 1b. Persisted backup file: export (download) + import-restore.
+     A backup exists outside this page ONLY once the owner downloads
+     the file and keeps it; creating/serializing one persists nothing.
+     Import is refused on corrupt JSON, wrong shape/version, secret-like
+     fields, tamper-evidence mismatch, unknown store names (when an
+     allowlist is given), or read-error placeholders. Overwrite requires
+     explicit owner approval and yields a rollback snapshot first. */
+  var MAX_BACKUP_FILE_CHARS = 16 * 1024 * 1024;
+  var BACKUP_FILE_KEYS = ["version", "createdAt", "manifest", "stores", "integrity"];
+
+  function backupFilename(createdAt) {
+    return "apexvoidx-stewardship-backup-" +
+      String(createdAt).replace(/[^0-9A-Za-z]+/g, "-").replace(/^-|-$/g, "") + ".json";
+  }
+  function serializeBackupFile(backup) {
+    var v = verifyBackup(backup);
+    if (!v.ok)
+      throw new Error("backup file refused, backup failed verification: " + v.problems.join("; "));
+    var t = testRestore(backup);
+    if (!t.ok)
+      throw new Error("backup file refused, restore test failed: " + t.problems.join("; "));
+    return { filename: backupFilename(backup.createdAt),
+      mimeType: "application/json",
+      content: JSON.stringify(backup, null, 2) + "\n",
+      createdAt: backup.createdAt, totalRecords: t.totalRecords,
+      storeNames: Object.keys(backup.stores).sort(),
+      persisted: false,
+      note: "not persisted until downloaded and kept by the owner" };
+  }
+  function exportBackupFile(stores, opts) {
+    // createBackup refuses secret-like fields and empty backups.
+    return serializeBackupFile(createBackup(stores, opts || {}));
+  }
+  function parseBackupFile(content) {
+    if (typeof content !== "string")
+      throw new Error("backup file refused: empty or not text");
+    if (content.length > MAX_BACKUP_FILE_CHARS)
+      throw new Error("backup file refused: exceeds " + MAX_BACKUP_FILE_CHARS + " character limit");
+    if (!text(content))
+      throw new Error("backup file refused: empty or not text");
+    var backup;
+    try { backup = JSON.parse(content); }
+    catch (e) { throw new Error("backup file refused: corrupt JSON (" + e.message + ")"); }
+    if (!backup || typeof backup !== "object" || Array.isArray(backup))
+      throw new Error("backup file refused: top level must be a backup object");
+    var keys = Object.keys(backup).sort();
+    var expect = BACKUP_FILE_KEYS.slice().sort();
+    if (canonical(keys) !== canonical(expect))
+      throw new Error("backup file refused: unexpected or missing fields (" +
+        keys.join(", ") + ")");
+    if (!backup.manifest || typeof backup.manifest !== "object" || Array.isArray(backup.manifest) ||
+        !backup.stores || typeof backup.stores !== "object" || Array.isArray(backup.stores))
+      throw new Error("backup file refused: manifest and stores must be objects");
+    var v = verifyBackup(backup); // version, hashes, counts, integrity, secret scan
+    if (!v.ok)
+      throw new Error("backup file refused: " + v.problems.join("; "));
+    var t = testRestore(backup);
+    if (!t.ok)
+      throw new Error("backup file refused, restore test failed: " + t.problems.join("; "));
+    return backup;
+  }
+  function checkRestorable(backup, opts) {
+    opts = opts || {};
+    var names = Object.keys(backup.stores).sort();
+    if (opts.allowedStoreNames != null) {
+      if (!Array.isArray(opts.allowedStoreNames) || !opts.allowedStoreNames.length)
+        throw new Error("allowedStoreNames must be a non-empty array when given");
+      var unknown = names.filter(function (n) {
+        return opts.allowedStoreNames.indexOf(n) < 0; });
+      if (unknown.length)
+        throw new Error("restore refused: unknown store name(s) not in allowlist: " +
+          unknown.join(", "));
+    }
+    names.forEach(function (n) {
+      var s = backup.stores[n];
+      if (s && typeof s === "object" && !Array.isArray(s) &&
+          Object.keys(s).length === 1 && "__readError" in s)
+        throw new Error("restore refused: store " + n +
+          " holds a read-error placeholder, not backed-up data");
+    });
+    return names;
+  }
+  function inspectBackupFile(content, opts) { // preview only; changes nothing
+    var backup = parseBackupFile(content);
+    var names = checkRestorable(backup, opts);
+    return { createdAt: backup.createdAt, version: backup.version,
+      stores: names.map(function (n) {
+        return { name: n, count: backup.manifest[n].count }; }),
+      totalRecords: names.reduce(function (a, n) { return a + backup.manifest[n].count; }, 0),
+      integrity: backup.integrity, verified: true,
+      note: "verified preview only; live state unchanged until owner confirms overwrite" };
+  }
+  function restoreWrites(restoredStores, opts) {
+    // Map restored stores to storage writes. A lone __corruptRaw wrapper
+    // restores its original raw bytes; anything else is JSON-encoded.
+    checkRestorable({ stores: restoredStores || {} }, opts);
+    return Object.keys(restoredStores || {}).sort().map(function (n) {
+      var s = restoredStores[n];
+      var raw = s && typeof s === "object" && !Array.isArray(s) &&
+        Object.keys(s).length === 1 && typeof s.__corruptRaw === "string";
+      var value = raw ? s.__corruptRaw : JSON.stringify(s);
+      if (typeof value !== "string")
+        throw new Error("restore refused: store " + n + " is not JSON-serializable");
+      return { key: n, value: value };
+    });
+  }
+  function restoreBackupFile(content, currentStores, opts) {
+    opts = opts || {};
+    if (opts.ownerApproved !== true)
+      throw new Error("restore-from-file requires explicit owner confirmation before overwrite");
+    var backup = parseBackupFile(content); // corrupt/tampered/secret refused here
+    checkRestorable(backup, opts);
+    var hasCurrent = currentStores && typeof currentStores === "object" &&
+      Object.keys(currentStores).length > 0;
+    var result;
+    try {
+      result = restoreBackup(backup, hasCurrent ? currentStores : null, opts);
+    } catch (e) {
+      // No rollback snapshot (e.g. secret-like fields in live stores)
+      // means no overwrite: fail safe, name the reason.
+      throw new Error("restore-from-file refused before overwrite: " + e.message);
+    }
+    return { restored: result.restored,
+      writes: restoreWrites(result.restored, opts),
+      rollbackSnapshot: result.rollbackSnapshot,
+      rollbackFile: result.rollbackSnapshot
+        ? serializeBackupFile(result.rollbackSnapshot) : null,
+      restoredAt: result.restoredAt, backupCreatedAt: backup.createdAt,
+      note: result.rollbackSnapshot
+        ? "rollback snapshot held in memory only until downloaded and kept"
+        : "no prior live stores existed, so no rollback snapshot" };
+  }
+
   /* 2. Self-criticism: can only downgrade, never raise confidence */
   function selfCriticize(assessment, opts) {
     assessment = assessment || {}; opts = opts || {};
@@ -359,12 +492,17 @@
       "Secret-field refusal is name-based; it cannot detect every secret.",
       "Authority records are local and self-asserted until externally anchored.",
       "Self-criticism downgrades only; surviving it is not proof of correctness.",
-      "Acceptance VERIFIED requires a genuinely independent auditor; identity here is self-asserted."
+      "Acceptance VERIFIED requires a genuinely independent auditor; identity here is self-asserted.",
+      "A backup file persists nothing until the owner downloads and keeps it; the page cannot confirm the file was saved."
     ]) });
 
   var api = { VERSION: VERSION, SPEC: SPEC, createBackup: createBackup,
     verifyBackup: verifyBackup, testRestore: testRestore,
     restoreBackup: restoreBackup, detectCorruption: detectCorruption,
+    exportBackupFile: exportBackupFile, serializeBackupFile: serializeBackupFile,
+    parseBackupFile: parseBackupFile, inspectBackupFile: inspectBackupFile,
+    restoreBackupFile: restoreBackupFile, restoreWrites: restoreWrites,
+    MAX_BACKUP_FILE_CHARS: MAX_BACKUP_FILE_CHARS,
     selfCriticize: selfCriticize, grantAuthority: grantAuthority,
     revokeAuthority: revokeAuthority, checkAuthority: checkAuthority,
     assessResources: assessResources, declareIncident: declareIncident,
