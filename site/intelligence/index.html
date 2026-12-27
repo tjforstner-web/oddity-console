@@ -35,6 +35,10 @@
   <script defer src="../assets/competitive-engine-ui.js"></script>
   <script defer src="../assets/prediction-ledger.js"></script>
   <script defer src="../assets/prediction-ledger-ui.js"></script>
+  <script defer src="../assets/core-schema.js"></script>
+  <script defer src="../assets/domain-adapters.js"></script>
+  <script defer src="../assets/platform-flow.js"></script>
+  <script defer src="../assets/platform-ui.js"></script>
   <script defer src="../assets/native-intelligence.js"></script>
   <script defer src="../assets/native-intelligence-ui.js"></script>
   <script defer src="../assets/native-store.js"></script>
@@ -357,6 +361,17 @@
 </div>
 <p class="ce-actions"><button type="button" class="button button-primary" id="pl-resolve">Record resolution</button></p>
 <pre id="pl-output" role="status" aria-live="polite">Prediction ledger loading…</pre></section>
+<section class="signal-group" id="platform" aria-labelledby="platform-title"><div class="signal-group-heading"><h2 id="platform-title">Platform feasibility — Vault, Ledger, review queue, honest metrics</h2></div>
+<p class="field-help">Working-platform feasibility, separate from proven native intelligence: one domain-agnostic core schema (claim / evidence / assessment / prediction / resolution / review) reused by non-crypto domain adapters (economics official-statistics, science measurement), flowing claim intake → evidence → Competitive Engine assessment → Vault save → prediction-ledger lock → human review queue → validated export bundle. Semi-automatic review: an agent may submit, only a human reviewer decides, never their own submission, and approval is not publication — nothing here publishes. Brier is null while resolved N=0 (no accuracy claim), carries a small-N caveat below resolved N=20, and is null with an INVALID LEDGER flag if the ledger fails verification; the cohort figure is recorded, not live-read. Rating remains 3.8/5; the 4.5 goal is not achieved. Synthetic fixtures, where present, are labelled in provenance, ledger subject/evidence and metrics, are excluded from real Brier/coverage, and are not real data.</p>
+<pre id="platform-panel" role="status" aria-live="polite">Platform panel loading…</pre>
+<div class="pl-grid">
+<label>Reviewer id (human) <input id="platform-reviewer" type="text" maxlength="80" placeholder="Your reviewer id"></label>
+<label>Review rationale <input id="platform-rationale" type="text" maxlength="500" placeholder="Why this decision?"></label>
+</div>
+<div id="platform-review-queue" aria-live="polite"></div>
+<p class="ce-actions"><button type="button" class="button button-secondary" id="platform-export">Export platform bundle JSON (vault + ledger + reviews)</button>
+<button type="button" class="button button-secondary" id="platform-refresh">Refresh platform panel</button></p>
+<p id="platform-note" class="signal-storage-note" role="status" aria-live="polite">Bundle export validates before download and stays unpublished.</p></section>
 <section class="signal-group" aria-labelledby="native-title"><div class="signal-group-heading"><h2 id="native-title">Pillar F — Native Intelligence &amp; Self-Improvement</h2></div>
 <p>Native reasoning, memory, investigation, learning, autonomy and knowledge integrity must work in owner and autonomous modes over shared memory, with AI optional. Self-improvement counts only against frozen, pre-registered, held-out benchmarks beating fixed and sham. No AGI claim; rating remains 3.8/5 until evidence supports reassessment.</p>
 <pre id="native-output" role="status" aria-live="polite">Native intelligence gate loading…</pre>
