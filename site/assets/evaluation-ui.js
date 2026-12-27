@@ -1,8 +1,16 @@
 "use strict";
-/* Milestone A20 panel + A22 writer: evaluation mechanisms on the
-   Intelligence page. Wires the B9 pre-registered learning-experiment
-   harness (learning-experiment.js) and the B10 three-role blind
-   pipeline (three-role.js) as a status display, and (A22) lets the
+/* Milestone A20 panel + A22 writer + A24 pipeline-store status:
+   evaluation mechanisms on the Intelligence page. Wires the B9
+   pre-registered learning-experiment harness
+   (learning-experiment.js) and the B10 three-role blind pipeline
+   (three-role.js) as a status display, (A24) derives the pipeline
+   status from the persisted B12 store (three-role-store.js) via its
+   non-mutating inspectPipeline probe — empty, corrupt, unreadable
+   and unavailable are distinct states, corrupt bytes are refused
+   whole and left untouched (loading this page writes nothing, not
+   even a quarantine copy), the same-model conditional cap is
+   derived from the validated actors, and no verdict is revealed or
+   claimed here — and (A22) lets the
    owner pre-register a learning experiment and record its results,
    persisting harness.serialize() to localStorage key
    apexvoidx-learning-experiment-store-v1 — the key this panel reads.
@@ -108,6 +116,119 @@
     return lines;
   }
 
+  /* A24: persisted-pipeline status, derived from the B12 store
+     itself through inspectPipeline — the non-mutating probe. This
+     panel never calls load/save/clear: loading the page writes
+     nothing, corrupt bytes are refused whole and left byte-for-byte
+     untouched (not quarantined, overwritten, repaired or deleted
+     here), and no verdict is revealed. Empty, corrupt, unreadable
+     and unavailable are distinct states and none is disguised as
+     another. The same-model cap is derived from the actors of the
+     store inspectPipeline validated whole, never from a stored
+     flag. */
+  function pipelineStoreLines(tr) {
+    var store = window.ApexThreeRoleStore;
+    if (!store || typeof store.inspectPipeline !== "function")
+      return ["Three-role pipeline store: unavailable — " +
+        "three-role-store.js is not loaded, so no persisted " +
+        "pipeline status is claimed (this is not an empty store)."];
+    var key = clean(store.KEY) || "apexvoidx-three-role-pipeline-v1";
+    var info;
+    try { info = store.inspectPipeline(localStorage); }
+    catch (e) {
+      return ["Three-role pipeline store: unavailable — the store " +
+        "probe refused (" + clean(e && e.message) + "), so no " +
+        "persisted pipeline status is claimed."];
+    }
+    if (!info || typeof info.status !== "string")
+      return ["Three-role pipeline store: unavailable — the store " +
+        "probe returned no status, so no persisted pipeline " +
+        "status is claimed."];
+    if (info.status === "empty")
+      return ["Three-role pipeline store: empty — no persisted " +
+        "pipeline in this browser (" + (info.presentEmpty
+          ? "key " + key + " is present but empty"
+          : "key " + key + " absent") + "), 0 of 3 stages sealed " +
+        "here and no verdict exists. Nothing was loaded or written."];
+    if (info.status === "read-failed")
+      return ["Three-role pipeline store: unreadable in this " +
+        "browser (" + clean(info.error) + "); the stored state is " +
+        "unknown — not empty, not corrupt — and no pipeline " +
+        "status is claimed. Nothing was written."];
+    if (info.status === "corrupt")
+      return ["Three-role pipeline store: a persisted pipeline " +
+        "exists but was REFUSED whole on validation (" +
+        clean(info.error) + "). The corrupt bytes are left " +
+        "untouched in place — not quarantined, overwritten, " +
+        "repaired or deleted by this panel — and no stage count, " +
+        "actor or verdict from them is trusted or shown. " +
+        "Resolving a corrupt store is an owner decision outside " +
+        "this panel."];
+    if (info.status !== "valid" || typeof info.serialized !== "string")
+      return ["Three-role pipeline store: unavailable — the store " +
+        "probe returned an unrecognised status (" +
+        clean(info.status) + "), so no persisted pipeline status " +
+        "is claimed."];
+    /* Validated whole by inspectPipeline (integrity hash, stage
+       seals, prefix and actor/stage agreement re-checked on
+       restore). Derive the display from that validated store, and
+       cross-check the stage count the probe reported. */
+    var env = null;
+    try { env = JSON.parse(info.serialized); } catch (e2) { env = null; }
+    var actors = env && env.actors, stages = env && env.stages;
+    var shapeOk = !!actors && !!stages && tr.ROLES.every(function (r) {
+      return actors[r] && typeof actors[r].id === "string" &&
+        typeof actors[r].modelFamily === "string";
+    });
+    var sealed = shapeOk
+      ? tr.ROLES.filter(function (r) { return !!stages[r]; }) : [];
+    if (!shapeOk || sealed.length !== info.sealedStages)
+      return ["Three-role pipeline store: REFUSED — the validated " +
+        "store could not be summarised consistently, so no stage " +
+        "count or actor status is claimed. Nothing was written."];
+    var awaiting = tr.ROLES.filter(function (r) { return !stages[r]; });
+    var families = tr.ROLES.map(function (r) {
+      return actors[r].modelFamily;
+    });
+    var distinctFamilies = families.filter(function (f, i) {
+      return families.indexOf(f) === i;
+    }).length;
+    var lines = [
+      "Three-role pipeline store: 1 persisted pipeline in this " +
+        "browser (key " + key + "), re-validated whole on load; " +
+        sealed.length + " of 3 stages sealed" +
+        (sealed.length ? " (" + sealed.join(", ") + ")" : "") +
+        (awaiting.length
+          ? ", awaiting " + awaiting.join(", ")
+          : ", all three seals present") + ".",
+      "- declared actors (caller-asserted, not proven): " +
+        tr.ROLES.map(function (r) {
+          return r + " " + clean(actors[r].id) + " (" +
+            clean(actors[r].modelFamily) + ")";
+        }).join(" · ") + "."
+    ];
+    if (distinctFamilies < 3)
+      lines.push("Same-model cap applies to this persisted " +
+        "pipeline: the declared roles share a model family (" +
+        distinctFamilies + " distinct of 3), so any agreement is " +
+        "one correlated opinion, capped conditional with " +
+        "independent: false — derived from the validated actors, " +
+        "never read from a stored flag.");
+    else
+      lines.push("Declared model families are distinct (3 of 3), " +
+        "so the same-model cap does not apply on declared " +
+        "identity; identity is caller-asserted and separate " +
+        "models or humans are not proven, so independence is " +
+        "not claimed.");
+    lines.push(awaiting.length
+      ? "Reveal requires all three seals; this panel reveals " +
+        "nothing and claims no verdict."
+      : "All three stages are sealed, but this panel performs " +
+        "no reveal and claims no verdict; a sealed pipeline is " +
+        "mechanism only, not evidence its verdict is correct.");
+    return lines;
+  }
+
   function pipelineLines() {
     var tr = window.ApexThreeRole;
     if (!tr || !Array.isArray(tr.ROLES))
@@ -124,7 +245,7 @@
         "disagreement forces ABSTAIN rather than a verdict.",
       "Actor and model identity are caller-asserted; separation of " +
         "declared identities is enforced, who really ran is not proven."
-    ];
+    ].concat(pipelineStoreLines(tr));
   }
 
   function render() {
