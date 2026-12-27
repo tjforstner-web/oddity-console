@@ -34,7 +34,7 @@
      is NOT guaranteed. */
 "use strict";
 
-var CACHE_VERSION = "a54-v1";
+var CACHE_VERSION = "b24-v1";
 var SHELL_CACHE = "apexvoidx-shell-" + CACHE_VERSION;
 var RUNTIME_CACHE = "apexvoidx-runtime-" + CACHE_VERSION;
 var CACHE_PREFIX = "apexvoidx-";
@@ -76,6 +76,7 @@ var PRECACHE = CORE_PAGES.concat([
   "assets/prediction-ledger-ui.js",
   "assets/prediction-ledger.js",
   "assets/resilience.js",
+  "assets/resolution-due-queue.js",
   "assets/runtime.js",
   "assets/stewardship-ui.js",
   "assets/stewardship.js",
