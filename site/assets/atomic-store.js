@@ -40,6 +40,25 @@
    or a clock function returning one, called afresh wherever the
    current time is needed — notably leaseStillHeld after a write. */
 (function (root) {
+  /* CE assessment store (Milestone A11): the main key and its first
+     quarantine key are static inventory. Numbered quarantine keys
+     (".corrupt.2" .. ".corrupt.100", the exact range
+     ce-assessment-store.js can create; ".corrupt.1" is never used)
+     are dynamic: listing all 99 slots would swamp coverage/missing
+     with slots that should normally not exist, so collectStores
+     discovers the ones actually present (gap-tolerant) and
+     backupAllowlist() names every legitimate one for restore. */
+  var CE_ASSESSMENTS_KEY = "apexvoidx-ce-assessments-v1";
+  var CE_QUARANTINE_RE =
+    /^apexvoidx-ce-assessments-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
+  function isCeQuarantineKey(name) {
+    return typeof name === "string" && CE_QUARANTINE_RE.test(name);
+  }
+  function ceQuarantineKeys() { // every key the CE store can quarantine to
+    var keys = [CE_ASSESSMENTS_KEY + ".corrupt"];
+    for (var n = 2; n <= 100; n++) keys.push(CE_ASSESSMENTS_KEY + ".corrupt." + n);
+    return keys;
+  }
   var KNOWN_STORES = [
     "oddity-intelligence-signals-v1", "oddity-intelligence-vault-v1",
     "oddity-learning-v1", "apexvoidx.aci.v1",
@@ -49,11 +68,28 @@
     "apexvoidx-pel-memory-v1", "apexvoidx-ime-memory-v1",
     "apexvoidx-acs-memory-v1", "apexvoidx-clr-ledger-v1",
     "apexvoidx-clr-pin-v1", "oddity-console-scanner-history-v1",
+    CE_ASSESSMENTS_KEY,
     "apexvoidx-prediction-ledger-v1.corrupt",
     "apexvoidx-prediction-resolutions-v1.corrupt",
     "apexvoidx-clr-ledger-v1-quarantine", "apexvoidx.aci.v1.corrupt-backup",
-    "apexvoidx-native-browsing-v2-lease"
+    "apexvoidx-native-browsing-v2-lease",
+    CE_ASSESSMENTS_KEY + ".corrupt"
   ];
+  /* Restore allowlist: static inventory plus every legitimate CE
+     quarantine key, including ones present only in the backup file
+     (e.g. created in another browser), not just locally. Keys the CE
+     store can never create (".corrupt.1", ".corrupt.101", ...) stay
+     refused as unknown. */
+  function backupAllowlist() {
+    var names = KNOWN_STORES.slice();
+    ceQuarantineKeys().forEach(function (k) {
+      if (names.indexOf(k) < 0) names.push(k);
+    });
+    return names;
+  }
+  function isKnownStoreName(name) {
+    return KNOWN_STORES.indexOf(name) >= 0 || isCeQuarantineKey(name);
+  }
   function atomicWrite(storage, writes) {
     return atomicWriteGuarded(storage, writes, null);
   }
@@ -125,20 +161,48 @@
     return { ok: true, keys: writes.map(function (w) { return w.key; }) };
   }
   function collectStores(storage, keys) {
+    /* Default inventory only: also discover numbered CE quarantine
+       keys actually present (probed across the full .2-.100 range,
+       so a gap left by a manual deletion cannot hide a later key).
+       An explicit keys list is respected exactly, no discovery.
+       Absent quarantine slots are not "missing stores"; discovered
+       ones extend the coverage denominator so coverage stays <= 1. */
+    var discover = !keys;
     keys = keys || KNOWN_STORES;
-    var stores = {}, present = [], missing = [], corrupt = [];
-    keys.forEach(function (k) {
+    var stores = {}, present = [], missing = [], corrupt = [], discovered = [];
+    function collectOne(k, isDiscoveredSlot) {
       var raw = null;
       try { raw = storage.getItem(k); }
       catch (e) { present.push(k); corrupt.push(k + " (read error: " + e.message + ")");
-        stores[k] = { __readError: e.message }; return; }
-      if (raw == null || raw === "") { missing.push(k); return; }
+        stores[k] = { __readError: e.message };
+        if (isDiscoveredSlot) discovered.push(k);
+        return; }
+      if (raw == null || raw === "") {
+        if (!isDiscoveredSlot) missing.push(k);
+        return;
+      }
       present.push(k);
+      if (isDiscoveredSlot) discovered.push(k);
+      /* CE quarantine holds bytes the CE store refused, preserved
+         byte-for-byte there; keep them byte-for-byte here too via
+         __corruptRaw, even when they happen to parse as JSON
+         (tampered schema/hash) — re-serializing parsed JSON would
+         silently rewrite the evidence (whitespace/key order). */
+      if (isCeQuarantineKey(k)) {
+        corrupt.push(k); stores[k] = { __corruptRaw: String(raw) }; return;
+      }
       try { stores[k] = JSON.parse(raw); }
       catch (e) { corrupt.push(k); stores[k] = { __corruptRaw: String(raw) }; }
-    });
+    }
+    keys.forEach(function (k) { collectOne(k, false); });
+    if (discover) {
+      ceQuarantineKeys().forEach(function (k) {
+        if (keys.indexOf(k) < 0) collectOne(k, true);
+      });
+    }
     return { stores: stores, present: present, missing: missing, corrupt: corrupt,
-      coverage: present.length + "/" + keys.length };
+      discoveredQuarantineKeys: discovered,
+      coverage: present.length + "/" + (keys.length + discovered.length) };
   }
   function requireStorage(storage) {
     if (!storage || typeof storage.getItem !== "function" ||
@@ -616,7 +680,10 @@
     }
     return result;
   }
-  var api = { VERSION: "atomic-store-v3-2026-12-27", KNOWN_STORES: KNOWN_STORES.slice(),
+  var api = { VERSION: "atomic-store-v4-2026-12-27", KNOWN_STORES: KNOWN_STORES.slice(),
+    CE_ASSESSMENTS_KEY: CE_ASSESSMENTS_KEY,
+    isCeQuarantineKey: isCeQuarantineKey, ceQuarantineKeys: ceQuarantineKeys,
+    backupAllowlist: backupAllowlist, isKnownStoreName: isKnownStoreName,
     MAX_LEASE_TTL_MS: MAX_LEASE_TTL_MS,
     atomicWrite: atomicWrite, collectStores: collectStores,
     valueHash: valueHash, readVersioned: readVersioned,

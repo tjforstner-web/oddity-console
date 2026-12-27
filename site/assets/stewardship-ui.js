@@ -24,6 +24,14 @@
     function unavailable() {
       return !window.ApexAtomicStore;
     }
+    /* Restore allowlist incl. numbered CE quarantine keys
+       (.corrupt.2-.100) that a backup may legitimately contain even
+       when absent locally; falls back to the static inventory. */
+    function allowedStoreNames() {
+      var a = window.ApexAtomicStore;
+      return typeof a.backupAllowlist === "function"
+        ? a.backupAllowlist() : a.KNOWN_STORES;
+    }
     function sayUnavailable() {
       out.textContent = "Stewardship unavailable: atomic-store module " +
         "failed to load — no backup, download, restore or coverage claimed. " +
@@ -108,7 +116,7 @@
         try {
           if (unavailable()) { sayUnavailable(); return; }
           var summary = window.ApexStewardship.inspectBackupFile(content,
-            { allowedStoreNames: window.ApexAtomicStore.KNOWN_STORES });
+            { allowedStoreNames: allowedStoreNames() });
           pendingContent = content; pendingSummary = summary;
           if (confirmBtn) confirmBtn.disabled = false;
           out.textContent = "Backup file internally consistent (preview only — live stores NOT changed): " +
@@ -171,7 +179,7 @@
         var current = window.ApexAtomicStore.collectStores(window.localStorage);
         result = window.ApexStewardship.restoreBackupFile(pendingContent,
           current.stores, { ownerApproved: true,
-            allowedStoreNames: window.ApexAtomicStore.KNOWN_STORES });
+            allowedStoreNames: allowedStoreNames() });
         /* Capture + enable the rollback download BEFORE the write, so a
            failed or partial overwrite still leaves a way back. */
         rollbackFile = result.rollbackFile;
