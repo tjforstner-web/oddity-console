@@ -118,7 +118,8 @@
 
   /* A24: persisted-pipeline status, derived from the B12 store
      itself through inspectPipeline — the non-mutating probe. This
-     panel never calls load/save/clear: loading the page writes
+     status path never calls load/save/clear (A33 save/clear are
+     explicit owner writer actions behind confirmation): loading writes
      nothing, corrupt bytes are refused whole and left byte-for-byte
      untouched (not quarantined, overwritten, repaired or deleted
      here), and no verdict is revealed. Empty, corrupt, unreadable
@@ -497,10 +498,58 @@
     return out;
   }
 
+  /* ---- A33 three-role pipeline writer ---- */
+  function savePipeline(serialized) {
+    var store = window.ApexThreeRoleStore;
+    if (!store || typeof store.savePipeline !== "function")
+      return { ok: false, message: "Refused: three-role-store.js " +
+        "is not loaded, so nothing was written." };
+    if (typeof serialized !== "string" || !serialized.trim())
+      return { ok: false, message: "Refused: paste a serialized " +
+        "pipeline first; nothing was written." };
+    try {
+      var r = store.savePipeline(localStorage, serialized.trim());
+      return { ok: true, result: r, message: "Pipeline saved to " +
+        clean(r.key) + " in this browser (" + r.sealedStages +
+        " of 3 stages sealed" + (r.noop ? ", already stored " +
+        "byte-identical" : "") + (r.replaced ? ", replaced the " +
+        "previous valid pipeline" : "") + "). " +
+        clean(r.disclosure) + " No verdict is claimed. " +
+        HONEST_TAIL };
+    } catch (e) {
+      return { ok: false, message: "Refused: " +
+        clean(e && e.message) + " Nothing from this attempt is " +
+        "claimed persisted; corrupt existing bytes, if any, were " +
+        "left untouched in place." };
+    }
+  }
+  function clearPipeline() {
+    var store = window.ApexThreeRoleStore;
+    if (!store || typeof store.clearPipeline !== "function")
+      return { ok: false, message: "Refused: three-role-store.js " +
+        "is not loaded, so nothing was removed." };
+    try {
+      var r = store.clearPipeline(localStorage,
+        { ownerConfirmed: true });
+      return { ok: true, result: r, message: r.cleared
+        ? "Persisted pipeline cleared from " + clean(r.key) +
+          (r.quarantineKey ? "; corrupt bytes were quarantined at " +
+            clean(r.quarantineKey) + " first" : "") +
+          ". Quarantine slots, if any, were preserved."
+        : "Nothing to clear: no pipeline stored under " +
+          clean(r.key) + ". Quarantine slots, if any, were preserved." };
+    } catch (e) {
+      return { ok: false, message: "Refused: " +
+        clean(e && e.message) };
+    }
+  }
+
   window.ApexEvaluationWriter = {
     STORE_KEY: STORE_KEY,
     registerExperiment: registerExperiment,
-    recordResults: recordResults
+    recordResults: recordResults,
+    savePipeline: savePipeline,
+    clearPipeline: clearPipeline
   };
 
   /* ---- owner form wiring (elements optional; absent = panel only) ---- */
@@ -595,7 +644,32 @@
     });
   }
 
-  function init() { render(); wireWriter(); }
+  function wirePipelineWriter() {
+    function out(m) {
+      var el = document.getElementById("evaluation-pipeline-output");
+      if (el) el.textContent = m;
+    }
+    var saveBtn = document.getElementById("evaluation-pipeline-save");
+    if (saveBtn) saveBtn.addEventListener("click", function () {
+      if (!confirmed("evaluation-pipeline-confirm"))
+        return out("Refused: tick the confirmation first — stages " +
+          "must have been sealed blind in order and identities " +
+          "declared honestly. Nothing was written.");
+      var el = document.getElementById("evaluation-pipeline-spec");
+      var r = savePipeline(el ? el.value : "");
+      out(r.message); render();
+    });
+    var clearBtn = document.getElementById("evaluation-pipeline-clear");
+    if (clearBtn) clearBtn.addEventListener("click", function () {
+      if (!confirmed("evaluation-pipeline-confirm"))
+        return out("Refused: tick the confirmation first — clearing " +
+          "is an explicit owner action. Nothing was removed.");
+      var r = clearPipeline();
+      out(r.message); render();
+    });
+  }
+
+  function init() { render(); wireWriter(); wirePipelineWriter(); }
   if (document.readyState === "loading")
     document.addEventListener("DOMContentLoaded", init);
   else init();

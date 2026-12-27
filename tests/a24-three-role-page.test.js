@@ -121,8 +121,13 @@ test("static wiring: three-role-store after three-role, before evaluation-ui, ex
   assert.match(ui, /ApexThreeRoleStore/);
   assert.match(ui, /inspectPipeline/,
     "status derives via the non-mutating probe");
-  assert.doesNotMatch(ui, /\.(loadPipeline|savePipeline|clearPipeline)\s*\(/,
-    "panel never loads/saves/clears the pipeline store");
+  assert.doesNotMatch(ui, /\.loadPipeline\s*\(/,
+    "panel status never loads (mutating probe) the pipeline store");
+  /* A33: save/clear exist only as explicit owner writer actions
+     behind the confirmation checkbox, never on page load. */
+  assert.match(ui, /evaluation-pipeline-confirm/);
+  assert.match(ui, /store\.savePipeline\(localStorage/);
+  assert.match(ui, /store\.clearPipeline\(localStorage,\s*\n?\s*\{ ownerConfirmed: true \}\)/);
   assert.doesNotMatch(ui, /innerHTML|outerHTML|document\.write/);
 });
 

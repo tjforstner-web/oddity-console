@@ -419,6 +419,16 @@
 <p class="ce-actions"><button type="button" class="button button-secondary" id="evaluation-results-button">Record results once</button></p>
 </div>
 <pre id="evaluation-writer-output" role="status" aria-live="polite">No registration or results recorded through this writer yet in this page view.</pre>
+<h3>Persist a three-role pipeline (owner)</h3>
+<p>Mechanism only. Paste a serialized Discoverer → Investigator → Verifier pipeline; it is validated whole (stage seals, prefix, actor agreement) before anything is written, saved with compare-and-swap, and corrupt existing bytes are refused untouched. Saving claims no verdict and no independence: actor/model identity is caller-asserted and same-model roles stay capped conditional. Rating remains 3.8/5.</p>
+<div class="signal-form">
+<label for="evaluation-pipeline-spec">Serialized three-role pipeline (JSON from pipeline serialize())</label>
+<textarea id="evaluation-pipeline-spec" rows="8" spellcheck="false" placeholder="Paste the serialized pipeline JSON"></textarea>
+<label><input type="checkbox" id="evaluation-pipeline-confirm"> I confirm this pipeline's stages were sealed blind in order and the declared actor/model identities are honest; saving it claims no verdict or independence.</label>
+<p class="ce-actions"><button type="button" class="button button-secondary" id="evaluation-pipeline-save">Save pipeline</button>
+<button type="button" class="button button-secondary" id="evaluation-pipeline-clear">Clear persisted pipeline</button></p>
+</div>
+<pre id="evaluation-pipeline-output" role="status" aria-live="polite">No pipeline saved or cleared through this writer yet in this page view.</pre>
 <h3>Human audit labelling packet (owner, in-memory only)</h3>
 <p>Mechanism only. Export draws a deterministic blind sample: labellers receive only the packet (claim + evidence passages/provenance, no system verdict, grade, identity or stance). The coordinator record holds system verdicts and must never be sent to labellers or the adjudicator. Labellers and the adjudicator must not use this panel — they receive only the packet/template elsewhere. This panel explicitly stores nothing (browser form restoration/extensions are outside its control) — copy the JSON out, then clear sensitive fields and anchor the hashes somewhere auditable before labels are collected. No labellers are secured, verified human, independent or blind by this panel; identities and attestations are caller-asserted, and same-model reviewers do not count as labellers. Kappa is computed pre-adjudication, the error rate covers decided cases only with abstentions separate, and no decided cases means the error rate is unknown, never zero. Rating remains 3.8/5.</p>
 <div class="signal-form">
