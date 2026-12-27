@@ -1,0 +1,22 @@
+/* A28 domain shell pages (/domains/, /domains/crypto/).
+   Layered after console.css / merged-preview.css / p0-identity.css;
+   existing design assets and palette are untouched:
+   black #000000, softened white #d4d0c6, gold #d9b56a, line #3a3224. */
+
+.domains-shell h1{font-family:Georgia,"Times New Roman",serif;font-weight:500;font-size:clamp(2rem,5vw,3rem);line-height:1.15;color:#d4d0c6;margin:.55rem 0 1rem;text-wrap:balance}
+.domains-breadcrumb{display:flex;flex-wrap:wrap;gap:.35rem .6rem;max-width:980px;margin:0 auto;padding:1.25rem 1.5rem 0;color:#9a958a;font-size:.9rem}
+.domains-breadcrumb a{display:inline-flex;align-items:center;min-height:44px;padding:.35rem .15rem}
+.domains-table-wrap{overflow-x:auto;max-width:100%;margin-top:1.5rem;border:1px solid #3a3224;border-radius:10px;background:#111009}
+.domains-table{border-collapse:collapse;width:100%;min-width:560px}
+.domains-table caption{text-align:left;padding:1rem 1rem .5rem;color:#d9b56a;font-size:.8rem;letter-spacing:2.4px;text-transform:uppercase}
+.domains-table th,.domains-table td{text-align:left;vertical-align:top;padding:.85rem 1rem;border-top:1px solid #3a3224;color:#d4d0c6;line-height:1.55;overflow-wrap:break-word}
+.domains-table thead th{border-top:0;color:#f2d38a;font-size:.85rem;letter-spacing:.08em;text-transform:uppercase}
+.domains-table tbody th{font-weight:600;color:#f6f1e6}
+.domains-table td a{display:inline-flex;align-items:center;min-height:44px;padding:.35rem .15rem;touch-action:manipulation}
+.domains-record-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:.75rem;margin:1.5rem 0 0;padding:0;list-style:none}
+.domains-record-list li{box-sizing:border-box;border:1px solid #3a3224;border-radius:10px;padding:1rem;background:#111009;color:#d4d0c6;line-height:1.55;overflow-wrap:break-word}
+.domains-record-list a{display:inline-flex;align-items:center;min-height:44px;padding:.35rem .15rem;touch-action:manipulation}
+.domains-footer{max-width:980px;margin:0 auto;padding:2rem 1.5rem 3rem;border-top:1px solid #3a3224;color:#9a958a;line-height:1.6}
+.domains-footer a{display:inline-flex;align-items:center;min-height:44px;padding:.35rem .15rem}
+@media(max-width:380px){.domains-breadcrumb,.domains-footer{padding-inline:1.1rem}}
+@media(forced-colors:active){.domains-table-wrap,.domains-record-list li{border:1px solid ButtonText}}

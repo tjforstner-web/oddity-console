@@ -69,7 +69,7 @@ test("nav is Intelligence/Vault/Scanner/System; dropdown wiring preserved", () =
   for (const label of ["System", "Record", "Lab"]) {
     assert.match(nav, new RegExp(`class="dd[^"]*"><button type="button" aria-expanded="false" aria-haspopup="true">${label}</button>`), label);
   }
-  for (const href of ["#discovery", "#investigation", "#ledger", "#self-score", "#domains",
+  for (const href of ["#discovery", "#investigation", "#ledger", "#self-score", "domains/",
                       "#merged-log", "#merged-story", "#merged-disclosure", "#merged-faq"]) {
     assert.ok(nav.includes(`href="${href}"`), href);
   }

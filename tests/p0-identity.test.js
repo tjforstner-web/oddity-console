@@ -37,7 +37,7 @@ test("primary nav: home is Intelligence/Vault (+Scanner/System controls), intel 
   const nav = navBlock(home);
   assert.match(nav, /id="scanner-nav-button"[^>]*>Scanner<\/button>/);
   assert.match(nav, /class="dd dd-system"><button[^>]*>System<\/button>/);
-  for (const href of ["#discovery", "#investigation", "#ledger", "#self-score", "#domains"]) {
+  for (const href of ["#discovery", "#investigation", "#ledger", "#self-score", "domains/"]) {
     assert.ok(nav.includes(`href="${href}"`), `System menu ${href}`);
   }
   assert.deepStrictEqual(primaryLabels(intel).map((l) => l.label), PRIMARY);
@@ -47,7 +47,7 @@ test("primary nav links resolve to real anchors", () => {
   const homeIds = ids(home), intelIds = ids(intel);
   for (const { href } of primaryLabels(home)) {
     if (href.startsWith("#")) assert.ok(homeIds.has(href.slice(1)), `home ${href}`);
-    else assert.strictEqual(href, "intelligence/", `home ${href}`);
+    else assert.ok(["intelligence/", "domains/"].includes(href), `home ${href}`);
   }
   for (const { href } of primaryLabels(intel)) {
     if (href.startsWith("#")) assert.ok(intelIds.has(href.slice(1)), `intel ${href}`);
@@ -295,8 +295,12 @@ test("preflight: root links directly to crypto record in one click", () => {
   const links = [...home.matchAll(/<a href="#merged-story">Crypto record →<\/a>/g)];
   assert.ok(links.length >= 2, "status strip + domains direct links");
   assert.ok(ids(home).has("merged-story"), "crypto record anchor exists on root");
-  // Record was not moved: no /domains/crypto/ duplicate competing source.
-  assert.ok(!fs.existsSync(path.join(root, "site/domains/crypto/index.html")));
+  // Record was not moved (A28): /domains/crypto/ is a shell linking one
+  // click back to this record, never a duplicate competing source.
+  const shell = fs.readFileSync(path.join(root, "site/domains/crypto/index.html"), "utf8");
+  assert.match(shell, /has not moved and is not duplicated here/);
+  assert.ok(shell.includes('href="../../#merged-story"'));
+  assert.ok(!shell.includes("ERnmvq4trQicjf7w8bBEWBbthBJwubFP5gShfAcepump"));
 });
 
 test("front door order: platform hero before main/status/crypto notice", () => {
@@ -310,14 +314,14 @@ test("front door order: platform hero before main/status/crypto notice", () => {
   assert.doesNotMatch(home.slice(0, main), /\$STILLCOMP has not launched|DoublePenny story/i);
 });
 
-test("Domains is an in-page anchor, never a /domains/ 404 route", () => {
-  assert.ok(home.includes('<a href="#domains">Domains</a>'));
+test("homepage Domains links to /domains/ shell; #domains section retained", () => {
+  // A28 shell exists, so the homepage nav links to it (not a 404); the
+  // in-page #domains section remains for disclosure/FAQ pointers.
+  assert.ok(home.includes('<a href="domains/">Domains</a>'));
   assert.ok(ids(home).has("domains"));
+  assert.ok(fs.existsSync(path.join(root, "site/domains/index.html")));
+  assert.ok(fs.existsSync(path.join(root, "site/domains/crypto/index.html")));
   assert.ok(intel.includes('<a href="../#domains">Domains</a>'));
-  for (const html of [home, intel]) {
-    assert.doesNotMatch(html, /href="(?:\.\.\/)?domains\//);
-  }
-  assert.ok(!fs.existsSync(path.join(root, "site/domains/index.html")));
 });
 
 test("root title/meta/OG lead domain-independent, not crypto record", () => {
