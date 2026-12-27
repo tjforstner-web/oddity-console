@@ -4,6 +4,9 @@ Status: prep only. No labellers secured yet; same-model reviewers do not count.
 Rating is never awarded by this protocol. Owner recruitment/anchoring
 checklist: `docs/independent-labelling-recruitment-anchoring-packet.md`
 (B14; templates unsent, nobody contacted, B6 still owner-blocked).
+Async runbook, ranked labeller routes and the burned practice/calibration
+set: `docs/independent-labelling-async-runbook-b17.md` (B17; prep only,
+no labellers secured or contacted, no spend authorized).
 
 ## Roles
 - Two independent human labellers, blind to system grade, arm, each other,
