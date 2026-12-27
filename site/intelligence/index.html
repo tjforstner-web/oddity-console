@@ -6,14 +6,16 @@
   <meta name="theme-color" content="#070705">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://hn.algolia.com https://api.openalex.org https://api.crossref.org https://earthquake.usgs.gov https://en.wikipedia.org https://api.dexscreener.com; object-src 'none'; base-uri 'self'; form-action 'none'">
   <meta name="robots" content="index,follow">
-  <meta name="description" content="ApexVoidX Oddity Intelligence Engine: grade claims, challenge evidence, collapse copied sources, abstain when insufficient, and keep score.">
+  <meta name="description" content="ApexVoidX Oddity Intelligence Engine: domain-independent intelligence, not a crypto project. Grade claims in any domain, challenge evidence, collapse copied sources, abstain when insufficient, and keep score.">
   <title>Oddity Intelligence (Beta) — Oddity Console</title>
   <link rel="canonical" href="https://tjforstner-web.github.io/oddity-console/intelligence/">
-  <meta property="og:type" content="website"><meta property="og:site_name" content="ApexVoidX"><meta property="og:locale" content="en_CA"><meta property="og:title" content="Oddity Intelligence Engine — ApexVoidX"><meta property="og:description" content="Grade claims, challenge evidence, collapse copied sources, abstain when insufficient, and keep score."><meta property="og:url" content="https://tjforstner-web.github.io/oddity-console/intelligence/"><meta property="og:image" content="https://tjforstner-web.github.io/oddity-console/cover-gem.jpg"><meta property="og:image:alt" content="ApexVoidX cover artwork">
+  <meta property="og:type" content="website"><meta property="og:site_name" content="ApexVoidX"><meta property="og:locale" content="en_CA"><meta property="og:title" content="Oddity Intelligence Engine — ApexVoidX"><meta property="og:description" content="Domain-independent intelligence. Grade claims in any domain, challenge evidence, collapse copied sources, abstain when insufficient, and keep score."><meta property="og:url" content="https://tjforstner-web.github.io/oddity-console/intelligence/"><meta property="og:image" content="https://tjforstner-web.github.io/oddity-console/cover-gem.jpg"><meta property="og:image:alt" content="ApexVoidX cover artwork">
   <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Oddity Intelligence Engine — ApexVoidX"><meta name="twitter:description" content="Evidence governs what it can claim. Grades are estimates, not verified truth."><meta name="twitter:image" content="https://tjforstner-web.github.io/oddity-console/cover-gem.jpg"><meta name="twitter:image:alt" content="ApexVoidX cover artwork">
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
   <link rel="stylesheet" href="../assets/console.css">
   <link rel="stylesheet" href="../assets/intelligence.css">
+  <script defer src="../assets/claim-id.js"></script>
+  <script defer src="../assets/atomic-store.js"></script>
   <script defer src="../assets/evidence-foundation.js"></script>
   <script defer src="../assets/learning.js"></script>
   <script defer src="../assets/aci.js"></script>
@@ -332,6 +334,16 @@
 <p class="ce-actions"><button type="button" class="button button-primary" id="pl-lock">Lock prediction</button>
 <button type="button" class="button button-secondary" id="pl-export">Export ledger JSON</button>
 <label class="button button-secondary" for="pl-import">Import ledger JSON</label><input id="pl-import" type="file" accept="application/json" hidden></p>
+<h3>Resolve a locked prediction (executed check only)</h3>
+<p class="field-help">Resolutions are append-only and stored separately; the locked record and its original probability never change. No executed check = unresolved, never scored. Pre-deadline resolution requires early-resolution evidence.</p>
+<div class="pl-grid">
+<label>Prediction ID to resolve <input id="pl-resolve-id" type="text" maxlength="80" placeholder="pred-2027-example"></label>
+<label>Outcome <select id="pl-resolve-outcome"><option value="">Select outcome</option><option value="1">True (1)</option><option value="0">False (0)</option></select></label>
+<label>Check source <input id="pl-resolve-source" type="text" maxlength="300" placeholder="Official source actually checked"></label>
+<label>Early-resolution evidence (only if before deadline) <input id="pl-resolve-early" type="text" maxlength="500" placeholder="Why this is already settled before deadline"></label>
+<label><input id="pl-resolve-executed" type="checkbox"> I executed this resolution check against the source of truth</label>
+</div>
+<p class="ce-actions"><button type="button" class="button button-primary" id="pl-resolve">Record resolution</button></p>
 <pre id="pl-output" role="status" aria-live="polite">Prediction ledger loading…</pre></section>
 <section class="signal-group" aria-labelledby="native-title"><div class="signal-group-heading"><h2 id="native-title">Pillar F — Native Intelligence &amp; Self-Improvement</h2></div>
 <p>Native reasoning, memory, investigation, learning, autonomy and knowledge integrity must work in owner and autonomous modes over shared memory, with AI optional. Self-improvement counts only against frozen, pre-registered, held-out benchmarks beating fixed and sham. No AGI claim; rating remains 3.8/5 until evidence supports reassessment.</p>

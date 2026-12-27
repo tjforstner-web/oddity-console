@@ -92,6 +92,8 @@
       (trustedPublishedSource === true || approval !== null);
     return {
       id: signal.id,
+      claimId: window.ApexClaimId ? (window.ApexClaimId.safeClaimId(signal.topic) ||
+        window.ApexClaimId.safeClaimId(signal.topic + " " + signal.observation)) : null,
       date: signal.date,
       category: signal.category,
       topic: signal.topic.trim(),
@@ -229,7 +231,13 @@
 
   function persistLocal(nextSignals) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextSignals));
+      var rawSignals = JSON.stringify(nextSignals);
+      if (window.ApexAtomicStore)
+        window.ApexAtomicStore.atomicWrite(localStorage,
+          [{ key: STORAGE_KEY, value: rawSignals }]);
+      else { localStorage.setItem(STORAGE_KEY, rawSignals);
+        if (localStorage.getItem(STORAGE_KEY) !== rawSignals)
+          throw new Error("signal save read-back mismatch"); }
       localSignals = nextSignals;
       render();
       return true;
@@ -306,6 +314,9 @@
     var tags = String(formData.get("tags") || "").split(",").map(function (tag) { return tag.trim(); }).filter(Boolean);
     var entry = {
       id: makeId(),
+      claimId: window.ApexClaimId ? (window.ApexClaimId.safeClaimId(
+        String(formData.get("topic"))) || window.ApexClaimId.safeClaimId(
+        String(formData.get("topic")) + " " + String(formData.get("observation")))) : null,
       date: new Date().toISOString().slice(0, 10),
       category: String(formData.get("category")),
       topic: String(formData.get("topic")).trim(),
@@ -1224,6 +1235,8 @@
       var record = converted.record;
       var entry = {
         id: makeId(),
+        claimId: window.ApexClaimId ? (window.ApexClaimId.safeClaimId(record.title) ||
+          window.ApexClaimId.safeClaimId(record.title + " " + record.body)) : null,
         date: new Date().toISOString().slice(0, 10),
         category: "signals",
         topic: record.title,
@@ -1395,10 +1408,15 @@
       if (!quarantined) {
         try {
           var exported = ledger.exportState().state;
-          localStorage.setItem(KEY, JSON.stringify(exported));
-          localStorage.setItem(PIN, JSON.stringify(
-            { length: exported.length, head: exported.head,
-              lessonsDigest: exported.lessonsDigest }));
+          var clrWrites = [
+            { key: KEY, value: JSON.stringify(exported) },
+            { key: PIN, value: JSON.stringify(
+              { length: exported.length, head: exported.head,
+                lessonsDigest: exported.lessonsDigest }) }];
+          if (window.ApexAtomicStore)
+            window.ApexAtomicStore.atomicWrite(localStorage, clrWrites);
+          else clrWrites.forEach(function (w) {
+            localStorage.setItem(w.key, w.value); });
         } catch (e) { /* storage full/blocked: panel still renders */ }
       }
       el.textContent = "";

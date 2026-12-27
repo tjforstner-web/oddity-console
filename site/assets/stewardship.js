@@ -57,6 +57,11 @@
     return (h2 >>> 0).toString(16).padStart(8, "0") + (h1 >>> 0).toString(16).padStart(8, "0");
   }
   function findSecretKeys(v, path, found) {
+    if (typeof v === "string") {
+      if (/(api[_\s-]?key|password|passwd|private[_\s-]?key|bearer\s+[A-Za-z0-9._-]{8,}|sk-[A-Za-z0-9]{16,})/i.test(v))
+        found.push(path || "(string value)");
+      return found;
+    }
     if (!v || typeof v !== "object") return found;
     Object.keys(v).forEach(function (k) {
       var p = path ? path + "." + k : k;

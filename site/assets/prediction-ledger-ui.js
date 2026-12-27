@@ -3,6 +3,7 @@
   var lockBtn = document.getElementById("pl-lock");
   if (!lockBtn || !window.ApexPredictionLedger || !window.ApexCompetitiveEngine) return;
   var KEY = "apexvoidx-prediction-ledger-v1";
+  var RES_KEY = "apexvoidx-prediction-resolutions-v1";
   var out = document.getElementById("pl-output");
   function load() {
     var raw = localStorage.getItem(KEY); if (!raw) return [];
@@ -11,16 +12,40 @@
     catch (e) { try{localStorage.setItem(KEY+".corrupt",raw);}catch(_){}
       throw new Error("prediction ledger corrupt — quarantined, refusing silent overwrite"); }
   }
-  function save(records) { localStorage.setItem(KEY, JSON.stringify(records)); }
+  function save(records) {
+    var raw = JSON.stringify(records);
+    if (window.ApexAtomicStore)
+      window.ApexAtomicStore.atomicWrite(localStorage, [{ key: KEY, value: raw }]);
+    else { localStorage.setItem(KEY, raw);
+      if (localStorage.getItem(KEY) !== raw) throw new Error("ledger save read-back mismatch"); }
+  }
+  function loadResolutions() {
+    var raw = localStorage.getItem(RES_KEY); if (!raw) return {};
+    try { var p = JSON.parse(raw);
+      if (!p || typeof p !== "object" || Array.isArray(p)) throw new Error("not object");
+      return p; }
+    catch (e) { try{localStorage.setItem(RES_KEY+".corrupt",raw);}catch(_){}
+      throw new Error("resolutions corrupt — quarantined, refusing silent overwrite"); }
+  }
+  function saveResolutions(res) {
+    var raw = JSON.stringify(res);
+    if (window.ApexAtomicStore)
+      window.ApexAtomicStore.atomicWrite(localStorage, [{ key: RES_KEY, value: raw }]);
+    else localStorage.setItem(RES_KEY, raw);
+  }
   function value(id) { var el = document.getElementById(id); return el ? el.value.trim() : ""; }
   function render(message) {
     var records = load();
     var v = window.ApexPredictionLedger.verifyLedger(records);
-    var score = window.ApexPredictionLedger.scoreResolved(records, {});
+    var resolutions = {}; var resError = null;
+    try { resolutions = loadResolutions(); } catch (e) { resError = e.message; }
+    var score = window.ApexPredictionLedger.scoreResolved(records, resolutions);
     out.textContent = [
       message || "Prediction ledger (local only; nothing is published).",
       "Locked records: " + records.length + " · verification: " + (v.ok ? "PASS" : "FAIL — " + v.errors.join("; ")),
       "Resolved scored: " + score.n + " · Brier: " + (score.engine ? score.engine.brier : "not yet available (N=0 is disclosed, never filled in)"),
+      "Unresolved: " + (score.unresolved.length ? score.unresolved.join(", ") : "none"),
+      resError ? "Resolutions unavailable: " + resError : "Resolutions are self-attested by the operator and bound to the locked record hash; they are not independent verification.",
       "Rating is not computed or awarded here. Frozen grader unchanged.",
       "Integrity note: hash chain is self-attested until the head hash is anchored externally (export and timestamp it); it is not tamper-proof against the operator."
     ].join("\n");
@@ -57,6 +82,7 @@
       var draft = {
         id: value("pl-id") || ("pred-" + Date.now().toString(36)),
         proposition: proposition,
+        claimId: window.ApexClaimId ? window.ApexClaimId.safeClaimId(proposition) : null,
         resolutionTest: value("pl-resolution"),
         sourceOfTruth: value("pl-source"),
         deadline: deadlineRaw ? new Date(deadlineRaw).toISOString() : "",
@@ -82,7 +108,8 @@
   var exportBtn = document.getElementById("pl-export");
   if (exportBtn) exportBtn.addEventListener("click", function () {
     var blob = new Blob([JSON.stringify({ version: window.ApexPredictionLedger.VERSION,
-      exportedAt: new Date().toISOString(), records: load() }, null, 2)], { type: "application/json" });
+      exportedAt: new Date().toISOString(), records: load(),
+      resolutions: loadResolutions() }, null, 2)], { type: "application/json" });
     var a = document.createElement("a");
     a.href = URL.createObjectURL(blob); a.download = "apexvoidx-prediction-ledger.json";
     document.body.appendChild(a); a.click(); a.remove();
@@ -104,6 +131,35 @@
         " existing locked record(s); imports must contain the full existing chain");
       save(records); render("Imported and verified " + records.length + " locked record(s).");
     }).catch(function (e) { out.textContent = "Import refused: " + e.message; });
+  });
+  var resolveBtn = document.getElementById("pl-resolve");
+  if (resolveBtn) resolveBtn.addEventListener("click", function () {
+    try {
+      var records = load();
+      var id = value("pl-resolve-id");
+      var target = records.filter(function (r) { return r.id === id; })[0];
+      if (!target) throw new Error("no locked prediction with that ID");
+      var outcomeRaw = value("pl-resolve-outcome");
+      if (outcomeRaw !== "0" && outcomeRaw !== "1")
+        throw new Error("select outcome True (1) or False (0)");
+      if (!document.getElementById("pl-resolve-executed").checked)
+        throw new Error("executed-check confirmation required; unchecked = unresolved");
+      var resolutions = loadResolutions();
+      if (Object.prototype.hasOwnProperty.call(resolutions, id))
+        throw new Error("resolution already recorded for " + id + " (append-only; never overwritten)");
+      resolutions[id] = { outcome: Number(outcomeRaw), executedCheck: true,
+        recordHash: target.hash, claimId: target.claimId || null,
+        resolvedAt: new Date().toISOString(),
+        checkSource: value("pl-resolve-source"),
+        earlyResolutionEvidence: value("pl-resolve-early") || undefined };
+      var check = window.ApexPredictionLedger.scoreResolved(records, resolutions);
+      var bad = check.unresolved.filter(function (u) {
+        return String(u).split(" ")[0] === id; });
+      if (bad.length) throw new Error("resolution refused: " + bad.join("; "));
+      saveResolutions(resolutions);
+      render("Resolution recorded for " + id + " (outcome " + outcomeRaw +
+        "). Locked record unchanged; scored N=" + check.n + ".");
+    } catch (e) { out.textContent = "Not resolved: " + e.message; }
   });
   render();
 })();

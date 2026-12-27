@@ -45,3 +45,22 @@ stores/no shared claim ID, CE assessment ephemeral, stewardship backup covers
 2 stores, ledger no in-product resolution UI, competing scores, hardcoded
 native-intelligence panel, cross-tab last-writer-wins, init fragility.
 Gate A CONDITIONAL FAIL, Gate B FAIL. Rating 3.8/5.
+
+## Integration-defects + brand pass (2026-12-27, branch only)
+Fixed: shared claim ID (`claim-id.js`, deterministic normalized-text
+linkage across signals/predictions; paraphrase matching NOT claimed);
+atomic multi-key writes with read-back + rollback (`atomic-store.js`,
+wired into CLR ledger+pin, prediction ledger/resolutions; vault+ACI
+mark path was already atomic in learning.js); prediction-ledger
+resolution UI (append-only resolutions store, executed-check gated,
+pre-deadline evidence required, locked record immutable); stewardship
+backup now covers all 21 known stores (incl. quarantine/corrupt/lease) with present/missing/corrupt
+named (was 2 stores).
+Brand/domain: homepage + intelligence metadata/hero/proof now state
+domain-independent intelligence, not a crypto project; crypto is one
+supported domain, not identity. History/disclosure/design/functionality
+preserved ($STILLCOMP notice, token disclosure, scanner crypto category).
+Remaining: ~11 siloed stores (claim ID links, does not unify), CE
+ephemeral, competing scores, cross-tab last-writer-wins, React #418,
+unanchored ledger, physical/live untested. Gate A CONDITIONAL FAIL,
+Gate B FAIL. Rating 3.8/5 frozen. Nothing deployed/published.

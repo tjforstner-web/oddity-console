@@ -5,6 +5,7 @@
    replace it for Brier. Rating is never computed or awarded here. */
 (function(root){
   var ce=(typeof module!=="undefined"&&module.exports)?require("./competitive-engine.js"):root.ApexCompetitiveEngine;
+  var claimIdMod=(typeof module!=="undefined"&&module.exports)?require("./claim-id.js"):root.ApexClaimId;
   function sha(s){if(!ce||!ce.sha256Hex)throw new Error("competitive-engine sha256 unavailable");return ce.sha256Hex(s);}
   function canonical(v,seen){
     if(v===null||typeof v==="string"||typeof v==="boolean")return JSON.stringify(v);
@@ -41,6 +42,8 @@
       opts.existingPropositions.indexOf(normalizeProposition(d.proposition))>=0)
       errors.push("duplicate proposition already locked (distinct predictions required for gates)");
     if(d.duplicateCheck!=="passed")errors.push("duplicateCheck must be 'passed'");
+    if(d.claimId!=null&&claimIdMod&&d.claimId!==claimIdMod.safeClaimId(d.proposition))
+      errors.push("claimId does not match proposition (linkage poisoning refused)");
     if(!Array.isArray(d.evidence)||!d.evidence.length)errors.push("at least one evidence passage with provenance is required");
     else d.evidence.forEach(function(ev,i){
       ["passage","source","url","retrievedAt","locator","passageSha256"].forEach(function(k){
@@ -112,6 +115,7 @@
       var res=(resolutions||{})[r.id];
       if(!res){unresolved.push(r.id);return;}
       if(res.executedCheck!==true){unresolved.push(r.id+" (no executed resolution check)");return;}
+      if(res.recordHash!==r.hash){unresolved.push(r.id+" (resolution not bound to locked record hash)");return;}
       if(isDate(res.resolvedAt)&&Date.parse(res.resolvedAt)>Date.now()&&
         !(opts.now&&Date.parse(res.resolvedAt)<=Date.parse(opts.now))){
         unresolved.push(r.id+" (resolution check is future-dated)");return;}
