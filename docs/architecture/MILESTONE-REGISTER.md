@@ -30,6 +30,9 @@ when Gate B evidence arrives.
 | A5 | Cross-tab compare-and-swap / lease for governed stores | Integrator | atomic-store (done) | Two-writer conflict test; no silent clobber | IMPLEMENTED — UNVERIFIED (263/263 suite; auditor defects fixed: exact expected-string compare, snapshot revalidation narrowing the race window to snapshot-read→setItem, batch delete guard without removeItem, read failures returned incl. post-write with uncertainty flags, finite now/now+ttl validation, 1-hour lease TTL cap, fresh-time leaseStillHeld, null-prototype hashes; CAS + lease in atomic-store only, not yet wired into governed stores; localStorage has no true atomic CAS — remaining race window documented in atomic-store header) |
 | A6 | Legacy React #418 routes: static replacement or documented acceptance | Architect | owner route decision | No console #418 on legacy routes, or owner-accepted | BLOCKED (owner decision) |
 | A7 | External ledger anchoring (timestamp proof) | Architect | owner method decision | Anchor verify test; backdating detectable | BLOCKED (owner decision) |
+| A9 | Void/tie resolution UI wired to A2 (citation re-derived, post-hoc refused before save, voided/tied shown, never inflates Brier N); ruleAuthorizes forbidding-rule fix | Ledger specialist | A2 | UI + ledger tests; forbidding rules refused | IMPLEMENTED — UNVERIFIED (integrated suite 297/297; browser visual check not run) |
+| A10 | Wire CAS/lease (A5) into governed stores (CE assessments, prediction ledger/resolutions) | Integrator | A5 | Two-writer conflict tests on real stores; no silent clobber | NOT STARTED |
+| A11 | CE assessment store in stewardship backup inventory + restore | Stewardship specialist | A3, A4 | Backup round-trip incl. CE store; suite green | NOT STARTED |
 | A8 | Physical-device UAT (phone/Chrome/Edge) | Owner + integrator | deploy/preview authorization | Owner-confirmed on real devices | BLOCKED (authorization) |
 
 ## Gate B — Native Intelligence & Learning
