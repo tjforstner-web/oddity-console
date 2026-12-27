@@ -246,3 +246,302 @@ test('writeUnderLease: valid lease + CAS writes; expired/foreign lease refuses',
   assert.deepEqual([expired.ok, expired.reason], [false, 'lease-expired']);
   assert.equal(mem[KEY], 'v2');
 });
+
+/* --- Auditor-defect regressions (A5 fix) --- */
+
+test('exact expected compares strings, not hashes (simulated collision)', () => {
+  const { mem, tabA } = twoTabs();
+  mem[KEY] = 'bbbx'; mem.k2 = 'dddx';
+  // Force same-length/same-final-char hashes to collide: a hash-only
+  // check would accept 'aaax' as matching the stored 'bbbx'.
+  const realImul = Math.imul;
+  Math.imul = () => 0;
+  try {
+    assert.equal(atomic.valueHash('aaax'), atomic.valueHash('bbbx'));
+    const single = atomic.compareAndSwap(tabA,
+      { key: KEY, expected: 'aaax', value: 'cccx' });
+    assert.deepEqual([single.ok, single.conflict, single.actualValue],
+      [false, true, 'bbbx']);
+    const batch = atomic.compareAndSwapAll(tabA, [
+      { key: KEY, expected: 'bbbx', value: 'cccx' },
+      { key: 'k2', expected: 'eeex', value: 'fffx' },
+    ]);
+    assert.equal(batch.ok, false);
+    assert.equal(batch.conflicts[0].key, 'k2');
+  } finally { Math.imul = realImul; }
+  assert.deepEqual([mem[KEY], mem.k2], ['bbbx', 'dddx'], 'nothing clobbered');
+});
+
+test('snapshot revalidation: rival landing after the check refuses, unwritten', () => {
+  const { mem, tabA } = twoTabs();
+  mem[KEY] = 'v1'; mem.k1 = 'a1'; mem.k2 = 'b1';
+  let sets = 0;
+  // Single CAS: rival lands between the initial check read and the
+  // atomic-write snapshot read.
+  let keyReads = 0;
+  const racySingle = {
+    getItem: k => {
+      const v = k in mem ? mem[k] : null;
+      if (k === KEY && ++keyReads === 1) mem[KEY] = 'rival';
+      return v;
+    },
+    setItem: (k, v) => { sets++; mem[k] = String(v); },
+    removeItem: k => { delete mem[k]; },
+  };
+  const single = atomic.compareAndSwap(racySingle,
+    { key: KEY, expected: 'v1', value: 'mine' });
+  assert.deepEqual([single.ok, single.conflict, single.reason, single.actualValue],
+    [false, true, 'concurrent-change', 'rival']);
+  assert.equal(mem[KEY], 'rival');
+  assert.equal(sets, 0, 'refused before any write');
+
+  // Batch: rival moves k2 after its initial read; whole batch refused.
+  let k2Reads = 0;
+  const racyBatch = {
+    getItem: k => {
+      const v = k in mem ? mem[k] : null;
+      if (k === 'k2' && ++k2Reads === 1) mem.k2 = 'b2-by-B';
+      return v;
+    },
+    setItem: (k, v) => { sets++; mem[k] = String(v); },
+    removeItem: k => { delete mem[k]; },
+  };
+  const batch = atomic.compareAndSwapAll(racyBatch, [
+    { key: 'k1', expected: 'a1', value: 'a2' },
+    { key: 'k2', expected: 'b1', value: 'b2-by-A' },
+  ]);
+  assert.deepEqual([batch.ok, batch.reason], [false, 'concurrent-change']);
+  assert.equal(batch.conflicts[0].key, 'k2');
+  assert.deepEqual([mem.k1, mem.k2], ['a1', 'b2-by-B']);
+  assert.equal(sets, 0, 'batch refused before any write');
+});
+
+test('batch delete without removeItem refuses before any write', () => {
+  const { mem, tabA } = twoTabs();
+  mem.k1 = 'a1'; mem.k2 = 'b1';
+  const noDelete = { getItem: tabA.getItem, setItem: tabA.setItem };
+  const refused = atomic.compareAndSwapAll(noDelete, [
+    { key: 'k1', expected: 'a1', value: 'a2' },
+    { key: 'k2', expected: 'b1', value: null },
+  ]);
+  assert.deepEqual([refused.ok, refused.conflict, refused.reason, refused.key],
+    [false, false, 'delete-unsupported', 'k2']);
+  assert.deepEqual([mem.k1, mem.k2], ['a1', 'b1'],
+    'nothing written, delete not turned into empty string');
+  // A noop delete (already absent) needs no removeItem.
+  const ok = atomic.compareAndSwapAll(noDelete, [
+    { key: 'k1', expected: 'a1', value: 'a2' },
+    { key: 'missing', expected: null, value: null },
+  ]);
+  assert.equal(ok.ok, true);
+  assert.equal(mem.k1, 'a2');
+});
+
+test('batch hashes: __proto__ is a real entry on a null-prototype object', () => {
+  const { mem, tabA } = twoTabs();
+  const r = atomic.compareAndSwapAll(tabA, [
+    { key: '__proto__', expected: null, value: 'p1' },
+    { key: 'constructor', expected: null, value: 'c1' },
+  ]);
+  assert.equal(r.ok, true);
+  assert.equal(Object.getPrototypeOf(r.hashes), null);
+  assert.equal(Object.prototype.hasOwnProperty.call(r.hashes, '__proto__'), true);
+  assert.equal(r.hashes['__proto__'], atomic.valueHash('p1'));
+  assert.equal(r.hashes.constructor, atomic.valueHash('c1'));
+  assert.ok(JSON.stringify(r.hashes).includes('"__proto__"'));
+  assert.deepEqual([mem['__proto__'], mem.constructor], ['p1', 'c1']);
+});
+
+test('finite now and TTL cap: invalid clocks/ttls throw, nothing written', () => {
+  const { mem, tabA } = twoTabs();
+  const t0 = 4_000_000;
+  for (const badNow of [NaN, Infinity, -Infinity, 'now', () => NaN, () => Infinity]) {
+    assert.throws(() => atomic.acquireLease(tabA,
+      { key: KEY, owner: 'tab-A', ttlMs: 1000, now: badNow }), /finite/);
+    assert.throws(() => atomic.inspectLease(tabA, { key: KEY, now: badNow }), /finite/);
+    assert.throws(() => atomic.releaseLease(tabA,
+      { key: KEY, owner: 'tab-A', token: 'x', now: badNow }), /finite/);
+    assert.throws(() => atomic.writeUnderLease(tabA,
+      { key: KEY, owner: 'tab-A', token: 'x', expected: null, value: 'v', now: badNow }),
+      /finite/);
+  }
+  assert.deepEqual(Object.keys(mem), [], 'invalid now wrote no lease');
+  assert.throws(() => atomic.acquireLease(tabA,
+    { key: KEY, owner: 'tab-A', ttlMs: Infinity, now: t0 }), /positive finite/);
+  assert.throws(() => atomic.acquireLease(tabA,
+    { key: KEY, owner: 'tab-A', ttlMs: atomic.MAX_LEASE_TTL_MS + 1, now: t0 }), /cap/);
+  assert.throws(() => atomic.renewLease(tabA,
+    { key: KEY, owner: 'tab-A', token: 'x', ttlMs: Number.MAX_SAFE_INTEGER, now: t0 }),
+    /cap/);
+  const atCap = atomic.acquireLease(tabA,
+    { key: KEY, owner: 'tab-A', ttlMs: atomic.MAX_LEASE_TTL_MS, now: t0 });
+  assert.equal(atCap.ok, true);
+  assert.equal(atCap.lease.expiresAt, t0 + atomic.MAX_LEASE_TTL_MS);
+  assert.ok(isFinite(atCap.lease.expiresAt));
+  // A clock function is accepted and read for the current instant.
+  assert.equal(atomic.inspectLease(tabA, { key: KEY, now: () => t0 + 1 }).held, true);
+});
+
+test('storage read failures are returned, not thrown, and never read as absent', () => {
+  const { mem, tabA } = twoTabs();
+  mem[KEY] = 'v1'; mem.k1 = 'a1';
+  const dead = {
+    getItem: () => { throw new Error('read boom'); },
+    setItem: () => { throw new Error('must not write'); },
+    removeItem: () => { throw new Error('must not delete'); },
+  };
+  const rv = atomic.readVersioned(dead, KEY);
+  assert.deepEqual([rv.ok, rv.present, rv.hash], [false, null, null]);
+  assert.match(rv.error, /read boom/);
+
+  const single = atomic.compareAndSwap(dead, { key: KEY, expected: 'v1', value: 'v2' });
+  assert.deepEqual([single.ok, single.conflict, single.reason],
+    [false, false, 'read-failed']);
+  const batch = atomic.compareAndSwapAll(dead, [
+    { key: 'k1', expected: 'a1', value: 'a2' },
+    { key: KEY, expected: 'v1', value: 'v2' },
+  ]);
+  assert.deepEqual([batch.ok, batch.reason, batch.key], [false, 'read-failed', 'k1']);
+
+  assert.equal(atomic.inspectLease(dead, { key: KEY }).state, 'read-failed');
+  for (const r of [
+    atomic.acquireLease(dead, { key: KEY, owner: 'tab-A', ttlMs: 1000 }),
+    atomic.renewLease(dead, { key: KEY, owner: 'tab-A', token: 'x', ttlMs: 1000 }),
+    atomic.releaseLease(dead, { key: KEY, owner: 'tab-A', token: 'x' }),
+    atomic.writeUnderLease(dead,
+      { key: KEY, owner: 'tab-A', token: 'x', expected: 'v1', value: 'v2' }),
+  ]) assert.deepEqual([r.ok, r.reason], [false, 'read-failed']);
+  assert.deepEqual([mem[KEY], mem.k1], ['v1', 'a1'], 'nothing written or deleted');
+});
+
+test('post-write read failures return read-failed with uncertainty, not a verdict', () => {
+  const { mem, tabA } = twoTabs();
+  const t0 = 5_000_000;
+  // Acquire: lease write lands, read-back read throws.
+  let failReads = false;
+  const flaky = {
+    getItem: k => { if (failReads) throw new Error('read boom'); return tabA.getItem(k); },
+    setItem: (k, v) => { tabA.setItem(k, v); failReads = true; },
+    removeItem: tabA.removeItem,
+  };
+  const acq = atomic.acquireLease(flaky, { key: KEY, owner: 'tab-A', ttlMs: 1000, now: t0 });
+  assert.deepEqual([acq.ok, acq.reason, acq.uncertain], [false, 'read-failed', true]);
+  assert.ok(acq.lease.token, 'token returned so the caller can release/retry');
+  assert.equal(JSON.parse(mem[KEY + '.lease']).token, acq.lease.token);
+
+  // Release: delete lands, verification read throws.
+  failReads = false;
+  const flakyRelease = {
+    getItem: k => { if (failReads) throw new Error('read boom'); return tabA.getItem(k); },
+    setItem: tabA.setItem,
+    removeItem: k => { tabA.removeItem(k); failReads = true; },
+  };
+  const rel = atomic.releaseLease(flakyRelease,
+    { key: KEY, owner: 'tab-A', token: acq.lease.token, now: t0 + 1 });
+  assert.deepEqual([rel.ok, rel.reason, rel.released, rel.uncertain],
+    [false, 'read-failed', null, true]);
+  assert.equal(mem[KEY + '.lease'], undefined, 'delete did land');
+
+  // CAS: write lands, read-back + rollback + verification reads throw.
+  // Must not fabricate a concurrent-change conflict from assumed null.
+  mem[KEY] = 'v1';
+  let reads = 0;
+  const dying = {
+    getItem: k => { if (++reads > 2) throw new Error('read boom'); return tabA.getItem(k); },
+    setItem: tabA.setItem, removeItem: tabA.removeItem,
+  };
+  const cas = atomic.compareAndSwap(dying, { key: KEY, expected: 'v1', value: 'v2' });
+  assert.deepEqual([cas.ok, cas.conflict, cas.reason, cas.uncertain],
+    [false, false, 'read-failed', true]);
+  assert.match(cas.writeError, /atomic write failed/);
+});
+
+test('batch snapshot revalidation read failure refuses before any write', () => {
+  const { mem, tabA } = twoTabs();
+  mem.k1 = 'a1'; mem.k2 = 'b1';
+  // k2 is a noop spec: its guard re-read (2nd read of k2) throws.
+  let k2Reads = 0, sets = 0;
+  const flaky = {
+    getItem: k => {
+      if (k === 'k2' && ++k2Reads > 1) throw new Error('read boom');
+      return tabA.getItem(k);
+    },
+    setItem: (k, v) => { sets++; tabA.setItem(k, v); },
+    removeItem: tabA.removeItem,
+  };
+  const r = atomic.compareAndSwapAll(flaky, [
+    { key: 'k1', expected: 'a1', value: 'a2' },
+    { key: 'k2', expected: 'b1', value: 'b1' },
+  ]);
+  assert.deepEqual([r.ok, r.reason, r.uncertain], [false, 'read-failed', false]);
+  assert.deepEqual(r.readFailedKeys, ['k2']);
+  assert.deepEqual([mem.k1, sets], ['a1', 0], 'nothing written');
+});
+
+test('leaseStillHeld uses fresh time: expiry during the write reads as not held', () => {
+  const { mem, tabA } = twoTabs();
+  mem[KEY] = 'v1';
+  const t0 = 6_000_000;
+  let clock = t0;
+  const a = atomic.acquireLease(tabA,
+    { key: KEY, owner: 'tab-A', ttlMs: 1000, now: () => clock });
+  assert.equal(a.ok, true);
+  // The write itself takes until after expiry (clock advances in setItem).
+  const slow = {
+    getItem: tabA.getItem, removeItem: tabA.removeItem,
+    setItem: (k, v) => { tabA.setItem(k, v); if (k === KEY) clock = t0 + 2000; },
+  };
+  const r = atomic.writeUnderLease(slow, { key: KEY, owner: 'tab-A',
+    token: a.lease.token, expected: 'v1', value: 'v2', now: () => clock });
+  assert.equal(r.ok, true, 'write landed');
+  assert.equal(r.leaseStillHeld, false, 'not held at fresh post-write time');
+  assert.equal(mem[KEY], 'v2');
+});
+
+test('leaseStillHeld is null (unknown) when the post-write lease read fails', () => {
+  const { mem, tabA } = twoTabs();
+  mem[KEY] = 'v1';
+  const t0 = 7_000_000;
+  const a = atomic.acquireLease(tabA, { key: KEY, owner: 'tab-A', ttlMs: 5000, now: t0 });
+  let written = false;
+  const flaky = {
+    getItem: k => {
+      if (written && k === KEY + '.lease') throw new Error('read boom');
+      return tabA.getItem(k);
+    },
+    setItem: (k, v) => { tabA.setItem(k, v); if (k === KEY) written = true; },
+    removeItem: tabA.removeItem,
+  };
+  const r = atomic.writeUnderLease(flaky, { key: KEY, owner: 'tab-A',
+    token: a.lease.token, expected: 'v1', value: 'v2', now: t0 + 1 });
+  assert.equal(r.ok, true);
+  assert.equal(r.leaseStillHeld, null);
+  assert.match(r.leaseReadError, /read boom/);
+});
+
+test('snapshot read failure returns read-failed, certain nothing was written', () => {
+  const { mem, tabA } = twoTabs();
+  mem[KEY] = 'v1'; mem.k1 = 'a1';
+  // First read of each key (the CAS check) succeeds; the snapshot
+  // re-read inside atomicWrite throws.
+  const seen = Object.create(null);
+  let sets = 0;
+  const flaky = {
+    getItem: k => {
+      if (seen[k]) throw new Error('read boom');
+      seen[k] = 1;
+      return tabA.getItem(k);
+    },
+    setItem: (k, v) => { sets++; tabA.setItem(k, v); },
+    removeItem: tabA.removeItem,
+  };
+  const single = atomic.compareAndSwap(flaky, { key: KEY, expected: 'v1', value: 'v2' });
+  assert.deepEqual([single.ok, single.reason, single.uncertain],
+    [false, 'read-failed', false]);
+  const batch = atomic.compareAndSwapAll(flaky, [
+    { key: 'k1', expected: 'a1', value: 'a2' },
+  ]);
+  assert.deepEqual([batch.ok, batch.reason, batch.uncertain, batch.key],
+    [false, 'read-failed', false, 'k1']);
+  assert.deepEqual([mem[KEY], mem.k1, sets], ['v1', 'a1', 0]);
+});
