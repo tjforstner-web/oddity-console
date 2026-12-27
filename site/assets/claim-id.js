@@ -32,8 +32,14 @@
    "legacy-v1" or "mismatch" so stores can accept-and-disclose a
    legacy ID in existing records while refusing it for new writes.
    A legacy ID carries the v1 collision risk: distinct claims may
-   already share it, and that cannot be undone retroactively. */
+   already share it, and that cannot be undone retroactively.
+   Grandfathering is era-bound by A13_CUTOFF_AT: a legacy ID (or a
+   pair distinct only under pre-v2 duplicate rules) is honoured
+   only in records dated before the cutoff; records dated at/after
+   it must satisfy the v2 rules, so a post-cutoff record cannot
+   borrow legacy treatment by carrying a legacy ID. */
 (function (root) {
+  var A13_CUTOFF_AT = "2026-12-27T00:00:00.000Z";
   /* v1 normalization, preserved byte-for-byte for legacy ID
      recognition only. Do not use for new IDs. */
   function legacyNormalizeClaimText(t) {
@@ -56,51 +62,89 @@
       .replace(/[₀₁₂₃₄₅₆₇₈₉₋]+/g, function (m) {
         return "_" + m.split("").map(function (c) { return SUB[c]; }).join(""); })
       .normalize("NFKC").toLowerCase()
+      /* Arabic-Indic / Eastern Arabic digits and the Arabic decimal
+         (٫), thousands (٬) and percent (٪) signs are the same
+         numbers as their ASCII spellings: "٥٫٥٪" = "5.5%", and
+         never "٥٥" = "55". */
+      .replace(/[٠-٩]/g, function (c) {
+        return String(c.charCodeAt(0) - 0x660); })
+      .replace(/[۰-۹]/g, function (c) {
+        return String(c.charCodeAt(0) - 0x6f0); })
+      .replace(/٪\s*(\d[\d٫٬]*\d|\d)/g, "$1%").replace(/٪/g, "%")
+      .replace(/٫/g, ".").replace(/٬/g, ",")
       .replace(/⁄/g, "/")
       .replace(/[≤≦]/g, " <= ").replace(/[≥≧]/g, " >= ")
-      .replace(/[≠≢]/g, " != ").replace(/[≈≃]/g, " ~ ")
+      .replace(/[≠≢]/g, " != ").replace(/[≈≃∼∽]/g, " ~ ")
+      /* Plus-minus / minus-plus are meaning-bearing operators, not
+         decoration: "±5" is neither "5" nor "+5". */
+      .replace(/±/g, " ± ").replace(/∓/g, " ∓ ")
       .replace(/−/g, "-").replace(/×/g, " * ").replace(/÷/g, " / ")
-      /* En dash between digits is a range; em dash is punctuation,
-         never a minus sign. */
-      .replace(/(\d)\s*–\s*(\d)/g, "$1-$2")
-      .replace(/[–—]/g, " ")
+      /* En dash is hyphen-like in every position (range "5–10",
+         compound "well–known", minus "–5" / "– 5"); an em dash is
+         sentence punctuation, never a minus sign. */
+      .replace(/–/g, "-").replace(/—/g, " ")
       .replace(/\+/g, " + ")
       /* Comparison/assignment operators are spaced tokens, so
-         "a<=b" = "a ≤ b" but "a != b" never equals "a = b". */
+         "a<=b" = "a ≤ b" but "a != b" never equals "a = b".
+         Brackets are spaced tokens too: "[5]", "(5)", "{5}" and a
+         bare "5" (and interval "[5,10)" vs "(5,10]") are distinct,
+         while "[ 5 ]" = "[5]". */
       .replace(/<=|>=|!=|==|<|>|=/g, " $& ")
-      .replace(/[*^~]/g, " $& ");
-    /* Thousands commas fold ("1,000" = "1000"); any other comma
-       between digits (e.g. decimal comma "5,5") is preserved. */
+      .replace(/[*^~]/g, " $& ")
+      .replace(/([\p{Ps}\p{Pe}])/gu, " $1 ");
+    /* Spacing around a digit comma does not change it, then
+       thousands commas fold ("1,000" = "1, 000" = "1000"); any
+       other comma between digits (e.g. decimal comma "5,5") is
+       preserved. */
+    s = s.replace(/(\d)\s*,\s*(\d)/g, "$1,$2");
     var prev;
     do { prev = s; s = s.replace(/(\d),(\d{3})(?!\d)/g, "$1$2"); } while (s !== prev);
     s = s
-      /* Leading decimal: ".5" = "0.5", never "5". */
-      .replace(/(^|[^\d])\.(\d)/g, "$1 0.$2")
+      /* Leading decimal: ".5" = "0.5", never "5", and the sign
+         stays attached: "-.5" = "-0.5", not "- 0.5". A letter
+         before the point keeps its word boundary ("a.5" is the
+         word "a" then 0.5, not "a0.5"). */
+      .replace(/(^|[^\d])\.(\d)/g, function (m, before, digit) {
+        if (!before || /\s/.test(before)) return before + "0." + digit;
+        if (/[\p{L}\p{N}]/u.test(before)) return before + " 0." + digit;
+        return before + "0." + digit;
+      })
       /* Spacing around fraction slash, ratio colon, % and currency
-         does not change meaning. */
-      .replace(/([\p{L}\p{N}])\s+\/\s+([\p{L}\p{N}])/gu, "$1/$2")
-      .replace(/(\d)\s+:\s+(\d)/g, "$1:$2")
+         does not change meaning — including one-sided spacing:
+         "1 /2" = "1/ 2" = "1/2", "1 :2" = "1: 2" = "1:2". */
+      .replace(/([\p{L}\p{N}%])\s*\/\s*([\p{L}\p{N}])/gu, "$1/$2")
+      .replace(/(\d)\s*:\s*(\d)/g, "$1:$2")
       .replace(/\s+%/g, "%")
-      .replace(/([$€£¥₹])\s+(?=\d)/g, "$1")
-      .replace(/(\d)\s*([$€£¥₹])(?!\d)/g, "$2$1");
-    /* Context scan: decimal point / decimal comma / ratio colon
-       survive only between digits, slash and underscore only
-       between alphanumerics, "#" only before an alphanumeric,
-       "°" only after a digit. Everything else that is not a
-       letter, number or preserved operator/currency symbol is
-       sentence punctuation and becomes a space. */
-    var out = "";
-    for (var i = 0; i < s.length; i++) {
-      var c = s[i], before = s[i - 1] || "", after = s[i + 1] || "";
-      var digitBefore = /\d/.test(before), digitAfter = /\d/.test(after);
+      .replace(/([$€£¥₹¢])\s+(?=\d)/g, "$1")
+      .replace(/(\d)\s*([$€£¥₹¢])(?!\d)/g, "$2$1")
+      /* "#" and "°" are preserved wherever they occur ("# 5" =
+         "#5", never a bare "5"; "5 °C" = "5°C", never "5 C"), with
+         their spacing folded. */
+      .replace(/#\s+(?=[\p{L}\p{N}])/gu, "#")
+      .replace(/(\d)\s*°\s*([\p{L}])/gu, "$1°$2")
+      .replace(/(\d)\s+°/g, "$1°")
+      .replace(/°\s+(?=[\p{L}\p{N}])/gu, "°")
+      /* Hyphen/minus spacing does not change meaning: "a-b" =
+         "a - b" = "a- b" = "a -b", and "- 5" = "-5". */
+      .replace(/\s*-\s*/g, "-");
+    /* Context scan over code points (not UTF-16 units, so astral
+       letters such as 𠀀 survive instead of vanishing): decimal
+       point / decimal comma / ratio colon survive only between
+       digits, underscore only between alphanumerics. Brackets,
+       slash, "#", "°", "±"/"∓" and currency (incl. ¢) always
+       survive. Everything else that is not a letter, number or
+       preserved operator/currency symbol is sentence punctuation
+       and becomes a space. */
+    var chars = Array.from(s), out = "";
+    for (var i = 0; i < chars.length; i++) {
+      var c = chars[i], before = chars[i - 1] || "", after = chars[i + 1] || "";
+      var digitBefore = /\p{Nd}/u.test(before), digitAfter = /\p{Nd}/u.test(after);
       var alnumBefore = /[\p{L}\p{N}]/u.test(before);
       var alnumAfter = /[\p{L}\p{N}]/u.test(after);
-      if (/[\p{L}\p{N}<>%=+\-$€£¥₹*^~]/u.test(c)) out += c;
+      if (/[\p{L}\p{N}\p{So}\p{Ps}\p{Pe}<>%=+\-$€£¥₹¢*^~±∓\/#°]/u.test(c)) out += c;
       else if ((c === "." || c === "," || c === ":") && digitBefore && digitAfter) out += c;
-      else if ((c === "/" || c === "_") && alnumBefore && alnumAfter) out += c;
+      else if (c === "_" && alnumBefore && alnumAfter) out += c;
       else if (c === "!" && after === "=") out += c;
-      else if (c === "#" && alnumAfter) out += c;
-      else if (c === "°" && digitBefore) out += c;
       else out += " ";
     }
     return out.trim().replace(/\s+/g, " ");
@@ -151,6 +195,7 @@
   }
   var api = { VERSION: "claim-id-v2-2026-12-27",
     LEGACY_VERSION: "claim-id-v1-2026-12-27",
+    A13_CUTOFF_AT: A13_CUTOFF_AT,
     normalizeClaimText: normalizeClaimText,
     legacyNormalizeClaimText: legacyNormalizeClaimText,
     claimIdFor: claimIdFor, safeClaimId: safeClaimId,

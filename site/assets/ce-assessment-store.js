@@ -33,6 +33,16 @@
      both are listed, neither is merged or erased. A supplied
      legacy ID on a new save is refused. An ID matching neither
      v2 nor v1 for its claim text is still corruption (quarantine).
+     Grandfathering is era-bound (claim-id A13_CUTOFF_AT): import
+     may introduce a legacy container, or append entries to one,
+     only when every entry it would newly write predates the
+     cutoff — a post-cutoff legacy append/container is refused, so
+     import cannot mint fresh legacy history. Entries already
+     stored (an already-present prefix) are not re-judged, keeping
+     re-import idempotent. Looking a claim up by text falls back
+     to its legacy container only when that container's claim
+     v2-normalizes equal to the query, so the 55% claim never
+     inherits the 5.5% legacy history they shared under v1.
    - Export is deterministic (sorted claim IDs, sorted keys, no
      export timestamp): export -> import into an empty store ->
      export yields the identical string. Import validates fully
@@ -139,6 +149,10 @@
       return mod.classifyClaimId(claim, id);
     try { return recomputeClaimId(claim) === id ? "current" : "mismatch"; }
     catch (e) { return "mismatch"; }
+  }
+  function a13CutoffAt() {
+    var mod = claimIdMod();
+    return (mod && mod.A13_CUTOFF_AT) || "2026-12-27T00:00:00.000Z";
   }
   function claimIdMismatchMessage(supplied, claim, current) {
     return classifyClaimId(claim, supplied) === "legacy-v1"
@@ -671,11 +685,33 @@
       /* Read-only legacy fallback: a claim assessed before claim-id
          v2 lives under its v1 ID; looking it up by text must not
          orphan that history. If a v2 history also exists it wins
-         here and both remain visible via listClaims. */
+         here and both remain visible via listClaims. The fallback
+         fires only when the legacy container's own claim
+         v2-normalizes equal to the query: v1 collapsed distinct
+         claims onto one ID (5.5% and 55% share the legacy ID), so
+         an ID match alone would hand one claim the other's
+         history. */
       var mod = claimIdMod();
-      var legacyId = mod && typeof mod.safeLegacyClaimId === "function"
-        ? mod.safeLegacyClaimId(claimIdOrClaim) : null;
-      if (legacyId) container = claims[legacyId];
+      if (mod && typeof mod.normalizeClaimText === "function") {
+        var normalizedQuery = mod.normalizeClaimText(claimIdOrClaim);
+        var legacyId = typeof mod.safeLegacyClaimId === "function"
+          ? mod.safeLegacyClaimId(claimIdOrClaim) : null;
+        /* Scan, not just the query's legacy ID: a v2-equivalent
+           spelling ("1000" for a stored "1,000") has a different
+           legacy ID, so an ID-only lookup would orphan it. Every
+           candidate must still v2-normalize equal to the query. */
+        var matches = Object.keys(claims).sort().filter(function (key) {
+          return classifyClaimId(claims[key].claim, key) === "legacy-v1" &&
+            mod.normalizeClaimText(claims[key].claim) === normalizedQuery;
+        });
+        if (legacyId && matches.indexOf(legacyId) >= 0)
+          container = claims[legacyId];
+        else if (matches.length === 1)
+          container = claims[matches[0]];
+        /* Multiple v2-equal legacy containers with no exact legacy
+           ID match are ambiguous: return no history here rather
+           than silently picking/merging; listClaims shows both. */
+      }
     }
     return container ? clone(container.history) : [];
   }
@@ -779,18 +815,39 @@
     var plan = claimIds.map(function (claimId) {
       var incoming = incomingAll.claims[claimId];
       var existing = data.claims[claimId];
-      if (!existing)
-        return { claimId: claimId, incoming: incoming, appendFrom: 0,
-          isNew: true };
-      var shared = Math.min(existing.history.length, incoming.history.length);
-      for (var i = 0; i < shared; i++) {
-        if (existing.history[i].hash !== incoming.history[i].hash)
-          fail("import refused: history for " + claimId + " diverges at seq " +
-            (i + 1) + "; append-only merge cannot overwrite stored entries",
-            "CE_STORE_IMPORT_DIVERGED");
+      var appendFrom = existing ? existing.history.length : 0;
+      if (existing) {
+        var shared = Math.min(existing.history.length, incoming.history.length);
+        for (var i = 0; i < shared; i++) {
+          if (existing.history[i].hash !== incoming.history[i].hash)
+            fail("import refused: history for " + claimId + " diverges at seq " +
+              (i + 1) + "; append-only merge cannot overwrite stored entries",
+              "CE_STORE_IMPORT_DIVERGED");
+        }
+      }
+      /* Era-bound grandfathering: a legacy container/append may be
+         imported only when every entry this import would newly
+         write predates the A13 cutoff. A post-cutoff legacy entry
+         is a new write wearing legacy treatment and is refused
+         with the whole import (no partial write); an
+         already-present prefix is skipped, not re-judged. */
+      if (classifyClaimId(incoming.claim, claimId) === "legacy-v1") {
+        var cutoffMs = Date.parse(a13CutoffAt());
+        var fresh = incoming.history.slice(appendFrom);
+        for (var j = 0; j < fresh.length; j++) {
+          if (Date.parse(fresh[j].savedAt) >= cutoffMs)
+            fail("import refused: legacy claim-id v1 " +
+              (existing ? "append to" : "container for") + " " + claimId +
+              " has an entry savedAt " + fresh[j].savedAt +
+              " at/after the A13 cutoff " + a13CutoffAt() +
+              "; imported legacy entries must predate the cutoff — " +
+              "post-cutoff assessments use the current v2 claimId " +
+              "in a separate history",
+              "CE_STORE_IMPORT_LEGACY_POST_CUTOFF");
+        }
       }
       return { claimId: claimId, incoming: incoming,
-        appendFrom: existing.history.length, isNew: false };
+        appendFrom: appendFrom, isNew: !existing };
     });
     plan.forEach(function (step) {
       var incoming = step.incoming;
@@ -847,6 +904,7 @@
   }
 
   var api = { VERSION: VERSION, SCHEMA: SCHEMA, KEY: KEY,
+    A13_CUTOFF_AT: a13CutoffAt(),
     CORRUPT_KEY: KEY + ".corrupt",
     emptyStore: emptyStore,
     validateAssessment: validateAssessment,

@@ -10,14 +10,20 @@
    warnings, never rewritten and never reported as tampered), but
    a NEW lock supplied with a legacy claimId is refused. Duplicate
    propositions use v2 normalization for new locks (5.5% vs 55% are
-   distinct); verification of an existing chain treats a pair as
-   duplicate only when duplicate under BOTH v1-era and v2 rules, so
-   neither a legitimately distinct decimal pair nor a pair that was
-   distinct when locked (e.g. "1,000" vs "1000") is retroactively
-   invalidated. */
+   distinct). Grandfathering in verification is era-bound by
+   lockedAt against the A13 cutoff (claim-id A13_CUTOFF_AT): a
+   record locked before the cutoff may carry a legacy claimId and
+   a pair distinct under pre-v2 duplicate rules (e.g. "1,000" vs
+   "1000", duplicate only when duplicate under BOTH eras) is not
+   retroactively invalidated; a record locked at/after the cutoff
+   must satisfy the v2 rules — a legacy claimId is refused and a
+   v2-normalized duplicate of any earlier proposition is a
+   duplicate, whatever era the earlier record belongs to. */
 (function(root){
   var ce=(typeof module!=="undefined"&&module.exports)?require("./competitive-engine.js"):root.ApexCompetitiveEngine;
   var claimIdMod=(typeof module!=="undefined"&&module.exports)?require("./claim-id.js"):root.ApexClaimId;
+  var A13_CUTOFF_AT=(claimIdMod&&claimIdMod.A13_CUTOFF_AT)||"2026-12-27T00:00:00.000Z";
+  var A13_CUTOFF_MS=Date.parse(A13_CUTOFF_AT);
   function sha(s){if(!ce||!ce.sha256Hex)throw new Error("competitive-engine sha256 unavailable");return ce.sha256Hex(s);}
   function canonical(v,seen){
     if(v===null||typeof v==="string"||typeof v==="boolean")return JSON.stringify(v);
@@ -114,19 +120,32 @@
         prevLockedAt=Date.parse(r.lockedAt);
         /* Revalidate the draft as of its own lock time: a rehashed record
            with impossible probability/deadline/provenance must not verify
-           merely because its hash was recomputed. */
+           merely because its hash was recomputed. Legacy claimId
+           grandfathering applies only to records locked before the
+           A13 cutoff; at/after it the v2 rule applies. */
+        var postCutoff=Date.parse(r.lockedAt)>=A13_CUTOFF_MS;
         var v=validateDraft(r,{now:r.lockedAt,existingIds:seenIds,
-          allowLegacyClaimId:true});
+          allowLegacyClaimId:!postCutoff});
         v.errors.forEach(function(e){errors.push("record "+i+" invalid at lock time: "+e);});
         (v.warnings||[]).forEach(function(w){
           warnings.push("record "+i+" ("+(r.id||"?")+"): "+w);});
         if(r.claimId!=null&&claimIdMod&&claimIdMod.classifyClaimId&&
-           claimIdMod.classifyClaimId(r.proposition,r.claimId)==="legacy-v1")
+           claimIdMod.classifyClaimId(r.proposition,r.claimId)==="legacy-v1"){
           legacyClaimIds.push({id:r.id||null,claimId:r.claimId});
+          if(postCutoff)errors.push("record "+i+" lockedAt "+r.lockedAt+
+            " is at/after the A13 cutoff "+A13_CUTOFF_AT+
+            ": legacy claim-id v1 ID is not grandfathered post-cutoff");
+        }
         if(typeof r.proposition==="string"){
           var propNow=normalizeProposition(r.proposition),
               propLegacy=legacyNormalizeProposition(r.proposition);
-          if(seenProps.some(function(p){return p.now===propNow&&p.legacy===propLegacy;}))
+          /* Era-bound duplicate rule: pre-cutoff, duplicate only
+             when duplicate under both eras (grandfathered pairs
+             stay valid); at/after the cutoff, v2-normalized
+             equality with any earlier proposition is a duplicate. */
+          if(seenProps.some(function(p){return postCutoff
+              ? p.now===propNow
+              : p.now===propNow&&p.legacy===propLegacy;}))
             errors.push("record "+i+" invalid at lock time: duplicate proposition already locked (distinct predictions required for gates)");
         }
       }
@@ -397,7 +416,7 @@
     return {n:pairs.length,agreement:Number(po.toFixed(4)),
       kappa:kappa===null?null:Number(kappa.toFixed(4)),valid:true,verdict:verdict};
   }
-  var api={VERSION:"prediction-ledger-v1-2026-12-26",canonical:canonical,validateDraft:validateDraft,
+  var api={VERSION:"prediction-ledger-v1-2026-12-26",A13_CUTOFF_AT:A13_CUTOFF_AT,canonical:canonical,validateDraft:validateDraft,
     normalizeProposition:normalizeProposition,
     lockPrediction:lockPrediction,verifyLedger:verifyLedger,scoreResolved:scoreResolved,
     ruleAuthorizes:ruleAuthorizes,
