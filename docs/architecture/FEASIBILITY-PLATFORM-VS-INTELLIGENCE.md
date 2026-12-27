@@ -170,13 +170,21 @@ is not demonstrated intelligence.
    without a settler need a different resolution design or must stay
    un-lockable — the flow already refuses to lock without a deadline
    and evidence, which is the correct failure mode.
-3. **Backup inventory gap.** Platform claims/evidence/reviews live
-   under `apexvoidx-platform-v1`, which is **not yet** in the
-   stewardship backup inventory/allowlist. The Vault and ledger keys
-   are covered by existing backup work; the platform key is not.
-   Follow-up: add it to the inventory with round-trip tests before
-   relying on backups for review history. Until then, bundle export
-   is the portable copy.
+3. **Backup inventory gap — closed by A17.** Platform
+   claims/evidence/reviews live under `apexvoidx-platform-v1`, now in
+   the stewardship backup inventory/allowlist (26 static known
+   stores) together with its quarantine keys
+   (`apexvoidx-platform-v1.corrupt`, `.corrupt.2`–`.100` discovered
+   gap-tolerantly on collect, named by `backupAllowlist()` for
+   restore, `.corrupt.1`/`.101` refused unknown). Corrupt platform
+   bytes are quarantined byte-for-byte by platform-flow into a
+   CAS-claimed slot and refused on load and on the write path;
+   stewardship shape warnings mirror the platform loader's refusal
+   criteria; export/inspect/CAS-restore/rollback round-trip and
+   secret-scan refusal are tested
+   (`tests/platform-backup-inventory-a17.test.js`, suite 456/456).
+   Limits: manifest counts the platform object as 1 record, browser
+   download/import not owner-tested, same-model tests UNVERIFIED.
 4. **Review identity is a typed id.** The queue enforces human-kind +
    not-the-submitter (normalized id comparison) + recorded rationale,
    but identity is

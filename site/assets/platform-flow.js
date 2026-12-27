@@ -25,14 +25,18 @@
    Storage keys: CE assessments and the prediction ledger keep their
    existing governed keys so the existing UIs and this flow share
    one record. Platform claims/evidence/core-assessments/reviews
-   live under apexvoidx-platform-v1 (not yet in the stewardship
-   backup inventory — recorded as a follow-up in the feasibility
-   doc, not silently claimed as backed up). Writes to shared keys
-   use atomic-store CAS with bounded retry-merge when available. */
+   live under apexvoidx-platform-v1, in the stewardship backup
+   inventory/allowlist since A17 together with its quarantine keys
+   (apexvoidx-platform-v1.corrupt, .corrupt.2-.100): corrupt stored
+   platform bytes are quarantined byte-for-byte into a CAS-claimed
+   slot, never silently overwritten, and the load/write refuses.
+   Writes to shared keys use atomic-store CAS with bounded
+   retry-merge when available. */
 (function (root) {
   var VERSION = "platform-flow-v1-2026-12-27";
   var BUNDLE_VERSION = "apexvoidx.platform-bundle.v1";
   var PLATFORM_KEY = "apexvoidx-platform-v1";
+  var PLATFORM_CORRUPT_KEY = PLATFORM_KEY + ".corrupt";
   var LEDGER_KEY = "apexvoidx-prediction-ledger-v1";
   var RESOLUTIONS_KEY = "apexvoidx-prediction-resolutions-v1";
   /* Recorded static cohort state (project register/memory,
@@ -170,11 +174,79 @@
     if (readRaw(storage, key) !== value) return { ok: false, conflict: true };
     return { ok: true };
   }
+  /* Claim a platform quarantine slot without ever overwriting
+     different bytes already there (A10/A12 discipline): CAS when
+     atomic-store is present, otherwise re-read immediately before
+     writing and treat read-back rival bytes as a lost claim (next
+     suffix). Slots are ".corrupt", then ".corrupt.2" .. ".corrupt.100"
+     — exactly the range the stewardship backup inventory (A17)
+     discovers/allowlists; ".corrupt.1" is never created. */
+  function quarantinePlatform(storage, raw) {
+    for (var n = 1; n <= 100; n++) {
+      var qk = PLATFORM_KEY + ".corrupt" + (n === 1 ? "" : "." + n);
+      var existing;
+      try { existing = storage.getItem(qk); }
+      catch (e) { continue; /* unreadable slot: never overwrite unknown bytes */ }
+      if (existing === raw) return qk;
+      if (existing != null && existing !== "") continue;
+      var a = atomic();
+      if (a && typeof a.compareAndSwap === "function") {
+        var result = a.compareAndSwap(storage,
+          { key: qk, expected: existing == null ? null : "", value: raw });
+        if (result.ok) return qk;
+        if (result.conflict) {
+          if (result.actualValue === raw) return qk;
+          continue;
+        }
+        throw new Error("quarantine write failed for " + qk + " (" +
+          result.reason + "): " + (result.error || "unknown storage error"));
+      }
+      var current;
+      try { current = storage.getItem(qk); } catch (e) { continue; }
+      if (current === raw) return qk;
+      if (current != null && current !== "") continue;
+      storage.setItem(qk, raw);
+      var back = storage.getItem(qk);
+      if (back === raw) return qk;
+      if (back != null && back !== "") continue;
+      throw new Error("quarantine read-back mismatch for " + qk);
+    }
+    throw new Error("no free quarantine key for " + PLATFORM_KEY);
+  }
+  /* Corrupt platform bytes: quarantine byte-for-byte, then refuse.
+     The main key is never overwritten or deleted here; a failed
+     quarantine is reported as failed, never as quarantined. */
+  function platformCorruptError(storage, raw, detail) {
+    var quarantineKey = null, quarantineError = null;
+    try { quarantineKey = quarantinePlatform(storage, raw); }
+    catch (e) { quarantineError = e.message; }
+    var err = new Error("platform store corrupt — " +
+      (quarantineKey
+        ? "quarantined at " + quarantineKey
+        : "quarantine failed (" + quarantineError + ")") +
+      ", refusing silent overwrite: " + detail);
+    err.code = "PLATFORM_CORRUPT";
+    err.quarantineKey = quarantineKey;
+    throw err;
+  }
+  function assertPlatformShape(storage, parsed, raw) {
+    if (!isObj(parsed) || parsed.schemaVersion !== core().SCHEMA_VERSION ||
+        !Array.isArray(parsed.claims) || !Array.isArray(parsed.evidence) ||
+        !Array.isArray(parsed.assessments) || !Array.isArray(parsed.reviews))
+      platformCorruptError(storage, raw,
+        "unexpected shape/schema (expected schemaVersion " +
+        core().SCHEMA_VERSION + " and claims/evidence/assessments/" +
+        "reviews arrays)");
+    return parsed;
+  }
   /* mutate(parsed) returns the next value to store, or null for
      "already landed / nothing to write". On conflict the mutation
      is re-based onto the fresh value, so a rival tab's entries
-     survive; exhaustion is an explicit refusal, never a clobber. */
-  function updateJson(storage, key, emptyValue, mutate, label) {
+     survive; exhaustion is an explicit refusal, never a clobber.
+     hooks.validate(parsed, raw) / hooks.corrupt(raw, detail) let a
+     store quarantine+refuse corrupt bytes on the write path too,
+     not only on load. */
+  function updateJson(storage, key, emptyValue, mutate, label, hooks) {
     for (var attempt = 0; attempt < 4; attempt++) {
       var raw = readRaw(storage, key);
       var parsed;
@@ -182,9 +254,12 @@
       else {
         try { parsed = JSON.parse(raw); }
         catch (e) {
+          if (hooks && hooks.corrupt)
+            hooks.corrupt(raw, "unparseable JSON at " + key + ": " + e.message);
           fail(label + " store is corrupt (unparseable JSON at " + key +
             "); refusing silent overwrite: " + e.message, "PLATFORM_CORRUPT");
         }
+        if (hooks && hooks.validate) hooks.validate(parsed, raw);
       }
       var next = mutate(parsed, attempt);
       if (next == null) return parsed;
@@ -206,15 +281,10 @@
     var parsed;
     try { parsed = JSON.parse(raw); }
     catch (e) {
-      fail("platform store corrupt (unparseable JSON); refusing silent " +
-        "overwrite: " + e.message, "PLATFORM_CORRUPT");
+      platformCorruptError(storage, raw,
+        "unparseable JSON: " + e.message);
     }
-    if (!isObj(parsed) || parsed.schemaVersion !== core().SCHEMA_VERSION ||
-        !Array.isArray(parsed.claims) || !Array.isArray(parsed.evidence) ||
-        !Array.isArray(parsed.assessments) || !Array.isArray(parsed.reviews))
-      fail("platform store has an unexpected shape/schema; refusing " +
-        "silent overwrite", "PLATFORM_CORRUPT");
-    return parsed;
+    return assertPlatformShape(storage, parsed, raw);
   }
   function loadLedgerRecords(storage) {
     var raw = readRaw(storage, LEDGER_KEY);
@@ -966,7 +1036,14 @@
         function (state) {
           var result = mutator(state);
           return result === null ? null : state;
-        }, "platform");
+        }, "platform", {
+          validate: function (parsed, raw) {
+            assertPlatformShape(storage, parsed, raw);
+          },
+          corrupt: function (raw, detail) {
+            platformCorruptError(storage, raw, detail);
+          }
+        });
     }
     function findClaim(state, claimId) {
       return state.claims.filter(function (c) { return c.id === claimId; })[0] || null;
@@ -1360,7 +1437,8 @@
   }
 
   var api = { VERSION: VERSION, BUNDLE_VERSION: BUNDLE_VERSION,
-    PLATFORM_KEY: PLATFORM_KEY, LEDGER_KEY: LEDGER_KEY,
+    PLATFORM_KEY: PLATFORM_KEY, CORRUPT_KEY: PLATFORM_CORRUPT_KEY,
+    LEDGER_KEY: LEDGER_KEY,
     RESOLUTIONS_KEY: RESOLUTIONS_KEY, RECORDED_COHORT: clone(RECORDED_COHORT),
     createPlatform: createPlatform, computeMetrics: computeMetrics,
     buildBundle: buildBundle, validateBundle: validateBundle,

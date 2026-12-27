@@ -420,12 +420,19 @@
     "oddity-intelligence-vault-v1", "apexvoidx-unknowns-register-v1",
     "apexvoidx.native-store.v1", "oddity-console-scanner-history-v1"];
   /* CE assessment store (A11) is a state object
-     {version, schema, claims} — see ce-assessment-store.js. */
+     {version, schema, claims} — see ce-assessment-store.js.
+     Platform store (A17) is a state object {schemaVersion,
+     version, claims, evidence, assessments, reviews} — see
+     platform-flow.js; the structural check below mirrors that
+     loader's exact refusal criteria. */
   var EXPECTED_OBJECT_STORES = ["apexvoidx.aci.v1",
-    "apexvoidx-ce-assessments-v1"];
+    "apexvoidx-ce-assessments-v1", "apexvoidx-platform-v1"];
   var CE_ASSESSMENTS_KEY = "apexvoidx-ce-assessments-v1";
   var CE_ASSESSMENTS_SCHEMA = "apexvoidx.ce-assessments.v1";
-  /* Quarantine keys the CE store / unknowns register can create
+  var PLATFORM_KEY = "apexvoidx-platform-v1";
+  var PLATFORM_SCHEMA_VERSION = "apexvoidx.core.v1";
+  /* Quarantine keys the CE / unknowns / prediction / platform
+     stores can create
      (".corrupt", then ".corrupt.2" .. ".corrupt.100"; ".corrupt.1"
      never). Mirrors atomic-store.js, which owns the
      inventory/allowlist; this copy only drives preview warnings,
@@ -436,6 +443,8 @@
     /^apexvoidx-unknowns-register-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
   var PREDICTION_QUARANTINE_RE =
     /^apexvoidx-prediction-(?:ledger|resolutions)-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
+  var PLATFORM_QUARANTINE_RE =
+    /^apexvoidx-platform-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
   function isCeQuarantineKey(name) { return CE_QUARANTINE_RE.test(name); }
   function isUnknownsQuarantineKey(name) {
     return UNKNOWNS_QUARANTINE_RE.test(name);
@@ -443,19 +452,30 @@
   function isPredictionQuarantineKey(name) {
     return typeof name === "string" && PREDICTION_QUARANTINE_RE.test(name);
   }
+  function isPlatformQuarantineKey(name) {
+    return typeof name === "string" && PLATFORM_QUARANTINE_RE.test(name);
+  }
   function isQuarantineKey(name) {
     return isCeQuarantineKey(name) || isUnknownsQuarantineKey(name) ||
-      isPredictionQuarantineKey(name);
+      isPredictionQuarantineKey(name) || isPlatformQuarantineKey(name);
   }
   function quarantineLabel(name) {
     return isCeQuarantineKey(name) ? "CE assessment quarantine"
       : isPredictionQuarantineKey(name) ? "prediction ledger quarantine"
+      : isPlatformQuarantineKey(name) ? "platform quarantine"
       : "unknowns register quarantine";
   }
   function looksLikeCeStore(s) {
     return !!(s && typeof s === "object" && !Array.isArray(s) &&
       typeof s.version === "string" && s.schema === CE_ASSESSMENTS_SCHEMA &&
       s.claims && typeof s.claims === "object" && !Array.isArray(s.claims));
+  }
+  function looksLikePlatformStore(s) {
+    return !!(s && typeof s === "object" && !Array.isArray(s) &&
+      s.schemaVersion === PLATFORM_SCHEMA_VERSION &&
+      Array.isArray(s.claims) &&
+      Array.isArray(s.evidence) && Array.isArray(s.assessments) &&
+      Array.isArray(s.reviews));
   }
 
   function scanJsonDepth(content) { // string-aware bracket depth, pre-parse
@@ -550,6 +570,14 @@
           CE_ASSESSMENTS_SCHEMA + ", claims object): restoring would " +
           "overwrite live CE assessments with data the CE store will " +
           "quarantine and refuse on load");
+      else if (n === PLATFORM_KEY && shape === "object" &&
+          !looksLikePlatformStore(s))
+        warnings.push("store " + n + " is an object but does not look " +
+          "like a platform store (expected schemaVersion " +
+          PLATFORM_SCHEMA_VERSION + " and claims/" +
+          "evidence/assessments/reviews arrays): restoring would " +
+          "overwrite live platform state with data the platform flow " +
+          "will quarantine and refuse on load");
       else if (EXPECTED_ARRAY_STORES.indexOf(n) >= 0 && shape !== "array")
         warnings.push("store " + n + " shape is " + shape +
           ", expected a record array for this known store");
@@ -1191,6 +1219,7 @@
     isCeQuarantineKey: isCeQuarantineKey,
     isUnknownsQuarantineKey: isUnknownsQuarantineKey,
     isPredictionQuarantineKey: isPredictionQuarantineKey,
+    isPlatformQuarantineKey: isPlatformQuarantineKey,
     isQuarantineKey: isQuarantineKey,
     MAX_BACKUP_FILE_CHARS: MAX_BACKUP_FILE_CHARS,
     MAX_NESTING_DEPTH: MAX_NESTING_DEPTH,

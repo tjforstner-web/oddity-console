@@ -40,11 +40,13 @@
    or a clock function returning one, called afresh wherever the
    current time is needed — notably leaseStillHeld after a write. */
 (function (root) {
-  /* Quarantine stores (Milestones A11/A12): for the CE assessment
-     store and the unknowns register, the main key and its first
-     quarantine key are static inventory. Numbered quarantine keys
-     (".corrupt.2" .. ".corrupt.100", the exact range those stores can
-     create; ".corrupt.1" is never used) are dynamic: listing all 99
+  /* Quarantine stores (Milestones A11/A12/A14/A17): for the CE
+     assessment store, the unknowns register, the prediction
+     ledger/resolutions, and the platform store, the main key and
+     its first quarantine key are static inventory. Numbered
+     quarantine keys (".corrupt.2" .. ".corrupt.100", the exact
+     range those stores can create; ".corrupt.1" is never used)
+     are dynamic: listing all 99
      slots per store would swamp coverage/missing with slots that
      should normally not exist, so collectStores discovers the ones
      actually present (gap-tolerant) and backupAllowlist() names every
@@ -59,6 +61,9 @@
   var PREDICTION_RESOLUTIONS_KEY = "apexvoidx-prediction-resolutions-v1";
   var PREDICTION_QUARANTINE_RE =
     /^apexvoidx-prediction-(?:ledger|resolutions)-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
+  var PLATFORM_KEY = "apexvoidx-platform-v1";
+  var PLATFORM_QUARANTINE_RE =
+    /^apexvoidx-platform-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
   function isCeQuarantineKey(name) {
     return typeof name === "string" && CE_QUARANTINE_RE.test(name);
   }
@@ -68,9 +73,12 @@
   function isPredictionQuarantineKey(name) {
     return typeof name === "string" && PREDICTION_QUARANTINE_RE.test(name);
   }
+  function isPlatformQuarantineKey(name) {
+    return typeof name === "string" && PLATFORM_QUARANTINE_RE.test(name);
+  }
   function isQuarantineKey(name) {
     return isCeQuarantineKey(name) || isUnknownsQuarantineKey(name) ||
-      isPredictionQuarantineKey(name);
+      isPredictionQuarantineKey(name) || isPlatformQuarantineKey(name);
   }
   function quarantineKeysFor(mainKey) { // every slot that store can claim
     var keys = [mainKey + ".corrupt"];
@@ -83,9 +91,10 @@
     return quarantineKeysFor(PREDICTION_LEDGER_KEY)
       .concat(quarantineKeysFor(PREDICTION_RESOLUTIONS_KEY));
   }
+  function platformQuarantineKeys() { return quarantineKeysFor(PLATFORM_KEY); }
   function allQuarantineKeys() {
     return ceQuarantineKeys().concat(unknownsQuarantineKeys(),
-      predictionQuarantineKeys());
+      predictionQuarantineKeys(), platformQuarantineKeys());
   }
   var KNOWN_STORES = [
     "oddity-intelligence-signals-v1", "oddity-intelligence-vault-v1",
@@ -102,11 +111,13 @@
     "apexvoidx-clr-ledger-v1-quarantine", "apexvoidx.aci.v1.corrupt-backup",
     "apexvoidx-native-browsing-v2-lease",
     CE_ASSESSMENTS_KEY + ".corrupt",
-    UNKNOWNS_KEY + ".corrupt"
+    UNKNOWNS_KEY + ".corrupt",
+    PLATFORM_KEY, PLATFORM_KEY + ".corrupt"
   ];
   /* Restore allowlist: static inventory plus every legitimate CE /
-     unknowns quarantine key, including ones present only in the
-     backup file (e.g. created in another browser), not just locally.
+     unknowns / prediction / platform quarantine key, including
+     ones present only in the backup file (e.g. created in
+     another browser), not just locally.
      Keys those stores can never create (".corrupt.1", ".corrupt.101",
      ...) stay refused as unknown. */
   function backupAllowlist() {
@@ -223,7 +234,7 @@
       }
       present.push(k);
       if (isDiscoveredSlot) discovered.push(k);
-      /* CE / unknowns quarantine holds bytes the store refused,
+      /* Quarantine slots hold bytes the store refused,
          preserved byte-for-byte there; keep them byte-for-byte here
          too via __corruptRaw, even when they happen to parse as JSON
          (tampered schema/hash) — re-serializing parsed JSON would
@@ -728,6 +739,9 @@
     unknownsQuarantineKeys: unknownsQuarantineKeys,
     isPredictionQuarantineKey: isPredictionQuarantineKey,
     predictionQuarantineKeys: predictionQuarantineKeys,
+    PLATFORM_KEY: PLATFORM_KEY,
+    isPlatformQuarantineKey: isPlatformQuarantineKey,
+    platformQuarantineKeys: platformQuarantineKeys,
     isQuarantineKey: isQuarantineKey,
     backupAllowlist: backupAllowlist, isKnownStoreName: isKnownStoreName,
     MAX_LEASE_TTL_MS: MAX_LEASE_TTL_MS,

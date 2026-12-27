@@ -22,7 +22,10 @@ learning, aci, hode, console, merged-preview.
 - Unknowns: `apexvoidx-unknowns-register-v1`
 - CE assessments: `apexvoidx-ce-assessments-v1` (ce-assessment-store.js;
   quarantine `.corrupt`, `.corrupt.2`–`.100`) — in stewardship backup
-  inventory since A11 (23 static known stores + discovered quarantine)
+  inventory since A11
+- Platform: `apexvoidx-platform-v1` (platform-flow.js; quarantine
+  `.corrupt`, `.corrupt.2`–`.100`) — in stewardship backup inventory
+  since A17 (26 static known stores + discovered quarantine)
 - Native store: `apexvoidx.native-store.v1`
 - Native browsing: `apexvoidx-native-browsing-v2`
 - ODI/PEL/IME/ACS/CLR sub-stores inside learning/resilience/runtime modules —
