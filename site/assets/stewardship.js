@@ -8,6 +8,12 @@
    authority, or award a rating. Owner retains protected decisions. */
 (function (root) {
   var VERSION = "stewardship-v1-2026-12-26";
+  var nodeAtomic = null;
+  if (typeof module !== "undefined" && module.exports &&
+      typeof require === "function") {
+    try { nodeAtomic = require("./atomic-store.js"); } catch (e) { nodeAtomic = null; }
+  }
+  function atomicMod() { return nodeAtomic || root.ApexAtomicStore || null; }
   var PROTECTED = ["deploy", "publish", "spend", "credentials",
     "permissions", "destroy-history", "change-frozen-scoring"];
   var GRANTABLE = ["investigate", "draft", "test", "backup",
@@ -280,13 +286,26 @@
     "apexvoidx-ce-assessments-v1"];
   var CE_ASSESSMENTS_KEY = "apexvoidx-ce-assessments-v1";
   var CE_ASSESSMENTS_SCHEMA = "apexvoidx.ce-assessments.v1";
-  /* Quarantine keys the CE store can create (".corrupt", then
-     ".corrupt.2" .. ".corrupt.100"; ".corrupt.1" never). Mirrors
-     atomic-store.js, which owns the inventory/allowlist; this copy
-     only drives preview warnings, never acceptance. */
+  /* Quarantine keys the CE store / unknowns register can create
+     (".corrupt", then ".corrupt.2" .. ".corrupt.100"; ".corrupt.1"
+     never). Mirrors atomic-store.js, which owns the
+     inventory/allowlist; this copy only drives preview warnings,
+     never acceptance. */
   var CE_QUARANTINE_RE =
     /^apexvoidx-ce-assessments-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
+  var UNKNOWNS_QUARANTINE_RE =
+    /^apexvoidx-unknowns-register-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
   function isCeQuarantineKey(name) { return CE_QUARANTINE_RE.test(name); }
+  function isUnknownsQuarantineKey(name) {
+    return UNKNOWNS_QUARANTINE_RE.test(name);
+  }
+  function isQuarantineKey(name) {
+    return isCeQuarantineKey(name) || isUnknownsQuarantineKey(name);
+  }
+  function quarantineLabel(name) {
+    return isCeQuarantineKey(name)
+      ? "CE assessment quarantine" : "unknowns register quarantine";
+  }
   function looksLikeCeStore(s) {
     return !!(s && typeof s === "object" && !Array.isArray(s) &&
       typeof s.version === "string" && s.schema === CE_ASSESSMENTS_SCHEMA &&
@@ -367,16 +386,17 @@
       if (shape === "corrupt-raw")
         warnings.push("store " + n + " holds corrupt raw bytes: restoring " +
           "overwrites live " + n + " with those exact bytes" +
-          (isCeQuarantineKey(n)
-            ? " (CE assessment quarantine evidence the CE store refused)"
+          (isQuarantineKey(n)
+            ? " (" + quarantineLabel(n) + " evidence the store refused)"
             : ""));
-      else if (isCeQuarantineKey(n))
+      else if (isQuarantineKey(n))
         /* Quarantined bytes may parse as JSON (tampered schema/hash)
            or be a scalar; any shape is plausible evidence here, so
            flag what it is instead of calling the shape implausible. */
-        warnings.push("store " + n + " is a CE assessment quarantine key " +
-          "holding parseable " + shape + " data: restoring overwrites " +
-          "live " + n + " with quarantined bytes the CE store refused");
+        warnings.push("store " + n + " is a " + quarantineLabel(n) +
+          " key holding parseable " + shape +
+          " data: restoring overwrites live " + n +
+          " with quarantined bytes the store refused");
       else if (n === CE_ASSESSMENTS_KEY && shape === "object" &&
           !looksLikeCeStore(s))
         warnings.push("store " + n + " is an object but does not look " +
@@ -548,6 +568,179 @@
       note: result.rollbackSnapshot
         ? "rollback snapshot held in memory only until downloaded and kept"
         : "no prior live stores existed, so no rollback snapshot" };
+  }
+
+  /* 1c. CAS restore execution (Milestone A12). restoreBackupFile()
+     above only PLANS a restore (writes + rollback); executing those
+     writes with an unconditional atomicWrite would silently clobber
+     a rival tab that wrote after the current-state snapshot. Here
+     the snapshot and the CAS expectations come from the SAME single
+     reads (collectStores raw), and the writes execute via
+     compareAndSwapAll against those exact bytes:
+     - a rival write to any restored store after the snapshot refuses
+       the whole restore before any write (status
+       "conflict-refused"); nothing is overwritten, the rival data
+       stands, and the owner may re-confirm against fresh state
+       (fresh snapshot + fresh rollback). Restore is an owner-approved
+       overwrite, so there is deliberately NO retry-merge: merging a
+       rival's newer data into a restore would defeat both.
+     - a rival write landing mid-batch / after our setItem surfaces
+       as a CAS conflict or a post-write verification mismatch; the
+       outcome is then classified from a fresh read of every restored
+       key, never assumed: all keys hold the backup bytes =
+       "own-landed" (the restore is in place despite the conflict,
+       never falsely reported NOT restored); some keys hold backup
+       bytes and others hold rival/unchanged bytes = "partial"
+       (rival bytes preserved, rollback offered, no blind retry);
+       no key holds backup bytes = "conflict-refused" / "failed".
+     - verification read failures yield "uncertain" (or "partial"
+       when some keys are known landed): unknown is never reported
+       as restored or as cleanly refused.
+     Pre-write refusals (no owner approval, corrupt/tampered/secret
+     backup, unknown store, unrestorable rollback, unreadable live
+     store, atomic-store unavailable) throw before anything is
+     written. Honest limit: localStorage has no true atomic CAS (see
+     atomic-store.js header); a rival write in the snapshot-read to
+     setItem window for the LAST written key can still land after
+     verification and is invisible until the next read. */
+  function restoreBackupToStorage(storage, content, opts) {
+    opts = opts || {};
+    if (opts.ownerApproved !== true)
+      throw new Error("restore-from-file requires explicit owner confirmation before overwrite");
+    if (!storage || typeof storage.getItem !== "function" ||
+        typeof storage.setItem !== "function")
+      throw new Error("storage with getItem/setItem required");
+    var atomic = atomicMod();
+    if (!atomic || typeof atomic.compareAndSwapAll !== "function" ||
+        typeof atomic.collectStores !== "function")
+      throw new Error("restore refused before overwrite: atomic-store " +
+        "compareAndSwapAll unavailable — refusing an unconditional " +
+        "overwrite that could clobber another tab");
+    var backup = parseBackupFile(content); // corrupt/tampered/secret refused
+    var writeNames = checkRestorable(backup, opts);
+    /* One snapshot: parsed stores for the rollback AND exact raw
+       bytes for the CAS expectations, from the same reads. */
+    var collected = atomic.collectStores(storage);
+    var currentStores = {};
+    Object.keys(collected.stores).forEach(function (k) {
+      currentStores[k] = collected.stores[k];
+    });
+    var expected = Object.create(null);
+    var readErrorKeys = (collected.readErrorKeys || []).slice();
+    writeNames.forEach(function (name) {
+      if (Object.prototype.hasOwnProperty.call(collected.raw, name)) {
+        expected[name] = collected.raw[name];
+        return;
+      }
+      if (readErrorKeys.indexOf(name) >= 0) return; // refused below
+      /* Allowlisted write key outside the collected inventory (not a
+         discovered quarantine slot): probe it directly so the
+         rollback covers exactly what will be overwritten. */
+      var raw;
+      try { raw = storage.getItem(name); }
+      catch (e) { readErrorKeys.push(name); return; }
+      expected[name] = raw == null ? null : String(raw);
+      if (raw != null && raw !== "") {
+        if (atomic.isQuarantineKey && atomic.isQuarantineKey(name))
+          currentStores[name] = { __corruptRaw: String(raw) };
+        else {
+          try { currentStores[name] = JSON.parse(raw); }
+          catch (e) { currentStores[name] = { __corruptRaw: String(raw) }; }
+        }
+      }
+    });
+    var unreadableWrites = writeNames.filter(function (name) {
+      return readErrorKeys.indexOf(name) >= 0;
+    });
+    if (unreadableWrites.length)
+      throw new Error("restore refused before overwrite: live store(s) " +
+        unreadableWrites.join(", ") + " could not be read, so their " +
+        "current bytes are unknown and cannot be CAS-guarded or " +
+        "rolled back; nothing was overwritten");
+    /* Plans writes + proves a restorable rollback from the snapshot
+       before any write; throws (pre-write) when it cannot. */
+    var result = restoreBackupFile(content, currentStores, opts);
+    var specs = result.writes.map(function (w) {
+      return { key: w.key, value: w.value,
+        expected: Object.prototype.hasOwnProperty.call(expected, w.key)
+          ? expected[w.key] : null };
+    });
+    var cas = atomic.compareAndSwapAll(storage, specs);
+    /* Classify from fresh reads, whatever CAS reported. */
+    var landedKeys = [], notLandedKeys = [], rivalKeys = [],
+        unchangedKeys = [], verifyReadErrors = [];
+    specs.forEach(function (spec) {
+      var cur;
+      try { cur = storage.getItem(spec.key); }
+      catch (e) { verifyReadErrors.push(spec.key); return; }
+      cur = cur == null ? null : String(cur);
+      if (cur === spec.value) {
+        if (spec.value !== spec.expected) landedKeys.push(spec.key);
+      } else {
+        notLandedKeys.push(spec.key);
+        if (cur === spec.expected) unchangedKeys.push(spec.key);
+        else rivalKeys.push(spec.key);
+      }
+    });
+    var casConflictKeys = [];
+    (cas.conflicts || []).forEach(function (c) {
+      if (c && c.key && casConflictKeys.indexOf(c.key) < 0)
+        casConflictKeys.push(c.key);
+    });
+    if (cas.conflict && cas.key && casConflictKeys.indexOf(cas.key) < 0)
+      casConflictKeys.push(cas.key);
+    rivalKeys.forEach(function (k) {
+      if (casConflictKeys.indexOf(k) < 0) casConflictKeys.push(k);
+    });
+    var status, note;
+    if (!notLandedKeys.length && !verifyReadErrors.length) {
+      if (cas.ok) {
+        status = "restored";
+        note = "every restored store verified holding the backup bytes";
+      } else {
+        status = "own-landed";
+        note = "a concurrent write conflicted with the restore, but " +
+          "verification shows every restored store already holds the " +
+          "backup bytes (the restore landed; it is not reported as failed)";
+      }
+    } else if (landedKeys.length || (cas.ok && rivalKeys.length)) {
+      status = "partial";
+      note = "restore partially applied: " +
+        (landedKeys.length ? landedKeys.join(", ") + " hold backup bytes; "
+          : "no store was changed by the restore; ") +
+        notLandedKeys.concat(verifyReadErrors).join(", ") +
+        " do not (rival bytes preserved where present) — verify live " +
+        "state and use the rollback snapshot before any further restore";
+    } else if (verifyReadErrors.length) {
+      status = "uncertain";
+      note = "restore outcome uncertain: verification read failed for " +
+        verifyReadErrors.join(", ") + " — the restore may or may not " +
+        "have landed there; verify live state before retrying";
+    } else if (cas.conflict) {
+      status = "conflict-refused";
+      note = "another tab changed " +
+        (casConflictKeys.length ? casConflictKeys.join(", ") : "a restored store") +
+        " after the pre-restore snapshot; the restore was NOT applied, " +
+        "nothing was overwritten, and the other tab's data was preserved";
+    } else {
+      status = "failed";
+      note = "restore write failed (" + (cas.reason || "write-failed") +
+        (cas.error ? ": " + cas.error : "") +
+        "); no restored store holds backup bytes";
+    }
+    result.status = status;
+    result.ok = status === "restored" || status === "own-landed";
+    result.conflict = !!cas.conflict || rivalKeys.length > 0;
+    result.conflictKeys = casConflictKeys;
+    result.landedKeys = landedKeys;
+    result.notLandedKeys = notLandedKeys;
+    result.rivalKeys = rivalKeys;
+    result.unchangedKeys = unchangedKeys;
+    result.verifyReadErrorKeys = verifyReadErrors;
+    result.casReason = cas.ok ? null : (cas.reason || null);
+    result.uncertain = status === "uncertain" || !!cas.uncertain;
+    result.note = note + "; " + result.note;
+    return result;
   }
 
   /* 2. Self-criticism: can only downgrade, never raise confidence */
@@ -763,9 +956,12 @@
     exportBackupFile: exportBackupFile, serializeBackupFile: serializeBackupFile,
     parseBackupFile: parseBackupFile, inspectBackupFile: inspectBackupFile,
     restoreBackupFile: restoreBackupFile, restoreWrites: restoreWrites,
+    restoreBackupToStorage: restoreBackupToStorage,
     EXPECTED_ARRAY_STORES: EXPECTED_ARRAY_STORES.slice(),
     EXPECTED_OBJECT_STORES: EXPECTED_OBJECT_STORES.slice(),
     isCeQuarantineKey: isCeQuarantineKey,
+    isUnknownsQuarantineKey: isUnknownsQuarantineKey,
+    isQuarantineKey: isQuarantineKey,
     MAX_BACKUP_FILE_CHARS: MAX_BACKUP_FILE_CHARS,
     MAX_NESTING_DEPTH: MAX_NESTING_DEPTH,
     selfCriticize: selfCriticize, grantAuthority: grantAuthority,

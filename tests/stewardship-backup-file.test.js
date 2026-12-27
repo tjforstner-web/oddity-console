@@ -370,17 +370,22 @@ test("auditor REJECT 5: duplicate keys, deep nesting, serialize TOCTOU", () => {
     (e) => /manifest entry malformed/.test(e.message) && !(e instanceof TypeError));
 });
 
-test("auditor REJECT 2: UI captures rollback before write and in catch; partial wording", () => {
+test("auditor REJECT 2 / A12: UI CAS-restores, rollback captured every outcome; partial wording", () => {
   const ui = fs.readFileSync(
     path.join(__dirname, "../site/assets/stewardship-ui.js"), "utf8");
+  // A12: execution is CAS-guarded in stewardship.js (rollback proven
+  // before the CAS write there); the UI must not unconditional-write.
+  assert.match(ui, /restoreBackupToStorage\(/);
+  assert.ok(!/atomicWrite\(window\.localStorage, result\.writes\)/.test(ui),
+    "no unconditional atomicWrite of restore writes");
   const capture = ui.indexOf("rollbackFile = result.rollbackFile;");
-  const write = ui.indexOf("atomicWrite(window.localStorage, result.writes)");
-  assert.ok(capture >= 0 && write > capture,
-    "rollback captured before atomicWrite");
-  const catchBlock = ui.slice(ui.indexOf("} catch (e) {", write));
-  assert.match(catchBlock, /rollbackFile = result\.rollbackFile/);
-  assert.match(catchBlock, /rollbackBtn\.disabled = false/);
-  assert.match(catchBlock, /partially completed/);
+  assert.ok(capture >= 0, "rollback captured from restore result");
+  assert.match(ui, /rollbackBtn\.disabled = false/);
+  assert.match(ui, /PARTIALLY applied/);
+  assert.match(ui, /Restore NOT applied: another tab changed/);
+  const catchBlock = ui.slice(ui.indexOf("} catch (e) {", capture));
+  assert.match(catchBlock, /Restore refused before overwrite/);
+  assert.match(catchBlock, /Live stores unchanged by this attempt/);
   assert.match(ui, /internally consistent/);
   assert.match(ui, /summary\.authenticity/);
   assert.match(ui, /pendingSummary\.authenticity/);

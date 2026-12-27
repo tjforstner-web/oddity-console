@@ -6,8 +6,14 @@
    it exists outside the browser only once the owner downloads the
    file and keeps it, and this page cannot confirm the save.
    Import only previews; live stores are overwritten solely after
-   the owner's explicit confirmation, via atomicWrite, with a
-   rollback snapshot offered for download (in memory until then). */
+   the owner's explicit confirmation, via CAS-guarded restore
+   (stewardship.js restoreBackupToStorage / atomic-store
+   compareAndSwapAll against the exact pre-restore snapshot bytes),
+   with a rollback snapshot offered for download (in memory until
+   then). If another tab changes a restored store after the
+   snapshot, the restore is refused with nothing overwritten — never
+   a silent clobber — and the owner may re-confirm against the fresh
+   state. Partial/concurrent outcomes are reported as such. */
 (function () {
   function run() {
     var out = document.getElementById("stewardship-output");
@@ -166,57 +172,105 @@
           ? " Warnings: " + pendingSummary.warnings.join("; ") + "." : "") +
         " A rollback snapshot of current live stores will be captured before " +
         "the overwrite and held in memory for download; it is lost on reload " +
-        "unless downloaded and kept. If the write fails partway, some stores " +
-        "may already be overwritten — the rollback download is your way back.");
+        "unless downloaded and kept. The overwrite is CAS-guarded against " +
+        "that snapshot: if another tab changes a listed store first, the " +
+        "restore is refused with nothing overwritten rather than clobbering " +
+        "the other tab. If a concurrent write lands mid-restore, the result " +
+        "is reported as partial/uncertain — the rollback download is your way back.");
       if (!ok) {
         out.textContent = "Restore cancelled by owner; live stores unchanged. " +
           "The backup preview is still loaded if you change your mind.";
         return;
       }
-      var result = null, capturedRollback = false;
+      var result = null;
       try {
         if (unavailable()) { sayUnavailable(); return; }
-        var current = window.ApexAtomicStore.collectStores(window.localStorage);
-        result = window.ApexStewardship.restoreBackupFile(pendingContent,
-          current.stores, { ownerApproved: true,
-            allowedStoreNames: allowedStoreNames() });
-        /* Capture + enable the rollback download BEFORE the write, so a
-           failed or partial overwrite still leaves a way back. */
-        rollbackFile = result.rollbackFile;
-        capturedRollback = !!rollbackFile;
-        if (rollbackBtn) rollbackBtn.disabled = !rollbackFile;
-        window.ApexAtomicStore.atomicWrite(window.localStorage, result.writes);
-        var restoredNames = result.writes.map(function (w) { return w.key; }).join(", ");
-        clearPending();
-        out.textContent = "Restore complete: overwrote " + restoredNames +
-          " from backup created " + result.backupCreatedAt +
-          ". Stores not in the backup were left as-is. " +
-          (rollbackFile
-            ? "Rollback snapshot (" + rollbackFile.filename + ") is in memory ONLY — " +
-              "download it now to keep a way back; it is lost on reload."
-            : "No prior live stores existed, so no rollback snapshot.") +
-          " Reload the page to see restored data in other panels. Rating remains 3.8/5.";
-      } catch (e) {
-        /* Even on failure, keep any captured rollback downloadable: the
-           overwrite may have partially completed before failing. */
-        if (result && result.rollbackFile) {
+        result = window.ApexStewardship.restoreBackupToStorage(
+          window.localStorage, pendingContent,
+          { ownerApproved: true, allowedStoreNames: allowedStoreNames() });
+        /* Keep the rollback downloadable in EVERY outcome: partial
+           and uncertain restores need the way back most. */
+        if (result.rollbackFile) {
           rollbackFile = result.rollbackFile;
-          capturedRollback = true;
           if (rollbackBtn) rollbackBtn.disabled = false;
         }
-        out.textContent = "Restore failed: " + e.message +
-          " The overwrite may have partially completed (some stores may " +
-          "already hold backup data) and automatic rollback may not have " +
-          "restored everything — verify live state before retrying." +
-          (capturedRollback
-            ? " The rollback snapshot (" + rollbackFile.filename + ") is " +
-              "captured in memory: download it now to restore the " +
-              "pre-overwrite state; it is lost on reload."
-            : rollbackFile
-              ? " No rollback snapshot was captured for this attempt; an " +
-                "earlier rollback snapshot (" + rollbackFile.filename +
-                ") remains downloadable."
-              : " No rollback snapshot was captured.");
+        var rollbackNote = result.rollbackFile
+          ? " Rollback snapshot (" + result.rollbackFile.filename + ") is in memory ONLY — " +
+            "download it now to keep a way back; it is lost on reload."
+          : " No prior live stores existed, so no rollback snapshot for " +
+            "this restore" + (rollbackFile
+              ? " (an earlier rollback snapshot, " + rollbackFile.filename +
+                ", remains downloadable)."
+              : ".");
+        var restoredNames = result.writes.map(function (w) { return w.key; }).join(", ");
+        if (result.status === "restored" || result.status === "own-landed") {
+          clearPending();
+          out.textContent = "Restore complete: overwrote " + restoredNames +
+            " from backup created " + result.backupCreatedAt +
+            ". Stores not in the backup were left as-is." +
+            (result.status === "own-landed"
+              ? " Another tab wrote during the restore, but verification " +
+                "shows every restored store holds the backup data."
+              : "") +
+            rollbackNote +
+            " Reload the page to see restored data in other panels. Rating remains 3.8/5.";
+        } else if (result.status === "conflict-refused") {
+          /* Nothing overwritten; keep the preview loaded so the owner
+             can re-confirm against the fresh live state (a new
+             snapshot + rollback are captured on that attempt). */
+          out.textContent = "Restore NOT applied: another tab changed " +
+            (result.conflictKeys.length ? result.conflictKeys.join(", ")
+              : "a listed store") +
+            " after the pre-restore snapshot, so the CAS-guarded restore " +
+            "was refused — nothing was overwritten and the other tab's " +
+            "data was preserved." + rollbackNote +
+            " The backup preview is still loaded: press the owner-confirm " +
+            "button again to retry against the current live stores " +
+            "(fresh snapshot, fresh rollback, confirmation asked again), " +
+            "or re-choose the file to re-preview. Rating remains 3.8/5.";
+        } else if (result.status === "partial") {
+          clearPending();
+          out.textContent = "Restore PARTIALLY applied — do not retry blindly: " +
+            (result.landedKeys.length
+              ? result.landedKeys.join(", ") + " now hold backup data; "
+              : "no store was changed by the restore; ") +
+            (result.notLandedKeys.length
+              ? result.notLandedKeys.join(", ") +
+                " do not (a concurrent write there was preserved, not overwritten); "
+              : "") +
+            (result.verifyReadErrorKeys.length
+              ? result.verifyReadErrorKeys.join(", ") +
+                " could not be read back, so whether backup data landed " +
+                "there is unknown; "
+              : "") +
+            "verify live state before any further restore." +
+            rollbackNote + " Rating remains 3.8/5.";
+        } else if (result.status === "uncertain") {
+          clearPending();
+          out.textContent = "Restore outcome UNCERTAIN: verification could " +
+            "not read " + result.verifyReadErrorKeys.join(", ") +
+            ", so whether the backup data landed there is unknown — " +
+            "verify live state before retrying." + rollbackNote +
+            " Rating remains 3.8/5.";
+        } else { // failed: nothing landed; preview stays for a retry
+          out.textContent = "Restore failed (" +
+            (result.casReason || "write-failed") +
+            "): no restored store holds backup data and nothing was " +
+            "overwritten." + rollbackNote +
+            " The backup preview is still loaded if you want to retry. " +
+            "Rating remains 3.8/5.";
+        }
+      } catch (e) {
+        /* restoreBackupToStorage throws only on pre-write refusals
+           (unapproved, corrupt/tampered/secret backup, unknown store,
+           unrestorable rollback, unreadable live store, CAS
+           unavailable): live stores are unchanged by this attempt. */
+        out.textContent = "Restore refused before overwrite: " + e.message +
+          " Live stores unchanged by this attempt." +
+          (rollbackFile
+            ? " An earlier rollback snapshot (" + rollbackFile.filename +
+              ") remains downloadable."
+            : " No rollback snapshot was captured.");
       }
     }
 

@@ -195,12 +195,28 @@
       try {
         var adapter = window.ApexUnknownsRegister.storageAdapter(localStorage);
         var result = window.ApexUnknownsRegister.fromAssessment(a, adapter.load(), { owner: "owner" });
-        adapter.save(result.register);
-        var summary = window.ApexUnknownsRegister.summarize(result.register);
-        unknownsNote = "Unknowns register: +" + result.added.length + " new · open " +
-          summary.open + " · investigating " + summary.investigating + " · resolved " + summary.resolved;
+        /* A12: save() CAS-merges against another tab's unknowns and
+           returns the register actually stored; summary/list show
+           that, not the pre-merge local copy. */
+        var unknownsConflicts = 0;
+        var savedRegister = adapter.save(result.register,
+          { onConflict: function () { unknownsConflicts++; } });
+        var summary = window.ApexUnknownsRegister.summarize(savedRegister);
+        /* Deduplicated cross-tab duplicates were not added by this
+           save; count only added entries present exactly as opened. */
+        var actuallyAdded = result.added.filter(function (added) {
+          return savedRegister.some(function (e) {
+            return e.id === added.id && e.openedAt === added.openedAt &&
+              e.unknown === added.unknown;
+          });
+        }).length;
+        unknownsNote = "Unknowns register: +" + actuallyAdded + " new · open " +
+          summary.open + " · investigating " + summary.investigating + " · resolved " + summary.resolved +
+          (unknownsConflicts
+            ? " · another tab wrote first; merged after it — no unknown was overwritten"
+            : "");
         var list = document.getElementById("unknowns-output");
-        if (list) list.textContent = result.register.filter(function (e) { return e.status !== "resolved"; })
+        if (list) list.textContent = savedRegister.filter(function (e) { return e.status !== "resolved"; })
           .slice(-12).map(function (e) { return "- [" + e.status + "] " + e.unknown + " (owner: " + e.owner + ")"; })
           .join("\n") || "No open unknowns.";
       } catch (e) { unknownsNote = "Unknowns register error: " + e.message; }
@@ -264,6 +280,7 @@
   function render(register, message) {
     var list = document.getElementById("unknowns-output");
     if (!list) return;
+    if (!register) { list.textContent = message || ""; return; }
     var open = register.filter(function (e) { return e.status !== "resolved"; });
     list.textContent = (message ? message + "\n" : "") + (open.slice(-12).map(function (e) {
       return "- [" + e.status + "] " + e.unknown + " (owner: " + e.owner + ")";
@@ -276,8 +293,25 @@
       if (!oldest) { render(register, "No open unknown to resolve."); return; }
       var evidence = document.getElementById("unknowns-evidence").value.trim();
       var next = window.ApexUnknownsRegister.transition(register, oldest.id, "resolved", { evidence: evidence });
-      adapter.save(next); render(next, "Resolved: " + oldest.unknown);
-    } catch (e) { render(adapter.load(), "Not resolved: " + e.message); }
+      /* A12: CAS-merge save; render the register actually stored. A
+         same-unknown rival change refuses explicitly (caught below)
+         with the rival resolution standing. */
+      var conflicts = 0;
+      var saved = adapter.save(next,
+        { onConflict: function () { conflicts++; } });
+      render(saved, "Resolved: " + oldest.unknown +
+        (conflicts
+          ? " (another tab wrote first; merged after it — no unknown was overwritten)"
+          : ""));
+    } catch (e) {
+      /* The register itself may be corrupt/unreadable: never let the
+         error path throw or render a false empty register. */
+      try { render(adapter.load(), "Not resolved: " + e.message); }
+      catch (loadErr) {
+        render(null, "Not resolved: " + e.message +
+          " Register unavailable: " + loadErr.message);
+      }
+    }
   });
   if (exportBtn) exportBtn.addEventListener("click", function () {
     var blob = new Blob([adapter.exportJson(adapter.load())], { type: "application/json" });
