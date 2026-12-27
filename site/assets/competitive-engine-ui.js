@@ -57,6 +57,93 @@
       .map(function (line, i) { return parseLine(line, stance, i); });
   }
 
+  /* Milestone A3: wire the A1 CE assessment store into this panel.
+     Analyse saves an append-only, hash-chained entry keyed by the
+     shared claim ID; the history element shows what is stored. A
+     corrupt store is reported as corrupt (quarantined, bytes left
+     untouched) — never shown as empty and never silently replaced.
+     A failed save never hides the analysis itself. */
+  function storeErrorNote(prefix, e) {
+    if (e && e.code === "CE_STORE_CORRUPT") {
+      return prefix + " — stored assessment history is CORRUPT and was quarantined" +
+        (e.quarantineKey ? " at " + e.quarantineKey : "") +
+        "; the stored bytes were left untouched and will not be silently overwritten. (" +
+        e.message + ")";
+    }
+    return prefix + " — " + (e && e.message ? e.message : String(e));
+  }
+
+  function renderHistory(focusClaimId) {
+    var el = document.getElementById("ce-history");
+    if (!el) return;
+    if (!window.ApexCeAssessmentStore) {
+      el.textContent = "Assessment history unavailable: ce-assessment-store.js is not " +
+        "loaded, so assessments are NOT being saved in this browser.";
+      return;
+    }
+    try {
+      var claims = window.ApexCeAssessmentStore.listClaims(localStorage);
+      if (!claims.length) {
+        el.textContent = "No saved CE assessments in this browser yet. " +
+          "Run Analyze claim to save the first append-only entry.";
+        return;
+      }
+      var total = claims.reduce(function (sum, c) { return sum + c.assessments; }, 0);
+      var out = ["Saved CE assessments in this browser: " + total +
+        (total === 1 ? " entry" : " entries") + " across " + claims.length +
+        (claims.length === 1 ? " claim" : " claims") +
+        ", append-only (prior entries are never overwritten)."];
+      claims.forEach(function (c) {
+        var claimText = c.claim.length > 160 ? c.claim.slice(0, 157) + "…" : c.claim;
+        out.push("- " + c.claimId + " · " + c.assessments +
+          (c.assessments === 1 ? " assessment" : " assessments") +
+          " · latest " + c.latestState + " at " + c.latestSavedAt + " · " + claimText);
+      });
+      if (focusClaimId) {
+        var history = window.ApexCeAssessmentStore.historyFor(localStorage, focusClaimId);
+        if (history.length) {
+          out.push("History for this claim (" + focusClaimId + "):");
+          history.forEach(function (entry) {
+            out.push("- #" + entry.seq + " " + entry.savedAt + " · " +
+              entry.assessment.state +
+              (entry.assessment.abstain ? " (abstain)" : "") +
+              " · evidence balance " +
+              Math.round(entry.assessment.probability * 100) +
+              "% (uncalibrated) · hash " + entry.hash.slice(0, 12) + "…");
+          });
+        }
+      }
+      el.textContent = out.join("\n");
+    } catch (e) {
+      el.textContent = storeErrorNote("Assessment history unavailable", e);
+    }
+  }
+
+  function saveAssessment(claim, evidence, assessment, assessedAt) {
+    if (!window.ApexCeAssessmentStore) {
+      return { claimId: null, note: "Assessment store: NOT SAVED — " +
+        "ce-assessment-store.js is not loaded, so this assessment is not persisted." };
+    }
+    try {
+      /* Same timestamp as assess() above: the store recomputes the
+         assessment from the raw evidence and refuses a mismatch, so
+         the recomputation must see the identical "now". */
+      var entry = window.ApexCeAssessmentStore.saveAssessment(localStorage,
+        { claim: claim, evidence: evidence, assessment: assessment },
+        { now: assessedAt });
+      return { claimId: entry.claimId, note: "Assessment store: saved append-only entry #" +
+        entry.seq + " for " + entry.claimId + " at " + entry.savedAt +
+        " (hash " + entry.hash.slice(0, 12) + "…). Prior entries are never overwritten; " +
+        "nothing is published." };
+    } catch (e) {
+      return { claimId: null, note: storeErrorNote("Assessment store: NOT SAVED", e) };
+    }
+  }
+
+  /* Show any history already stored in this browser (or its honest
+     corrupt/unavailable state) before the first analysis runs. */
+  renderHistory(null);
+
   run.addEventListener("click", function () {
     var claimEl = document.getElementById("ce-claim");
     var out = document.getElementById("ce-output");
@@ -64,7 +151,10 @@
     if (!claim) { out.textContent = "Enter a claim first."; return; }
 
     var evidence = lines("ce-support", "supporting").concat(lines("ce-contra", "contradicting"));
-    var a = window.ApexCompetitiveEngine.assess({ claim: claim, evidence: evidence });
+    var assessedAt = new Date().toISOString();
+    var a = window.ApexCompetitiveEngine.assess({ claim: claim, evidence: evidence },
+      { now: assessedAt });
+    var saved = saveAssessment(claim, evidence, a, assessedAt);
     var shownWarnings = a.warnings.slice(0, 14);
     if (a.warnings.length > shownWarnings.length) {
       shownWarnings.push("…and " + (a.warnings.length - shownWarnings.length) + " more provenance/independence warnings");
@@ -109,6 +199,7 @@
       "Atom coverage: " + a.atomCoverage.map(function (x) {
         return x.atomId + "=" + (x.covered ? "covered" : "UNCOVERED"); }).join(", "),
       unknownsNote,
+      saved.note,
       "Reconciliation: this evidence probability is not the frozen 2–98 grader score; the grader uses entered checks and a subject prior, this panel aggregates supplied passages and independence roots. Neither overrides the other.",
       "Evidence roots:",
       groupLines.length ? groupLines.join("\n") : "- none counted",
@@ -119,6 +210,10 @@
       "Next checks:",
       a.nextChecks.map(function (x) { return "- " + x.role + ": " + x.question; }).join("\n")
     ].join("\n");
+    /* Refresh history after every analysis: on success this shows the
+       new entry in context; on a corrupt store it re-states the
+       corrupt/quarantined state instead of a stale or empty history. */
+    renderHistory(saved.claimId);
   });
 
   var bench = document.getElementById("ce-benchmark");
@@ -129,7 +224,8 @@
       ", accuracy=" + r.engine.accuracy + ", Brier=" + r.engine.brier +
       ", AUC=" + r.engine.auc + ", coverage=" + r.engine.coverage +
       "; fixed accuracy=" + r.fixedBaseRate.accuracy + ", Brier=" + r.fixedBaseRate.brier +
-      "; sham accuracy=" + r.sham.accuracy + ", Brier=" + r.sham.brier + ". " + r.interpretation;
+      "; sham accuracy=" + r.sham.accuracy + ", Brier=" + r.sham.brier + ". " + r.interpretation +
+      " Synthetic benchmark results are not saved to assessment history.";
   });
 })();
 

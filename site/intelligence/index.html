@@ -29,6 +29,7 @@
   <script defer src="../assets/native-browsing.js"></script>
   <script defer src="../assets/intelligence.js"></script>
   <script defer src="../assets/competitive-engine.js"></script>
+  <script defer src="../assets/ce-assessment-store.js"></script>
   <script defer src="../assets/unknowns-register.js"></script>
   <script defer src="../assets/competitive-engine-ui.js"></script>
   <script defer src="../assets/prediction-ledger.js"></script>
@@ -307,6 +308,8 @@
 <label for="ce-contra">Contradicting evidence (one passage per line)</label><textarea id="ce-contra" rows="3" maxlength="4000" placeholder="Paste each contradicting passage on its own line"></textarea>
 <p class="ce-actions"><button type="button" class="button button-primary" id="ce-run">Analyze claim</button> <button type="button" class="button button-secondary" id="ce-benchmark" aria-describedby="ce-benchmark-note">Run synthetic benchmark</button></p><p class="signal-storage-note" id="ce-benchmark-note">The synthetic benchmark checks the mechanism on constructed cases only. It is not evidence of real-world accuracy.</p>
 <pre id="ce-output" role="status" aria-live="polite">Enter a claim and evidence. No evidence means abstention, not a verdict.</pre>
+<h3>Saved assessment history</h3><p>Each analysis is saved in this browser as an append-only, hash-chained entry keyed by the shared claim ID; prior entries are never overwritten. Nothing is published. If the stored history is corrupt it is quarantined and reported here, never silently replaced.</p>
+<pre id="ce-history" role="status" aria-live="polite">Saved assessment history has not loaded yet.</pre>
 <h3>Unknowns register</h3><p>Missing evidence and abstention reasons persist here with an owner and resolution test. Closing an unknown requires evidence; unknowns are never silently deleted.</p>
 <pre id="unknowns-output" role="status" aria-live="polite">No assessment run yet this session.</pre>
 <label for="unknowns-evidence">Evidence to close oldest open unknown</label><input id="unknowns-evidence" type="text" maxlength="500" placeholder="Exact evidence / record that resolves it">

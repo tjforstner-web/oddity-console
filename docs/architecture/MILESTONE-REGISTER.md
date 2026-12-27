@@ -25,7 +25,7 @@ when Gate B evidence arrives.
 |---|---|---|---|---|---|
 | A1 | CE assessment persistence keyed by shared claim ID, append-only history, corrupt quarantine, export/import | CE specialist | claim-id (done) | New tests pass; full suite green; prior assessment never overwritten | IMPLEMENTED — UNVERIFIED (243/243 suite) |
 | A2 | Void/tie prediction resolution bound to locked void/tie rule; excluded from Brier N, counted separately; selective voiding cannot pass gates | Ledger specialist | prediction ledger (done) | New + existing ledger tests pass; post-hoc void refused | IMPLEMENTED — UNVERIFIED (243/243 suite) |
-| A3 | Wire A1 store into CE UI (save on analyse, history shown, corrupt state honest) | Integrator | A1 | Browser desktop+phone check; suite green | NOT STARTED |
+| A3 | Wire A1 store into CE UI (save on analyse, history shown, corrupt state honest) | Integrator | A1 | Browser desktop+phone check; suite green | IMPLEMENTED — UNVERIFIED (251/251 suite incl. 8 new CE-UI wiring tests; browser desktop+phone check NOT run — headless unavailable to implementer, physical untested) |
 | A4 | Persisted/downloadable stewardship backup + import-restore | Stewardship specialist | stewardship (done) | Restore-from-file test; secret scan; suite green | NOT STARTED |
 | A5 | Cross-tab compare-and-swap / lease for governed stores | Integrator | atomic-store (done) | Two-writer conflict test; no silent clobber | NOT STARTED |
 | A6 | Legacy React #418 routes: static replacement or documented acceptance | Architect | owner route decision | No console #418 on legacy routes, or owner-accepted | BLOCKED (owner decision) |
