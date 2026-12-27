@@ -151,6 +151,14 @@
     out.textContent = [
       message || "Prediction ledger (local only; nothing is published).",
       "Locked records: " + records.length + " · verification: " + (v.ok ? "PASS" : "FAIL — " + v.errors.join("; ")),
+      (v.legacyClaimIds && v.legacyClaimIds.length
+        ? "Legacy claim-ID disclosure: " + v.legacyClaimIds.length +
+          " locked record(s) carry a legacy claim-id v1 ID (" +
+          v.legacyClaimIds.map(function (x) { return x.id; }).join(", ") +
+          "), minted before decimals/symbols were preserved (5.5% = 55% " +
+          "under v1). Preserved exactly as locked, never rewritten; " +
+          "distinct claims may share a legacy ID."
+        : null),
       "Resolved scored: " + score.n + " · Brier: " + (score.engine ? score.engine.brier : "not yet available (N=0 is disclosed, never filled in)"),
       "Voided (unscored): " + (score.voidCount || 0) +
         ((score.voided && score.voided.length) ? " (" + score.voided.map(function (v) { return v.id; }).join(", ") + ")" : "") +
@@ -162,7 +170,7 @@
       resError ? "Resolutions unavailable: " + resError : "Resolutions are self-attested by the operator and bound to the locked record hash; they are not independent verification.",
       "Rating is not computed or awarded here. Frozen grader unchanged.",
       "Integrity note: hash chain is self-attested until the head hash is anchored externally (export and timestamp it); it is not tamper-proof against the operator."
-    ].join("\n");
+    ].filter(function (line) { return line != null; }).join("\n");
   }
   function parseEvidence() {
     return value("pl-evidence").split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean)
@@ -208,8 +216,10 @@
           return;
         }
         var proposition = value("pl-proposition");
+        var normalizeProp = window.ApexPredictionLedger.normalizeProposition ||
+          function (t) { return String(t).trim().toLowerCase(); };
         var duplicate = records.some(function (r) {
-          return String(r.proposition).trim().toLowerCase() === proposition.toLowerCase();
+          return normalizeProp(r.proposition) === normalizeProp(proposition);
         });
         if (duplicate) throw new Error((attempt > 0
           ? "another tab locked this proposition first; yours was NOT locked " +
@@ -238,7 +248,9 @@
         var locked;
         try {
           locked = window.ApexPredictionLedger.lockPrediction(draft, prev, {
-            existingIds: records.map(function (r) { return r.id; })
+            existingIds: records.map(function (r) { return r.id; }),
+            existingPropositions: records.map(function (r) {
+              return normalizeProp(r.proposition); })
           });
         } catch (e) {
           if (attempt > 0 && /duplicate prediction id/.test(e.message))

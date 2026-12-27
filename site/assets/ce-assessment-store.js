@@ -21,6 +21,18 @@
      under KEY + ".corrupt" (".corrupt.2", ... if that key already
      holds different bytes) and the operation is refused; the main
      key is left untouched.
+   - Claim-ID migration (A13): claim-id v2 preserves decimals and
+     other meaning-bearing symbols that v1 collapsed (5.5% != 55%).
+     A stored container keyed by an exact legacy v1 ID is accepted
+     and disclosed as legacy (validateStoreData warnings /
+     legacyClaimIds, listClaims claimIdVersion) and is NEVER
+     rewritten in place — its entries hash-bind the legacy ID, so
+     rewriting would falsify the chain, and distinct claims may
+     already share that ID. New saves always use the v2 ID, so a
+     claim with a legacy container starts a separate v2 history;
+     both are listed, neither is merged or erased. A supplied
+     legacy ID on a new save is refused. An ID matching neither
+     v2 nor v1 for its claim text is still corruption (quarantine).
    - Export is deterministic (sorted claim IDs, sorted keys, no
      export timestamp): export -> import into an empty store ->
      export yields the identical string. Import validates fully
@@ -121,6 +133,22 @@
         "CE_STORE_DEPENDENCY");
     return ce.sha256Hex(s);
   }
+  function classifyClaimId(claim, id) {
+    var mod = claimIdMod();
+    if (mod && typeof mod.classifyClaimId === "function")
+      return mod.classifyClaimId(claim, id);
+    try { return recomputeClaimId(claim) === id ? "current" : "mismatch"; }
+    catch (e) { return "mismatch"; }
+  }
+  function claimIdMismatchMessage(supplied, claim, current) {
+    return classifyClaimId(claim, supplied) === "legacy-v1"
+      ? "claimId is a legacy claim-id v1 ID for this claim text " +
+        "(superseded: v1 collapsed decimals/symbols, e.g. 5.5% = 55%); " +
+        "new writes must use the current claimId " + current +
+        " — stored legacy records are preserved, never rewritten"
+      : "claimId does not match claim text (linkage poisoning refused): " +
+        supplied + " !== " + current;
+  }
   function recomputeClaimId(claim) {
     var mod = claimIdMod();
     if (!mod || typeof mod.claimIdFor !== "function")
@@ -148,7 +176,8 @@
   }
 
   /* ---- assessment validation ------------------------------------ */
-  function validateAssessment(assessment) {
+  function validateAssessment(assessment, opts) {
+    opts = isObj(opts) ? opts : {};
     var errors = [], claimId = null;
     if (!isObj(assessment))
       return { ok: false, errors: ["assessment must be an object"], claimId: null };
@@ -160,9 +189,10 @@
       try { claimId = recomputeClaimId(assessment.claim); }
       catch (e) { errors.push("assessment.claim cannot be keyed: " + e.message); }
     }
-    if (assessment.claimId != null && claimId && assessment.claimId !== claimId)
-      errors.push("claimId does not match claim text (linkage poisoning refused): " +
-        assessment.claimId + " !== " + claimId);
+    if (assessment.claimId != null && claimId && assessment.claimId !== claimId &&
+        assessment.claimId !== opts.allowStoredClaimId)
+      errors.push(claimIdMismatchMessage(assessment.claimId,
+        assessment.claim, claimId));
     if (STATES.indexOf(assessment.state) < 0)
       errors.push("assessment.state must be one of " + STATES.join(", "));
     if (typeof assessment.probability !== "number" ||
@@ -215,9 +245,10 @@
   }
 
   function validateStoreData(data) {
-    var errors = [];
+    var errors = [], warnings = [], legacyClaimIds = [];
     if (!isObj(data))
-      return { ok: false, errors: ["store data must be an object"] };
+      return { ok: false, errors: ["store data must be an object"],
+        warnings: warnings, legacyClaimIds: legacyClaimIds };
     exactKeys(data, ["version", "schema", "claims"], "store", errors);
     if (data.version !== VERSION)
       errors.push("store version mismatch: " + data.version + " !== " + VERSION);
@@ -225,7 +256,8 @@
       errors.push("store schema mismatch: " + data.schema + " !== " + SCHEMA);
     if (!isObj(data.claims)) {
       errors.push("store.claims must be an object keyed by claimId");
-      return { ok: false, errors: errors };
+      return { ok: false, errors: errors, warnings: warnings,
+        legacyClaimIds: legacyClaimIds };
     }
     Object.keys(data.claims).sort().forEach(function (key) {
       var c = data.claims[key], label = "claims[" + key + "]";
@@ -236,13 +268,22 @@
       if (!isObj(c)) { errors.push(label + " must be an object"); return; }
       exactKeys(c, ["claimId", "claim", "history"], label, errors);
       if (c.claimId !== key) errors.push(label + ".claimId does not match its key");
+      var claimIdClass = "mismatch";
       if (typeof c.claim !== "string" || !c.claim.trim())
         errors.push(label + ".claim must be a non-empty string");
       else {
-        var recomputed = null;
-        try { recomputed = recomputeClaimId(c.claim); } catch (e) { /* reported below */ }
-        if (recomputed !== key)
-          errors.push(label + ".claim does not recompute to its claimId key");
+        claimIdClass = classifyClaimId(c.claim, key);
+        if (claimIdClass === "mismatch")
+          errors.push(label + ".claim does not recompute to its claimId key " +
+            "(neither current claim-id v2 nor legacy v1)");
+        else if (claimIdClass === "legacy-v1") {
+          legacyClaimIds.push(key);
+          warnings.push(label + " uses a legacy claim-id v1 ID " +
+            "(v1 collapsed decimals/symbols, e.g. 5.5% = 55%, so distinct " +
+            "claims may share it); preserved as stored, never rewritten — " +
+            "new saves for this claim use the current v2 ID and a " +
+            "separate history");
+        }
       }
       if (!Array.isArray(c.history) || !c.history.length) {
         errors.push(label + ".history must be a non-empty array");
@@ -268,9 +309,12 @@
         }
         if (entry.prevHash !== prevHash)
           errors.push(el + ".prevHash breaks the hash chain");
-        var v = validateAssessment(entry.assessment);
+        var v = validateAssessment(entry.assessment,
+          claimIdClass === "legacy-v1" ? { allowStoredClaimId: key } : null);
         v.errors.forEach(function (e) { errors.push(el + ".assessment: " + e); });
-        if (v.claimId && v.claimId !== key)
+        if (v.claimId && v.claimId !== key &&
+            !(claimIdClass === "legacy-v1" && isObj(entry.assessment) &&
+              classifyClaimId(entry.assessment.claim, key) === "legacy-v1"))
           errors.push(el + ".assessment claim does not recompute to its claimId key");
         if (i === 0 && isObj(entry.assessment) && entry.assessment.claim !== c.claim)
           errors.push(label + ".claim must equal the first assessment's claim");
@@ -287,7 +331,8 @@
         prevHash = entry.hash;
       });
     });
-    return { ok: errors.length === 0, errors: errors };
+    return { ok: errors.length === 0, errors: errors, warnings: warnings,
+      legacyClaimIds: legacyClaimIds };
   }
 
   /* ---- persistence ---------------------------------------------- */
@@ -526,8 +571,8 @@
         "CE_STORE_MISMATCH");
     suppliedClaimIds.forEach(function (id) {
       if (id !== v.claimId)
-        fail("claimId does not match claim text (linkage poisoning refused): " +
-          id + " !== " + v.claimId, "CE_STORE_MISMATCH");
+        fail(claimIdMismatchMessage(id, assessment.claim, v.claimId),
+          "CE_STORE_MISMATCH");
     });
     return { assessment: assessment, claimId: v.claimId, savedAt: savedAt };
   }
@@ -620,7 +665,18 @@
   }
   function historyFor(storage, claimIdOrClaim) {
     var claimId = resolveClaimIdArg(claimIdOrClaim);
-    var container = loadStore(storage).claims[claimId];
+    var claims = loadStore(storage).claims;
+    var container = claims[claimId];
+    if (!container && !CLAIM_ID_RE.test(claimIdOrClaim)) {
+      /* Read-only legacy fallback: a claim assessed before claim-id
+         v2 lives under its v1 ID; looking it up by text must not
+         orphan that history. If a v2 history also exists it wins
+         here and both remain visible via listClaims. */
+      var mod = claimIdMod();
+      var legacyId = mod && typeof mod.safeLegacyClaimId === "function"
+        ? mod.safeLegacyClaimId(claimIdOrClaim) : null;
+      if (legacyId) container = claims[legacyId];
+    }
     return container ? clone(container.history) : [];
   }
   function latestFor(storage, claimIdOrClaim) {
@@ -632,8 +688,16 @@
     return Object.keys(data.claims).sort().map(function (claimId) {
       var c = data.claims[claimId];
       var last = c.history[c.history.length - 1];
+      var legacy = classifyClaimId(c.claim, claimId) === "legacy-v1";
       return { claimId: claimId, claim: c.claim, assessments: c.history.length,
-        latestSavedAt: last.savedAt, latestState: last.assessment.state };
+        latestSavedAt: last.savedAt, latestState: last.assessment.state,
+        claimIdVersion: legacy ? "legacy-v1" : "current",
+        legacyClaimId: legacy,
+        migrationNote: legacy
+          ? "legacy claim-id v1 ID (decimals/symbols were collapsed, " +
+            "e.g. 5.5% = 55%); preserved as stored, never rewritten; " +
+            "new saves use the current v2 ID in a separate history"
+          : null };
     });
   }
 

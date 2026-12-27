@@ -2,7 +2,19 @@
 /* ApexVoidX prediction ledger: lock-before-resolution evidence tooling.
    Pure functions, no storage, no publication, no scoring-formula change.
    A locked record's original probability is immutable; regrades never
-   replace it for Brier. Rating is never computed or awarded here. */
+   replace it for Brier. Rating is never computed or awarded here.
+   Claim-ID migration (A13): claim-id v2 preserves decimals/symbols
+   v1 collapsed (5.5% != 55%). A locked record carrying an exact
+   legacy v1 claimId still verifies (its hash binds that ID, so it
+   is preserved and disclosed in verifyLedger legacyClaimIds /
+   warnings, never rewritten and never reported as tampered), but
+   a NEW lock supplied with a legacy claimId is refused. Duplicate
+   propositions use v2 normalization for new locks (5.5% vs 55% are
+   distinct); verification of an existing chain treats a pair as
+   duplicate only when duplicate under BOTH v1-era and v2 rules, so
+   neither a legitimately distinct decimal pair nor a pair that was
+   distinct when locked (e.g. "1,000" vs "1000") is retroactively
+   invalidated. */
 (function(root){
   var ce=(typeof module!=="undefined"&&module.exports)?require("./competitive-engine.js"):root.ApexCompetitiveEngine;
   var claimIdMod=(typeof module!=="undefined"&&module.exports)?require("./claim-id.js"):root.ApexClaimId;
@@ -19,7 +31,10 @@
   }
   function isDate(s){return typeof s==="string"&&!isNaN(Date.parse(s));}
   var REQUIRED=["id","proposition","resolutionTest","sourceOfTruth","deadline","timezone","tieRule","voidRule","subject","probability","comparatorProbability","counterSearch","independenceRoots","notAlreadyResolved","duplicateCheck"];
-  function normalizeProposition(t){return String(t).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();}
+  function legacyNormalizeProposition(t){return String(t).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();}
+  function normalizeProposition(t){
+    return claimIdMod&&claimIdMod.normalizeClaimText
+      ? claimIdMod.normalizeClaimText(t) : legacyNormalizeProposition(t);}
   function deepFreeze(o){if(o&&typeof o==="object"){Object.keys(o).forEach(function(k){deepFreeze(o[k]);});Object.freeze(o);}return o;}
   function validateDraft(d,opts){
     opts=opts||{};var errors=[],warnings=[];
@@ -42,8 +57,20 @@
       opts.existingPropositions.indexOf(normalizeProposition(d.proposition))>=0)
       errors.push("duplicate proposition already locked (distinct predictions required for gates)");
     if(d.duplicateCheck!=="passed")errors.push("duplicateCheck must be 'passed'");
-    if(d.claimId!=null&&claimIdMod&&d.claimId!==claimIdMod.safeClaimId(d.proposition))
-      errors.push("claimId does not match proposition (linkage poisoning refused)");
+    if(d.claimId!=null&&claimIdMod&&d.claimId!==claimIdMod.safeClaimId(d.proposition)){
+      var claimIdClass=claimIdMod.classifyClaimId
+        ? claimIdMod.classifyClaimId(d.proposition,d.claimId) : "mismatch";
+      if(claimIdClass==="legacy-v1"&&opts.allowLegacyClaimId)
+        warnings.push("claimId is a legacy claim-id v1 ID (v1 collapsed "+
+          "decimals/symbols, e.g. 5.5% = 55%); preserved as locked, "+
+          "never rewritten; distinct claims may share it");
+      else if(claimIdClass==="legacy-v1")
+        errors.push("claimId is a legacy claim-id v1 ID for this proposition "+
+          "(superseded: v1 collapsed decimals/symbols, e.g. 5.5% = 55%); "+
+          "new locks must use the current claimId "+
+          claimIdMod.safeClaimId(d.proposition));
+      else errors.push("claimId does not match proposition (linkage poisoning refused)");
+    }
     if(!Array.isArray(d.evidence)||!d.evidence.length)errors.push("at least one evidence passage with provenance is required");
     else d.evidence.forEach(function(ev,i){
       ["passage","source","url","retrievedAt","locator","passageSha256"].forEach(function(k){
@@ -75,8 +102,8 @@
     return deepFreeze(record);
   }
   function verifyLedger(records){
-    var prev="GENESIS",errors=[],seenIds=[],seenProps=[],prevLockedAt=null;
-    if(!Array.isArray(records))return {ok:false,errors:["records must be an array"],count:0,head:prev};
+    var prev="GENESIS",errors=[],warnings=[],legacyClaimIds=[],seenIds=[],seenProps=[],prevLockedAt=null;
+    if(!Array.isArray(records))return {ok:false,errors:["records must be an array"],warnings:warnings,legacyClaimIds:legacyClaimIds,count:0,head:prev};
     records.forEach(function(r,i){
       if(!r||typeof r!=="object"){errors.push("record "+i+" is not an object");return;}
       if(!r.id||!r.hash)errors.push("record "+i+" missing id/hash");
@@ -88,18 +115,33 @@
         /* Revalidate the draft as of its own lock time: a rehashed record
            with impossible probability/deadline/provenance must not verify
            merely because its hash was recomputed. */
-        var v=validateDraft(r,{now:r.lockedAt,existingIds:seenIds,existingPropositions:seenProps});
+        var v=validateDraft(r,{now:r.lockedAt,existingIds:seenIds,
+          allowLegacyClaimId:true});
         v.errors.forEach(function(e){errors.push("record "+i+" invalid at lock time: "+e);});
+        (v.warnings||[]).forEach(function(w){
+          warnings.push("record "+i+" ("+(r.id||"?")+"): "+w);});
+        if(r.claimId!=null&&claimIdMod&&claimIdMod.classifyClaimId&&
+           claimIdMod.classifyClaimId(r.proposition,r.claimId)==="legacy-v1")
+          legacyClaimIds.push({id:r.id||null,claimId:r.claimId});
+        if(typeof r.proposition==="string"){
+          var propNow=normalizeProposition(r.proposition),
+              propLegacy=legacyNormalizeProposition(r.proposition);
+          if(seenProps.some(function(p){return p.now===propNow&&p.legacy===propLegacy;}))
+            errors.push("record "+i+" invalid at lock time: duplicate proposition already locked (distinct predictions required for gates)");
+        }
       }
       if(r.id)seenIds.push(r.id);
-      if(typeof r.proposition==="string")seenProps.push(normalizeProposition(r.proposition));
+      if(typeof r.proposition==="string")seenProps.push({
+        now:normalizeProposition(r.proposition),
+        legacy:legacyNormalizeProposition(r.proposition)});
       if(r.prevHash!==prev)errors.push("record "+i+" prevHash break");
       var copy=Object.assign({},r);var h=copy.hash;delete copy.hash;
       try{if(sha(canonical(copy))!==h)errors.push("record "+i+" hash mismatch (tampered or regraded in place)");}
       catch(e){errors.push("record "+i+" cannot canonicalize: "+e.message);}
       prev=h;
     });
-    return {ok:errors.length===0,errors:errors,count:records.length,head:prev};
+    return {ok:errors.length===0,errors:errors,warnings:warnings,
+      legacyClaimIds:legacyClaimIds,count:records.length,head:prev};
   }
   function normRule(s){return String(s==null?"":s).trim().replace(/\s+/g," ");}
   /* Does the LOCKED rule text itself authorize an unscored void/tie?
@@ -356,6 +398,7 @@
       kappa:kappa===null?null:Number(kappa.toFixed(4)),valid:true,verdict:verdict};
   }
   var api={VERSION:"prediction-ledger-v1-2026-12-26",canonical:canonical,validateDraft:validateDraft,
+    normalizeProposition:normalizeProposition,
     lockPrediction:lockPrediction,verifyLedger:verifyLedger,scoreResolved:scoreResolved,
     ruleAuthorizes:ruleAuthorizes,
     cohortReadiness:cohortReadiness,labellingAgreement:labellingAgreement};

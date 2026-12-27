@@ -92,6 +92,12 @@
       (trustedPublishedSource === true || approval !== null);
     return {
       id: signal.id,
+      /* claimId is linkage only and is recomputed from the topic on
+         every load (A13): a signal stored under a legacy claim-id v1
+         ID (decimals collapsed, 5.5% = 55%) shows the current v2 ID
+         here and persists it on next save. The signal's own id and
+         content are untouched; exported JSON minted under v1 may
+         carry the stale legacy claimId. */
       claimId: window.ApexClaimId ? (window.ApexClaimId.safeClaimId(signal.topic) ||
         window.ApexClaimId.safeClaimId(signal.topic + " " + signal.observation)) : null,
       date: signal.date,

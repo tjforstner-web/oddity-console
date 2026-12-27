@@ -115,7 +115,11 @@
       claims.forEach(function (c) {
         var flatClaim = oneLine(c.claim);
         var claimText = flatClaim.length > 160 ? flatClaim.slice(0, 157) + "…" : flatClaim;
-        out.push("- " + c.claimId + " · " + c.assessments +
+        out.push("- " + c.claimId +
+          (c.legacyClaimId ? " [legacy claim-id v1 — decimals/symbols " +
+            "were collapsed when minted, e.g. 5.5% = 55%; preserved " +
+            "as stored, new saves use the current ID separately]" : "") +
+          " · " + c.assessments +
           (c.assessments === 1 ? " assessment" : " assessments") +
           " · latest " + c.latestState + " at " + c.latestSavedAt + " · " + claimText);
       });
