@@ -1,7 +1,9 @@
 # Independent labelling protocol (rating evidence)
 
 Status: prep only. No labellers secured yet; same-model reviewers do not count.
-Rating is never awarded by this protocol.
+Rating is never awarded by this protocol. Owner recruitment/anchoring
+checklist: `docs/independent-labelling-recruitment-anchoring-packet.md`
+(B14; templates unsent, nobody contacted, B6 still owner-blocked).
 
 ## Roles
 - Two independent human labellers, blind to system grade, arm, each other,
@@ -28,7 +30,7 @@ Rating is never awarded by this protocol.
 5. Independent reproduction reviewer recomputes scoring/Brier arithmetic
    from sealed records. Vault/learning logic stays governed, not shared.
 
-## Mechanism (B13, prep only — not wired into any page, not deployed)
+## Mechanism (B13 + A31 panel, prep only — not deployed)
 - `site/assets/human-audit-labelling.js` exports a deterministic
   (seeded) blind sample packet for three-role cases: claim + evidence
   passages/provenance only, no system/stage verdicts, grades, arm,
@@ -42,6 +44,14 @@ Rating is never awarded by this protocol.
   with a Wilson 95% interval, abstentions separate.
 - Identity/humanity/independence are caller-asserted attestations.
   This mechanism secures no labellers and awards no rating.
+- A31 wires the mechanism into the Intelligence page as an owner-operated,
+  in-memory-only panel (export packet/coordinator, template/seal, assess
+  kappa, import Wilson/abstain; nothing stored by the panel). Labellers
+  and the adjudicator must not use the panel; the owner anchors
+  packetHash/coordinatorHash before sending the packet, each
+  submissionHash on receipt, the assess record before engaging the
+  adjudicator, and the final record (B14 packet, §4–§5; anchoring method
+  is the owner's A7 decision).
 
 ## Blockers
 - Labellers + adjudicator not secured (owner decision / recruitment).
