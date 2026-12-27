@@ -39,12 +39,16 @@
         <button class="mobile-menu-toggle" id="mobile-menu-toggle" type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Open menu">Menu</button>
         <nav class="primary-nav" id="primary-nav" aria-label="Primary">
       <ul class="nav-primary-list">
-        <li><a href="#discovery">Discovery</a></li>
-        <li><a href="#investigation">Investigation</a></li>
+        <li><a href="intelligence/">Intelligence</a></li>
         <li><a href="#vault">Vault</a></li>
-        <li><a href="#ledger">Ledger</a></li>
-        <li><a href="#self-score">Self-Score</a></li>
-        <li><a href="#domains">Domains</a></li>
+        <li><button class="nav-primary-button" id="scanner-nav-button" type="button" aria-expanded="false" aria-controls="oddity-scanner-drawer">Scanner</button></li>
+        <li><div class="dd dd-system"><button type="button" aria-expanded="false" aria-haspopup="true">System</button><div class="dd-menu">
+          <a href="#discovery">Discovery</a>
+          <a href="#investigation">Investigation</a>
+          <a href="#ledger">Ledger</a>
+          <a href="#self-score">Self-Score</a>
+          <a href="#domains">Domains</a>
+        </div></div></li>
       </ul>
       <div class="dd dd-secondary"><button type="button" aria-expanded="false" aria-haspopup="true">Record</button><div class="dd-menu">
         <a href="#merged-log">Status log &amp; field notes</a>
@@ -64,14 +68,13 @@
         <a href="research/">Research workspace</a>
       </div></div>
       <button class="nav-action" id="search-nav-button" type="button" aria-expanded="false" aria-controls="oddity-scanner-drawer" hidden>Search</button>
-      <button class="nav-action" id="scanner-nav-button" type="button" aria-expanded="false" aria-controls="oddity-scanner-drawer" hidden>Scanner</button>
     </nav>
       </header>
       <div class="design-main">
         <img class="design-wordmark" src="word-only.png" alt="ApexVoidX™" width="744" height="153" decoding="async">
         <div class="design-status">SYSTEM STATUS · STILL COMPILING</div>
-        <h1 id="hero-title" class="design-h1">Everything has a limit.<br>Nothing doesn’t.™</h1><p class="design-value">ApexVoidX is a domain-independent intelligence engine, designed to grade live claims across domains before reality answers, show its arithmetic, and keep score on itself. Accuracy is unproven until locked assessments resolve.</p><p class="design-identity">BEYOND THE KNOWN · INTELLIGENCE · DISCOVERY · EVOLUTION</p>
-        <p class="design-notice design-notice-compact"><strong>ApexVoidX is not a crypto project.</strong> Crypto is one supported domain. $STILLCOMP has not launched; no contract exists.</p>
+        <h1 id="hero-title" class="design-h1">Everything has a limit.<br>Nothing doesn’t.™</h1><p class="design-value">ApexVoidX is a domain-independent intelligence platform. Its flagship, the <strong>Oddity Intelligence Engine</strong>, works in two modes — <strong>Discovery</strong> and <strong>Investigation</strong> — designed to grade live claims across domains before reality answers, show its arithmetic, and keep score on itself. Accuracy is unproven until locked assessments resolve.</p><p class="design-identity">BEYOND THE KNOWN · ODDITY INTELLIGENCE ENGINE · DISCOVERY + INVESTIGATION</p>
+        <p class="design-notice design-notice-compact"><strong>Nothing auto-publishes.</strong> Discovery and grading draft records only; publication requires the owner&rsquo;s explicit approval, every time.</p>
         <div class="design-actions">
           <a class="design-btn" href="https://x.com/ApexVoidX" target="_blank" rel="noopener noreferrer" aria-label="Follow @ApexVoidX on X (opens in a new tab)">Follow @ApexVoidX</a>
           <a class="design-btn" href="log/">Read the status log</a>
@@ -82,6 +85,15 @@
     </div>
   </div>
   <main id="content" tabindex="-1">
+    <section class="status-strip" aria-label="Honest status">
+      <h2 class="status-strip-title">Honest status</h2>
+      <ul class="status-strip-list">
+        <li><strong>Rating 3.8/5, frozen.</strong> Native learning is unproven; no synthetic test moves the number.</li>
+        <li><strong>Resolved predictions: N=0.</strong> Brier score is unscored until locked predictions resolve — no measured accuracy is claimed yet.</li>
+        <li><strong>ApexVoidX is not a crypto project:</strong> crypto is one supported domain, not the identity. $STILLCOMP has not launched; no contract exists.</li>
+        <li><strong>Publication gate:</strong> nothing auto-publishes; the owner must explicitly approve publication.</li>
+      </ul>
+    </section>
     <section class="scanner-drawer" id="oddity-scanner-drawer" aria-labelledby="scanner-title" aria-hidden="true" hidden>
       <div class="drawer-heading">
         <div>
@@ -219,14 +231,14 @@
       </div>
       <div class="merged-grid">
         <div class="merged-card">
-          <h3>2 · Evidence for</h3>
+          <h3>2 · Cited checks — evidence for</h3>
           <ul>
             <li>Hypothetical Source A — the inventing lab's own test report: 90% capacity after 1,000 cycles, in controlled lab conditions.</li>
             <li>Hypothetical Sources B and C — two news articles repeating the 90% figure.</li>
           </ul>
         </div>
         <div class="merged-card">
-          <h3>3 · Evidence against</h3>
+          <h3>3 · Cited checks — evidence against</h3>
           <ul>
             <li>Hypothetical Source D — an independent lab that could not reproduce the result at real-world temperatures.</li>
             <li>The decade claim assumes lab cycles map directly onto years of driving — an assumption, not a measurement.</li>
@@ -254,6 +266,16 @@
         <div class="merged-card">
           <h3>7 · Locked for resolution</h3>
           <p>In real use, the next step would be to lock an exact proposition — what will be measured, by whom, by what date, and what counts as true, false, tie, or void — <em>before</em> the outcome is known, so the grade can later be scored honestly. This example is deliberately <strong>not locked</strong>: it demonstrates the step, it does not perform it.</p>
+        </div>
+      </div>
+      <div class="merged-grid">
+        <div class="merged-card">
+          <h3>8 · Filed to the Vault</h3>
+          <p>A real investigation is preserved in the local Vault with its cited checks, contradictions, unknowns, and grade, so the original record can be inspected later and cannot be quietly rewritten after the outcome. This illustrative example is <strong>not filed</strong> — it is not a real record.</p>
+        </div>
+        <div class="merged-card">
+          <h3>9 · Self-score when reality answers</h3>
+          <p>When a locked prediction resolves, the executed check is recorded against it and scored with the Brier score against its locked comparator. That self-score — not this example — is what can eventually move the frozen 3.8/5 rating. Illustrative examples never count toward it.</p>
         </div>
       </div>
       <p class="proof-links"><a href="intelligence/#investigation">Run a real investigation →</a><a href="#ledger">How locking and scoring work →</a></p>
@@ -284,6 +306,8 @@
       <div class="merged-grid">
         <div class="merged-card"><h3>What is stored where</h3><p>Drafts, verdicts, learned weights, prediction-ledger records, and investigation notes live in local storage in the browser you used. They do not follow you to another browser or device on their own.</p></div>
         <div class="merged-card"><h3>Export &amp; import</h3><p>Export the Vault, signals, ledger, or unknowns as JSON to back them up or move them; importing Vault, signals, or ledger JSON merges records back in. Unknowns are export-only in the interface today — there is no unknowns import control, so an exported unknowns file is a backup record, not a restore path. An exported file is yours to keep — treat it like any private document, because it contains your research notes.</p></div>
+        <div class="merged-card"><h3>Calibration, honestly labelled</h3><p>Marking Vault outcomes records local click-outcome calibration in this browser. That is <strong>not</strong> the governed claim-prediction Brier score, and learned weights are not applied to grades while scoring is frozen. Calibration here is a local research note, not proof the engine has learned.</p></div>
+        <div class="merged-card"><h3>Reset</h3><p>Vault records are <strong>not uploaded</strong> and there is no account to delete. Resetting means clearing this site&rsquo;s data in your browser (the Scanner&rsquo;s Clear History covers scan history) — export anything you want to keep first, because a reset cannot be undone by ApexVoidX.</p></div>
         <div class="merged-card"><h3>The clearing-data risk</h3><p>Clearing this browser's site data, using private browsing, or losing the device <strong>erases the local Vault</strong>. If a record matters, export it. ApexVoidX cannot recover what was only ever stored locally.</p></div>
       </div>
       <p class="proof-links"><a href="intelligence/#vault">Open the Verdict Vault →</a></p>

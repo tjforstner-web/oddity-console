@@ -53,3 +53,20 @@ html:not(.js) .design-header .dd-menu{display:block;position:static;width:auto;m
 
 @media(max-width:380px){.nav-primary-list a{font-size:14px}}
 @media(forced-colors:active){.domain-list li,.flagship-label{border:1px solid ButtonText}.design-header .mobile-menu-toggle{border:1px solid ButtonText}}
+
+/* --- front-door identity: Intelligence/Vault/Scanner/System nav, status strip --- */
+.nav-primary-button{display:inline-flex;align-items:center;min-height:44px;padding:6px 2px;background:none;border:0;color:#d4d0c6;font:inherit;font-size:15px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.nav-primary-button:hover{color:#f2d38a}
+.dd-system>button{font-size:15px;padding:6px 2px;min-height:44px}
+.status-strip{box-sizing:border-box;max-width:1100px;margin:0 auto;padding:1.25rem 1.5rem;border-bottom:1px solid #3a3224}
+.status-strip-title{margin:0 0 .75rem;color:#d9b56a;font-size:.8rem;letter-spacing:2.4px;text-transform:uppercase}
+.status-strip-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:.75rem;margin:0;padding:0;list-style:none}
+.status-strip-list li{box-sizing:border-box;border:1px solid #3a3224;border-radius:10px;padding:.85rem 1rem;background:#111009;color:#d4d0c6;line-height:1.55;overflow-wrap:break-word}
+.status-strip-list strong{color:#f2d38a}
+@media(max-width:900px){
+  .design-header .nav-primary-button{width:100%;padding:8px 4px;font-size:16px;text-align:left}
+  .design-header .dd-system>button{width:100%;text-align:left;padding:12px 4px;font-size:16px}
+  .status-strip{padding:1rem}
+}
+@media(prefers-reduced-motion:reduce){.status-strip-list li,.nav-primary-button{transition:none;animation:none}}
+@media(forced-colors:active){.status-strip-list li{border:1px solid ButtonText}}

@@ -29,16 +29,25 @@ function primaryLabels(html) {
 }
 function ids(html) { return new Set([...html.matchAll(/ id="([^"]+)"/g)].map((x) => x[1])); }
 
-test("primary nav is exactly the six identity links, in order, on both pages", () => {
-  for (const html of [home, intel]) {
-    assert.deepStrictEqual(primaryLabels(html).map((l) => l.label), PRIMARY);
+test("primary nav: home is Intelligence/Vault (+Scanner/System controls), intel keeps six", () => {
+  // front-door identity milestone supersedes the six-link home nav;
+  // Discovery/Investigation/Ledger/Self-Score/Domains move under System.
+  assert.deepStrictEqual(primaryLabels(home).map((l) => l.label),
+    ["Intelligence", "Vault", "Discovery", "Investigation", "Ledger", "Self-Score", "Domains"]); // last five under System
+  const nav = navBlock(home);
+  assert.match(nav, /id="scanner-nav-button"[^>]*>Scanner<\/button>/);
+  assert.match(nav, /class="dd dd-system"><button[^>]*>System<\/button>/);
+  for (const href of ["#discovery", "#investigation", "#ledger", "#self-score", "#domains"]) {
+    assert.ok(nav.includes(`href="${href}"`), `System menu ${href}`);
   }
+  assert.deepStrictEqual(primaryLabels(intel).map((l) => l.label), PRIMARY);
 });
 
 test("primary nav links resolve to real anchors", () => {
   const homeIds = ids(home), intelIds = ids(intel);
   for (const { href } of primaryLabels(home)) {
-    assert.ok(href.startsWith("#") && homeIds.has(href.slice(1)), `home ${href}`);
+    if (href.startsWith("#")) assert.ok(homeIds.has(href.slice(1)), `home ${href}`);
+    else assert.strictEqual(href, "intelligence/", `home ${href}`);
   }
   for (const { href } of primaryLabels(intel)) {
     if (href.startsWith("#")) assert.ok(intelIds.has(href.slice(1)), `intel ${href}`);
@@ -143,8 +152,9 @@ test("flagship worked example: non-crypto, prominent, full chain, labelled illus
   assert.match(section, /not a real assessment, not a locked prediction, and not evidence of accuracy/);
   assert.match(section, /battery chemistry/i); // science/technology, non-crypto
   assert.doesNotMatch(section, /bitcoin|token|mint|solana/i);
-  for (const step of ["The claim", "Evidence for", "Evidence against", "Independent roots",
-                      "Grade band", "What remains unknown", "Locked for resolution"]) {
+  for (const step of ["The claim", "Cited checks — evidence for", "Cited checks — evidence against", "Independent roots",
+                      "Grade band", "What remains unknown", "Locked for resolution",
+                      "Filed to the Vault", "Self-score when reality answers"]) {
     assert.ok(section.includes(step), step);
   }
   assert.match(section, /collapse into <strong>one<\/strong> independent root/);
@@ -211,8 +221,11 @@ test("crypto de-emphasized: short hero notice, domains list crypto last, facts p
   assert.match(home, /design-notice-compact/);
   const notice = home.match(/design-notice-compact">([\s\S]*?)<\/p>/)[1];
   assert.ok(notice.length < 200, `hero notice short (${notice.length} chars)`);
-  assert.match(notice, /ApexVoidX is not a crypto project/);
-  assert.match(notice, /\$STILLCOMP has not launched; no contract exists/);
+  // front-door: hero notice is the publication gate; crypto disclosure
+  // moved below the hero into the status strip (preserved, de-emphasized)
+  assert.match(notice, /Nothing auto-publishes/);
+  assert.doesNotMatch(notice, /crypto|STILLCOMP/i);
+  assert.match(home, /ApexVoidX is not a crypto project:<\/strong> crypto is one supported domain, not the identity\. \$STILLCOMP has not launched; no contract exists/);
   const domains = home.slice(home.indexOf('id="domains"'), home.indexOf('class="pinned-section"'));
   const items = [...domains.matchAll(/<li>([^<]+)/g)].map((x) => x[1]);
   assert.ok(items.length >= 6);
