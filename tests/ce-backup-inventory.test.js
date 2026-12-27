@@ -54,7 +54,7 @@ test("A11 inventory: CE main + first quarantine key in KNOWN_STORES, shape table
   assert.ok(A.KNOWN_STORES.includes(Q1));
   assert.equal(new Set(A.KNOWN_STORES).size, A.KNOWN_STORES.length,
     "no duplicate inventory entries");
-  assert.equal(A.KNOWN_STORES.length, 26); // A17: + platform key + .corrupt
+  assert.equal(A.KNOWN_STORES.length, 28); // A23: + learning-experiment key + .corrupt (A17 platform)
   assert.equal(A.CE_ASSESSMENTS_KEY, KEY);
   assert.equal(CE.KEY, KEY, "inventory key matches the CE store's own key");
   assert.equal(CE.CORRUPT_KEY, Q1);
@@ -88,7 +88,7 @@ test("A11 quarantine key pattern: exactly the keys the CE store can create", () 
   for (const k of [KEY + ".corrupt.1", KEY + ".corrupt.101"])
     assert.ok(!ALLOWED.includes(k), k + " never created, stays refused");
   assert.equal(new Set(ALLOWED).size, ALLOWED.length);
-  assert.equal(ALLOWED.length, A.KNOWN_STORES.length + 495); // CE + unknowns + prediction + platform numbered quarantine (A12/A14/A17)
+  assert.equal(ALLOWED.length, A.KNOWN_STORES.length + 594); // CE + unknowns + prediction + platform + learning-experiment numbered quarantine (A12/A14/A17/A23)
   // UI must restore against the full allowlist, not the static list.
   const ui = fs.readFileSync(
     path.join(__dirname, "../site/assets/stewardship-ui.js"), "utf8");

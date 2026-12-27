@@ -52,7 +52,7 @@ test("A17 inventory: platform main + first quarantine in KNOWN_STORES, shape obj
   assert.ok(A.KNOWN_STORES.includes(Q1));
   assert.equal(new Set(A.KNOWN_STORES).size, A.KNOWN_STORES.length,
     "no duplicate inventory entries");
-  assert.equal(A.KNOWN_STORES.length, 26); // A17: + platform + .corrupt
+  assert.equal(A.KNOWN_STORES.length, 28); // A23: + learning-experiment + .corrupt
   assert.equal(A.PLATFORM_KEY, KEY);
   assert.equal(PF.PLATFORM_KEY, KEY,
     "inventory key matches the platform flow's own key");
@@ -88,7 +88,7 @@ test("A17 quarantine key pattern: exactly the keys platform-flow can create", ()
   assert.equal(A.platformQuarantineKeys()[0], Q1);
   assert.equal(A.platformQuarantineKeys()[99], KEY + ".corrupt.100");
   assert.equal(new Set(ALLOWED).size, ALLOWED.length);
-  assert.equal(ALLOWED.length, A.KNOWN_STORES.length + 495);
+  assert.equal(ALLOWED.length, A.KNOWN_STORES.length + 594);
 });
 
 test("A17 producer: corrupt platform bytes quarantined byte-for-byte, never overwritten", () => {
