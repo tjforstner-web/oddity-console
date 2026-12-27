@@ -48,7 +48,11 @@
    reverting any whose minting weakness support is gone. Only hashes
    of claim/context are retained on events, never the claim text.
    Imported/unaudited state
-   is de-privileged and quarantined (fail-closed).
+   is de-privileged and quarantined (fail-closed), but its
+   multiplicity accounting (attempts, tested ids/hashes) is retained,
+   floored and merged across duplicate hypothesis records: importing
+   must never reset it and allow re-testing the same hypothesis on
+   consumed cases to manufacture a verified improvement.
    Policy-only: outputs an investigative action + attribution. Never a
    score, confidence, or publication decision (publication gate intact).
    Improvement is claimed only from measured held-out results; with
@@ -262,6 +266,48 @@
       prev = a.hash; } return true; }
   function stringIds(x) { return Array.isArray(x) &&
     x.every(function (v) { return typeof v === "string"; }) ? x.slice() : null; }
+  /* Multiplicity accounting (attempts + tested ids/hashes) belongs to
+     the HYPOTHESIS (matchFeatures + action), not to one record of it,
+     and it is monotone-restrictive: larger attempts and larger tested
+     sets can only raise the required margin / shrink the fresh
+     holdout, never privilege a strategy. Sanitising therefore keeps
+     every valid entry (one malformed entry must not wipe the set and
+     reset the accounting) and drops only invalid entries. */
+  function sanitisedStringList(x) { return uniq((Array.isArray(x) ? x : [])
+    .filter(function (v) { return typeof v === "string" && !!v; })); }
+  function sanitisedHashList(x) { return uniq((Array.isArray(x) ? x : [])
+    .filter(validHash)); }
+  function validAttempts(x) { return Number.isInteger(x) && x >= 0 ? x : null; }
+  /* A strategy that was applied/rejected/reverted, or that carries a
+     tested set, has by construction consumed at least one test
+     attempt; an edited/missing counter cannot claim fewer. */
+  function impliedAttempts(s) {
+    return (s && (s.status === "applied" || s.status === "rejected" ||
+      s.status === "reverted" ||
+      sanitisedStringList(s.testedOnIds).length ||
+      sanitisedHashList(s.testedContentHashes).length ||
+      sanitisedHashList(s.testedClaimHashes).length)) ? 1 : 0;
+  }
+  function hypothesisKey(s) {
+    return (Array.isArray(s && s.matchFeatures) ? s.matchFeatures.slice() : [])
+      .sort().join(",") + "->" + (s && s.action);
+  }
+  /* Every record of the same hypothesis in state (duplicate records,
+     renamed copies), plus the strategy itself. Accounting is folded
+     across the group so a duplicate record cannot retest consumed
+     cases or restart the attempts margin. */
+  function hypothesisGroup(strategy, state) {
+    var group = [strategy];
+    if (state && Array.isArray(state.strategies) && strategy &&
+        Array.isArray(strategy.matchFeatures)) {
+      var key = hypothesisKey(strategy);
+      state.strategies.forEach(function (x) {
+        if (x && x !== strategy && Array.isArray(x.matchFeatures) &&
+            hypothesisKey(x) === key) group.push(x);
+      });
+    }
+    return group;
+  }
   /* Legacy strategies (pre-fix2) recorded no minting set: conservatively
      assume every retained outcome may have minted them, so only cases
      arriving after this stamp can form a fresh holdout for them.
@@ -274,19 +320,38 @@
       return e.kind === "outcome"; }).map(function (e) { return e.id; });
     var changed = false;
     (state.strategies || []).forEach(function (x) {
-      if (!stringIds(x.mintedFromIds)) { x.mintedFromIds = outcomeIds.slice(); changed = true; }
-      if (!stringIds(x.testedOnIds)) { x.testedOnIds = []; changed = true; }
-      if (!stringIds(x.testedContentHashes)) { x.testedContentHashes = []; changed = true; }
-      if (!stringIds(x.testedClaimHashes)) { x.testedClaimHashes = []; changed = true; }
-      if (!stringIds(x.mintedFromContentHashes)) { x.mintedFromContentHashes = []; changed = true; }
-      if (!stringIds(x.mintedFromClaimHashes)) { x.mintedFromClaimHashes = []; changed = true; }
+      if (!stringIds(x.mintedFromIds)) {
+        /* Preserve any valid recorded minting ids; only a strategy
+           with no usable minting set at all gets the conservative
+           all-retained-outcomes stamp. */
+        var keptMinted = sanitisedStringList(x.mintedFromIds);
+        x.mintedFromIds = keptMinted.length ? keptMinted : outcomeIds.slice();
+        changed = true;
+      }
+      /* Tested/minting hash sets: keep every valid entry. A malformed
+         entry is dropped, never a reason to wipe the whole set and
+         reset multiplicity/leakage accounting. */
+      [["testedOnIds", sanitisedStringList],
+       ["testedContentHashes", sanitisedHashList],
+       ["testedClaimHashes", sanitisedHashList],
+       ["mintedFromContentHashes", sanitisedHashList],
+       ["mintedFromClaimHashes", sanitisedHashList]].forEach(function (pair) {
+        var clean = pair[1](x[pair[0]]);
+        if (JSON.stringify(clean) !== JSON.stringify(x[pair[0]] || null)) {
+          x[pair[0]] = clean; changed = true;
+        }
+      });
       var derived = mintedHashesFromEvents(state, x.mintedFromIds);
       [["mintedFromContentHashes", derived.content],
        ["mintedFromClaimHashes", derived.claim]].forEach(function (pair) {
         var merged = uniq(x[pair[0]].concat(pair[1]));
         if (merged.length !== x[pair[0]].length) { x[pair[0]] = merged; changed = true; }
       });
-      if (!Number.isInteger(x.attempts) || x.attempts < 0) { x.attempts = 0; changed = true; }
+      var attempts = validAttempts(x.attempts);
+      var floored = Math.max(attempts === null ? 0 : attempts, impliedAttempts(x));
+      if (attempts === null || floored !== x.attempts) {
+        x.attempts = floored; changed = true;
+      }
       if (!Number.isInteger(x.neutral) || x.neutral < 0) { x.neutral = 0; changed = true; }
     });
     return changed;
@@ -666,10 +731,15 @@
         : "verify-source-independence";
       var id = "strategy-" + hash(w.feature + "->" + action);
       /* Never re-mint an existing strategy: re-minting would reset its
-         minting/tested sets and attempts. A rejected strategy is
+         minting/tested sets and attempts. The guard is by hypothesis
+         (matchFeatures + action), not id alone, so an imported or
+         renamed copy of the same hypothesis cannot be re-minted as a
+         fresh candidate with zero attempts. A rejected strategy is
          retested in place, only on fresh holdout cases (runCycle /
          testAndApply); a harmful-reverted rule never returns. */
-      if (state.strategies.some(function (s) { return s.id === id; })) return;
+      if (state.strategies.some(function (s) { return s.id === id ||
+          hypothesisKey(s) === hypothesisKey(
+            { matchFeatures: [w.feature], action: action }); })) return;
       var s = { id: id, matchFeatures: [w.feature], action: action, status: "candidate",
         rationale: "Weakness: " + w.feature + " error rate " + w.errorRate +
           " over " + w.resolved + " resolved (base " + report.baseErrorRate + ")",
@@ -1007,13 +1077,28 @@
      minting/tested content, never fresh. Only fresh, distinct
      cases may test (or retest) it. */
   function freshHoldoutCases(strategy, cases, state) {
-    var minted = new Set(stringIds(strategy && strategy.mintedFromIds) || []);
-    var mintedHashes = strategyMintedHashSets(strategy, state);
-    var tested = new Set(stringIds(strategy && strategy.testedOnIds) || []);
-    var testedContent = hashSet(
-      stringIds(strategy && strategy.testedContentHashes) || []);
-    var testedClaim = hashSet(
-      stringIds(strategy && strategy.testedClaimHashes) || []);
+    /* Fold accounting across every record of this hypothesis in
+       state: a duplicate/renamed copy's minting and tested sets
+       exclude cases for this record too, so duplicate experiments
+       cannot each spend the same holdout. */
+    var group = hypothesisGroup(strategy, state);
+    var minted = new Set(), tested = new Set();
+    var mintedContent = new Set(), mintedClaim = new Set();
+    var testedContent = new Set(), testedClaim = new Set();
+    group.forEach(function (s) {
+      sanitisedStringList(s && s.mintedFromIds).forEach(function (id) {
+        minted.add(id); });
+      sanitisedStringList(s && s.testedOnIds).forEach(function (id) {
+        tested.add(id); });
+      var mh = strategyMintedHashSets(s, state);
+      mh.content.forEach(function (h) { mintedContent.add(h); });
+      mh.claim.forEach(function (h) { mintedClaim.add(h); });
+      sanitisedHashList(s && s.testedContentHashes).forEach(function (h) {
+        testedContent.add(h); });
+      sanitisedHashList(s && s.testedClaimHashes).forEach(function (h) {
+        testedClaim.add(h); });
+    });
+    var mintedHashes = { content: mintedContent, claim: mintedClaim };
     var fresh = [], excludedMinting = 0, excludedTested = 0;
     (cases || []).forEach(function (c) { var id = String(c && c.id);
       if (minted.has(id) ||
@@ -1110,8 +1195,14 @@
     var excludedInvalidLabels = splitFresh.fresh.length - cases.length;
     var n = cases.length, fixed = 0, sham = 0, withS = 0;
     var candidatesTested = Math.max(1, (opts && opts.candidatesTested) || 1);
-    var priorAttempts = Number.isInteger(strategy.attempts) && strategy.attempts > 0
-      ? strategy.attempts : 0;
+    /* Prior attempts are the hypothesis's, folded across duplicate
+       records in state, with the status/tested-set floor applied:
+       an edited-down or duplicate record cannot restart the margin. */
+    var priorAttempts = hypothesisGroup(strategy, state).reduce(
+      function (max, s) {
+        return Math.max(max, validAttempts(s && s.attempts) || 0,
+          impliedAttempts(s));
+      }, 0);
     /* Multiplicity control: each doubling of candidates tested on the
        same holdout raises the required margin by one case, and each
        prior test attempt of this strategy raises it by one more, so
@@ -1179,9 +1270,39 @@
        retained events before testing, so a direct testAndApply
        cannot bypass the content-hash exclusion runCycle applies. */
     stampLegacyStrategies(state);
-    if (!stringIds(s.testedClaimHashes)) s.testedClaimHashes = [];
-    if (!Number.isInteger(s.attempts) || s.attempts < 0) s.attempts = 0;
-    var wasRejected = s.status === "rejected";
+    /* Fold duplicate-hypothesis accounting into this record before
+       testing, so the attempts increment below builds on the
+       hypothesis's true prior attempts (not this copy's), and the
+       consumed sets are written back to every copy afterwards. */
+    var group = hypothesisGroup(s, state);
+    /* A duplicate record cannot resurrect a hypothesis another
+       record already settled: reverted never retests, and an
+       already-applied hypothesis needs no second application. */
+    if (group.some(function (x) { return x !== s && x.status === "reverted"; }))
+      throw new Error("strategy hypothesis reverted; never retestable: " + strategyId);
+    if (group.some(function (x) { return x !== s && x.status === "applied"; }))
+      throw new Error("strategy hypothesis already applied: " + strategyId);
+    group.forEach(function (x) {
+      s.attempts = Math.max(validAttempts(s.attempts) || 0,
+        validAttempts(x.attempts) || 0, impliedAttempts(x));
+      s.testedOnIds = uniq(sanitisedStringList(s.testedOnIds)
+        .concat(sanitisedStringList(x.testedOnIds)));
+      s.testedContentHashes = uniq(sanitisedHashList(s.testedContentHashes)
+        .concat(sanitisedHashList(x.testedContentHashes)));
+      s.testedClaimHashes = uniq(sanitisedHashList(s.testedClaimHashes)
+        .concat(sanitisedHashList(x.testedClaimHashes)));
+      s.mintedFromIds = uniq(sanitisedStringList(s.mintedFromIds)
+        .concat(sanitisedStringList(x.mintedFromIds)));
+      s.mintedFromContentHashes = uniq(
+        sanitisedHashList(s.mintedFromContentHashes)
+          .concat(sanitisedHashList(x.mintedFromContentHashes)));
+      s.mintedFromClaimHashes = uniq(
+        sanitisedHashList(s.mintedFromClaimHashes)
+          .concat(sanitisedHashList(x.mintedFromClaimHashes)));
+    });
+    var wasRejected = s.status === "rejected" ||
+      group.some(function (x) { return x.status === "rejected" ||
+        x.status === "reverted"; });
     var result = evaluateStrategy(s, holdoutCases, state, opts);
     result.retest = wasRejected;
     s.test = result;
@@ -1192,6 +1313,17 @@
       s.testedContentHashes = uniq(s.testedContentHashes.concat(result.freshContentHashes));
       s.testedClaimHashes = uniq(s.testedClaimHashes.concat(result.freshClaimHashes || []));
       s.attempts += 1;
+      /* Write the consumed accounting back to every duplicate record
+         so an export of any copy carries the full multiplicity. */
+      group.forEach(function (x) { if (x === s) return;
+        x.attempts = Math.max(validAttempts(x.attempts) || 0, s.attempts);
+        x.testedOnIds = uniq(sanitisedStringList(x.testedOnIds)
+          .concat(s.testedOnIds));
+        x.testedContentHashes = uniq(sanitisedHashList(x.testedContentHashes)
+          .concat(s.testedContentHashes));
+        x.testedClaimHashes = uniq(sanitisedHashList(x.testedClaimHashes)
+          .concat(s.testedClaimHashes));
+      });
     }
     if (result.verdict === "verified-improvement") { s.status = "applied";
       store.audit("strategy-applied", s.id + (wasRejected ? " retest" : "") +
@@ -1459,10 +1591,81 @@
        signals, neededAction and applied-strategy credit are stripped,
        strategies demote to candidate (ineligible features reject),
        and the whole import arrives quarantined until the owner
-       unquarantines. */
+       unquarantines.
+       Multiplicity accounting is NOT stripped (A18): attempts and the
+       tested ids/content/claim hashes are monotone-restrictive (they
+       only raise the required margin and shrink the fresh holdout),
+       so retaining them is fail-closed, while resetting them would
+       let an export/import cycle retest the same hypothesis on the
+       same consumed cases at the base margin and manufacture a
+       verified-improvement. Imported accounting is sanitised entry
+       by entry, floored (an imported hypothesis is unaudited
+       provenance and may have been tested off-record, so it carries
+       at least one prior attempt; applied/rejected/reverted or a
+       non-empty tested set imply at least one regardless of an
+       edited counter), and duplicate records of one hypothesis
+       (same id, or same matchFeatures + action under a renamed id)
+       are merged into one record with summed attempts, unioned
+       minting/tested sets and the most restrictive status, so
+       duplicate experiments cannot each spend the same holdout.
+       Limit, disclosed: the export hash is an unkeyed integrity
+       check, so a deliberately edited-and-rehashed export is
+       indistinguishable from a genuine one; the floor above bounds
+       what such an edit can reclaim (never the base margin, never
+       applied status), it does not authenticate provenance. */
     var detail = "imported state de-privileged and quarantined";
     var importedOutcomes = d.events.filter(function (e) {
       return e && e.kind === "outcome" && typeof e.id === "string"; });
+    var statusRank = { candidate: 0, rejected: 1, reverted: 2 };
+    var mergedStrategies = [];
+    (d.strategies || []).filter(validStrategy).forEach(function (s) {
+      /* Imported minting claims are not trusted as complete: every
+         imported outcome is treated as a possible minting case
+         (ids and content/claim hashes alike), unioned with the
+         recorded minting set, so only genuinely new content can
+         test an imported strategy. */
+      var status = !s.matchFeatures.every(strategyFeatureAllowed)
+          ? "rejected"
+        : s.status === "applied" ? "candidate" : s.status;
+      var record = Object.assign({}, s, { test: null, helpful: 0,
+        harmful: 0, neutral: 0,
+        attempts: Math.max(validAttempts(s.attempts) || 0,
+          impliedAttempts(s)),
+        testedOnIds: sanitisedStringList(s.testedOnIds),
+        testedContentHashes: sanitisedHashList(s.testedContentHashes),
+        testedClaimHashes: sanitisedHashList(s.testedClaimHashes),
+        mintedFromIds: uniq(importedOutcomes.map(function (e) { return e.id; })
+          .concat(sanitisedStringList(s.mintedFromIds))),
+        mintedFromContentHashes: uniq(importedOutcomes
+          .map(function (e) { return e.contentHash; }).filter(validHash)
+          .concat(sanitisedHashList(s.mintedFromContentHashes))),
+        mintedFromClaimHashes: uniq(importedOutcomes
+          .map(function (e) { return e.claimHash; }).filter(validHash)
+          .concat(sanitisedHashList(s.mintedFromClaimHashes))),
+        status: status });
+      var existing = mergedStrategies.find(function (x) {
+        return x.id === record.id ||
+          hypothesisKey(x) === hypothesisKey(record); });
+      if (!existing) { mergedStrategies.push(record); return; }
+      /* Duplicate experiment record: fold it into the first record.
+         Attempts sum (each copy may have spent its own tests),
+         sets union, most restrictive status wins. */
+      existing.attempts += record.attempts;
+      ["testedOnIds", "mintedFromIds"].forEach(function (k) {
+        existing[k] = uniq(existing[k].concat(record[k])); });
+      ["testedContentHashes", "testedClaimHashes",
+       "mintedFromContentHashes", "mintedFromClaimHashes"]
+        .forEach(function (k) {
+          existing[k] = uniq(existing[k].concat(record[k])); });
+      if (statusRank[record.status] > statusRank[existing.status])
+        existing.status = record.status;
+    });
+    mergedStrategies.forEach(function (s) {
+      /* Unaudited-provenance floor, applied once per merged
+         hypothesis so honest re-import cycles are stable (the
+         floored value is what the next export carries). */
+      s.attempts = Math.max(s.attempts, 1);
+    });
     return { version: SPEC.version,
       events: d.events.filter(validEvent).map(function (e) {
         return e.kind === "outcome"
@@ -1479,21 +1682,7 @@
               claimHash: validHash(e.claimHash) ? e.claimHash : null,
               action: null, baselineAction: null, score: null,
               appliedStrategyIds: [], at: e.at || null }; }),
-      strategies: (d.strategies || []).filter(validStrategy).map(function (s) {
-        /* Imported minting/tested claims are not trusted: every
-           imported outcome is treated as a possible minting case
-           (ids and content/claim hashes alike), so only genuinely
-           new content can test an imported strategy. */
-        return Object.assign({}, s, { test: null, helpful: 0, harmful: 0,
-          neutral: 0, attempts: 0, testedOnIds: [], testedContentHashes: [],
-          testedClaimHashes: [],
-          mintedFromIds: importedOutcomes.map(function (e) { return e.id; }),
-          mintedFromContentHashes: uniq(importedOutcomes
-            .map(function (e) { return e.contentHash; }).filter(validHash)),
-          mintedFromClaimHashes: uniq(importedOutcomes
-            .map(function (e) { return e.claimHash; }).filter(validHash)),
-          status: !s.matchFeatures.every(strategyFeatureAllowed) ? "rejected"
-            : s.status === "applied" ? "candidate" : s.status }); }),
+      strategies: mergedStrategies,
       audit: [{ at: null, action: "quarantine", detail: detail, prev: "0",
         hash: hash(JSON.stringify(["quarantine", detail, 0, "0"])) }],
       quarantined: true };
