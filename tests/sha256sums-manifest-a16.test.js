@@ -29,7 +29,11 @@
    This test asserts the manifest matches the files exactly, with
    an explicit empty stale list: any future intentional change to a
    pinned file must regenerate its line and document provenance
-   here, or add the path to STALE with the reason. */
+   here, or add the path to STALE with the reason.
+   - A50 (2026-12-27): native-browsing.js intentionally changed to
+     register the offline service-worker shell on intelligence page
+     load (periodic sync stays owner-enabled); its manifest line was
+     regenerated in the same commit. Other eight lines untouched. */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
