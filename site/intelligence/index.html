@@ -48,7 +48,9 @@
   <script defer src="../assets/learning-experiment.js"></script>
   <script defer src="../assets/three-role.js"></script>
   <script defer src="../assets/three-role-store.js"></script>
+  <script defer src="../assets/human-audit-labelling.js"></script>
   <script defer src="../assets/evaluation-ui.js"></script>
+  <script defer src="../assets/human-audit-ui.js"></script>
 </head>
 <body>
   <noscript><p class="noscript-note">ApexVoidX interactive tools require JavaScript. Published content and navigation links remain available.</p></noscript>
@@ -416,7 +418,46 @@
 <label><input type="checkbox" id="evaluation-results-confirm"> I confirm these results cover exactly the sealed held-out set, are recorded once, and the correctness flags are caller-asserted, not independently verified.</label>
 <p class="ce-actions"><button type="button" class="button button-secondary" id="evaluation-results-button">Record results once</button></p>
 </div>
-<pre id="evaluation-writer-output" role="status" aria-live="polite">No registration or results recorded through this writer yet in this page view.</pre></section>
+<pre id="evaluation-writer-output" role="status" aria-live="polite">No registration or results recorded through this writer yet in this page view.</pre>
+<h3>Human audit labelling packet (owner, in-memory only)</h3>
+<p>Mechanism only. Export draws a deterministic blind sample: labellers receive only the packet (claim + evidence passages/provenance, no system verdict, grade, identity or stance). The coordinator record holds system verdicts and must never be sent to labellers or the adjudicator. Labellers and the adjudicator must not use this panel — they receive only the packet/template elsewhere. This panel explicitly stores nothing (browser form restoration/extensions are outside its control) — copy the JSON out, then clear sensitive fields and anchor the hashes somewhere auditable before labels are collected. No labellers are secured, verified human, independent or blind by this panel; identities and attestations are caller-asserted, and same-model reviewers do not count as labellers. Kappa is computed pre-adjudication, the error rate covers decided cases only with abstentions separate, and no decided cases means the error rate is unknown, never zero. Rating remains 3.8/5.</p>
+<div class="signal-form">
+<label for="human-audit-cases">Cases (JSON array: id, claim, evidence[{passage, source, url, retrievedAt, locator}], systemVerdict)</label>
+<textarea id="human-audit-cases" autocomplete="off" rows="8" spellcheck="false"></textarea>
+<label for="human-audit-seed">Sample seed (recorded in coordinator record)</label>
+<input id="human-audit-seed" autocomplete="off" type="text" maxlength="200">
+<label for="human-audit-sample-size">Sample size (exactly one of size or rate)</label>
+<input id="human-audit-sample-size" autocomplete="off" type="number" min="1" step="1">
+<label for="human-audit-rate">Audit rate (0–1, exactly one of size or rate)</label>
+<input id="human-audit-rate" autocomplete="off" type="number" min="0" max="1" step="0.01">
+<label><input type="checkbox" id="human-audit-export-confirm" autocomplete="off"> I confirm only the packet goes to labellers and the coordinator record is never sent to labellers or the adjudicator.</label>
+<p class="ce-actions"><button type="button" class="button button-secondary" id="human-audit-export-button" autocomplete="off">Export blind packet + coordinator record</button></p>
+<label for="human-audit-packet">Blind packet (send this to labellers only)</label>
+<textarea id="human-audit-packet" autocomplete="off" rows="8" spellcheck="false"></textarea>
+<label for="human-audit-coordinator">Coordinator record (never send to labellers/adjudicator)</label>
+<textarea id="human-audit-coordinator" autocomplete="off" rows="8" spellcheck="false"></textarea>
+<label for="human-audit-role">Template role</label>
+<select id="human-audit-role" autocomplete="off"><option value="labeller">labeller</option><option value="adjudicator">adjudicator</option></select>
+<label for="human-audit-refs">Template case refs (optional, comma-separated; adjudicator = disagreements only)</label>
+<input id="human-audit-refs" autocomplete="off" type="text">
+<p class="ce-actions"><button type="button" class="button button-secondary" id="human-audit-template-button" autocomplete="off">Generate blank template</button></p>
+<label for="human-audit-workspace">Submission workspace (fill template, then seal)</label>
+<textarea id="human-audit-workspace" autocomplete="off" rows="8" spellcheck="false"></textarea>
+<p class="ce-actions"><button type="button" class="button button-secondary" id="human-audit-seal-button" autocomplete="off">Seal submission</button></p>
+<label for="human-audit-sub-a">Labeller A sealed submission (JSON)</label>
+<textarea id="human-audit-sub-a" autocomplete="off" rows="6" spellcheck="false"></textarea>
+<label for="human-audit-sub-b">Labeller B sealed submission (JSON)</label>
+<textarea id="human-audit-sub-b" autocomplete="off" rows="6" spellcheck="false"></textarea>
+<p class="ce-actions"><button type="button" class="button button-secondary" id="human-audit-assess-button" autocomplete="off">Assess labellers (kappa pre-adjudication)</button></p>
+<label for="human-audit-sub-adjudicator">Adjudicator sealed submission (JSON, disagreements only, written reasons)</label>
+<textarea id="human-audit-sub-adjudicator" autocomplete="off" rows="6" spellcheck="false"></textarea>
+<label><input type="checkbox" id="human-audit-import-confirm" autocomplete="off"> I confirm identities and attestations are caller-asserted and no labellers are claimed secured or verified.</label>
+<p class="ce-actions"><button type="button" class="button button-secondary" id="human-audit-import-button" autocomplete="off">Import labels (Wilson error rate, abstentions separate)</button></p>
+</div>
+<label for="human-audit-record">Assess/import record (JSON, copy out — nothing is stored)</label>
+<textarea id="human-audit-record" rows="6" spellcheck="false" autocomplete="off"></textarea>
+<p class="ce-actions"><button type="button" class="button button-secondary" id="human-audit-clear-button">Clear sensitive fields (cases, coordinator, submissions, workspace)</button></p>
+<pre id="human-audit-output" autocomplete="off" role="status" aria-live="polite">No audit packet exported through this panel yet in this page view. Human audit error rate unknown until human labels exist.</pre></section>
 <section class="intelligence-method" aria-labelledby="method-title">
       <h2 id="method-title">How to read this page</h2>
       <p>Published cards are loaded from <code>data/intelligence-signals.json</code>. Drafts and promotions are stored locally until you export the JSON and update the published file. Dates and status describe the note, not independent confirmation. On published signal cards, signal strength is an editorial attention rating and an evidence grade (when shown) is a 2–98 probability estimate. In the Verdict Vault, scores are evidence grades: probabilities, never certainties, and never recommendations.</p>
