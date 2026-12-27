@@ -30,7 +30,12 @@ learning, aci, hode, console, merged-preview.
   (learning-experiment.js envelope, read by evaluation-ui.js;
   quarantine `.corrupt`, `.corrupt.2`–`.100` preserved if present,
   no quarantine producer yet) — in stewardship backup inventory
-  since A23 (28 static known stores + discovered quarantine)
+  since A23
+- Three-role pipeline: `apexvoidx-three-role-pipeline-v1`
+  (three-role-store.js writer/reader over three-role.js envelope;
+  quarantine `.corrupt`, `.corrupt.2`–`.100` produced byte-for-byte
+  on corrupt/tampered load) — in stewardship backup inventory
+  since A24 (30 static known stores + discovered quarantine)
 - Native store: `apexvoidx.native-store.v1`
 - Native browsing: `apexvoidx-native-browsing-v2`
 - ODI/PEL/IME/ACS/CLR sub-stores inside learning/resilience/runtime modules —

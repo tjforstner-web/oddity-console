@@ -40,10 +40,11 @@
    or a clock function returning one, called afresh wherever the
    current time is needed — notably leaseStillHeld after a write. */
 (function (root) {
-  /* Quarantine stores (Milestones A11/A12/A14/A17/A23): for the CE
-     assessment store, the unknowns register, the prediction
-     ledger/resolutions, the platform store, and the learning-
-     experiment store, the main key and
+  /* Quarantine stores (Milestones A11/A12/A14/A17/A23/A24): for
+     the CE assessment store, the unknowns register, the prediction
+     ledger/resolutions, the platform store, the learning-
+     experiment store, and the three-role pipeline store, the main
+     key and
      its first quarantine key are static inventory. Numbered
      quarantine keys (".corrupt.2" .. ".corrupt.100", the exact
      range those stores can create; ".corrupt.1" is never used)
@@ -75,6 +76,16 @@
   var LEARNING_EXPERIMENT_KEY = "apexvoidx-learning-experiment-store-v1";
   var LEARNING_EXPERIMENT_QUARANTINE_RE =
     /^apexvoidx-learning-experiment-store-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
+  /* Three-role pipeline store (A24): three-role-store.js (B12)
+     quarantines corrupt/tampered pipeline bytes byte-for-byte
+     under ".corrupt" .. ".corrupt.100" and leaves the main key
+     untouched. Main + quarantine slots join the inventory/
+     allowlist following the A11/A17/A23 pattern so stewardship
+     backup/restore covers the sealed pipeline and its quarantine
+     evidence instead of silently dropping them. */
+  var THREE_ROLE_KEY = "apexvoidx-three-role-pipeline-v1";
+  var THREE_ROLE_QUARANTINE_RE =
+    /^apexvoidx-three-role-pipeline-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
   function isCeQuarantineKey(name) {
     return typeof name === "string" && CE_QUARANTINE_RE.test(name);
   }
@@ -91,10 +102,15 @@
     return typeof name === "string" &&
       LEARNING_EXPERIMENT_QUARANTINE_RE.test(name);
   }
+  function isThreeRoleQuarantineKey(name) {
+    return typeof name === "string" &&
+      THREE_ROLE_QUARANTINE_RE.test(name);
+  }
   function isQuarantineKey(name) {
     return isCeQuarantineKey(name) || isUnknownsQuarantineKey(name) ||
       isPredictionQuarantineKey(name) || isPlatformQuarantineKey(name) ||
-      isLearningExperimentQuarantineKey(name);
+      isLearningExperimentQuarantineKey(name) ||
+      isThreeRoleQuarantineKey(name);
   }
   function quarantineKeysFor(mainKey) { // every slot that store can claim
     var keys = [mainKey + ".corrupt"];
@@ -111,10 +127,13 @@
   function learningExperimentQuarantineKeys() {
     return quarantineKeysFor(LEARNING_EXPERIMENT_KEY);
   }
+  function threeRoleQuarantineKeys() {
+    return quarantineKeysFor(THREE_ROLE_KEY);
+  }
   function allQuarantineKeys() {
     return ceQuarantineKeys().concat(unknownsQuarantineKeys(),
       predictionQuarantineKeys(), platformQuarantineKeys(),
-      learningExperimentQuarantineKeys());
+      learningExperimentQuarantineKeys(), threeRoleQuarantineKeys());
   }
   var KNOWN_STORES = [
     "oddity-intelligence-signals-v1", "oddity-intelligence-vault-v1",
@@ -133,11 +152,12 @@
     CE_ASSESSMENTS_KEY + ".corrupt",
     UNKNOWNS_KEY + ".corrupt",
     PLATFORM_KEY, PLATFORM_KEY + ".corrupt",
-    LEARNING_EXPERIMENT_KEY, LEARNING_EXPERIMENT_KEY + ".corrupt"
+    LEARNING_EXPERIMENT_KEY, LEARNING_EXPERIMENT_KEY + ".corrupt",
+    THREE_ROLE_KEY, THREE_ROLE_KEY + ".corrupt"
   ];
   /* Restore allowlist: static inventory plus every legitimate CE /
-     unknowns / prediction / platform / learning-experiment
-     quarantine key, including
+     unknowns / prediction / platform / learning-experiment /
+     three-role quarantine key, including
      ones present only in the backup file (e.g. created in
      another browser), not just locally.
      Keys those stores can never create (".corrupt.1", ".corrupt.101",
@@ -767,6 +787,9 @@
     LEARNING_EXPERIMENT_KEY: LEARNING_EXPERIMENT_KEY,
     isLearningExperimentQuarantineKey: isLearningExperimentQuarantineKey,
     learningExperimentQuarantineKeys: learningExperimentQuarantineKeys,
+    THREE_ROLE_KEY: THREE_ROLE_KEY,
+    isThreeRoleQuarantineKey: isThreeRoleQuarantineKey,
+    threeRoleQuarantineKeys: threeRoleQuarantineKeys,
     isQuarantineKey: isQuarantineKey,
     backupAllowlist: backupAllowlist, isKnownStoreName: isKnownStoreName,
     MAX_LEASE_TTL_MS: MAX_LEASE_TTL_MS,

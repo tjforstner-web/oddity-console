@@ -72,7 +72,7 @@ test("A23 inventory: main + first quarantine in KNOWN_STORES, shape object", () 
   assert.ok(A.KNOWN_STORES.includes(Q1));
   assert.equal(new Set(A.KNOWN_STORES).size, A.KNOWN_STORES.length,
     "no duplicate inventory entries");
-  assert.equal(A.KNOWN_STORES.length, 28); // A23: + learning-experiment + .corrupt
+  assert.equal(A.KNOWN_STORES.length, 30); // A24: + three-role + .corrupt
   assert.equal(A.LEARNING_EXPERIMENT_KEY, KEY);
   // The key evaluation-ui.js actually reads (it owns no export).
   const ui = fs.readFileSync(
@@ -119,7 +119,7 @@ test("A23 quarantine key pattern: exactly .corrupt and .corrupt.2-.100", () => {
   assert.equal(A.learningExperimentQuarantineKeys()[99],
     KEY + ".corrupt.100");
   assert.equal(new Set(ALLOWED).size, ALLOWED.length);
-  assert.equal(ALLOWED.length, A.KNOWN_STORES.length + 594);
+  assert.equal(ALLOWED.length, A.KNOWN_STORES.length + 693);
 });
 
 test("A23 collect: numbered quarantine discovered gap-tolerantly, bytes preserved", () => {
