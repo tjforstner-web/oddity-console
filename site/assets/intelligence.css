@@ -207,3 +207,5 @@ main#content:focus{outline:none}
 .pl-grid label{display:grid;gap:.35rem}
 .pl-grid input{min-height:44px}
 #ce-output,#unknowns-output,#pl-output{white-space:pre-wrap;overflow-wrap:anywhere}
+/* A26 browser-test fix: long pre outputs must wrap/scroll inside panel, never widen page */
+#native-output,#stewardship-output,#evaluation-output{white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:auto;max-width:100%;box-sizing:border-box}
