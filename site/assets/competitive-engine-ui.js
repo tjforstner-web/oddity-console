@@ -60,17 +60,30 @@
   /* Milestone A3: wire the A1 CE assessment store into this panel.
      Analyse saves an append-only, hash-chained entry keyed by the
      shared claim ID; the history element shows what is stored. A
-     corrupt store is reported as corrupt (quarantined, bytes left
-     untouched) — never shown as empty and never silently replaced.
-     A failed save never hides the analysis itself. */
+     corrupt store is reported as corrupt — quarantined only when
+     that write actually succeeded, otherwise the quarantine failure
+     is stated plainly; bytes left untouched either way, never shown
+     as empty and never silently replaced. A failed save never hides
+     the analysis itself. */
+
+  /* Claim and error text are untrusted and the history element is
+     line-oriented: collapse control characters and newlines so
+     embedded text cannot spoof extra history lines. */
+  function oneLine(text) {
+    return String(text == null ? "" : text)
+      .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ");
+  }
+
   function storeErrorNote(prefix, e) {
     if (e && e.code === "CE_STORE_CORRUPT") {
-      return prefix + " — stored assessment history is CORRUPT and was quarantined" +
-        (e.quarantineKey ? " at " + e.quarantineKey : "") +
+      return prefix + " — stored assessment history is CORRUPT and " +
+        (e.quarantineKey
+          ? "was quarantined at " + oneLine(e.quarantineKey)
+          : "could NOT be quarantined (the quarantine write failed)") +
         "; the stored bytes were left untouched and will not be silently overwritten. (" +
-        e.message + ")";
+        oneLine(e.message) + ")";
     }
-    return prefix + " — " + (e && e.message ? e.message : String(e));
+    return prefix + " — " + oneLine(e && e.message ? e.message : String(e));
   }
 
   function renderHistory(focusClaimId) {
@@ -94,7 +107,8 @@
         (claims.length === 1 ? " claim" : " claims") +
         ", append-only (prior entries are never overwritten)."];
       claims.forEach(function (c) {
-        var claimText = c.claim.length > 160 ? c.claim.slice(0, 157) + "…" : c.claim;
+        var flatClaim = oneLine(c.claim);
+        var claimText = flatClaim.length > 160 ? flatClaim.slice(0, 157) + "…" : flatClaim;
         out.push("- " + c.claimId + " · " + c.assessments +
           (c.assessments === 1 ? " assessment" : " assessments") +
           " · latest " + c.latestState + " at " + c.latestSavedAt + " · " + claimText);
@@ -212,7 +226,8 @@
     ].join("\n");
     /* Refresh history after every analysis: on success this shows the
        new entry in context; on a corrupt store it re-states the
-       corrupt/quarantined state instead of a stale or empty history. */
+       corrupt state (quarantined, or quarantine failed) instead of
+       a stale or empty history. */
     renderHistory(saved.claimId);
   });
 

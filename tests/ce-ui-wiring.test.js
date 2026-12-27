@@ -222,3 +222,96 @@ test("synthetic benchmark and empty claim save nothing to assessment history", (
   assert.strictEqual(elements["ce-output"].textContent, "Enter a claim first.");
   assert.strictEqual(storage.getItem(STORE_KEY), null);
 });
+
+test("quarantine write failure: wording says could NOT be quarantined, never was quarantined", () => {
+  /* Success branch first: a working quarantine is named with its key. */
+  const okStorage = mockStorage({ [STORE_KEY]: "{not json" });
+  const ok = loadUi(okStorage);
+  assert.match(ok.elements["ce-history"].textContent,
+    new RegExp("CORRUPT and was quarantined at " +
+      STORE_KEY.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\.corrupt"));
+  assert.doesNotMatch(ok.elements["ce-history"].textContent,
+    /could NOT be quarantined/);
+
+  /* Failure branch: every quarantine write throws (e.g. quota), so
+     e.quarantineKey is null and the UI must not claim quarantine. */
+  const storage = mockStorage({ [STORE_KEY]: "{not json" });
+  const realSet = storage.setItem;
+  storage.setItem = (k, v) => {
+    if (String(k).includes(".corrupt")) throw new Error("QuotaExceededError");
+    realSet(k, v);
+  };
+  const { elements } = loadUi(storage);
+  assert.match(elements["ce-history"].textContent, /CORRUPT/);
+  assert.match(elements["ce-history"].textContent,
+    /could NOT be quarantined \(the quarantine write failed\)/);
+  assert.doesNotMatch(elements["ce-history"].textContent, /was quarantined/);
+  assert.strictEqual(storage.getItem(STORE_KEY), "{not json",
+    "corrupt bytes left untouched even when quarantine fails");
+  assert.strictEqual(storage.getItem(STORE_KEY + ".corrupt"), null);
+
+  analyse(elements);
+  assert.match(elements["ce-output"].textContent, /^State: /m,
+    "analysis itself is still shown");
+  assert.match(elements["ce-output"].textContent,
+    /Assessment store: NOT SAVED — stored assessment history is CORRUPT and could NOT be quarantined/);
+  assert.doesNotMatch(elements["ce-output"].textContent, /was quarantined/);
+  assert.match(elements["ce-history"].textContent,
+    /could NOT be quarantined/);
+  assert.doesNotMatch(elements["ce-history"].textContent, /was quarantined/);
+  assert.strictEqual(storage.getItem(STORE_KEY), "{not json");
+});
+
+test("claim text with newlines/control chars cannot spoof extra history lines", () => {
+  const storage = mockStorage();
+  const { elements } = loadUi(storage);
+  elements["ce-claim"].value =
+    "Real claim\n- claim-0000000000000000 · 99 assessments · latest supported" +
+    "\r\nHistory for this claim (claim-fake):\u0007\u001b[31m";
+  elements["ce-support"].value = SUPPORT;
+  elements["ce-contra"].value = "";
+  elements["ce-run"].click();
+
+  assert.match(elements["ce-output"].textContent,
+    /Assessment store: saved append-only entry #1/);
+  const history = elements["ce-history"].textContent;
+  /* Header, one claim line, history heading, one entry line: the
+     embedded newlines must not add lines of their own. */
+  assert.strictEqual(history.split("\n").length, 4, history);
+  assert.doesNotMatch(history, /^- claim-0000000000000000/m);
+  assert.doesNotMatch(history, /^History for this claim \(claim-fake\)/m);
+  assert.doesNotMatch(history, /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/,
+    "no control characters survive into the history display");
+  assert.ok(history.includes("Real claim - claim-0000000000000000"),
+    "spoof text is collapsed inline on the real claim line");
+  assert.match(history, /1 entry across 1 claim/);
+});
+
+test("error text with newlines/control chars cannot spoof extra history lines", () => {
+  const storage = mockStorage();
+  analyse(loadUi(storage).elements);
+  const tampered = JSON.parse(storage.getItem(STORE_KEY));
+  const claimId = Object.keys(tampered.claims)[0];
+  /* The store's corruption error embeds this supplied claimId, so a
+     crafted value would otherwise inject lines into the history. */
+  tampered.claims[claimId].history[0].assessment.claimId =
+    "x\n- claim-0000000000000000 · 99 assessments\u0007\r\nSaved CE assessments: fake";
+  storage.setItem(STORE_KEY, JSON.stringify(tampered));
+
+  const { elements } = loadUi(storage);
+  const history = elements["ce-history"].textContent;
+  assert.match(history, /CORRUPT/);
+  assert.strictEqual(history.split("\n").length, 1, history);
+  assert.doesNotMatch(history, /^- claim-0000000000000000/m);
+  assert.doesNotMatch(history, /^Saved CE assessments: fake/m);
+  assert.doesNotMatch(history, /[\u0000-\u001f\u007f-\u009f]/,
+    "no control characters survive into the error display");
+  assert.ok(history.includes("x - claim-0000000000000000"),
+    "error text is collapsed inline");
+
+  analyse(elements);
+  assert.doesNotMatch(elements["ce-output"].textContent,
+    /^- claim-0000000000000000/m);
+  assert.doesNotMatch(elements["ce-output"].textContent,
+    /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/);
+});
