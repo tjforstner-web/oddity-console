@@ -255,3 +255,71 @@ test("ruleAuthorizes matches real locked-rule phrasings, fail-closed", () => {
   assert.strictEqual(pl.ruleAuthorizes("void", "void is not permitted for this prediction"), false);
   assert.strictEqual(pl.ruleAuthorizes("void", "resolve true or false at deadline"), false);
 });
+
+test("auditor REJECT regression: forbidding rules refuse, clause-scoped", () => {
+  // The five auditor examples (ellipses expanded) plus variants:
+  // negation after void/tie, prohibition unbounded within its
+  // clause, and negated void/unscored for a tie all refuse.
+  const forbiddingVoid = [
+    "void must never be used for this prediction",
+    "void is absolutely and without exception forbidden",
+    "voiding is prohibited; a void never happens",
+    "void shall not apply under any circumstances",
+    "a void is never permitted",
+    "forbidden: void for this prediction",
+    "void is under no circumstances available",
+    "this prediction cannot be void",
+    "voiding must be avoided; resolve true or false",
+    "void, if cancelled, must never be used",
+  ];
+  const forbiddingTie = [
+    "a tie must never be treated as void or unscored",
+    "ties are not void and not unscored",
+    "a tie is never void",
+    "ties must not be unscored",
+    "unscored ties are prohibited",
+    "voiding a tie is forbidden",
+    "a tie is not excluded from scoring",
+  ];
+  for (const voidRule of forbiddingVoid) {
+    assert.strictEqual(pl.ruleAuthorizes("void", voidRule), false, voidRule);
+    // End to end: even an exact citation of that locked rule cannot
+    // create a void; it stays unresolved and due, blocking gates.
+    const a = lock({ voidRule });
+    const s = pl.scoreResolved([a], { [a.id]: voidRes(a) }, EVAL);
+    assert.strictEqual(s.voidCount, 0, voidRule);
+    assert.strictEqual(s.n, 0, voidRule);
+    assert.match(s.unresolved[0], /post-hoc void refused/, voidRule);
+    assert.deepStrictEqual(s.unresolvedDue, [a.id], voidRule);
+  }
+  for (const tieRule of forbiddingTie) {
+    assert.strictEqual(pl.ruleAuthorizes("tie", tieRule), false, tieRule);
+    const a = lock({ tieRule });
+    const s = pl.scoreResolved([a], { [a.id]: tieRes(a) }, EVAL);
+    assert.strictEqual(s.tieCount, 0, tieRule);
+    assert.strictEqual(s.n, 0, tieRule);
+    assert.match(s.unresolved[0], /post-hoc tie refused/, tieRule);
+    assert.deepStrictEqual(s.unresolvedDue, [a.id], tieRule);
+  }
+  // Legitimate authorizing rules still pass, including negation
+  // that governs the condition rather than the void/tie itself and
+  // authorizing negations ("not scored").
+  for (const voidRule of [
+    VOID_RULE,
+    "void only if announcement cancelled and not rescheduled within 7 days (pre-registered)",
+    "void only if bulletin not published by 2027-03-31 (pre-registered)",
+    "prediction is void if bulletin is not published by the deadline",
+    "if bulletin is not published, prediction is void",
+    "void is not scored if the dataset is discontinued",
+    "void only if cancelled, and not rescheduled within 7 days",
+  ]) assert.strictEqual(pl.ruleAuthorizes("void", voidRule), true, voidRule);
+  for (const tieRule of [
+    TIE_RULE,
+    "tie: void, unscored",
+    "in the event of a tie the prediction is void",
+    "a tie counts as neither true nor false; unscored",
+    "a tie is not scored",
+    "a tie is void if no winner is declared",
+    "a tie is void if the source is not published",
+  ]) assert.strictEqual(pl.ruleAuthorizes("tie", tieRule), true, tieRule);
+});

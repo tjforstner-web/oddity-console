@@ -195,3 +195,23 @@ test("binary resolution unchanged; void/tie counts render as zero", () => {
   assert.match(ui.output(), /Resolution recorded for pred-a9-1 \(outcome 1\)/);
   assert.match(ui.output(), /Resolved scored: 1 /);
 });
+
+test("auditor REJECT regression: forbidding locked rules refused in UI, nothing saved", () => {
+  // Negation after void / negated void+unscored for a tie: the UI
+  // must refuse these post-hoc resolutions exactly as scoring does.
+  const a = lock({ voidRule: "void must never be used for this prediction" });
+  const ui = setup([a]);
+  ui.fill(a.id, "void");
+  ui.click();
+  assert.match(ui.output(), /post-hoc void refused/);
+  assert.match(ui.output(), /stays unresolved and unscored/);
+  assert.deepStrictEqual(ui.savedResolutions(), {}, "forbidden void is not persisted");
+
+  const b = lock({ tieRule: "ties are not void and not unscored" });
+  const ui2 = setup([b]);
+  ui2.fill(b.id, "tie", { "pl-resolve-source": "Official dataset first release",
+    "pl-resolve-condition": "Official value landed exactly on the threshold, a tie" });
+  ui2.click();
+  assert.match(ui2.output(), /post-hoc tie refused/);
+  assert.deepStrictEqual(ui2.savedResolutions(), {}, "forbidden tie is not persisted");
+});
