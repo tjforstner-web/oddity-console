@@ -298,3 +298,45 @@ test("preflight: root links directly to crypto record in one click", () => {
   // Record was not moved: no /domains/crypto/ duplicate competing source.
   assert.ok(!fs.existsSync(path.join(root, "site/domains/crypto/index.html")));
 });
+
+test("front door order: platform hero before main/status/crypto notice", () => {
+  const hero = home.indexOf('class="design-hero"');
+  const value = home.indexOf("ApexVoidX is a domain-independent intelligence platform");
+  const main = home.indexOf('<main id="content"');
+  const status = home.indexOf('class="status-strip"');
+  const stillcomp = home.indexOf("$STILLCOMP has not launched");
+  assert.ok(hero > -1 && hero < value && value < main && main < status, "hero identity precedes main/status");
+  assert.ok(value < stillcomp, "platform identity precedes first $STILLCOMP notice in body copy");
+  assert.doesNotMatch(home.slice(0, main), /\$STILLCOMP has not launched|DoublePenny story/i);
+});
+
+test("Domains is an in-page anchor, never a /domains/ 404 route", () => {
+  assert.ok(home.includes('<a href="#domains">Domains</a>'));
+  assert.ok(ids(home).has("domains"));
+  assert.ok(intel.includes('<a href="../#domains">Domains</a>'));
+  for (const html of [home, intel]) {
+    assert.doesNotMatch(html, /href="(?:\.\.\/)?domains\//);
+  }
+  assert.ok(!fs.existsSync(path.join(root, "site/domains/index.html")));
+});
+
+test("root title/meta/OG lead domain-independent, not crypto record", () => {
+  assert.match(home, /<title>ApexVoidX — Oddity Intelligence Engine<\/title>/);
+  const desc = home.match(/<meta name="description" content="([^"]+)"/)[1];
+  assert.match(desc, /^ApexVoidX is a domain-independent intelligence engine — not a crypto project\./);
+  assert.match(desc, /Crypto is one supported domain, not its identity\.$/);
+  assert.doesNotMatch(desc, /record for ApexVoidX|Oddity Console is the record/);
+  for (const prop of ["og:title", "og:description", "twitter:title", "twitter:description"]) {
+    assert.ok(home.includes(prop), prop);
+  }
+});
+
+test("disclosure/FAQ pointer on root sections and static full pages", () => {
+  const pointer = /Part of <a href="intelligence\/">ApexVoidX<\/a>, a domain-independent intelligence platform; crypto is <a href="(?:index\.html)?#domains">one supported domain<\/a>, not its identity\./g;
+  assert.strictEqual((home.match(pointer) || []).length, 2, "root disclosure + FAQ sections");
+  for (const file of ["site/disclosure.html", "site/faq.html"]) {
+    const html = fs.readFileSync(path.join(root, file), "utf8");
+    assert.strictEqual((html.match(pointer) || []).length, 1, file);
+    assert.match(html, /<meta name="description" content="Part of ApexVoidX, a domain-independent intelligence platform;/);
+  }
+});
