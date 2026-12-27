@@ -221,6 +221,8 @@
 
   function gradeClaim(claim) {
     var subject = elements.claimSubject.value;
+    var sourceUrl = elements.claimUrl.value.trim();
+    if (sourceUrl && !/^https?:\/\/\S+$/i.test(sourceUrl)) throw new Error("Source link must start with http:// or https://");
     var flags = [];
     elements.claimFlags.querySelectorAll("input:checked").forEach(function (box) {
       flags.push(box.value);
@@ -244,6 +246,7 @@
       originalScore: graded.score, history: [{ type: "filed", at: new Date().toISOString(),
         score: graded.score, system: "claim" }]
     };
+    if (sourceUrl) entry.sourceUrl = sourceUrl;
     /* Evidence foundation ef-v1: structured claim record beside the
        frozen grade. Scanner captures no sources/passages, so state
        is honestly not-investigated and corroboration stays asserted. */
@@ -347,7 +350,7 @@
       return {
         results: [{
           title: "Intelligence verdict: " + entry.score + "/100 · " + entry.band,
-          summary: "Based on your selections. Sources not checked. " + checkText + ". Filed to the local vault; mark the outcome when reality resolves it." + (entry.aciAction ? " ACI investigative action: " + entry.aciAction + " (advisory; Scanner records no counter-source/stance/raw-vs-independent split, so those ACI fields are honestly unknown (contested/raw/independent null, stance unknown, counter absent-unrecorded), never fabricated as checked or independently confirmed)." : ""),
+          summary: "Based on your selections. Sources not checked. " + (entry.sourceUrl ? "Your link: " + entry.sourceUrl + " · " : "") + checkText + ". Filed to the local vault; mark the outcome when reality resolves it." + (entry.aciAction ? " ACI investigative action: " + entry.aciAction + " (advisory; Scanner records no counter-source/stance/raw-vs-independent split, so those ACI fields are honestly unknown (contested/raw/independent null, stance unknown, counter absent-unrecorded), never fabricated as checked or independently confirmed)." : ""),
           date: new Date(entry.filedAt).toLocaleDateString("en-CA") + " · " + entry.subject,
           url: "intelligence/",
           linkLabel: "Open Oddity Intelligence"
@@ -601,6 +604,7 @@
       claimFields: byId("claim-fields"),
       claimSubject: byId("claim-subject"),
       claimSource: byId("claim-source"),
+      claimUrl: byId("claim-url"),
       claimCorroboration: byId("claim-corroboration"),
       claimExtraordinary: byId("claim-extraordinary"),
       claimFlags: byId("claim-flags"),
