@@ -5,10 +5,11 @@
   var KEY = "apexvoidx-prediction-ledger-v1";
   var out = document.getElementById("pl-output");
   function load() {
-    try {
-      var parsed = JSON.parse(localStorage.getItem(KEY) || "[]");
-      return Array.isArray(parsed) ? parsed : [];
-    } catch (e) { return []; }
+    var raw = localStorage.getItem(KEY); if (!raw) return [];
+    try { var parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) throw new Error("not array"); return parsed; }
+    catch (e) { try{localStorage.setItem(KEY+".corrupt",raw);}catch(_){}
+      throw new Error("prediction ledger corrupt — quarantined, refusing silent overwrite"); }
   }
   function save(records) { localStorage.setItem(KEY, JSON.stringify(records)); }
   function value(id) { var el = document.getElementById(id); return el ? el.value.trim() : ""; }

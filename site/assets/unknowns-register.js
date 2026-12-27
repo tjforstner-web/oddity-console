@@ -106,11 +106,11 @@
     key = key || "apexvoidx-unknowns-register-v1";
     return {
       load: function () {
-        try {
-          var raw = storage.getItem(key);
-          var parsed = raw ? JSON.parse(raw) : [];
-          return Array.isArray(parsed) ? parsed : [];
-        } catch (e) { return []; }
+        var raw = storage.getItem(key); if (!raw) return [];
+        try { var parsed = JSON.parse(raw);
+          if (!Array.isArray(parsed)) throw new Error("not array"); return parsed; }
+        catch (e) { try{storage.setItem(key+".corrupt",raw);}catch(_){}
+          throw new Error("unknowns register corrupt — quarantined, refusing silent overwrite"); }
       },
       save: function (register) {
         storage.setItem(key, JSON.stringify(register || []));
@@ -123,7 +123,10 @@
         var parsed = typeof json === "string" ? JSON.parse(json) : json;
         var register = Array.isArray(parsed) ? parsed : parsed && parsed.register;
         if (!Array.isArray(register)) throw new Error("import must contain a register array");
+        var seen={};
         register.forEach(function (e, i) {
+          if (!e || !e.id || seen[e.id]) throw new Error("import entry "+i+" invalid: missing/duplicate id");
+          seen[e.id]=1;
           var v = validateEntry(e);
           if (!v.ok) throw new Error("import entry " + i + " invalid: " + v.errors.join("; "));
         });

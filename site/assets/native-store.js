@@ -14,9 +14,12 @@
     for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
     return ("0000000" + h.toString(16)).slice(-8);
   }
+  function stable(v){ if(Array.isArray(v)) return "["+v.map(stable).join(",")+"]";
+    if(v&&typeof v==="object") return "{"+Object.keys(v).sort().map(function(k){return JSON.stringify(k)+":"+stable(v[k]);}).join(",")+"}";
+    return JSON.stringify(v); }
   function canonical(r) {
-    return [r.id, r.title, r.claim, r.createdAt, r.origin, r.provenance.source,
-      r.provenance.locator, r.provenance.capturedAt].join("|");
+    var c=JSON.parse(JSON.stringify(r)); delete c.integrity;
+    return stable(c);
   }
   function createRecord(input, opts) {
     input = input || {}; opts = opts || {};
@@ -51,7 +54,7 @@
     next.investigation.status = "investigating";
     next.investigation.steps.push({ at: at, step: step });
     next.history.push({ at: at, event: "investigation-step", note: step });
-    return next;
+    next.integrity = hash(canonical(next)); return next;
   }
   function recordOutcome(record, outcome, opts) {
     if (!verifyRecord(record)) throw new Error("record integrity check failed");
@@ -67,7 +70,7 @@
       executedCheck: outcome.executedCheck === true };
     next.investigation.status = "closed";
     next.history.push({ at: at, event: "outcome", note: result });
-    return next;
+    next.integrity = hash(canonical(next)); return next;
   }
   function retrieve(records, query) {
     var q = text(query).toLowerCase();
@@ -78,9 +81,12 @@
   function storageAdapter(storage) {
     return {
       load: function () {
-        try { var raw = storage.getItem(KEY); var parsed = raw ? JSON.parse(raw) : [];
-          return Array.isArray(parsed) ? parsed.filter(verifyRecord) : []; }
-        catch (e) { return []; }
+        var raw = storage.getItem(KEY); if (!raw) return [];
+        try { var parsed = JSON.parse(raw);
+          if (!Array.isArray(parsed) || parsed.some(function(r){return !verifyRecord(r);})) throw new Error("invalid records");
+          return parsed; }
+        catch (e) { try{storage.setItem(KEY+".corrupt",raw);}catch(_){}
+          throw new Error("native store corrupt — quarantined, refusing silent overwrite"); }
       },
       save: function (records) {
         (records || []).forEach(function (r) {
