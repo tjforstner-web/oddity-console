@@ -424,15 +424,29 @@
      Platform store (A17) is a state object {schemaVersion,
      version, claims, evidence, assessments, reviews} — see
      platform-flow.js; the structural check below mirrors that
-     loader's exact refusal criteria. */
+     loader's exact refusal criteria. Learning-experiment store
+     (A23) is an envelope {kind, version, entries, integrityHash}
+     — see learning-experiment.js parseStore; the structural check
+     mirrors its envelope refusal criteria (exact fields, kind,
+     version, entries list within cap, hex integrityHash). Deep
+     entry/hash validation stays the loader's job: a structurally
+     plausible but tampered envelope draws no warning here and is
+     still refused whole on load. */
   var EXPECTED_OBJECT_STORES = ["apexvoidx.aci.v1",
-    "apexvoidx-ce-assessments-v1", "apexvoidx-platform-v1"];
+    "apexvoidx-ce-assessments-v1", "apexvoidx-platform-v1",
+    "apexvoidx-learning-experiment-store-v1"];
   var CE_ASSESSMENTS_KEY = "apexvoidx-ce-assessments-v1";
   var CE_ASSESSMENTS_SCHEMA = "apexvoidx.ce-assessments.v1";
   var PLATFORM_KEY = "apexvoidx-platform-v1";
   var PLATFORM_SCHEMA_VERSION = "apexvoidx.core.v1";
-  /* Quarantine keys the CE / unknowns / prediction / platform
-     stores can create
+  var LEARNING_EXPERIMENT_KEY = "apexvoidx-learning-experiment-store-v1";
+  var LEARNING_EXPERIMENT_KIND = "apexvoidx-learning-experiment-store";
+  var LEARNING_EXPERIMENT_VERSION = "learning-experiment-v1";
+  var LEARNING_EXPERIMENT_MAX_ENTRIES = 10000;
+  /* Quarantine keys the CE / unknowns / prediction / platform /
+     learning-experiment stores can create (the last has no
+     quarantine producer yet — evaluation-ui refuses in place —
+     so its slots are preserved if present, normally absent)
      (".corrupt", then ".corrupt.2" .. ".corrupt.100"; ".corrupt.1"
      never). Mirrors atomic-store.js, which owns the
      inventory/allowlist; this copy only drives preview warnings,
@@ -445,6 +459,8 @@
     /^apexvoidx-prediction-(?:ledger|resolutions)-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
   var PLATFORM_QUARANTINE_RE =
     /^apexvoidx-platform-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
+  var LEARNING_EXPERIMENT_QUARANTINE_RE =
+    /^apexvoidx-learning-experiment-store-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
   function isCeQuarantineKey(name) { return CE_QUARANTINE_RE.test(name); }
   function isUnknownsQuarantineKey(name) {
     return UNKNOWNS_QUARANTINE_RE.test(name);
@@ -455,20 +471,39 @@
   function isPlatformQuarantineKey(name) {
     return typeof name === "string" && PLATFORM_QUARANTINE_RE.test(name);
   }
+  function isLearningExperimentQuarantineKey(name) {
+    return typeof name === "string" &&
+      LEARNING_EXPERIMENT_QUARANTINE_RE.test(name);
+  }
   function isQuarantineKey(name) {
     return isCeQuarantineKey(name) || isUnknownsQuarantineKey(name) ||
-      isPredictionQuarantineKey(name) || isPlatformQuarantineKey(name);
+      isPredictionQuarantineKey(name) || isPlatformQuarantineKey(name) ||
+      isLearningExperimentQuarantineKey(name);
   }
   function quarantineLabel(name) {
     return isCeQuarantineKey(name) ? "CE assessment quarantine"
       : isPredictionQuarantineKey(name) ? "prediction ledger quarantine"
       : isPlatformQuarantineKey(name) ? "platform quarantine"
+      : isLearningExperimentQuarantineKey(name)
+        ? "learning-experiment quarantine"
       : "unknowns register quarantine";
   }
   function looksLikeCeStore(s) {
     return !!(s && typeof s === "object" && !Array.isArray(s) &&
       typeof s.version === "string" && s.schema === CE_ASSESSMENTS_SCHEMA &&
       s.claims && typeof s.claims === "object" && !Array.isArray(s.claims));
+  }
+  function looksLikeLearningExperimentStore(s) {
+    if (!s || typeof s !== "object" || Array.isArray(s)) return false;
+    var keys = Object.keys(s).sort();
+    return canonical(keys) === canonical(
+        ["entries", "integrityHash", "kind", "version"]) &&
+      s.kind === LEARNING_EXPERIMENT_KIND &&
+      s.version === LEARNING_EXPERIMENT_VERSION &&
+      Array.isArray(s.entries) &&
+      s.entries.length <= LEARNING_EXPERIMENT_MAX_ENTRIES &&
+      typeof s.integrityHash === "string" &&
+      /^[0-9a-f]{64}$/.test(s.integrityHash);
   }
   function looksLikePlatformStore(s) {
     return !!(s && typeof s === "object" && !Array.isArray(s) &&
@@ -578,6 +613,15 @@
           "evidence/assessments/reviews arrays): restoring would " +
           "overwrite live platform state with data the platform flow " +
           "will quarantine and refuse on load");
+      else if (n === LEARNING_EXPERIMENT_KEY && shape === "object" &&
+          !looksLikeLearningExperimentStore(s))
+        warnings.push("store " + n + " is an object but does not look " +
+          "like a learning-experiment store (expected exactly kind " +
+          LEARNING_EXPERIMENT_KIND + ", version " +
+          LEARNING_EXPERIMENT_VERSION + ", entries array, hex " +
+          "integrityHash): restoring would overwrite live " +
+          "pre-registrations with data the learning-experiment " +
+          "loader will refuse whole on load");
       else if (EXPECTED_ARRAY_STORES.indexOf(n) >= 0 && shape !== "array")
         warnings.push("store " + n + " shape is " + shape +
           ", expected a record array for this known store");
@@ -1220,6 +1264,7 @@
     isUnknownsQuarantineKey: isUnknownsQuarantineKey,
     isPredictionQuarantineKey: isPredictionQuarantineKey,
     isPlatformQuarantineKey: isPlatformQuarantineKey,
+    isLearningExperimentQuarantineKey: isLearningExperimentQuarantineKey,
     isQuarantineKey: isQuarantineKey,
     MAX_BACKUP_FILE_CHARS: MAX_BACKUP_FILE_CHARS,
     MAX_NESTING_DEPTH: MAX_NESTING_DEPTH,

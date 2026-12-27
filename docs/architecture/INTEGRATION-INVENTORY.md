@@ -25,7 +25,12 @@ learning, aci, hode, console, merged-preview.
   inventory since A11
 - Platform: `apexvoidx-platform-v1` (platform-flow.js; quarantine
   `.corrupt`, `.corrupt.2`–`.100`) — in stewardship backup inventory
-  since A17 (26 static known stores + discovered quarantine)
+  since A17
+- Learning-experiment: `apexvoidx-learning-experiment-store-v1`
+  (learning-experiment.js envelope, read by evaluation-ui.js;
+  quarantine `.corrupt`, `.corrupt.2`–`.100` preserved if present,
+  no quarantine producer yet) — in stewardship backup inventory
+  since A23 (28 static known stores + discovered quarantine)
 - Native store: `apexvoidx.native-store.v1`
 - Native browsing: `apexvoidx-native-browsing-v2`
 - ODI/PEL/IME/ACS/CLR sub-stores inside learning/resilience/runtime modules —
