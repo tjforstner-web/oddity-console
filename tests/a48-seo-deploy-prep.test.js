@@ -102,22 +102,44 @@ test("A48 SEO: sitemap/robots cover the four routes, nothing noindex listed", ()
   assert.ok(robots.includes(`Sitemap: ${BASE}/sitemap.xml`));
 });
 
-test("A48 deploy prep: current to 0fd65fa, exact steps, rollback, remote gate", () => {
+test("A58 deploy prep: current to 8e226f1, go/no-go, steps, rollback, scans", () => {
   const doc = read("docs/architecture/MORNING-DEPLOY-PREP-2026-12-27.md");
-  assert.match(doc, /0fd65fa/);
-  assert.match(doc, /735\/735/);
+  assert.match(doc, /updated A58 @ 8e226f1/);
+  assert.match(doc, /8e226f1f791e40fe95b3cbdb63c618c2ee90f246/);
+  assert.match(doc, /821\/821/);
+  assert.match(doc, /149 commits ahead; 175 files changed,\s*\n?\s*\+37,558\/−249/);
   assert.match(doc, /NOT deployed/);
+  // Owner go/no-go gate: named commit, silence is not a go, stop list.
+  assert.match(doc, /Owner go \/ no-go gate/);
+  assert.match(doc, /explicit go naming the exact commit/);
+  assert.match(doc, /Silence is not a go/);
+  assert.match(doc, /NO-GO \/ STOP/);
   assert.match(doc, /strict SSH host-key/);
-  assert.match(doc, /never.*bypass host-key|never bypass/i);
+  assert.match(doc, /never bypass host-key/);
   assert.match(doc, /git push origin improve\/competitive-engine-2026-12-26/);
-  assert.match(doc, /git merge --no-ff/);
-  assert.match(doc, /mirror `site\/` to gh-pages/i);
+  assert.match(doc, /git checkout main && git merge --no-ff improve\/competitive-engine-2026-12-26/);
+  assert.match(doc, /[Mm]irror `site\/` to gh-pages/);
+  assert.match(doc, /rsync -a --delete --exclude \.git/);
+  assert.match(doc, /git push origin gh-pages/);
+  assert.match(doc, /Verify live/);
   assert.match(doc, /c72a207/);
   assert.match(doc, /531dd56/);
-  assert.match(doc, /git revert -m 1/);
-  assert.match(doc, /sig-001–003 only|sig-001-003 only/);
-  assert.match(doc, /[Rr]emote.*UNVERIFIED|remote-confirm/);
+  assert.match(doc, /git revert -m 1 <merge-commit>/);
+  assert.match(doc, /git revert <mirror-commit>/);
+  // A58 scan results actually run, pinned so they cannot silently rot.
+  assert.match(doc, /Secret \/ draft \/ Barrow scan \(A58 actually run/);
+  assert.match(doc, /sig-001–003 only/);
+  assert.match(doc, /zero-byte diff vs `main`/);
+  assert.match(doc, /Barrow: zero references in `site\/` \(grep exit 1, A58\)/);
+  assert.match(doc, /543152154773aa67029b1e901f29f9060bccc8deb4514c225a9a77b113defa30/);
+  assert.match(doc, /[Ff]rozen grader unchanged/);
+  assert.match(doc, /58 eligible locked predictions, resolved N=0/);
+  assert.match(doc, /[Rr]emote production state is UNVERIFIED/);
+  assert.match(doc, /Tyson screen verdict/);
   assert.match(doc, /Tyson's screen/);
-  assert.match(doc, /3\.8\/5/);
-  assert.doesNotMatch(doc, /c121028.*current|700\/700.*current/);
+  assert.match(doc, /3\.8\/5 frozen/);
+  assert.match(doc, /Gate A CONDITIONAL FAIL, Gate B FAIL\/BLOCKED/);
+  // Stale snapshots must not reappear as current.
+  assert.doesNotMatch(doc, /updated A48|735\/735|22 eligible locked/);
+  assert.doesNotMatch(doc, /4\.5\/5 (achieved|reached|earned)/i);
 });
