@@ -57,7 +57,11 @@ test("DS-09 intelligence import can never arrive published (source gate)", () =>
   // `published !== false`); import still forces Draft.
   assert.match(src, /var published = !imported && signal\.published === true/);
   assert.doesNotMatch(src, /published !== false/);
-  assert.match(src, /if \(prior && prior\.published\) return;/);
+  // AVX-M45: stronger merge — published ids skipped+counted, trusted
+  // published records never persisted locally, duplicate ids rejected.
+  assert.match(src, /mergeImportedSignals\(localSignals, publishedSignals, payload\.signals\)/);
+  assert.match(src, /skippedPublished \+= 1/);
+  assert.match(src, /duplicate signal id/);
 });
 test("DS-11 CSP meta on safe pages", () => {
   for (const f of ["404.html", "disclosure.html", "faq.html", "gallery.html",

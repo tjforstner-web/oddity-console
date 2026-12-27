@@ -20,6 +20,15 @@
   var storageNote = document.getElementById("signal-storage-note");
   var form = document.getElementById("signal-form");
   var tabs = Array.from(document.querySelectorAll("[data-category]"));
+  /* Init isolation: panel/control failures are recorded and surfaced,
+     never fatal to signals load. Top-level element lookups above remain
+     unguarded (page structure itself); claim scoped accordingly. */
+  var initErrors = [];
+  function safeStep(name, fn) {
+    try { fn(); } catch (error) {
+      initErrors.push(name + ": " + String(error && error.message || error));
+    }
+  }
 
   function validScore(value, min, max) {
     return value === undefined || value === null ||
@@ -337,6 +346,39 @@
     storageNote.textContent = "Exported the current collection. Review it before replacing the published JSON file.";
   }
 
+  /* Pure import merge (AVX-M45 defect fix): intra-file duplicate ids
+     are rejected outright (never silent last-wins), trusted published
+     records are never copied into local storage (so a record later
+     removed from the published file cannot resurrect locally), and
+     imports colliding with a published id are skipped and counted. */
+  function mergeImportedSignals(local, published, rawImported) {
+    var seen = new Set();
+    rawImported.forEach(function (raw) {
+      if (seen.has(raw.id)) throw new Error("Import file contains duplicate signal id: " + raw.id);
+      seen.add(raw.id);
+    });
+    var publishedIds = new Set(published.map(function (s) { return s.id; }));
+    /* Purge pre-existing local copies/shadows of published ids (e.g.
+       created by the old import) so removal from the published file
+       cannot resurrect them locally. */
+    var purgedLocal = 0;
+    var byId = new Map();
+    local.forEach(function (s) {
+      if (publishedIds.has(s.id)) { purgedLocal += 1; return; }
+      byId.set(s.id, s);
+    });
+    var skippedPublished = 0, imported = 0, overwritten = 0;
+    rawImported.forEach(function (raw) {
+      if (publishedIds.has(raw.id)) { skippedPublished += 1; return; }
+      if (byId.has(raw.id)) overwritten += 1;
+      byId.set(raw.id, normalizeSignal(raw, true));
+      imported += 1;
+    });
+    return { local: Array.from(byId.values()), imported: imported,
+      skippedPublished: skippedPublished, purgedLocal: purgedLocal,
+      overwritten: overwritten };
+  }
+
   async function importSignals(file) {
     var payload;
     try {
@@ -355,18 +397,16 @@
         })) {
       throw new Error("Expected an Oddity Intelligence JSON file (schema v1 or v2) with at most 1000 valid, bounded signals.");
     }
-    var existing = new Map(allSignals().map(function (signal) { return [signal.id, signal]; }));
-    payload.signals.forEach(function (raw) {
-      var signal = normalizeSignal(raw, true);
-      var prior = existing.get(signal.id);
-      if (prior && prior.published) return; // DS-09: import never shadows/overwrites a published record
-      existing.set(signal.id, signal);
-    });
-    var merged = Array.from(existing.values());
-    if (new Set(merged.map(function (signal) { return signal.id; })).size !== merged.length) {
-      throw new Error("Signal IDs must be unique.");
+    var result = mergeImportedSignals(localSignals, publishedSignals, payload.signals);
+    if (persistLocal(result.local)) {
+      storageNote.textContent = "Imported " + result.imported + " draft signal(s) into this browser" +
+        (result.skippedPublished ? "; skipped " + result.skippedPublished +
+          " record(s) whose id matches a published signal (import never shadows published records)" : "") +
+        (result.purgedLocal ? "; removed " + result.purgedLocal +
+          " stale local copy/copies of published records" : "") +
+        (result.overwritten ? "; overwrote " + result.overwritten +
+          " existing local draft(s) with the same id" : "") + ".";
     }
-    if (persistLocal(merged)) storageNote.textContent = "Imported and merged " + payload.signals.length + " signal(s) into this browser.";
   }
 
   function bindFileControls() {
@@ -407,7 +447,10 @@
         if (stored) {
           var parsed = JSON.parse(stored);
           if (!Array.isArray(parsed) || !parsed.every(isValidSignal)) throw new Error("saved collection has an invalid shape");
-          localSignals = parsed.map(function (signal) { return normalizeSignal(signal); });
+          var publishedIds = new Set(publishedSignals.map(function (s) { return s.id; }));
+          localSignals = parsed
+            .filter(function (signal) { return !publishedIds.has(signal.id); })
+            .map(function (signal) { return normalizeSignal(signal); });
         }
       } catch (error) {
         storageNote.textContent = "Saved local signals could not be read: " + error.message;
@@ -1262,12 +1305,14 @@
     });
   }
 
-  form.addEventListener("submit", saveDraft);
-  bindFileControls();
-  tabs.forEach(function (tab) {
-    tab.addEventListener("click", function () {
-      activeCategory = tab.dataset.category;
-      render();
+  safeStep("signal form", function () { form.addEventListener("submit", saveDraft); });
+  safeStep("file controls", bindFileControls);
+  safeStep("category tabs", function () {
+    tabs.forEach(function (tab) {
+      tab.addEventListener("click", function () {
+        activeCategory = tab.dataset.category;
+        render();
+      });
     });
   });
 
@@ -1386,12 +1431,20 @@
         " (grading and vault unaffected).";
     }
   }
-  bindVaultControls();
-  bindRuntimeControls();
-  renderResilience();
-  renderVault();
+  [["vault controls", bindVaultControls],
+   ["runtime controls", bindRuntimeControls],
+   ["resilience panel", renderResilience],
+   ["vault render", renderVault]].forEach(function (step) {
+    safeStep(step[0], step[1]);
+  });
+  if (initErrors.length && storageNote) {
+    storageNote.textContent = "Some panels failed to start (" +
+      initErrors.join("; ") + "). Signals still load; grading unaffected.";
+  }
   loadSignals();
   /* Pure publication-gate functions, exposed for regression tests. */
   window.OdditySignalsGate = { normalizeSignal: normalizeSignal,
-    validApproval: validApproval, isValidSignal: isValidSignal };
+    validApproval: validApproval, isValidSignal: isValidSignal,
+    mergeImportedSignals: mergeImportedSignals,
+    initErrors: initErrors.slice() };
 })();
