@@ -209,3 +209,7 @@ main#content:focus{outline:none}
 #ce-output,#unknowns-output,#pl-output{white-space:pre-wrap;overflow-wrap:anywhere}
 /* A26 browser-test fix: long pre outputs must wrap/scroll inside panel, never widen page */
 #native-output,#stewardship-output,#evaluation-output{white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:auto;max-width:100%;box-sizing:border-box}
+/* A27 browser retest fix: ALL pre outputs wrap inside panel (A26 fixed 3 ids;
+   ce-history/platform-panel/evaluation-writer-output still widened phone
+   layout viewport to 1033px). Generic rule covers future pres too. */
+pre{white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:auto;max-width:100%;box-sizing:border-box}
