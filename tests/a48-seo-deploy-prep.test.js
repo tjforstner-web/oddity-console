@@ -102,18 +102,32 @@ test("A48 SEO: sitemap/robots cover the four routes, nothing noindex listed", ()
   assert.ok(robots.includes(`Sitemap: ${BASE}/sitemap.xml`));
 });
 
-test("A60 deploy prep: current to e423a40, go/no-go, steps, rollback, scans", () => {
+test("A63 deploy prep: current to 5ca481c, go/no-go, steps, rollback, scans", () => {
   const doc = read("docs/architecture/MORNING-DEPLOY-PREP-2026-12-27.md");
-  assert.match(doc, /updated A60 @ e423a40/);
-  assert.match(doc, /e423a40df790b8a02952be468793936b29862478/);
-  assert.match(doc, /831\/831/);
-  assert.match(doc, /156 commits ahead; 180 files changed,\s*\n?\s*\+38,590\/−249/);
-  // A57/B25 successor state: only site delta is A57, B25 anchored nothing.
-  assert.match(doc, /only `site\/` delta since `8e226f1` is\s*\n?\s*A57: 3 files, \+148\/−2/);
+  assert.match(doc, /updated A63 @ 5ca481c/);
+  assert.match(doc, /5ca481cee9eb8398c1b2a555f3ed81ade0a3c098/);
+  assert.match(doc, /870\/870/);
+  assert.match(doc, /170 commits ahead; 189 files changed,\s*\n?\s*\+41,372\/\u2212249/);
+  // Zero site delta since e423a40: A59/B26/A61/A62/B27 ship nothing.
+  assert.match(doc, /[Zz]ero `site\/` delta since `e423a40`/);
+  assert.match(doc, /None of A59\/B26\/A61\/A62\/B27 ships/);
+  assert.match(doc, /only `site\/` delta since `8e226f1`:\s*\n?\s*3 files, \+148\/\u22122/);
   assert.match(doc, /CACHE_VERSION` bumped to `a57-v1`/);
   assert.match(doc, /no anchoring performed/);
   assert.match(doc, /A57 due-queue panel: \*\*no real-browser run\*\*/);
+  assert.match(doc, /A59 live run BLOCKED/);
+  assert.match(doc, /A61\s+no-browser verification only/);
   assert.match(doc, /NOT deployed/);
+  // Release audit actually run at 5ca481c, pinned with its inventory.
+  assert.match(doc, /Release audit \(A63 actually run at 5ca481c\)/);
+  assert.match(doc, /node tools\/release-audit\.js/);
+  assert.match(doc, /PASS, 0 findings/);
+  assert.match(doc, /55 precache entries, 21 HTML pages/);
+  assert.match(doc, /446 internal refs/);
+  // Front-door verification summary.
+  assert.match(doc, /Front-door verification summary/);
+  assert.match(doc, /domain-independent\s+intelligence engine \u2014 not a crypto project/);
+  assert.match(doc, /Root \u2192 crypto record in one click: YES/);
   // Owner go/no-go gate: named commit, silence is not a go, stop list.
   assert.match(doc, /Owner go \/ no-go gate/);
   assert.match(doc, /explicit go naming the exact commit/);
@@ -131,23 +145,31 @@ test("A60 deploy prep: current to e423a40, go/no-go, steps, rollback, scans", ()
   assert.match(doc, /531dd56/);
   assert.match(doc, /git revert -m 1 <merge-commit>/);
   assert.match(doc, /git revert <mirror-commit>/);
-  // A60 scan results actually run, pinned so they cannot silently rot.
-  assert.match(doc, /Secret \/ draft \/ Barrow scan \(A60 actually run/);
-  assert.match(doc, /sig-001–003 only/);
+  // A63 scan results actually run, pinned so they cannot silently rot.
+  assert.match(doc, /Secret \/ draft \/ Barrow scan \(A63 actually run/);
+  assert.match(doc, /eight hits, all accounted for/);
+  assert.match(doc, /sig-001\u2013003 only/);
   assert.match(doc, /zero-byte diff vs `main`/);
-  assert.match(doc, /Barrow: zero references in `site\/` \(grep exit 1, A60\)/);
+  assert.match(doc, /Barrow: zero references in `site\/` \(grep exit 1, A63\)/);
   assert.match(doc, /543152154773aa67029b1e901f29f9060bccc8deb4514c225a9a77b113defa30/);
-  assert.match(doc, /[Ff]rozen grader unchanged \(verified A60\)/);
-  assert.match(doc, /58 eligible locked\s+predictions, resolved N=0/);
+  assert.match(doc, /[Ff]rozen grader unchanged \(verified A63\)/);
+  assert.match(doc, /58 eligible locked predictions, resolved N=0/);
+  assert.match(doc, /[Cc]ohort 51\/60,\s*\n?\s*queue 60 \u2014 counts only/);
+  assert.match(doc, /Gate A CONDITIONAL FAIL/);
+  assert.match(doc, /Gate B FAIL\/BLOCKED/);
   assert.match(doc, /[Rr]emote production state is UNVERIFIED/);
   assert.match(doc, /Tyson screen verdict/);
   assert.match(doc, /Tyson's screen/);
   assert.match(doc, /3\.8\/5 frozen/);
-  assert.match(doc, /Gate A CONDITIONAL FAIL, Gate B FAIL\/BLOCKED/);
-  // Stale snapshots must not reappear as current (8e226f1/821 stay as
-  // labelled history only, never as the deploy commit or current diff).
-  assert.doesNotMatch(doc, /updated A48|updated A58|735\/735|22 eligible locked/);
-  assert.doesNotMatch(doc, /149 commits ahead; 175 files/);
-  assert.doesNotMatch(doc, /`8e226f1` plus the A58/);
+  // Owner decisions list stays explicit.
+  assert.match(doc, /Still blocked \/ owner decisions/);
+  assert.match(doc, /A59 browser download approval/);
+  assert.match(doc, /B6 independent labellers/);
+  assert.match(doc, /Pages vs Netlify/);
+  // Stale snapshots must not reappear as current (e423a40/8e226f1 stay
+  // as labelled history only, never as the deploy commit/current diff).
+  assert.doesNotMatch(doc, /updated A48|updated A58|updated A60|735\/735|831\/831|22 eligible locked/);
+  assert.doesNotMatch(doc, /149 commits ahead; 175 files|156 commits ahead; 180 files/);
+  assert.doesNotMatch(doc, /`e423a40` plus the A60|`8e226f1` plus the A58/);
   assert.doesNotMatch(doc, /4\.5\/5 (achieved|reached|earned)/i);
 });
