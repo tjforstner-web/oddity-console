@@ -338,9 +338,10 @@ test("root title/meta/OG lead domain-independent, not crypto record", () => {
 test("disclosure/FAQ pointer on root sections and static full pages", () => {
   const pointer = /Part of <a href="intelligence\/">ApexVoidX<\/a>, a domain-independent intelligence platform; crypto is <a href="(?:index\.html)?#domains">one supported domain<\/a>, not its identity\./g;
   assert.strictEqual((home.match(pointer) || []).length, 2, "root disclosure + FAQ sections");
+  const staticPointer = /Part of <a href="index\.html">ApexVoidX<\/a>, a domain-independent intelligence platform \(<a href="intelligence\/">Intelligence<\/a>\); crypto is <a href="index\.html#domains">one supported domain<\/a>, not its identity\./g;
   for (const file of ["site/disclosure.html", "site/faq.html"]) {
     const html = fs.readFileSync(path.join(root, file), "utf8");
-    assert.strictEqual((html.match(pointer) || []).length, 1, file);
+    assert.strictEqual((html.match(staticPointer) || []).length, 1, file);
     assert.match(html, /<meta name="description" content="Part of ApexVoidX, a domain-independent intelligence platform;/);
   }
 });

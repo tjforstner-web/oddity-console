@@ -19,11 +19,13 @@ const site = path.join(root, "site");
 const read = (rel) => fs.readFileSync(path.join(site, rel), "utf8");
 const home = read("index.html");
 
-// Static forms (site root level): pre-existing pointer, unchanged by A36.
+// Static forms (site root level): A39 aligned them with the directory
+// forms — platform-root link plus intelligence/ and the domains anchor.
 const STATIC_POINTER =
-  'Part of <a href="intelligence/">ApexVoidX</a>, a domain-independent ' +
-  'intelligence platform; crypto is <a href="index.html#domains">' +
-  "one supported domain</a>, not its identity.";
+  'Part of <a href="index.html">ApexVoidX</a>, a domain-independent ' +
+  'intelligence platform (<a href="intelligence/">Intelligence</a>); ' +
+  'crypto is <a href="index.html#domains">one supported domain</a>, ' +
+  "not its identity.";
 // Directory forms (one level down): same line, ../-relative, with an
 // explicit platform-root link plus intelligence/ and the domains anchor.
 const DIR_POINTER =
@@ -33,7 +35,7 @@ const DIR_POINTER =
   'crypto is <a class="text-gold" href="../#domains">one supported ' +
   "domain</a>, not its identity.";
 const DIR_LINE =
-  '<p class="bg-bg px-4 py-3 text-center text-sm text-muted">' +
+  '<p id="platform-pointer" class="bg-bg px-4 py-3 text-center text-sm text-muted">' +
   DIR_POINTER + "</p>";
 
 const pages = [
