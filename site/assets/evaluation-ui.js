@@ -29,7 +29,9 @@
      the whole serialized store with atomic-store CAS against the
      exact bytes that were loaded (bounded retry on a rival tab's
      write, re-validating and re-applying against the rival's state
-     so no registration is silently clobbered), or, when
+     so no registration is silently clobbered; a rival merging
+     after this tab's write landed is recognised as own-landed
+     (A56), never falsely refused as a duplicate), or, when
      atomic-store.js is unavailable, a re-read-compare-write with
      read-back verification. A write is claimed only after the
      stored bytes read back identical and re-validate;
@@ -371,6 +373,51 @@
     return { ok: true, viaCas: !!atomic };
   }
 
+  /* Entry snapshots for own-landed recognition (A56): the exact
+     per-experiment state (registration incl. hash, status,
+     invalidation, results hash, decision) a mutation changed. */
+  function stableStringify(v) {
+    if (Array.isArray(v))
+      return "[" + v.map(stableStringify).join(",") + "]";
+    if (v && typeof v === "object")
+      return "{" + Object.keys(v).sort().map(function (k) {
+        return JSON.stringify(k) + ":" + stableStringify(v[k]);
+      }).join(",") + "}";
+    return JSON.stringify(v);
+  }
+  function entrySnapshots(harness) {
+    var map = Object.create(null);
+    harness.listExperiments().forEach(function (e) {
+      /* Key order differs between a just-built registration/decision
+         and the same entry reloaded from canonical persisted bytes,
+         so snapshots compare key-sorted, never raw JSON.stringify. */
+      map[e.registration.id] = stableStringify(e);
+    });
+    return map;
+  }
+  function ownLanded(attempted, harness) {
+    if (!attempted || !attempted.changed.length) return false;
+    var fresh = entrySnapshots(harness);
+    return attempted.changed.every(function (c) {
+      return fresh[c.id] === c.snapshot;
+    });
+  }
+  function ownLandedOutcome(attempted, attempt) {
+    if (attempted.applyError)
+      return { ok: false, invalidatedPersisted: true, ownLanded: true,
+        attempts: attempt, message:
+          "Refused by the harness: " +
+          clean(attempted.applyError && attempted.applyError.message) +
+          " The invalidation the harness recorded was persisted " +
+          "(another tab merged after this write landed; the " +
+          "invalidation was recognised in the stored state, not " +
+          "re-applied, and the other tab's entries were preserved), " +
+          "so it survives reload; the experiment cannot be re-run " +
+          "under the same registration." };
+    return { ok: true, result: attempted.result, ownLanded: true,
+      viaCas: attempted.viaCas, attempts: attempt };
+  }
+
   /* One owner mutation: load+validate the existing store (refusing
      corrupt bytes untouched, quarantined), apply through the
      harness, persist the whole serialized store. On a CAS conflict
@@ -378,6 +425,14 @@
      rival's state, bounded; the harness itself then refuses a
      duplicate id or a second results recording, so a retry can
      never silently overwrite the rival's registration/decision.
+     But a rival merging AFTER our setItem, before the CAS
+     read-back, also conflicts although our write landed (A56):
+     before re-applying — which would falsely refuse our own
+     registration/results/invalidation as a duplicate — and before
+     declaring exhaustion, the entries this mutation changed are
+     looked for, byte-identical, in the freshly loaded store. A
+     rival's different registration/results under the same id does
+     not match and is still refused, never overwritten.
      If applying throws but changed harness state (an invalidation),
      that state is persisted before the refusal is reported. */
   function mutate(apply) {
@@ -385,6 +440,7 @@
     if (!le || typeof le.createHarness !== "function")
       return { ok: false, message: "Refused: learning-experiment.js " +
         "is not loaded, so nothing was written." };
+    var attempted = null;
     for (var attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       var raw;
       try { raw = localStorage.getItem(STORE_KEY); }
@@ -412,7 +468,10 @@
             "corrupt store is an owner decision outside this writer." };
         }
       }
+      if (ownLanded(attempted, harness))
+        return ownLandedOutcome(attempted, attempt);
       var baseline = harness.serialize();
+      var baselineEntries = entrySnapshots(harness);
       var result = null, applyError = null;
       try { result = apply(harness); }
       catch (e3) { applyError = e3; }
@@ -421,9 +480,33 @@
         return { ok: false, message: "Refused by the harness: " +
           clean(applyError && applyError.message) +
           " Nothing was written." };
+      var afterEntries = entrySnapshots(harness);
+      attempted = {
+        result: result, applyError: applyError, viaCas: !!atomicMod(),
+        changed: Object.keys(afterEntries)
+          .filter(function (id) {
+            return baselineEntries[id] !== afterEntries[id];
+          })
+          .map(function (id) {
+            return { id: id, snapshot: afterEntries[id] };
+          })
+      };
       var written = persist(raw, serialized);
       if (written.conflict) {
         if (attempt < MAX_ATTEMPTS) continue;
+        /* Final attempt conflicted: our write may still have landed
+           under a rival merge after setItem. Verify from a fresh
+           read before reporting NOT persisted. A fresh read that
+           fails/corrupts proves nothing either way, so the honest
+           conflict refusal below stands. */
+        try {
+          var finalRaw = localStorage.getItem(STORE_KEY);
+          if (finalRaw !== null && finalRaw !== "") {
+            var finalHarness = le.createHarness({ serialized: finalRaw });
+            if (ownLanded(attempted, finalHarness))
+              return ownLandedOutcome(attempted, attempt);
+          }
+        } catch (e5) { /* unverified: fall through to refusal */ }
         return { ok: false, conflict: true, message:
           "Refused: another tab changed the store during this " +
           "attempt" + (written.readBackMismatch
@@ -465,6 +548,9 @@
       (out.viaCas ? "atomic-store CAS" : "re-read-compare write, " +
         "atomic-store unavailable") + ", verified read-back" +
       (out.attempts > 1 ? ", after " + out.attempts + " attempts" : "") +
+      (out.ownLanded ? "; another tab merged after this write " +
+        "landed — recognised as already persisted, not re-applied, " +
+        "and the other tab's entries were preserved" : "") +
       "). Data kind " + clean(reg.dataKind) + ", held-out cases " +
       reg.heldOut.count + ", effective bar: beat fixed by >= " +
       reg.effectiveBar.minMarginVsFixed + " and sham by >= " +
@@ -487,6 +573,9 @@
       (out.viaCas ? "atomic-store CAS" : "re-read-compare write, " +
         "atomic-store unavailable") + ", verified read-back" +
       (out.attempts > 1 ? ", after " + out.attempts + " attempts" : "") +
+      (out.ownLanded ? "; another tab merged after this write " +
+        "landed — recognised as already persisted, not re-applied, " +
+        "and the other tab's entries were preserved" : "") +
       "). Decision " + clean(d.decision) + " (" + clean(d.status) +
       "), n=" + d.n + ", candidate " + d.candidateCorrect +
       " vs fixed " + d.fixedCorrect + " vs sham " + d.shamCorrect +
