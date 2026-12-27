@@ -227,10 +227,10 @@ test("crypto de-emphasized: short hero notice, domains list crypto last, facts p
   assert.doesNotMatch(notice, /crypto|STILLCOMP/i);
   assert.match(home, /ApexVoidX is not a crypto project:<\/strong> crypto is one supported domain, not the identity\. \$STILLCOMP has not launched; no contract exists/);
   const domains = home.slice(home.indexOf('id="domains"'), home.indexOf('class="pinned-section"'));
-  const items = [...domains.matchAll(/<li>([^<]+)/g)].map((x) => x[1]);
+  const items = [...domains.matchAll(/<li>([\s\S]*?)<\/li>/g)].map((x) => x[1].replace(/<[^>]+>/g, ""));
   assert.ok(items.length >= 6);
   assert.match(items[0], /Science/);
-  assert.match(items[items.length - 1], /^Crypto/);
+  assert.match(items[items.length - 1], /^Crypto record →/);
   // history/disclosure/token facts de-emphasized, not deleted
   for (const fact of ["ERnmvq4trQicjf7w8bBEWBbthBJwubFP5gShfAcepump",
                       "6mTjRgytN55oxrE67MyYXDd7oeNBbgpGFP6Z8QP9pump",
@@ -289,4 +289,12 @@ test("SEO: canonical, meta/OG, JSON-LD without false claims, sitemap targets exi
     assert.ok(fs.existsSync(target), `sitemap ${m[1] || "/"}`);
   }
   assert.ok(sitemap.includes("oddity-console/intelligence/</loc>"));
+});
+
+test("preflight: root links directly to crypto record in one click", () => {
+  const links = [...home.matchAll(/<a href="#merged-story">Crypto record →<\/a>/g)];
+  assert.ok(links.length >= 2, "status strip + domains direct links");
+  assert.ok(ids(home).has("merged-story"), "crypto record anchor exists on root");
+  // Record was not moved: no /domains/crypto/ duplicate competing source.
+  assert.ok(!fs.existsSync(path.join(root, "site/domains/crypto/index.html")));
 });
