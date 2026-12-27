@@ -71,7 +71,9 @@ test("DS-11 CSP meta on safe pages", () => {
     assert.match(html, /Content-Security-Policy" content="default-src 'self'/, f);
   }
 });
-test("DS-11 CSP meta site-wide: all 19 HTML pages, inline scripts hash-pinned", () => {
+test("DS-11 CSP meta site-wide: all 21 HTML pages, inline scripts hash-pinned", () => {
+  // A28 added domains/index.html + domains/crypto/index.html (19 -> 21);
+  // both carry CSP with script-src 'none' and no inline scripts.
   // Agent E 2026-12-17: the 7 SSR directory pages carry the same CSP pattern
   // adapted for their inline hydration scripts (sha256 hash-pin, never
   // unsafe-inline) and the Google Fonts origins they already load. This test
@@ -86,7 +88,7 @@ test("DS-11 CSP meta site-wide: all 19 HTML pages, inline scripts hash-pinned", 
       else if (e.name.endsWith(".html")) pages.push(rel + e.name);
     }
   })(siteDir, "");
-  assert.strictEqual(pages.length, 19, pages.join(","));
+  assert.strictEqual(pages.length, 21, pages.join(","));
   for (const f of pages) {
     const html = fs.readFileSync(path.join(siteDir, f), "utf8");
     const csp = html.match(/Content-Security-Policy" content="([^"]+)"/);

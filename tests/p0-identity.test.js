@@ -295,6 +295,10 @@ test("preflight: root links directly to crypto record in one click", () => {
   const links = [...home.matchAll(/<a href="#merged-story">Crypto record →<\/a>/g)];
   assert.ok(links.length >= 2, "status strip + domains direct links");
   assert.ok(ids(home).has("merged-story"), "crypto record anchor exists on root");
-  // Record was not moved: no /domains/crypto/ duplicate competing source.
-  assert.ok(!fs.existsSync(path.join(root, "site/domains/crypto/index.html")));
+  // Record was not moved (A28): /domains/crypto/ is a shell linking one
+  // click back to this record, never a duplicate competing source.
+  const shell = fs.readFileSync(path.join(root, "site/domains/crypto/index.html"), "utf8");
+  assert.match(shell, /has not moved and is not duplicated here/);
+  assert.ok(shell.includes('href="../../#merged-story"'));
+  assert.ok(!shell.includes("ERnmvq4trQicjf7w8bBEWBbthBJwubFP5gShfAcepump"));
 });
