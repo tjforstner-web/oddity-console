@@ -4,18 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#000000">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ZHA96P9hjbYS9ffMkWBSVIfIvtcZobocFkqvfhBolhg='; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
   <meta name="robots" content="index,follow">
   <meta name="description" content="ApexVoidX is a domain-independent intelligence engine — not a crypto project. It is designed to grade live claims across domains before reality answers, shows its arithmetic, and keeps score on itself. Crypto is one supported domain, not its identity.">
   <title>ApexVoidX — Oddity Intelligence Engine</title>
   <link rel="canonical" href="https://tjforstner-web.github.io/oddity-console/">
-  <meta property="og:type" content="website"><meta property="og:site_name" content="ApexVoidX"><meta property="og:locale" content="en_CA"><meta property="og:title" content="ApexVoidX — Beyond the Known"><meta property="og:description" content="Domain-independent intelligence, not a crypto project. Grades live claims in any domain before reality answers, shows its arithmetic, and keeps score on itself."><meta property="og:url" content="https://tjforstner-web.github.io/oddity-console/"><meta property="og:image" content="https://tjforstner-web.github.io/oddity-console/cover-gem.jpg"><meta property="og:image:alt" content="ApexVoidX cover artwork">
+  <meta property="og:type" content="website"><meta property="og:site_name" content="ApexVoidX"><meta property="og:locale" content="en_CA"><meta property="og:title" content="ApexVoidX — Beyond the Known"><meta property="og:description" content="Domain-independent intelligence, not a crypto project. Designed to grade live claims across domains before reality answers, show its arithmetic, and keep score on itself. Accuracy is unproven until locked assessments resolve."><meta property="og:url" content="https://tjforstner-web.github.io/oddity-console/"><meta property="og:image" content="https://tjforstner-web.github.io/oddity-console/cover-gem.jpg"><meta property="og:image:alt" content="ApexVoidX cover artwork">
   <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="ApexVoidX — Beyond the Known"><meta name="twitter:description" content="Domain-independent intelligence. Intelligence · Discovery · Evolution. Evidence governs what it can claim."><meta name="twitter:image" content="https://tjforstner-web.github.io/oddity-console/cover-gem.jpg"><meta name="twitter:image:alt" content="ApexVoidX cover artwork">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="preload" as="image" href="cover-gem.jpg" fetchpriority="high">
   <link rel="preload" as="image" href="word-only.png">
   <link rel="stylesheet" href="assets/console.css">
   <link rel="stylesheet" href="assets/merged-preview.css">
+  <link rel="stylesheet" href="assets/p0-identity.css">
   <script defer src="assets/grader.js"></script>
   <script defer src="assets/evidence-foundation.js"></script>
   <script defer src="assets/learning.js"></script>
@@ -23,6 +24,7 @@
   <script defer src="assets/hode.js"></script>
   <script defer src="assets/console.js"></script>
   <script defer src="assets/merged-preview.js"></script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"ApexVoidX","alternateName":"Oddity Intelligence Engine","url":"https://tjforstner-web.github.io/oddity-console/","description":"ApexVoidX is a domain-independent intelligence engine designed to grade live claims across domains before reality answers, show its arithmetic, and keep score on itself. Accuracy is unproven until locked assessments resolve.","inLanguage":"en-CA"}</script>
 </head>
 <body>
   <noscript><p class="noscript-note">ApexVoidX interactive tools require JavaScript. Published content and navigation links remain available.</p></noscript>
@@ -36,28 +38,22 @@
         <a class="design-brand" href="./" aria-label="ApexVoidX home"><strong>ApexVoidX</strong></a>
         <button class="mobile-menu-toggle" id="mobile-menu-toggle" type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Open menu">Menu</button>
         <nav class="primary-nav" id="primary-nav" aria-label="Primary">
-      <div class="dd"><button type="button" aria-expanded="false" aria-haspopup="true">Scan</button><div class="dd-menu">
-        <button type="button" data-scan-mode="claim_check">Claim check → Intelligence</button>
-        <button type="button" data-scan-mode="log_lookup">Status-log lookup</button>
-        <button type="button" data-scan-mode="copycat_check">Copycat phrase check</button>
-        <button type="button" data-scan-mode="x_high_profile">X high-profile search</button>
-        <button type="button" data-scan-mode="x_trending_phrase">X trending phrase</button>
-      </div></div>
-      <div class="dd"><button type="button" aria-expanded="false" aria-haspopup="true">Intelligence</button><div class="dd-menu">
-        <a href="intelligence/#capture-title">Add Signal (save draft)</a>
-        <a href="intelligence/#category-title">Signals / Narratives / Watchlist</a>
-        <a href="intelligence/#vault-title">Verdict Vault</a>
-        <a href="intelligence/#nb-title">Autonomous Native Browsing</a>
-        <a href="intelligence/#method-title">How to read this page</a>
-      </div></div>
-      <div class="dd"><button type="button" aria-expanded="false" aria-haspopup="true">Record</button><div class="dd-menu">
+      <ul class="nav-primary-list">
+        <li><a href="#discovery">Discovery</a></li>
+        <li><a href="#investigation">Investigation</a></li>
+        <li><a href="#vault">Vault</a></li>
+        <li><a href="#ledger">Ledger</a></li>
+        <li><a href="#self-score">Self-Score</a></li>
+        <li><a href="#domains">Domains</a></li>
+      </ul>
+      <div class="dd dd-secondary"><button type="button" aria-expanded="false" aria-haspopup="true">Record</button><div class="dd-menu">
         <a href="#merged-log">Status log &amp; field notes</a>
         <a href="#merged-story">The story</a>
         <a href="#merged-disclosure">Disclosure</a>
         <a href="#merged-faq">FAQ</a>
         <a href="#merged-updates">Updates</a>
       </div></div>
-      <div class="dd"><button type="button" aria-expanded="false" aria-haspopup="true">Lab</button><div class="dd-menu">
+      <div class="dd dd-secondary"><button type="button" aria-expanded="false" aria-haspopup="true">Lab</button><div class="dd-menu">
         <a href="intelligence/#oic-discovery-title">Higher-order discovery (HODE)</a>
         <a href="intelligence/#odi-title">Beyond-frontier discovery (ODI)</a>
         <a href="intelligence/#acs-title">Cognitive Superstructure</a>
@@ -75,7 +71,7 @@
         <img class="design-wordmark" src="word-only.png" alt="ApexVoidX™" width="744" height="153" decoding="async">
         <div class="design-status">SYSTEM STATUS · STILL COMPILING</div>
         <h1 id="hero-title" class="design-h1">Everything has a limit.<br>Nothing doesn’t.™</h1><p class="design-value">ApexVoidX is a domain-independent intelligence engine, designed to grade live claims across domains before reality answers, show its arithmetic, and keep score on itself. Accuracy is unproven until locked assessments resolve.</p><p class="design-identity">BEYOND THE KNOWN · INTELLIGENCE · DISCOVERY · EVOLUTION</p>
-        <div class="design-notice"><strong>ApexVoidX is not a crypto project.</strong> Crypto is one supported domain, not its identity.<br>$STILLCOMP has not launched. No contract exists. Any mint using this name is not from this project.</div>
+        <p class="design-notice design-notice-compact"><strong>ApexVoidX is not a crypto project.</strong> Crypto is one supported domain. $STILLCOMP has not launched; no contract exists.</p>
         <div class="design-actions">
           <a class="design-btn" href="https://x.com/ApexVoidX" target="_blank" rel="noopener noreferrer" aria-label="Follow @ApexVoidX on X (opens in a new tab)">Follow @ApexVoidX</a>
           <a class="design-btn" href="log/">Read the status log</a>
@@ -211,6 +207,124 @@
           <li class="empty-state">No scans saved yet.</li>
         </ol>
       </section>
+    </section>
+
+    <section class="merged-section flagship" id="investigation" aria-labelledby="investigation-title">
+      <p class="eyebrow">Investigation · Worked example</p>
+      <h2 id="investigation-title">See an investigation, end to end.</h2>
+      <p class="flagship-label"><strong>Illustrative example — hypothetical claim, invented sources.</strong> This walkthrough shows the method only. It is not a real assessment, not a locked prediction, and not evidence of accuracy. No source, number, or grade below is real.</p>
+      <div class="merged-card flagship-claim">
+        <h3>1 · The claim</h3>
+        <p>Suppose a headline claims: <q>A new battery chemistry keeps 90% of its capacity after 1,000 charge cycles, so electric vehicles using it will need no battery replacement for a decade.</q> ApexVoidX first splits this into testable parts: the cycle-life measurement, and the decade-long vehicle inference built on top of it. Each part needs its own evidence.</p>
+      </div>
+      <div class="merged-grid">
+        <div class="merged-card">
+          <h3>2 · Evidence for</h3>
+          <ul>
+            <li>Hypothetical Source A — the inventing lab's own test report: 90% capacity after 1,000 cycles, in controlled lab conditions.</li>
+            <li>Hypothetical Sources B and C — two news articles repeating the 90% figure.</li>
+          </ul>
+        </div>
+        <div class="merged-card">
+          <h3>3 · Evidence against</h3>
+          <ul>
+            <li>Hypothetical Source D — an independent lab that could not reproduce the result at real-world temperatures.</li>
+            <li>The decade claim assumes lab cycles map directly onto years of driving — an assumption, not a measurement.</li>
+          </ul>
+        </div>
+        <div class="merged-card">
+          <h3>4 · Independent roots</h3>
+          <p>Sources B and C both trace back to Source A's press release, so they collapse into <strong>one</strong> independent root, not three. Source D is a second, genuinely independent root — and it disagrees. Copied coverage never counts as corroboration.</p>
+        </div>
+        <div class="merged-card">
+          <h3>5 · Grade band</h3>
+          <p>With one supporting root, one contradicting root, and the vehicle inference untested, an assessment like this would land in the <strong>Unresolved</strong> band — a probability estimate near the middle of the 2–98 scale, not a verdict. (Illustrative placement only; no real grade exists for this invented claim.)</p>
+        </div>
+      </div>
+      <div class="merged-grid">
+        <div class="merged-card">
+          <h3>6 · What remains unknown</h3>
+          <ul>
+            <li>Performance outside controlled lab temperatures.</li>
+            <li>Whether any manufacturer has adopted the chemistry.</li>
+            <li>How lab cycles translate to years of real driving.</li>
+          </ul>
+          <p>Unknowns are recorded, not smoothed over. If evidence were thinner still, ApexVoidX would <strong>abstain</strong> rather than manufacture a number.</p>
+        </div>
+        <div class="merged-card">
+          <h3>7 · Locked for resolution</h3>
+          <p>In real use, the next step would be to lock an exact proposition — what will be measured, by whom, by what date, and what counts as true, false, tie, or void — <em>before</em> the outcome is known, so the grade can later be scored honestly. This example is deliberately <strong>not locked</strong>: it demonstrates the step, it does not perform it.</p>
+        </div>
+      </div>
+      <p class="proof-links"><a href="intelligence/#investigation">Run a real investigation →</a><a href="#ledger">How locking and scoring work →</a></p>
+
+      <h3 id="scale-title">Reading the 2–98 grade</h3>
+      <p>Every grade is a <strong>probability estimate</strong> from the evidence entered — how likely the claim is to hold up — never verified truth, never a guarantee, and never advice. The scale stops at 2 and 98 on purpose: evidence entered by a human can be incomplete, copied, or wrong, so ApexVoidX never claims 0 (certainly false) or 100 (certainly true). Certainty is exactly what the method refuses to fake.</p>
+      <ul class="scale-bands">
+        <li><strong>80–98 · Likely true</strong> — strong, independent support; still not certainty.</li>
+        <li><strong>62–79 · Leaning true</strong> — support outweighs contradiction, gaps remain.</li>
+        <li><strong>39–61 · Unresolved</strong> — evidence is thin, mixed, or both.</li>
+        <li><strong>21–38 · Leaning false</strong> — contradiction outweighs support.</li>
+        <li><strong>2–20 · Likely false</strong> — strong contradiction; still not impossibility.</li>
+      </ul>
+      <p><strong>Abstaining is a result.</strong> When evidence is insufficient — no independent roots, only copied coverage, or a claim too vague to test — ApexVoidX says so instead of inventing confidence. A grade also says nothing about whether acting on a claim is wise; that judgement stays with you.</p>
+    </section>
+
+    <section class="merged-section" id="discovery" aria-labelledby="discovery-title">
+      <p class="eyebrow">Discovery</p>
+      <h2 id="discovery-title">Find what deserves investigation.</h2>
+      <p>Discovery is <strong>designed</strong> to surface claims, narratives, and blind spots worth a closer look, then hand them to Investigation — but that is <strong>mechanism only</strong> today, not demonstrated autonomous discovery. The in-browser discovery mechanisms are advisory and owner-gated, and the recurring scans that currently draft candidate signals are <strong>scheduled agent scans</strong>, not ApexVoidX discovering on its own. Discovery proposes; it never publishes, never grades itself correct, and never promotes its own hypotheses without held-out evidence. Nothing discovered becomes public without the owner's explicit approval.</p>
+      <p class="proof-links"><a href="intelligence/#discovery">Open Discovery in the Intelligence Engine →</a><a href="intelligence/#category-title">Signals, narratives &amp; watchlist →</a></p>
+    </section>
+
+    <section class="merged-section" id="vault" aria-labelledby="vault-title">
+      <p class="eyebrow">Vault · Privacy</p>
+      <h2 id="vault-title">Your Vault stays in your browser.</h2>
+      <p>The Vault is <strong>local-first</strong>: graded claims, draft signals, assessment history, unknowns, and outcome marks are stored in this browser's local storage on this device. There is no ApexVoidX account and no server copy of your Vault. Published signal cards are the only shared record, and <strong>nothing you save publishes itself</strong> — publication requires the owner's explicit approval, every time.</p>
+      <div class="merged-grid">
+        <div class="merged-card"><h3>What is stored where</h3><p>Drafts, verdicts, learned weights, prediction-ledger records, and investigation notes live in local storage in the browser you used. They do not follow you to another browser or device on their own.</p></div>
+        <div class="merged-card"><h3>Export &amp; import</h3><p>Export the Vault, signals, ledger, or unknowns as JSON to back them up or move them; importing Vault, signals, or ledger JSON merges records back in. Unknowns are export-only in the interface today — there is no unknowns import control, so an exported unknowns file is a backup record, not a restore path. An exported file is yours to keep — treat it like any private document, because it contains your research notes.</p></div>
+        <div class="merged-card"><h3>The clearing-data risk</h3><p>Clearing this browser's site data, using private browsing, or losing the device <strong>erases the local Vault</strong>. If a record matters, export it. ApexVoidX cannot recover what was only ever stored locally.</p></div>
+      </div>
+      <p class="proof-links"><a href="intelligence/#vault">Open the Verdict Vault →</a></p>
+    </section>
+
+    <section class="merged-section" id="ledger" aria-labelledby="ledger-title">
+      <p class="eyebrow">Ledger · Predictions</p>
+      <h2 id="ledger-title">Locked before reality answers.</h2>
+      <p>The prediction ledger records an exact proposition, its probability, a resolution test, a source of truth, and a deadline — locked <em>before</em> the outcome is known, hash-chained so the original cannot be quietly rewritten. When reality answers, the executed check is recorded against the locked record; the original probability never changes.</p>
+      <div class="merged-grid">
+        <div class="merged-card"><h3>Resolved so far: N=0</h3><p>Locked predictions exist, but <strong>zero have resolved yet</strong>. Until genuine resolutions accumulate, ApexVoidX claims no measured accuracy — anyone showing you a track record before then is showing you marketing.</p></div>
+        <div class="merged-card"><h3>Brier score</h3><p>Resolved predictions are scored with the Brier score — the squared gap between the locked probability and the actual outcome — and compared against a locked comparator, so beating a coin flip is not enough to look good.</p></div>
+        <div class="merged-card"><h3>Void &amp; tie</h3><p>A prediction can end void or tied only under the rule registered when it was locked. Void and tie outcomes are <strong>unscored</strong>: they never count toward the Brier score or the resolved total, and a post-hoc void is refused.</p></div>
+      </div>
+      <p class="proof-links"><a href="intelligence/#ledger">Open the prediction ledger →</a></p>
+    </section>
+
+    <section class="merged-section" id="self-score" aria-labelledby="self-score-title">
+      <p class="eyebrow">Self-Score</p>
+      <h2 id="self-score-title">Goal 4.5/5. Proven today: 3.8/5.</h2>
+      <p>ApexVoidX keeps score on itself, so the honest numbers come first. The <strong>goal</strong> is an independently justified <strong>4.5/5</strong>. The <strong>current proven rating is 3.8/5</strong>, frozen until evidence supports reassessment. 4.5 has not been achieved, and no synthetic test, benchmark, or internal audit moves the number.</p>
+      <p>What would move it: locked predictions resolving and beating their comparator on Brier score over a meaningful sample; a replication cohort beating fixed and sham controls; independent labelling of real claims with measured agreement; and reproduction of results by someone other than the builder. If the evidence supports 4.0 or 4.2 instead, that is the number that gets reported.</p>
+      <p class="proof-links"><a href="#ledger">The ledger that will settle it →</a><a href="intelligence/#method-title">How grading works →</a></p>
+    </section>
+
+    <section class="merged-section" id="domains" aria-labelledby="domains-title">
+      <p class="eyebrow">Domains</p>
+      <h2 id="domains-title">One engine, many domains.</h2>
+      <p>ApexVoidX is domain-independent: the same evidence discipline applies wherever a claim can be tested against reality.</p>
+      <ul class="domain-list">
+        <li>Science</li>
+        <li>Health</li>
+        <li>Economics &amp; money</li>
+        <li>Technology</li>
+        <li>Public affairs &amp; news</li>
+        <li>History</li>
+        <li>Products &amp; companies</li>
+        <li>Crypto — one supported domain among many, not the identity</li>
+      </ul>
+      <p>Intended reach is not demonstrated competence: in high-consequence domains such as health, law, and finance, a grade is a research note to challenge with qualified sources, never a substitute for them.</p>
+      <p class="proof-links"><a href="intelligence/">Open the Intelligence Engine →</a></p>
     </section>
 
     <section class="pinned-section" aria-labelledby="pinned-title">

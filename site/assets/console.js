@@ -579,6 +579,9 @@
       elements.menuButton.setAttribute("aria-expanded", open ? "true" : "false");
       elements.menuButton.setAttribute("aria-label", open ? "Close menu" : "Open menu");
     });
+    // Collapse the mobile nav behind the toggle only now that the toggle
+    // actually works; without JS the nav stays visible (p0-identity.css).
+    document.documentElement.classList.add("js");
     document.addEventListener("keydown", function (event) {
       if (event.key === "Escape" && !elements.drawer.hidden) setDrawerOpen(false);
     });

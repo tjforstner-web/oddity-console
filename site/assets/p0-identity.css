@@ -1,0 +1,55 @@
+/* P0 identity flagship (2026-12-27): primary nav, flagship example, identity
+   sections. Layered after console.css / merged-preview.css / intelligence.css;
+   design assets, hero values and motion are untouched. Same palette:
+   black #000000, softened white #d4d0c6, gold #d9b56a, line #3a3224. */
+
+/* --- primary nav: six primary links, Record/Lab de-emphasized --- */
+.nav-primary-list{display:flex;flex-wrap:wrap;align-items:center;gap:2px 18px;margin:0;padding:0;list-style:none}
+.nav-primary-list a{display:inline-flex;align-items:center;min-height:44px;padding:6px 2px;color:#d4d0c6;font-size:15px;text-decoration:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.nav-primary-list a:hover{color:#f2d38a}
+.design-header .primary-nav{gap:2px 22px}
+.dd-secondary>button{font-size:13px;color:#9a958a;padding:12px 4px}
+.dd-secondary>button:hover{color:#d4d0c6}
+.nav-secondary-link{display:inline-flex;align-items:center;min-height:44px;padding:6px 2px;font-size:13px;color:#9a958a;text-decoration:none;touch-action:manipulation}
+.nav-secondary-link:hover{color:#d4d0c6}
+.intelligence-nav{gap:2px 18px;flex-wrap:wrap}
+.intelligence-nav .nav-action{min-height:44px;display:inline-flex;align-items:center}
+
+/* --- mobile menu (homepage header): real toggle, collapsible nav --- */
+/* No-JS fallback: nav is visible by default and the (dead without JS) toggle
+   stays hidden; console.js adds html.js only after the toggle is wired, and
+   only then does the mobile nav collapse behind it. Record/Lab dropdown
+   menus likewise render open/static until JS can operate them. */
+html:not(.js) .design-header .dd-menu{display:block;position:static;width:auto;max-width:none;box-shadow:none}
+@media(max-width:900px){
+  .design-header .mobile-menu-toggle{display:none!important}
+  html.js .design-header .mobile-menu-toggle{display:inline-flex!important;align-items:center;min-height:44px;margin-left:auto;padding:.35rem .8rem;border:1px solid #3a3224;border-radius:.35rem;background:rgba(17,16,9,.88);color:#d4d0c6;font:inherit;cursor:pointer;touch-action:manipulation}
+  .design-header .primary-nav{display:flex;flex:1 0 100%;flex-direction:column;align-items:stretch;gap:2px;padding-top:.5rem;border-top:1px solid #3a3224}
+  html.js .design-header .primary-nav{display:none}
+  html.js .design-header .primary-nav.is-open{display:flex}
+  .design-header .nav-primary-list{flex-direction:column;align-items:stretch;gap:0}
+  .design-header .nav-primary-list a{width:100%;padding:8px 4px;font-size:16px}
+  .design-header .dd-secondary>button{width:100%;text-align:left;padding:12px 4px;font-size:14px}
+  .design-header .dd-menu{position:static;width:100%;max-width:none;box-shadow:none}
+}
+
+/* --- hero notice: shorter, lower emphasis --- */
+.design-notice-compact{max-width:520px;padding:9px 16px;font-size:.85em;line-height:1.5;text-align:center;opacity:.92}
+
+/* --- flagship + identity sections --- */
+.flagship-label{border-left:3px solid #d9b56a;padding:.35rem 0 .35rem 1rem;max-width:820px}
+.flagship-claim{margin-top:1.5rem}
+.flagship-claim q{color:#f2d38a}
+.merged-section ul{padding-left:1.2rem}
+.merged-section li{margin:.35rem 0}
+.scale-bands{max-width:820px}
+.domain-list{display:flex;flex-wrap:wrap;gap:.6rem;padding:0;list-style:none}
+.domain-list li{border:1px solid #3a3224;border-radius:999px;padding:.5rem 1rem;background:#111009}
+.merged-section{scroll-margin-top:16px}
+
+/* --- intelligence page: promoted section headings keep prior look --- */
+.signal-group-heading h2{margin:0;color:var(--gold);font:500 1.45rem Georgia,"Times New Roman",serif}
+.signal-group{scroll-margin-top:16px}
+
+@media(max-width:380px){.nav-primary-list a{font-size:14px}}
+@media(forced-colors:active){.domain-list li,.flagship-label{border:1px solid ButtonText}.design-header .mobile-menu-toggle{border:1px solid ButtonText}}
