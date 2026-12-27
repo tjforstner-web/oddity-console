@@ -197,9 +197,10 @@ test("A11 round-trip: CE store + quarantine survive export, change, owner restor
   A.atomicWrite(storage, back.writes);
   assert.deepEqual(JSON.parse(storage.getItem(KEY)), JSON.parse(changedRaw));
   assert.equal(storage.getItem(Q1), "different later bytes");
-  // .corrupt.2 was absent from the rollback snapshot, so it is left
-  // as-is, not deleted (documented restore semantics).
-  assert.equal(storage.getItem(KEY + ".corrupt.2"), q2Bytes);
+  // A15: .corrupt.2 was absent live when the restore recreated it,
+  // so the rollback snapshot records it absent and rolling back
+  // REMOVES it (previously it was left behind — the A15 defect).
+  assert.equal(storage.getItem(KEY + ".corrupt.2"), null);
 });
 
 test("A11 shape warnings: wrong CE shape flagged, valid CE store clean, quarantine any-shape", () => {

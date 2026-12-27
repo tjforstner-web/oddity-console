@@ -13,7 +13,11 @@
    then). If another tab changes a restored store after the
    snapshot, the restore is refused with nothing overwritten — never
    a silent clobber — and the owner may re-confirm against the fresh
-   state. Partial/concurrent outcomes are reported as such. */
+   state. Partial/concurrent outcomes are reported as such.
+   Recorded-absent stores (A15, e.g. in a rollback snapshot) are
+   DELETED by a restore; the preview and confirmation name them
+   explicitly, never presenting the file as a plain overwrite.
+   Stores neither in the backup nor recorded absent stay as-is. */
 (function () {
   function run() {
     var out = document.getElementById("stewardship-output");
@@ -104,6 +108,15 @@
       }
     }
 
+    function absentNote(summary) {
+      var absent = (summary && summary.absentStores) || [];
+      return absent.length
+        ? " Recorded absent — restoring DELETES these live stores if " +
+          "present: " + absent.join(", ") +
+          ". Stores neither in this backup nor recorded absent would " +
+          "be left as-is."
+        : " Stores not in this backup would be left as-is, not deleted.";
+    }
     function clearPending() {
       pendingContent = null; pendingSummary = null;
       if (confirmBtn) confirmBtn.disabled = true;
@@ -127,13 +140,15 @@
           if (confirmBtn) confirmBtn.disabled = false;
           out.textContent = "Backup file internally consistent (preview only — live stores NOT changed): " +
             "created " + summary.createdAt + ", " + summary.totalRecords +
-            " records in " + summary.stores.map(function (s) {
-              return s.name + " (" + s.count + (s.corruptRaw ? ", corrupt raw bytes" : "") + ")"; }).join(", ") +
+            " records in " + (summary.stores.length
+              ? summary.stores.map(function (s) {
+                  return s.name + " (" + s.count + (s.corruptRaw ? ", corrupt raw bytes" : "") + ")"; }).join(", ")
+              : "no present stores") +
             ". Authenticity caveat: " + summary.authenticity +
             (summary.warnings && summary.warnings.length
               ? " Warnings: " + summary.warnings.join("; ") + "." : " No shape/date warnings.") +
-            " Stores not in this backup would be left as-is, not deleted. " +
-            "To overwrite the listed live stores, press the owner-confirm button; " +
+            absentNote(summary) +
+            " To apply this backup to the listed live stores, press the owner-confirm button; " +
             "a rollback snapshot of current live stores will be captured before " +
             "the overwrite and offered for download (in memory only until downloaded).";
         } catch (e) {
@@ -166,7 +181,8 @@
       var ok = window.confirm(
         "Owner confirmation: overwrite the listed live stores with the backup " +
         "created " + pendingSummary.createdAt + " (" + pendingSummary.totalRecords +
-        " records)? Stores not in the backup stay as-is. Authenticity caveat: " +
+        " records)?" + absentNote(pendingSummary) +
+        " Authenticity caveat: " +
         pendingSummary.authenticity +
         (pendingSummary.warnings && pendingSummary.warnings.length
           ? " Warnings: " + pendingSummary.warnings.join("; ") + "." : "") +
@@ -197,20 +213,32 @@
         var rollbackNote = result.rollbackFile
           ? " Rollback snapshot (" + result.rollbackFile.filename + ") is in memory ONLY — " +
             "download it now to keep a way back; it is lost on reload."
-          : " No prior live stores existed, so no rollback snapshot for " +
-            "this restore" + (rollbackFile
+          : " No rollback snapshot was captured for this restore" +
+            (rollbackFile
               ? " (an earlier rollback snapshot, " + rollbackFile.filename +
                 ", remains downloadable)."
               : ".");
-        var restoredNames = result.writes.map(function (w) { return w.key; }).join(", ");
+        var overwrittenNames = result.writes
+          .filter(function (w) { return w.value !== null; })
+          .map(function (w) { return w.key; });
+        var deletedNames = result.writes
+          .filter(function (w) { return w.value === null; })
+          .map(function (w) { return w.key; });
         if (result.status === "restored" || result.status === "own-landed") {
           clearPending();
-          out.textContent = "Restore complete: overwrote " + restoredNames +
+          out.textContent = "Restore complete:" +
+            (overwrittenNames.length
+              ? " overwrote " + overwrittenNames.join(", ") : "") +
+            (deletedNames.length
+              ? (overwrittenNames.length ? "; " : " ") +
+                "removed recorded-absent " + deletedNames.join(", ")
+              : "") +
             " from backup created " + result.backupCreatedAt +
-            ". Stores not in the backup were left as-is." +
+            ". Stores neither in the backup nor recorded absent were " +
+            "left as-is." +
             (result.status === "own-landed"
               ? " Another tab wrote during the restore, but verification " +
-                "shows every restored store holds the backup data."
+                "shows every restored store holds the backup state."
               : "") +
             rollbackNote +
             " Reload the page to see restored data in other panels. Rating remains 3.8/5.";
@@ -232,7 +260,7 @@
           clearPending();
           out.textContent = "Restore PARTIALLY applied — do not retry blindly: " +
             (result.landedKeys.length
-              ? result.landedKeys.join(", ") + " now hold backup data; "
+              ? result.landedKeys.join(", ") + " now hold backup state; "
               : "no store was changed by the restore; ") +
             (result.notLandedKeys.length
               ? result.notLandedKeys.join(", ") +
@@ -240,7 +268,7 @@
               : "") +
             (result.verifyReadErrorKeys.length
               ? result.verifyReadErrorKeys.join(", ") +
-                " could not be read back, so whether backup data landed " +
+                " could not be read back, so whether the backup state landed " +
                 "there is unknown; "
               : "") +
             "verify live state before any further restore." +
@@ -255,16 +283,17 @@
         } else { // failed: nothing landed; preview stays for a retry
           out.textContent = "Restore failed (" +
             (result.casReason || "write-failed") +
-            "): no restored store holds backup data and nothing was " +
+            "): no restored store holds the backup state and nothing was " +
             "overwritten." + rollbackNote +
             " The backup preview is still loaded if you want to retry. " +
             "Rating remains 3.8/5.";
         }
       } catch (e) {
         /* restoreBackupToStorage throws only on pre-write refusals
-           (unapproved, corrupt/tampered/secret backup, unknown store,
-           unrestorable rollback, unreadable live store, CAS
-           unavailable): live stores are unchanged by this attempt. */
+           (unapproved, corrupt/tampered/secret backup, unknown store
+           incl. recorded-absent, unrestorable rollback, unreadable
+           live store, delete-unsupported, CAS unavailable): live
+           stores are unchanged by this attempt. */
         out.textContent = "Restore refused before overwrite: " + e.message +
           " Live stores unchanged by this attempt." +
           (rollbackFile

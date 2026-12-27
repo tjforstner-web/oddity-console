@@ -135,14 +135,65 @@
     return found;
   }
 
-  /* 1. Continuity: backup, corruption detection, tested restore */
+  /* 1. Continuity: backup, corruption detection, tested restore.
+     Absence representation (Milestone A15): a backup may carry an
+     optional top-level `absentStores` list — store names recorded
+     as NOT EXISTING when the backup was taken. Restoring such a
+     backup DELETES those live keys (value:null writes), instead of
+     leaving whatever a later restore created in place. This is what
+     makes restore-then-rollback exact: the rollback snapshot taken
+     before an overwrite records every touched store that was absent
+     live, so rolling back removes stores the restore created.
+     Ordinary backups record no absences (field omitted, byte-for-byte
+     the pre-A15 format) and leave unlisted stores as-is; absence is
+     only ever recorded explicitly (rollback capture, or a caller
+     passing opts.absentStores). Pre-A15 backups have no field and
+     still parse/verify/restore, with absentStores = []. The list is
+     covered by the integrity tag whenever present, must be sorted,
+     unique, non-empty strings disjoint from stores/manifest, and an
+     absence-only backup (no stores, only recorded absences — the
+     rollback of a restore onto empty live state) is valid. */
+  function normalizeAbsentStores(input, stores) {
+    if (input == null) return [];
+    input = snapshotValue(input); // getters fire once: checked == stored
+    if (!Array.isArray(input))
+      throw new Error("absentStores must be an array of store names");
+    var seen = Object.create(null), out = [];
+    input.forEach(function (n) {
+      if (typeof n !== "string" || !n)
+        throw new Error("absentStores entries must be non-empty store names");
+      if (seen[n]) throw new Error("absentStores has duplicate store: " + n);
+      seen[n] = 1;
+      if (stores && Object.prototype.hasOwnProperty.call(stores, n))
+        throw new Error("store recorded both present and absent: " + n);
+      out.push(n);
+    });
+    return out.sort();
+  }
+  function backupAbsentStores(backup) {
+    return backup && Array.isArray(backup.absentStores)
+      ? backup.absentStores.slice() : [];
+  }
+  function integrityTag(createdAt, manifest, absentStores) {
+    /* No recorded absences: the exact pre-A15 tag input, so old
+       backups verify and new no-absence backups stay old-format.
+       With absences, the list is inside the tag: stripping or
+       editing it breaks the tag instead of silently turning a
+       deletion into a leave-as-is. */
+    return absentStores && absentStores.length
+      ? hash(canonical({ createdAt: createdAt, manifest: manifest,
+          absentStores: absentStores }))
+      : hash(canonical({ createdAt: createdAt, manifest: manifest }));
+  }
   function createBackup(stores, opts) {
     opts = opts || {};
     if (!stores || typeof stores !== "object" || Array.isArray(stores))
       throw new Error("stores object required");
     stores = snapshotValue(stores); // getters fire once: scanned == stored
     var names = Object.keys(stores).sort();
-    if (!names.length) throw new Error("backup of nothing refused");
+    var absentStores = normalizeAbsentStores(opts.absentStores, stores);
+    if (!names.length && !absentStores.length)
+      throw new Error("backup of nothing refused");
     assertDepth(stores);
     stores = clone(stores);
     /* A read-error placeholder is not data and can never be restored;
@@ -163,7 +214,8 @@
     });
     var backup = { version: VERSION, createdAt: createdAt,
       manifest: manifest, stores: stores };
-    backup.integrity = hash(canonical({ createdAt: createdAt, manifest: manifest }));
+    if (absentStores.length) backup.absentStores = absentStores;
+    backup.integrity = integrityTag(createdAt, manifest, absentStores);
     return backup;
   }
   function verifyBackup(backup) {
@@ -184,7 +236,38 @@
     var manifest = manifestOk ? backup.manifest : {};
     var stores = storesOk ? backup.stores : {};
     var names = Object.keys(manifest).sort();
-    if (!names.length) problems.push("empty manifest");
+    /* absentStores is optional (absent = pre-A15 backup, no recorded
+       absences). When present it must be in the exact canonical form
+       createBackup emits: non-empty, sorted, unique, non-empty
+       strings, disjoint from stores and manifest. */
+    var hasAbsent = Object.prototype.hasOwnProperty.call(backup, "absentStores");
+    var absentStores = [];
+    if (hasAbsent) {
+      if (!Array.isArray(backup.absentStores) || !backup.absentStores.length)
+        problems.push("absentStores must be a non-empty array when present");
+      else {
+        absentStores = backup.absentStores;
+        var seenAbsent = Object.create(null);
+        absentStores.forEach(function (n) {
+          if (typeof n !== "string" || !n) {
+            problems.push("absentStores entry is not a store name"); return;
+          }
+          if (seenAbsent[n])
+            problems.push("absentStores has duplicate store: " + n);
+          seenAbsent[n] = 1;
+          if (Object.prototype.hasOwnProperty.call(stores, n) ||
+              Object.prototype.hasOwnProperty.call(manifest, n))
+            problems.push("store recorded both present and absent: " + n);
+        });
+        try {
+          var sortedAbsent = absentStores.slice().sort();
+          if (canonical(absentStores) !== canonical(sortedAbsent))
+            problems.push("absentStores is not sorted");
+        } catch (e) { problems.push("absentStores is not canonical: " + e.message); }
+      }
+    }
+    if (!names.length && !absentStores.length)
+      problems.push("empty manifest");
     names.forEach(function (n) {
       var entry = manifest[n];
       if (!entry || typeof entry !== "object" || Array.isArray(entry) ||
@@ -207,7 +290,12 @@
       if (!(n in manifest)) problems.push("unmanifested store: " + n);
     });
     try {
-      var expect = hash(canonical({ createdAt: backup.createdAt, manifest: manifest }));
+      /* Present-but-malformed absentStores still goes into the tag
+         input, so it cannot pass by being ignored here. */
+      var expect = hasAbsent
+        ? hash(canonical({ createdAt: backup.createdAt, manifest: manifest,
+            absentStores: backup.absentStores }))
+        : integrityTag(backup.createdAt, manifest, []);
       if (backup.integrity !== expect) problems.push("backup integrity tag mismatch");
     } catch (e) { problems.push("unhashable manifest: " + e.message); }
     try {
@@ -218,14 +306,20 @@
   }
   function testRestore(backup) { // dry-run: restoration tested, not asserted
     try { backup = snapshotValue(backup); }
-    catch (e) { return { ok: false, problems: [e.message], restoredStores: 0 }; }
+    catch (e) { return { ok: false, problems: [e.message], restoredStores: 0,
+      absentStores: [] }; }
     var v = verifyBackup(backup);
-    if (!v.ok) return { ok: false, problems: v.problems, restoredStores: 0 };
+    if (!v.ok) return { ok: false, problems: v.problems, restoredStores: 0,
+      absentStores: backupAbsentStores(backup) };
     var sandbox = clone(backup.stores); // isolated; live state untouched
-    var recheck = createBackup(sandbox, { now: backup.createdAt });
-    var match = canonical(recheck.manifest) === canonical(backup.manifest);
+    var absentStores = backupAbsentStores(backup);
+    var recheck = createBackup(sandbox,
+      { now: backup.createdAt, absentStores: absentStores });
+    var match = canonical(recheck.manifest) === canonical(backup.manifest) &&
+      canonical(backupAbsentStores(recheck)) === canonical(absentStores);
     return { ok: match, problems: match ? [] : ["restored manifest differs from backup"],
       restoredStores: Object.keys(sandbox).length,
+      absentStores: absentStores,
       totalRecords: Object.keys(sandbox).reduce(function (a, n) {
         return a + (Array.isArray(sandbox[n]) ? sandbox[n].length : 1); }, 0) };
   }
@@ -237,16 +331,50 @@
     var t = testRestore(backup);
     if (!t.ok) // never sacrifice integrity to make recovery appear successful
       throw new Error("restore refused, backup failed verification: " + t.problems.join("; "));
-    var rollback = currentStores ? createBackup(currentStores, opts) : null;
-    return { restored: clone(backup.stores), rollbackSnapshot: rollback,
+    var absentStores = backupAbsentStores(backup);
+    /* Rollback capture (A15): currentStores is the caller's snapshot
+       of live state — an empty object means "known empty", not
+       "unknown", so it still yields a rollback (absence-only when
+       nothing was present). Only null/undefined means no snapshot
+       was supplied and no rollback can be claimed. The rollback
+       records as absent every store this restore touches (present
+       in the backup or recorded absent there) that is absent from
+       the snapshot, so restoring the rollback removes stores this
+       restore created instead of leaving them behind. Stores the
+       restore does not touch keep the existing semantics: present
+       ones are in the rollback snapshot, absent ones are not
+       recorded and are left as-is by a rollback. */
+    var rollback = null;
+    if (currentStores != null) {
+      var current = snapshotValue(currentStores);
+      if (!current || typeof current !== "object" || Array.isArray(current))
+        throw new Error("stores object required");
+      var touched = Object.keys(backup.stores).concat(absentStores);
+      var rollbackAbsent = touched.filter(function (n) {
+        return !Object.prototype.hasOwnProperty.call(current, n);
+      });
+      rollback = createBackup(current,
+        { now: opts.now, absentStores: rollbackAbsent });
+    }
+    return { restored: clone(backup.stores), absentStores: absentStores,
+      rollbackSnapshot: rollback,
       restoredAt: opts.now || new Date().toISOString() };
   }
-  function detectCorruption(stores, manifest) {
+  function detectCorruption(stores, manifest, absentStores) {
     var problems = [];
-    if (!manifest || typeof manifest !== "object" || !Object.keys(manifest).length)
+    var absent = Array.isArray(absentStores) ? absentStores : [];
+    if (!manifest || typeof manifest !== "object" ||
+        (!Object.keys(manifest).length && !absent.length))
       return { ok: false, problems: ["manifest missing or empty: corruption check cannot pass"] };
+    absent.forEach(function (n) {
+      if (stores && Object.prototype.hasOwnProperty.call(stores, n))
+        problems.push("store recorded absent is present: " + n);
+      if (Object.prototype.hasOwnProperty.call(manifest, n))
+        problems.push("store recorded both present and absent: " + n);
+    });
     Object.keys(stores || {}).forEach(function (n) {
-      if (!(n in manifest)) problems.push("unmanifested store: " + n);
+      if (!(n in manifest) && absent.indexOf(n) < 0)
+        problems.push("unmanifested store: " + n);
     });
     Object.keys(manifest || {}).forEach(function (n) {
       if (!stores || !(n in stores)) { problems.push("missing store: " + n); return; }
@@ -264,9 +392,20 @@
      Import is refused on corrupt JSON, wrong shape/version, secret-like
      fields, tamper-evidence mismatch, unknown store names (when an
      allowlist is given), or read-error placeholders. Overwrite requires
-     explicit owner approval and yields a rollback snapshot first. */
+     explicit owner approval and yields a rollback snapshot first.
+     File shape is the pre-A15 five fields, plus `absentStores` only
+     when recorded absences exist (A15); both shapes parse, anything
+     else is refused. Recorded-absent names pass the same allowlist
+     as present stores — a backup must never delete a key outside it. */
   var MAX_BACKUP_FILE_CHARS = 16 * 1024 * 1024;
   var BACKUP_FILE_KEYS = ["version", "createdAt", "manifest", "stores", "integrity"];
+  var BACKUP_FILE_KEYS_WITH_ABSENT = BACKUP_FILE_KEYS.concat(["absentStores"]);
+  function backupFileKeysOk(keys) {
+    var sorted = keys.slice().sort();
+    return canonical(sorted) === canonical(BACKUP_FILE_KEYS.slice().sort()) ||
+      canonical(sorted) ===
+        canonical(BACKUP_FILE_KEYS_WITH_ABSENT.slice().sort());
+  }
   /* Hashes prove internal consistency only. They are not a signature:
      anyone can create a hash-valid file, so a matching hash says
      nothing about who made the file or whether it is genuine. */
@@ -422,6 +561,14 @@
         warnings.push("store " + n + " holds a scalar/null value, not a " +
           "record list or state object: shape implausible for a known store");
     });
+    /* Recorded absences delete on restore: flag every one by name so
+       the preview/confirm step can never present a rollback file as
+       a plain overwrite. */
+    backupAbsentStores(backup).forEach(function (n) {
+      warnings.push("store " + n + " is recorded absent in this backup: " +
+        "restoring DELETES live " + n + " if present (it does not " +
+        "leave it as-is)");
+    });
     return warnings;
   }
 
@@ -434,6 +581,11 @@
        restore-tested are exactly the bytes serialized — no TOCTOU
        swap between verification and JSON.stringify. */
     backup = snapshotValue(backup);
+    if (!backup || typeof backup !== "object" || Array.isArray(backup) ||
+        !backupFileKeysOk(Object.keys(backup)))
+      throw new Error("backup file refused: unexpected or missing fields (" +
+        (backup && typeof backup === "object"
+          ? Object.keys(backup).sort().join(", ") : "not an object") + ")");
     var v = verifyBackup(backup);
     if (!v.ok)
       throw new Error("backup file refused, backup failed verification: " + v.problems.join("; "));
@@ -446,6 +598,7 @@
       content: content,
       createdAt: backup.createdAt, totalRecords: t.totalRecords,
       storeNames: Object.keys(backup.stores).sort(),
+      absentStoreNames: backupAbsentStores(backup),
       persisted: false,
       note: "not persisted until downloaded and kept by the owner" };
   }
@@ -473,8 +626,7 @@
     if (!backup || typeof backup !== "object" || Array.isArray(backup))
       throw new Error("backup file refused: top level must be a backup object");
     var keys = Object.keys(backup).sort();
-    var expect = BACKUP_FILE_KEYS.slice().sort();
-    if (canonical(keys) !== canonical(expect))
+    if (!backupFileKeysOk(keys))
       throw new Error("backup file refused: unexpected or missing fields (" +
         keys.join(", ") + ")");
     if (!backup.manifest || typeof backup.manifest !== "object" || Array.isArray(backup.manifest) ||
@@ -489,12 +641,16 @@
     return backup;
   }
   function checkRestorable(backup, opts) {
+    /* Returns present store names; recorded-absent names are
+       validated here too (same allowlist — deleting a key outside
+       it is refused exactly like overwriting one). */
     opts = opts || {};
     var names = Object.keys(backup.stores).sort();
+    var absentStores = normalizeAbsentStores(backup.absentStores, backup.stores);
     if (opts.allowedStoreNames != null) {
       if (!Array.isArray(opts.allowedStoreNames) || !opts.allowedStoreNames.length)
         throw new Error("allowedStoreNames must be a non-empty array when given");
-      var unknown = names.filter(function (n) {
+      var unknown = names.concat(absentStores).filter(function (n) {
         return opts.allowedStoreNames.indexOf(n) < 0; });
       if (unknown.length)
         throw new Error("restore refused: unknown store name(s) not in allowlist: " +
@@ -515,6 +671,9 @@
         return { name: n, count: backup.manifest[n].count,
           shape: storeShape(backup.stores[n]),
           corruptRaw: isCorruptRawStore(backup.stores[n]) }; }),
+      /* Recorded absences: restoring deletes these live stores.
+         Pre-A15 backups preview with an empty list. */
+      absentStores: backupAbsentStores(backup),
       totalRecords: names.reduce(function (a, n) { return a + backup.manifest[n].count; }, 0),
       integrity: backup.integrity,
       /* "verified" means internal consistency ONLY (see caveat). */
@@ -525,17 +684,30 @@
         "authenticity; live state unchanged until owner confirms overwrite" };
   }
   function restoreWrites(restoredStores, opts) {
-    // Map restored stores to storage writes. A lone __corruptRaw wrapper
-    // restores its original raw bytes; anything else is JSON-encoded.
+    /* Map restored stores to storage writes. A lone __corruptRaw
+       wrapper restores its original raw bytes; anything else is
+       JSON-encoded. opts.absentStores (A15) become delete writes
+       {key, value:null} — the atomic-store/CAS delete form — merged
+       in key order with the value writes. Executing delete writes
+       needs removeItem-capable storage; the CAS path refuses
+       pre-write when a needed delete is unsupported. */
+    opts = opts || {};
     restoredStores = snapshotValue(restoredStores || {}); // checked == written
-    checkRestorable({ stores: restoredStores }, opts);
-    return Object.keys(restoredStores).sort().map(function (n) {
+    var absentStores = normalizeAbsentStores(opts.absentStores, restoredStores);
+    checkRestorable({ stores: restoredStores, absentStores: absentStores }, opts);
+    var writes = Object.keys(restoredStores).map(function (n) {
       var s = restoredStores[n];
       var raw = isCorruptRawStore(s);
       var value = raw ? s.__corruptRaw : JSON.stringify(s);
       if (typeof value !== "string")
         throw new Error("restore refused: store " + n + " is not JSON-serializable");
       return { key: n, value: value };
+    });
+    absentStores.forEach(function (n) {
+      writes.push({ key: n, value: null });
+    });
+    return writes.sort(function (a, b) {
+      return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
     });
   }
   function restoreBackupFile(content, currentStores, opts) {
@@ -544,20 +716,27 @@
       throw new Error("restore-from-file requires explicit owner confirmation before overwrite");
     var backup = parseBackupFile(content); // corrupt/tampered/secret refused here
     checkRestorable(backup, opts);
-    var hasCurrent = currentStores && typeof currentStores === "object" &&
-      Object.keys(currentStores).length > 0;
     var result, writes, rollbackFile = null;
     try {
-      result = restoreBackup(backup, hasCurrent ? currentStores : null, opts);
-      writes = restoreWrites(result.restored, opts);
+      /* currentStores {} is a known-empty live state and still gets
+         an (absence-only) rollback; only null/undefined claims no
+         snapshot and no rollback. */
+      result = restoreBackup(backup,
+        currentStores == null ? null : currentStores, opts);
+      writes = restoreWrites(result.restored,
+        { allowedStoreNames: opts.allowedStoreNames,
+          absentStores: result.absentStores });
       if (result.rollbackSnapshot) {
         rollbackFile = serializeBackupFile(result.rollbackSnapshot);
         /* Prove the rollback file itself restores through this same
-           path (parse + allowlist + read-error + writes) BEFORE any
-           overwrite. An unrestorable rollback means no restore. */
+           path (parse + allowlist incl. recorded absences +
+           read-error + writes incl. deletes) BEFORE any overwrite.
+           An unrestorable rollback means no restore. */
         var rollbackParsed = parseBackupFile(rollbackFile.content);
         checkRestorable(rollbackParsed, opts);
-        restoreWrites(rollbackParsed.stores, opts);
+        restoreWrites(rollbackParsed.stores,
+          { allowedStoreNames: opts.allowedStoreNames,
+            absentStores: backupAbsentStores(rollbackParsed) });
       }
     } catch (e) {
       // No restorable rollback snapshot (secret-like or read-error
@@ -566,6 +745,7 @@
       throw new Error("restore-from-file refused before overwrite: " + e.message);
     }
     return { restored: result.restored,
+      absentStores: result.absentStores,
       writes: writes,
       rollbackSnapshot: result.rollbackSnapshot,
       rollbackFile: rollbackFile,
@@ -573,8 +753,13 @@
       warnings: backupWarnings(backup, opts),
       restoredAt: result.restoredAt, backupCreatedAt: backup.createdAt,
       note: result.rollbackSnapshot
-        ? "rollback snapshot held in memory only until downloaded and kept"
-        : "no prior live stores existed, so no rollback snapshot" };
+        ? "rollback snapshot held in memory only until downloaded and kept" +
+          (backupAbsentStores(result.rollbackSnapshot).length
+            ? "; restoring it also removes store(s) recorded absent " +
+              "before this restore: " +
+              backupAbsentStores(result.rollbackSnapshot).join(", ")
+            : "")
+        : "no current-state snapshot was supplied, so no rollback snapshot" };
   }
 
   /* 1c. CAS restore execution (Milestone A12). restoreBackupFile()
@@ -591,22 +776,34 @@
        (fresh snapshot + fresh rollback). Restore is an owner-approved
        overwrite, so there is deliberately NO retry-merge: merging a
        rival's newer data into a restore would defeat both.
+     - recorded-absent stores (A15) are touched keys exactly like
+       present ones: snapshot, CAS expectation, unreadable refusal
+       and classification all cover them, and their write is a CAS
+       delete (value:null, expected = exact pre-restore bytes or
+       null when already absent). A rival creating/modifying a
+       store slated for deletion after the snapshot refuses or
+       partials the restore with the rival bytes preserved, never
+       silently deleted. A present-but-empty ("") touched store is
+       captured byte-exactly as __corruptRaw:"" in the rollback, so
+       rolling back restores "" rather than deleting the key.
      - a rival write landing mid-batch / after our setItem surfaces
        as a CAS conflict or a post-write verification mismatch; the
        outcome is then classified from a fresh read of every restored
-       key, never assumed: all keys hold the backup bytes =
-       "own-landed" (the restore is in place despite the conflict,
-       never falsely reported NOT restored); some keys hold backup
-       bytes and others hold rival/unchanged bytes = "partial"
-       (rival bytes preserved, rollback offered, no blind retry);
-       no key holds backup bytes = "conflict-refused" / "failed".
+       key, never assumed: all keys hold the backup state (bytes, or
+       absence for recorded-absent stores) = "own-landed" (the
+       restore is in place despite the conflict, never falsely
+       reported NOT restored); some keys hold backup state and
+       others hold rival/unchanged bytes = "partial" (rival bytes
+       preserved, rollback offered, no blind retry); no key holds
+       backup state = "conflict-refused" / "failed".
      - verification read failures yield "uncertain" (or "partial"
        when some keys are known landed): unknown is never reported
        as restored or as cleanly refused.
      Pre-write refusals (no owner approval, corrupt/tampered/secret
-     backup, unknown store, unrestorable rollback, unreadable live
-     store, atomic-store unavailable) throw before anything is
-     written. Honest limit: localStorage has no true atomic CAS (see
+     backup, unknown store incl. recorded-absent, unrestorable
+     rollback, unreadable live store, storage that cannot delete a
+     present recorded-absent store, atomic-store unavailable) throw
+     before anything is written. Honest limit: localStorage has no true atomic CAS (see
      atomic-store.js header); a rival write in the snapshot-read to
      setItem window for the LAST written key can still land after
      verification and is invisible until the next read. */
@@ -624,7 +821,10 @@
         "compareAndSwapAll unavailable — refusing an unconditional " +
         "overwrite that could clobber another tab");
     var backup = parseBackupFile(content); // corrupt/tampered/secret refused
-    var writeNames = checkRestorable(backup, opts);
+    /* Touched = present stores + recorded-absent stores (A15):
+       both are snapshot/CAS-guarded, both can be clobbered. */
+    var writeNames = checkRestorable(backup, opts)
+      .concat(backupAbsentStores(backup));
     /* One snapshot: parsed stores for the rollback AND exact raw
        bytes for the CAS expectations, from the same reads. */
     var collected = atomic.collectStores(storage);
@@ -637,18 +837,26 @@
     writeNames.forEach(function (name) {
       if (Object.prototype.hasOwnProperty.call(collected.raw, name)) {
         expected[name] = collected.raw[name];
+        /* Present-but-empty: collectStores treats "" as missing and
+           omits it from stores, but the key EXISTS. Capture it
+           byte-exactly so the rollback restores "" instead of
+           recording the store absent and deleting it (A15). */
+        if (collected.raw[name] === "" &&
+            !Object.prototype.hasOwnProperty.call(currentStores, name))
+          currentStores[name] = { __corruptRaw: "" };
         return;
       }
       if (readErrorKeys.indexOf(name) >= 0) return; // refused below
       /* Allowlisted write key outside the collected inventory (not a
          discovered quarantine slot): probe it directly so the
-         rollback covers exactly what will be overwritten. */
+         rollback covers exactly what will be overwritten/deleted. */
       var raw;
       try { raw = storage.getItem(name); }
       catch (e) { readErrorKeys.push(name); return; }
       expected[name] = raw == null ? null : String(raw);
-      if (raw != null && raw !== "") {
-        if (atomic.isQuarantineKey && atomic.isQuarantineKey(name))
+      if (raw != null) {
+        if (raw === "" ||
+            (atomic.isQuarantineKey && atomic.isQuarantineKey(name)))
           currentStores[name] = { __corruptRaw: String(raw) };
         else {
           try { currentStores[name] = JSON.parse(raw); }
@@ -664,6 +872,18 @@
         unreadableWrites.join(", ") + " could not be read, so their " +
         "current bytes are unknown and cannot be CAS-guarded or " +
         "rolled back; nothing was overwritten");
+    /* A recorded-absent store that is present live needs a real
+       delete; without removeItem the CAS layer would refuse the
+       whole batch anyway — refuse here, pre-write, naming it.
+       Already-absent recorded absences are noops and need none. */
+    var deletesNeeded = backupAbsentStores(backup).filter(function (name) {
+      return expected[name] !== null;
+    });
+    if (deletesNeeded.length && typeof storage.removeItem !== "function")
+      throw new Error("restore refused before overwrite: store(s) " +
+        deletesNeeded.join(", ") + " are recorded absent in this " +
+        "backup and present live, but this storage cannot delete " +
+        "keys (no removeItem); nothing was overwritten");
     /* Plans writes + proves a restorable rollback from the snapshot
        before any write; throws (pre-write) when it cannot. */
     var result = restoreBackupFile(content, currentStores, opts);
@@ -703,17 +923,18 @@
     if (!notLandedKeys.length && !verifyReadErrors.length) {
       if (cas.ok) {
         status = "restored";
-        note = "every restored store verified holding the backup bytes";
+        note = "every restored store verified holding the backup state " +
+          "(recorded-absent stores removed)";
       } else {
         status = "own-landed";
         note = "a concurrent write conflicted with the restore, but " +
           "verification shows every restored store already holds the " +
-          "backup bytes (the restore landed; it is not reported as failed)";
+          "backup state (the restore landed; it is not reported as failed)";
       }
     } else if (landedKeys.length || (cas.ok && rivalKeys.length)) {
       status = "partial";
       note = "restore partially applied: " +
-        (landedKeys.length ? landedKeys.join(", ") + " hold backup bytes; "
+        (landedKeys.length ? landedKeys.join(", ") + " hold backup state; "
           : "no store was changed by the restore; ") +
         notLandedKeys.concat(verifyReadErrors).join(", ") +
         " do not (rival bytes preserved where present) — verify live " +
@@ -733,7 +954,7 @@
       status = "failed";
       note = "restore write failed (" + (cas.reason || "write-failed") +
         (cas.error ? ": " + cas.error : "") +
-        "); no restored store holds backup bytes";
+        "); no restored store holds backup state";
     }
     result.status = status;
     result.ok = status === "restored" || status === "own-landed";
@@ -954,7 +1175,8 @@
       "Self-criticism downgrades only; surviving it is not proof of correctness.",
       "Acceptance VERIFIED requires a genuinely independent auditor; identity here is self-asserted.",
       "A backup file persists nothing until the owner downloads and keeps it; the page cannot confirm the file was saved.",
-      "Backup hashes prove internal consistency only, not authenticity: anyone can create a hash-valid file."
+      "Backup hashes prove internal consistency only, not authenticity: anyone can create a hash-valid file.",
+      "Recorded-absent stores are deleted on restore; ordinary backups record no absences and leave unlisted stores as-is. Rollback snapshots record absences only for stores the restore touched."
     ]) });
 
   var api = { VERSION: VERSION, SPEC: SPEC, createBackup: createBackup,

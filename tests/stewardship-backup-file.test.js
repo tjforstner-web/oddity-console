@@ -202,18 +202,30 @@ test("unknown store names and read-error placeholders refused; corrupt-raw resto
     [{ key: "apexvoidx.native-store.v1", value: "{not json" }]);
 });
 
-test("no rollback possible (secret-like live fields) refuses before overwrite; empty live restores with no rollback", () => {
+test("no rollback possible (secret-like live fields) refuses before overwrite; empty live gets absence-only rollback (A15)", () => {
   const file = S.exportBackupFile(live(), { now: NOW });
   assert.throws(() => S.restoreBackupFile(file.content,
     { "apexvoidx.native-store.v1": [{ password: "hunter2" }] },
     { ownerApproved: true, allowedStoreNames: ALLOWED }),
     /refused before overwrite.*secret-like/);
+  // Known-empty live state: rollback records every touched store as
+  // absent, so rolling back removes what the restore creates.
   const r = S.restoreBackupFile(file.content, {},
     { ownerApproved: true, allowedStoreNames: ALLOWED, now: NOW });
-  assert.equal(r.rollbackSnapshot, null);
-  assert.equal(r.rollbackFile, null);
-  assert.match(r.note, /no rollback snapshot/);
+  assert.deepEqual(r.rollbackSnapshot.stores, {});
+  assert.deepEqual(r.rollbackSnapshot.absentStores,
+    Object.keys(live()).sort());
+  assert.ok(r.rollbackFile);
+  assert.deepEqual(r.rollbackFile.absentStoreNames,
+    Object.keys(live()).sort());
+  assert.match(r.note, /removes store\(s\) recorded absent/);
   assert.deepEqual(r.restored, live());
+  // Only an unsupplied snapshot claims no rollback.
+  const noSnap = S.restoreBackupFile(file.content, null,
+    { ownerApproved: true, allowedStoreNames: ALLOWED, now: NOW });
+  assert.equal(noSnap.rollbackSnapshot, null);
+  assert.equal(noSnap.rollbackFile, null);
+  assert.match(noSnap.note, /no current-state snapshot was supplied/);
 });
 
 test("export of nothing refused; inputs not mutated; rating/spec honesty intact", () => {
