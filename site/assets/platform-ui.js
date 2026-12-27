@@ -111,6 +111,9 @@
         btn.type = "button";
         btn.className = "button button-secondary";
         btn.textContent = pair[1];
+        if (btn.setAttribute) btn.setAttribute("aria-label",
+          pair[1] + " review " + review.id +
+          " (" + review.subjectType + " " + review.subjectId + ")");
         btn.addEventListener("click", function () {
           var reviewerEl = document.getElementById("platform-reviewer");
           var rationaleEl = document.getElementById("platform-rationale");
@@ -128,6 +131,10 @@
             if (note) note.textContent = "Review decision refused: " + e.message;
           }
           render();
+          /* render() rebuilds the queue and removes the clicked
+             button; focus the status note (result/refusal) instead
+             of dropping focus to <body>. */
+          if (note && note.focus) note.focus();
         });
         row.appendChild(btn);
       });

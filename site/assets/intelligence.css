@@ -46,7 +46,7 @@
 .signal-group-count { color: var(--muted); font-size: .8rem; }
 .intelligence-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
 .signal-card { min-width: 0; padding: 1rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--surface); }
-.signal-card h3 { margin: .2rem 0 .55rem; font: 600 1.35rem Georgia, "Times New Roman", serif; }
+.signal-card h3, .signal-card h4 { margin: .2rem 0 .55rem; font: 600 1.35rem Georgia, "Times New Roman", serif; }
 .signal-card p { margin: .35rem 0; font-size: .9rem; }
 .signal-card .signal-observation { color: var(--muted); }
 .signal-card .signal-verdict { padding-top: .55rem; border-top: 1px solid var(--line); }

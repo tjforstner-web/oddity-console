@@ -85,7 +85,7 @@
       <p class="intelligence-disclaimer"><strong>Research notes, not verified claims.</strong> Signal strength is an editorial attention rating; an evidence grade is a 2–98 probability estimate. Neither is an endorsement or investment recommendation. Verify sources independently.</p>
     </section>
 
-    <section class="intelligence-content" aria-labelledby="category-title">
+    <section class="intelligence-content">
       <section class="signal-capture" aria-labelledby="capture-title">
         <div class="signal-capture-heading">
           <div>
@@ -95,7 +95,7 @@
           <div class="signal-file-actions">
             <button type="button" class="button button-secondary" id="signals-export-button">Export JSON</button>
             <button type="button" class="button button-secondary" id="signals-import-button">Import JSON</button>
-            <input id="signals-import-file" name="signals-import-file" type="file" accept="application/json,.json" hidden>
+            <input id="signals-import-file" name="signals-import-file" type="file" accept="application/json,.json" aria-label="Import signals JSON file" hidden>
           </div>
         </div>
         <form id="signal-form" class="signal-form">
@@ -153,7 +153,7 @@
       <div id="intelligence-status" class="intelligence-status" role="status" aria-live="polite">Loading intelligence data…</div>
       <section class="signal-group" aria-labelledby="published-title">
         <div class="signal-group-heading">
-          <h3 id="published-title">Published Signals</h3>
+          <h3 id="published-title" tabindex="-1">Published Signals</h3>
           <span id="published-count" class="signal-group-count"></span>
         </div>
         <div id="published-results" class="intelligence-grid"></div>
@@ -177,7 +177,7 @@
       <div class="signal-file-actions">
         <button type="button" class="button button-secondary" id="vault-export-button">Export vault JSON</button>
         <button type="button" class="button button-secondary" id="vault-import-button">Import vault JSON</button>
-        <input id="vault-import-file" name="vault-import-file" type="file" accept="application/json,.json" hidden>
+        <input id="vault-import-file" name="vault-import-file" type="file" accept="application/json,.json" aria-label="Import vault JSON file" hidden>
       </div>
       <p id="vault-transfer-note" class="signal-storage-note" role="status" aria-live="polite">Export the vault to carry verdicts and learned weights to another device; import merges without overwriting lessons earned here.</p>
       <p class="field-help">Every claim graded in the Scanner is filed here. Mark the outcome when reality resolves it: vault click-outcome calibration is recorded locally (not governed claim Brier; scoring frozen, weights not applied to grades). All data stays in this browser.</p>
@@ -377,7 +377,7 @@
 <div id="platform-review-queue" aria-live="polite"></div>
 <p class="ce-actions"><button type="button" class="button button-secondary" id="platform-export">Export platform bundle JSON (vault + ledger + reviews)</button>
 <button type="button" class="button button-secondary" id="platform-refresh">Refresh platform panel</button></p>
-<p id="platform-note" class="signal-storage-note" role="status" aria-live="polite">Bundle export validates before download and stays unpublished.</p></section>
+<p id="platform-note" class="signal-storage-note" role="status" aria-live="polite" tabindex="-1">Bundle export validates before download and stays unpublished.</p></section>
 <section class="signal-group" aria-labelledby="native-title"><div class="signal-group-heading"><h2 id="native-title">Pillar F — Native Intelligence &amp; Self-Improvement</h2></div>
 <p>Native reasoning, memory, investigation, learning, autonomy and knowledge integrity must work in owner and autonomous modes over shared memory, with AI optional. Self-improvement counts only against frozen, pre-registered, held-out benchmarks beating fixed and sham. No AGI claim; rating remains 3.8/5 until evidence supports reassessment.</p>
 <pre id="native-output" role="status" aria-live="polite">Native intelligence gate loading…</pre>

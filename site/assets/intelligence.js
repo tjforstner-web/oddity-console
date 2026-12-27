@@ -147,7 +147,7 @@
     );
     meta.lastElementChild.dateTime = signal.date;
 
-    var heading = textElement("h3", "", signal.topic);
+    var heading = textElement("h4", "", signal.topic);
     var observation = textElement("p", "signal-observation", signal.observation);
 
     var strength = document.createElement("div");
@@ -197,7 +197,18 @@
       promote.type = "button";
       promote.className = "button button-secondary signal-promote";
       promote.textContent = "Promote to Published (owner approval, local only)";
-      promote.addEventListener("click", function () { promoteSignal(signal.id); });
+      promote.setAttribute("aria-label",
+        "Promote \u201c" + signal.topic + "\u201d to Published (owner approval, local only)");
+      promote.addEventListener("click", function () {
+        promoteSignal(signal.id);
+        /* Promotion re-renders the lists and removes this button;
+           move focus to the Published heading instead of <body>.
+           A cancelled confirmation leaves the button (and focus). */
+        if (document.contains && !document.contains(promote)) {
+          var heading = document.getElementById("published-title");
+          if (heading && heading.focus) heading.focus();
+        }
+      });
       card.appendChild(promote);
     }
     return card;
@@ -700,6 +711,9 @@
         btn.type = "button";
         btn.className = "button button-secondary signal-promote";
         btn.textContent = pair[0];
+        var outcomeLabel = pair[0] + " \u2014 outcome for claim: " +
+          String(entry.claim || "").slice(0, 120);
+        btn.setAttribute("aria-label", outcomeLabel);
         btn.addEventListener("click", function () {
           window.OddityLearning.recordOutcome(entry.id, pair[1]);
           /* ACI: capture the resolved outcome and run the compounding
@@ -727,6 +741,18 @@
             }
           } catch (error) { /* learning failure never blocks the vault */ }
           renderVault();
+          /* renderVault replaces every card, including the clicked
+             button; restore focus to its replacement so keyboard
+             users are not dropped back to <body>. */
+          if (container.querySelectorAll) {
+            var again = container.querySelectorAll("button");
+            for (var i = 0; i < again.length; i++) {
+              if (again[i].getAttribute &&
+                  again[i].getAttribute("aria-label") === outcomeLabel) {
+                again[i].focus(); break;
+              }
+            }
+          }
         });
         actions.appendChild(btn);
       });
