@@ -271,7 +271,24 @@
   var EXPECTED_ARRAY_STORES = ["oddity-intelligence-signals-v1",
     "oddity-intelligence-vault-v1", "apexvoidx-unknowns-register-v1",
     "apexvoidx.native-store.v1", "oddity-console-scanner-history-v1"];
-  var EXPECTED_OBJECT_STORES = ["apexvoidx.aci.v1"];
+  /* CE assessment store (A11) is a state object
+     {version, schema, claims} — see ce-assessment-store.js. */
+  var EXPECTED_OBJECT_STORES = ["apexvoidx.aci.v1",
+    "apexvoidx-ce-assessments-v1"];
+  var CE_ASSESSMENTS_KEY = "apexvoidx-ce-assessments-v1";
+  var CE_ASSESSMENTS_SCHEMA = "apexvoidx.ce-assessments.v1";
+  /* Quarantine keys the CE store can create (".corrupt", then
+     ".corrupt.2" .. ".corrupt.100"; ".corrupt.1" never). Mirrors
+     atomic-store.js, which owns the inventory/allowlist; this copy
+     only drives preview warnings, never acceptance. */
+  var CE_QUARANTINE_RE =
+    /^apexvoidx-ce-assessments-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
+  function isCeQuarantineKey(name) { return CE_QUARANTINE_RE.test(name); }
+  function looksLikeCeStore(s) {
+    return !!(s && typeof s === "object" && !Array.isArray(s) &&
+      typeof s.version === "string" && s.schema === CE_ASSESSMENTS_SCHEMA &&
+      s.claims && typeof s.claims === "object" && !Array.isArray(s.claims));
+  }
 
   function scanJsonDepth(content) { // string-aware bracket depth, pre-parse
     var depth = 0, max = 0, inString = false, escaped = false;
@@ -346,7 +363,24 @@
       var s = backup.stores[n], shape = storeShape(s);
       if (shape === "corrupt-raw")
         warnings.push("store " + n + " holds corrupt raw bytes: restoring " +
-          "overwrites live " + n + " with those exact unparseable bytes");
+          "overwrites live " + n + " with those exact bytes" +
+          (isCeQuarantineKey(n)
+            ? " (CE assessment quarantine evidence the CE store refused)"
+            : ""));
+      else if (isCeQuarantineKey(n))
+        /* Quarantined bytes may parse as JSON (tampered schema/hash)
+           or be a scalar; any shape is plausible evidence here, so
+           flag what it is instead of calling the shape implausible. */
+        warnings.push("store " + n + " is a CE assessment quarantine key " +
+          "holding parseable " + shape + " data: restoring overwrites " +
+          "live " + n + " with quarantined bytes the CE store refused");
+      else if (n === CE_ASSESSMENTS_KEY && shape === "object" &&
+          !looksLikeCeStore(s))
+        warnings.push("store " + n + " is an object but does not look " +
+          "like a CE assessment store (expected version string, schema " +
+          CE_ASSESSMENTS_SCHEMA + ", claims object): restoring would " +
+          "overwrite live CE assessments with data the CE store will " +
+          "quarantine and refuse on load");
       else if (EXPECTED_ARRAY_STORES.indexOf(n) >= 0 && shape !== "array")
         warnings.push("store " + n + " shape is " + shape +
           ", expected a record array for this known store");
@@ -726,6 +760,9 @@
     exportBackupFile: exportBackupFile, serializeBackupFile: serializeBackupFile,
     parseBackupFile: parseBackupFile, inspectBackupFile: inspectBackupFile,
     restoreBackupFile: restoreBackupFile, restoreWrites: restoreWrites,
+    EXPECTED_ARRAY_STORES: EXPECTED_ARRAY_STORES.slice(),
+    EXPECTED_OBJECT_STORES: EXPECTED_OBJECT_STORES.slice(),
+    isCeQuarantineKey: isCeQuarantineKey,
     MAX_BACKUP_FILE_CHARS: MAX_BACKUP_FILE_CHARS,
     MAX_NESTING_DEPTH: MAX_NESTING_DEPTH,
     selfCriticize: selfCriticize, grantAuthority: grantAuthority,

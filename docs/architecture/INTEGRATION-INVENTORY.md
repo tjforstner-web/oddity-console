@@ -20,6 +20,9 @@ learning, aci, hode, console, merged-preview.
 - ACI: `apexvoidx.aci.v1` (aci.js; learning.js writes only via atomic mark path)
 - Prediction ledger: `apexvoidx-prediction-ledger-v1` (self-attested, unanchored)
 - Unknowns: `apexvoidx-unknowns-register-v1`
+- CE assessments: `apexvoidx-ce-assessments-v1` (ce-assessment-store.js;
+  quarantine `.corrupt`, `.corrupt.2`–`.100`) — in stewardship backup
+  inventory since A11 (23 static known stores + discovered quarantine)
 - Native store: `apexvoidx.native-store.v1`
 - Native browsing: `apexvoidx-native-browsing-v2`
 - ODI/PEL/IME/ACS/CLR sub-stores inside learning/resilience/runtime modules —
