@@ -101,16 +101,61 @@
     });
     return {ok:errors.length===0,errors:errors,count:records.length,head:prev};
   }
-  /* resolutions: {id: {outcome:0|1|null, excluded?:bool, exclusionReason?:string, resolvedAt, executedCheck:true}}
-     Exclusions count only if reason was pre-registered (passed in opts.preregisteredExclusions). */
+  function normRule(s){return String(s==null?"":s).trim().replace(/\s+/g," ");}
+  /* Does the LOCKED rule text itself authorize an unscored void/tie?
+     Fail-closed text check, not natural-language proof: negated,
+     deterministic ("tie=false", "void counts as false") or silent rules
+     refuse, so a post-hoc void/tie cannot borrow a rule that never
+     granted one. Ambiguous phrasing refuses; write rules plainly
+     ("void only if ...", "a tie is void/unscored") at lock time. */
+  function ruleAuthorizes(kind,rule){
+    var t=normRule(rule).toLowerCase();
+    if(kind==="void"){
+      if(!/\bvoid\b/.test(t))return false;
+      if(/\b(no|never|not|none)\b[^.;]{0,40}\bvoid/.test(t))return false;
+      if(/\bvoid\s*[:=]\s*(none|no|never)\b/.test(t))return false;
+      if(/\bvoid\b\s+(is\s+)?(not|never)\s+(permitted|allowed|available|an option)\b/.test(t))return false;
+      if(/\bvoid\b[^.;]{0,20}\b(prohibited|disallowed|forbidden)\b/.test(t))return false;
+      if(/\bvoid\b[^.;]{0,40}\b(counts? as|resolves? (to|as)|scored as)\s+(true|false|0|1|yes|no)\b/.test(t))return false;
+      return true;
+    }
+    if(kind==="tie"){
+      if(!/\btie[ds]?\b/.test(t))return false;
+      if(/\bno tie\b/.test(t))return false;
+      if(/\btie\b[^.;]{0,30}\b(impossible|not possible|cannot occur)\b/.test(t))return false;
+      if(/\btie[ds]?\b[^.;]{0,40}(=|:|counts? as|resolves? (to|as)|scored as|is)\s*(true|false|0|1|yes|no)\b/.test(t))return false;
+      return /\b(void|unscored|excluded|not scored|no score|push|neither true nor false)\b/.test(t);
+    }
+    return false;
+  }
+  /* resolutions: {id: {outcome:0|1|"void"|"tie"|null,
+       resolutionType?:"binary"|"void"|"tie", excluded?:bool,
+       exclusionReason?:string, ruleCitation?:string,
+       ruleConditionEvidence?:string, resolvedAt, executedCheck:true,
+       recordHash, checkSource, earlyResolutionEvidence?}}
+     A void/tie resolution counts ONLY when bound to the locked record:
+     the locked voidRule/tieRule must itself authorize it
+     (ruleAuthorizes), ruleCitation must reproduce that locked rule
+     exactly (whitespace-normalized), and ruleConditionEvidence must
+     state how the pre-registered condition occurred. The same executed
+     check / source / record-hash / date binding as a binary outcome
+     applies first. A refused void/tie stays unresolved (never scored,
+     never silently dropped), so if due it blocks the gates.
+     Valid void/tie records are excluded from Brier N and reported
+     separately (voided/tied + counts); they never inflate gate N.
+     Legacy exclusions count only if the reason is a substantive phrase
+     from the locked voidRule and was pre-registered
+     (opts.preregisteredExclusions); a generic reason such as "void"
+     is a post-hoc void and does not count. */
   function scoreResolved(records,resolutions,opts){
     opts=opts||{};var allowed=opts.preregisteredExclusions||[];
     var verification=verifyLedger(records||[]);
     if(!verification.ok)return {n:0,engine:null,comparator:null,beatsComparator:false,
-      calibrationBuckets:{},excluded:[],unresolved:(records||[]).map(function(r){return r&&r.id;}).filter(Boolean),
-      gate20:false,gate50:false,invalidLedger:true,verification:verification,
+      calibrationBuckets:{},excluded:[],voided:[],tied:[],voidCount:0,tieCount:0,voidTieCount:0,
+      voidTieShare:null,unresolved:(records||[]).map(function(r){return r&&r.id;}).filter(Boolean),
+      unresolvedDue:[],gate20:false,gate50:false,invalidLedger:true,verification:verification,
       interpretation:"Ledger failed verification; no prediction was scored. Awards no rating."};
-    var rows=[],excluded=[],unresolved=[];
+    var rows=[],excluded=[],unresolved=[],voided=[],tied=[];
     (records||[]).forEach(function(r){
       var res=(resolutions||{})[r.id];
       if(!res){unresolved.push(r.id);return;}
@@ -126,8 +171,39 @@
       if(Date.parse(res.resolvedAt)<Date.parse(r.deadline)&&
         (typeof res.earlyResolutionEvidence!=="string"||res.earlyResolutionEvidence.trim().length<20)){
         unresolved.push(r.id+" (pre-deadline resolution requires early-resolution evidence)");return;}
+      var kind=null;
+      if(res.outcome==="void"||res.outcome==="tie")kind=res.outcome;
+      if(res.resolutionType==="void"||res.resolutionType==="tie"){
+        if(kind&&kind!==res.resolutionType){
+          unresolved.push(r.id+" (conflicting void/tie resolution type)");return;}
+        kind=res.resolutionType;
+      }else if(res.resolutionType!==undefined&&res.resolutionType!==null&&
+        res.resolutionType!=="binary"){
+        unresolved.push(r.id+" (unknown resolutionType; outcome must be 0, 1, void or tie)");return;
+      }else if(res.resolutionType==="binary"&&kind){
+        unresolved.push(r.id+" (conflicting binary/void-tie resolution type)");return;
+      }
+      if(kind){
+        if(res.outcome===0||res.outcome===1||res.excluded){
+          unresolved.push(r.id+" (ambiguous resolution: "+kind+" combined with binary outcome/exclusion)");return;}
+        var rule=kind==="void"?r.voidRule:r.tieRule;
+        if(!ruleAuthorizes(kind,rule)){
+          unresolved.push(r.id+" (locked "+kind+"Rule does not authorize a "+kind+
+            " resolution; post-hoc "+kind+" refused)");return;}
+        if(normRule(res.ruleCitation)!==normRule(rule)){
+          unresolved.push(r.id+" ("+kind+" resolution must cite the locked "+kind+"Rule exactly)");return;}
+        if(typeof res.ruleConditionEvidence!=="string"||
+          res.ruleConditionEvidence.trim().length<20){
+          unresolved.push(r.id+" ("+kind+
+            " resolution must state how the pre-registered condition occurred)");return;}
+        (kind==="void"?voided:tied).push({id:r.id,kind:kind,rule:normRule(rule),
+          ruleConditionEvidence:res.ruleConditionEvidence.trim(),
+          checkSource:res.checkSource,resolvedAt:res.resolvedAt,recordHash:r.hash});
+        return;
+      }
       if(res.excluded&&allowed.indexOf(res.exclusionReason)>=0&&
-        String(r.voidRule||"").toLowerCase().indexOf(String(res.exclusionReason).toLowerCase())>=0){
+        typeof res.exclusionReason==="string"&&res.exclusionReason.trim().length>=12&&
+        String(r.voidRule||"").toLowerCase().indexOf(res.exclusionReason.trim().toLowerCase())>=0){
         excluded.push({id:r.id,reason:res.exclusionReason});return;}
       if(res.outcome!==0&&res.outcome!==1){unresolved.push(r.id+" (outcome must be 0 or 1)");return;}
       rows.push({id:r.id,p:r.probability,c:r.comparatorProbability,y:res.outcome,
@@ -154,13 +230,18 @@
     var unresolvedIds={};unresolved.forEach(function(u){unresolvedIds[String(u).split(" ")[0]]=1;});
     var unresolvedDue=(records||[]).filter(function(r){
       return unresolvedIds[r.id]&&Date.parse(r.deadline)<=evalMs;}).map(function(r){return r.id;});
+    var accounted=rows.length+excluded.length+voided.length+tied.length;
     return {n:rows.length,engine:engine,comparator:comp,verification:verification,
       beatsComparator:!!(engine&&comp&&engine.brier<comp.brier),
-      calibrationBuckets:buckets,excluded:excluded,unresolved:unresolved,
+      calibrationBuckets:buckets,excluded:excluded,voided:voided,tied:tied,
+      voidCount:voided.length,tieCount:tied.length,
+      voidTieCount:voided.length+tied.length,
+      voidTieShare:accounted?Number(((voided.length+tied.length)/accounted).toFixed(4)):null,
+      unresolved:unresolved,
       unresolvedDue:unresolvedDue,
       gate20:rows.length>=20&&unresolvedDue.length===0,
       gate50:rows.length>=50&&unresolvedDue.length===0,
-      interpretation:"Resolved locked predictions only. Beating the locked comparator at n>=20 is one 4.0 route; n>=50 plus replication/labelling/review is proposed 4.5 evidence. This function awards no rating."};
+      interpretation:"Resolved locked predictions only. Void/tie records bound to their locked rule are excluded from Brier N, counted separately, and never count toward gate N; a refused post-hoc void/tie stays unresolved and blocks gates while due. Beating the locked comparator at n>=20 is one 4.0 route; n>=50 plus replication/labelling/review is proposed 4.5 evidence. This function awards no rating."};
   }
   function cohortReadiness(c){
     c=c||{};
@@ -208,6 +289,7 @@
   }
   var api={VERSION:"prediction-ledger-v1-2026-12-26",canonical:canonical,validateDraft:validateDraft,
     lockPrediction:lockPrediction,verifyLedger:verifyLedger,scoreResolved:scoreResolved,
+    ruleAuthorizes:ruleAuthorizes,
     cohortReadiness:cohortReadiness,labellingAgreement:labellingAgreement};
   root.ApexPredictionLedger=api;
   if(typeof module!=="undefined"&&module.exports)module.exports=api;

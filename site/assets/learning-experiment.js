@@ -1,0 +1,498 @@
+/* ApexVoidX pre-registered learning experiment harness (Gate B, B1).
+   Mechanism only: this module registers an experiment BEFORE results
+   exist, seals the held-out case set by hash, refuses leakage, and
+   computes a retain/reject decision against the fixed AND sham
+   comparators under the pre-registered success bar. It does not run
+   any candidate, label any case, persist anything, publish anything,
+   or claim that learning improved. A "verified-improvement" status
+   here means only: real (non-synthetic) results, recorded once for a
+   previously registered experiment, covering exactly the sealed
+   held-out set, beat both comparators by the effective pre-registered
+   margin. Synthetic or mixed results are labelled as such and can
+   never yield that status, however large the margin.
+
+   Honesty limits (by construction, not fine print):
+   - The registry is in-memory. Registration-before-results is enforced
+     inside one harness instance (results for an unregistered id, a
+     second results recording, and re-registration of an id under a
+     changed bar are all refused). It is not a trusted timestamp: a
+     caller who registers after secretly peeking at outcomes, or who
+     starts a fresh harness and re-registers, is outside what this
+     mechanism can detect. Persisting the registration record (with
+     its hash) somewhere auditable before running the experiment is
+     the caller's job; verifyRegistration only proves a record is
+     internally consistent with its hash, not when it was made.
+   - Case ids are caller-asserted. Leakage refusal compares ids (by
+     hash); renamed copies of the same underlying case under fresh ids
+     are not detected here (ACI's content-hash exclusion is the layer
+     for that). Declaring training/burned ids honestly is required.
+   - Correctness booleans are caller-asserted; this harness checks
+     their shape and coverage, not their truth.
+   No storage, no DOM, no network, no scoring-formula change. */
+(function (root) {
+  "use strict";
+  var ce = (typeof module !== "undefined" && module.exports)
+    ? require("./competitive-engine.js") : root.ApexCompetitiveEngine;
+  function sha(s) {
+    if (!ce || !ce.sha256Hex)
+      throw new Error("competitive-engine sha256 unavailable");
+    return ce.sha256Hex(s);
+  }
+  var VERSION = "learning-experiment-v1";
+  var DATA_KINDS = ["real", "synthetic", "mixed"];
+  var SPEC_KEYS = ["id", "hypothesis", "candidateId", "frozenBaselineId",
+    "comparators", "heldOutCaseIds", "trainingCaseIds", "burnedCaseIds",
+    "successBar", "multiplicity", "dataKind"];
+  var RESULT_KEYS = ["dataKind", "cases", "trainingCaseIds", "burnedCaseIds"];
+  var CASE_KEYS = ["caseId", "candidateCorrect", "fixedCorrect",
+    "shamCorrect", "synthetic"];
+  var MAX_CASES = 10000;
+
+  function isPlainObject(x) {
+    return !!x && typeof x === "object" && !Array.isArray(x);
+  }
+  function fail(message) { throw new Error(message); }
+  function canonical(v, seen) {
+    if (v === null || typeof v === "string" || typeof v === "boolean")
+      return JSON.stringify(v);
+    if (typeof v === "number") {
+      if (!isFinite(v)) fail("canonical: non-finite number");
+      return JSON.stringify(v);
+    }
+    if (typeof v !== "object")
+      fail("canonical: unsupported value type " + typeof v);
+    seen = seen || [];
+    if (seen.indexOf(v) >= 0) fail("canonical: circular value");
+    seen.push(v);
+    var out = Array.isArray(v)
+      ? "[" + v.map(function (x) { return canonical(x, seen); }).join(",") + "]"
+      : "{" + Object.keys(v).sort().map(function (k) {
+          return JSON.stringify(k) + ":" + canonical(v[k], seen);
+        }).join(",") + "}";
+    seen.pop();
+    return out;
+  }
+  function clone(v) { return JSON.parse(JSON.stringify(v)); }
+  function deepFreeze(o) {
+    if (o && typeof o === "object") {
+      Object.keys(o).forEach(function (k) { deepFreeze(o[k]); });
+      Object.freeze(o);
+    }
+    return o;
+  }
+  function checkKeys(obj, allowed, what) {
+    Object.keys(obj).forEach(function (k) {
+      if (allowed.indexOf(k) === -1)
+        fail(what + " has unrecognised field '" + k +
+          "' (refused: fields outside the pre-registration schema " +
+          "cannot be smuggled in)");
+    });
+  }
+  function slug(v, what) {
+    if (typeof v !== "string" ||
+        !/^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/.test(v))
+      fail(what + " must be a stable slug");
+    return v;
+  }
+  function substantive(v, what, min) {
+    if (typeof v !== "string" || v.trim().length < min || v.length > 2000)
+      fail(what + " must be a substantive string (" + min + "-2000 chars)");
+    return v.trim();
+  }
+  /* Case ids are sealed by hash: the registration record retains only
+     hashes and counts, never the plaintext held-out/training/burned
+     ids, so a persisted record does not itself disclose the set. */
+  function caseIdHash(caseId) {
+    return sha(VERSION + ":case:" + caseId);
+  }
+  function sealCaseIds(ids, what, allowEmpty) {
+    if (!Array.isArray(ids) || ids.length > MAX_CASES ||
+        (!allowEmpty && ids.length === 0))
+      fail(what + " must be a list of " +
+        (allowEmpty ? "0" : "1") + "-" + MAX_CASES + " case ids");
+    var seen = new Set(), hashes = [];
+    ids.forEach(function (id) {
+      if (typeof id !== "string" || !id || id.length > 200 ||
+          ["__proto__", "constructor", "prototype"].indexOf(id) !== -1)
+        fail(what + " contains a malformed case id");
+      if (seen.has(id)) fail(what + " contains duplicate case id '" + id + "'");
+      seen.add(id);
+      hashes.push(caseIdHash(id));
+    });
+    hashes.sort();
+    return { count: ids.length, caseIdHashes: hashes,
+      seal: sha(VERSION + ":seal:" + canonical(hashes)) };
+  }
+  function overlapCount(aHashes, bHashes) {
+    var b = new Set(bHashes), n = 0;
+    aHashes.forEach(function (h) { if (b.has(h)) n += 1; });
+    return n;
+  }
+  /* Multiplicity adjustment mirrors ACI evaluateStrategy: each
+     doubling of candidates tested on the same holdout raises the
+     required margin by one case, and each prior attempt raises it by
+     one more, so repeated retests cannot pass by luck alone. The
+     adjustment is computed from pre-registered counts at registration
+     time and frozen into the record; it cannot be lowered later. */
+  function effectiveBar(successBar, multiplicity) {
+    var adjustment = Math.floor(Math.log2(multiplicity.candidatesTested)) +
+      multiplicity.priorAttempts;
+    return {
+      metric: successBar.metric,
+      minCases: successBar.minCases,
+      minMarginVsFixed: successBar.minMarginVsFixed + adjustment,
+      minMarginVsSham: successBar.minMarginVsSham + adjustment,
+      multiplicityAdjustmentCases: adjustment
+    };
+  }
+  function validateComparator(c, what, extraKeys) {
+    if (!isPlainObject(c)) fail(what + " comparator must be an object");
+    checkKeys(c, ["id", "description"].concat(extraKeys || []),
+      what + " comparator");
+    var out = { id: slug(c.id, what + " comparator id"),
+      description: substantive(c.description, what + " comparator description", 10) };
+    (extraKeys || []).forEach(function (k) {
+      out[k] = substantive(c[k], what + " comparator " + k, 10);
+    });
+    return out;
+  }
+
+  /* Validate a registration spec and build the sealed record. Pure
+     apart from the supplied timestamp; the harness assigns the
+     timestamp from its own clock so a caller cannot backdate a
+     registration inside this mechanism. */
+  function buildRegistration(spec, registeredAt) {
+    if (!isPlainObject(spec)) fail("experiment spec must be an object");
+    checkKeys(spec, SPEC_KEYS, "experiment spec");
+    var id = slug(spec.id, "experiment id");
+    var hypothesis = substantive(spec.hypothesis, "hypothesis", 20);
+    var candidateId = slug(spec.candidateId, "candidateId");
+    var frozenBaselineId = slug(spec.frozenBaselineId, "frozenBaselineId");
+    if (candidateId === frozenBaselineId)
+      fail("candidateId must differ from the frozen baseline it is tested against");
+    if (!isPlainObject(spec.comparators))
+      fail("comparators must name both a fixed and a sham comparator");
+    checkKeys(spec.comparators, ["fixed", "sham"], "comparators");
+    var fixed = validateComparator(spec.comparators.fixed, "fixed");
+    var sham = validateComparator(spec.comparators.sham, "sham", ["method"]);
+    if (sham.id === fixed.id || sham.id === candidateId ||
+        sham.id === frozenBaselineId)
+      fail("sham comparator must be distinct from candidate, frozen baseline and fixed comparator");
+    if (fixed.id === candidateId)
+      fail("fixed comparator must differ from the candidate");
+    /* The fixed comparator may BE the frozen baseline (the usual
+       design); any other fixed id must still be declared, not assumed. */
+    if (!isPlainObject(spec.successBar)) fail("successBar must be an object");
+    checkKeys(spec.successBar,
+      ["metric", "minCases", "minMarginVsFixed", "minMarginVsSham"],
+      "successBar");
+    if (spec.successBar.metric !== "correct-cases")
+      fail("successBar.metric must be 'correct-cases' (the only metric " +
+        "this harness computes; other metrics are refused, not reinterpreted)");
+    ["minCases", "minMarginVsFixed", "minMarginVsSham"].forEach(function (k) {
+      if (!Number.isInteger(spec.successBar[k]) || spec.successBar[k] < 1)
+        fail("successBar." + k + " must be an integer >= 1 " +
+          "(a zero margin would retain a candidate that merely ties)");
+    });
+    var successBar = { metric: "correct-cases",
+      minCases: spec.successBar.minCases,
+      minMarginVsFixed: spec.successBar.minMarginVsFixed,
+      minMarginVsSham: spec.successBar.minMarginVsSham };
+    if (!isPlainObject(spec.multiplicity))
+      fail("multiplicity must be an object with a note and counts");
+    checkKeys(spec.multiplicity,
+      ["note", "candidatesTested", "priorAttempts"], "multiplicity");
+    var multiplicity = {
+      note: substantive(spec.multiplicity.note, "multiplicity note", 10),
+      candidatesTested: spec.multiplicity.candidatesTested,
+      priorAttempts: spec.multiplicity.priorAttempts
+    };
+    if (!Number.isInteger(multiplicity.candidatesTested) ||
+        multiplicity.candidatesTested < 1)
+      fail("multiplicity.candidatesTested must be an integer >= 1");
+    if (!Number.isInteger(multiplicity.priorAttempts) ||
+        multiplicity.priorAttempts < 0)
+      fail("multiplicity.priorAttempts must be an integer >= 0");
+    if (DATA_KINDS.indexOf(spec.dataKind) === -1)
+      fail("dataKind must be declared as 'real', 'synthetic' or 'mixed' " +
+        "at registration, before results");
+    var heldOut = sealCaseIds(spec.heldOutCaseIds, "heldOutCaseIds", false);
+    /* Training/burned sets must be declared explicitly (possibly
+       empty): silence about what the candidate trained on, or which
+       cases are already burned, is not accepted as "none". */
+    var training = sealCaseIds(spec.trainingCaseIds, "trainingCaseIds", true);
+    var burned = sealCaseIds(spec.burnedCaseIds, "burnedCaseIds", true);
+    var leakTrain = overlapCount(training.caseIdHashes, heldOut.caseIdHashes);
+    var leakBurned = overlapCount(burned.caseIdHashes, heldOut.caseIdHashes);
+    if (leakTrain || leakBurned)
+      fail("leakage refused: " + leakTrain + " training and " + leakBurned +
+        " burned case id(s) overlap the held-out set; held-out cases " +
+        "must be untouched by training and prior testing");
+    if (heldOut.count < successBar.minCases)
+      fail("held-out set (" + heldOut.count + ") is smaller than " +
+        "successBar.minCases (" + successBar.minCases +
+        "): the bar would be unreachable, so registration is refused " +
+        "rather than recorded as a foregone rejection");
+    var record = {
+      kind: "apexvoidx-learning-experiment",
+      version: VERSION,
+      id: id,
+      hypothesis: hypothesis,
+      candidateId: candidateId,
+      frozenBaselineId: frozenBaselineId,
+      comparators: { fixed: fixed, sham: sham },
+      heldOut: heldOut,
+      training: training,
+      burned: burned,
+      successBar: successBar,
+      multiplicity: multiplicity,
+      effectiveBar: effectiveBar(successBar, multiplicity),
+      dataKind: spec.dataKind,
+      registeredAt: registeredAt,
+      status: "registered"
+    };
+    record.registrationHash = sha(VERSION + ":registration:" +
+      canonical(record));
+    return record;
+  }
+  function verifyRegistration(record) {
+    if (!isPlainObject(record) || record.kind !== "apexvoidx-learning-experiment" ||
+        record.version !== VERSION ||
+        typeof record.registrationHash !== "string") return false;
+    var copy = clone(record), hash = copy.registrationHash;
+    delete copy.registrationHash;
+    try {
+      return sha(VERSION + ":registration:" + canonical(copy)) === hash;
+    } catch (e) { return false; }
+  }
+
+  function createHarness(opts) {
+    opts = opts || {};
+    var nowFn = typeof opts.now === "function" ? opts.now
+      : function () { return new Date().toISOString(); };
+    function now() {
+      var v = nowFn();
+      var t = v instanceof Date ? v.getTime()
+        : typeof v === "number" ? v : Date.parse(v);
+      if (!isFinite(t)) fail("harness clock returned an unparseable time");
+      return new Date(t).toISOString();
+    }
+    var experiments = new Map();
+
+    function registerExperiment(spec) {
+      /* Duplicate check first: an id, once registered, can never be
+         re-registered — in particular not under a lowered bar, a
+         swapped held-out set, or a relabelled dataKind after results
+         are known. A failed validation does not consume the id. */
+      if (isPlainObject(spec) && typeof spec.id === "string" &&
+          experiments.has(spec.id))
+        fail("experiment '" + spec.id + "' is already registered; " +
+          "pre-registration is immutable (no post-hoc bar, held-out " +
+          "set or dataKind change under the same id)");
+      var record = buildRegistration(spec, now());
+      experiments.set(record.id, { registration: record, results: null,
+        decision: null, invalidated: null });
+      return deepFreeze(clone(record));
+    }
+
+    function recordResults(experimentId, results) {
+      var entry = experiments.get(experimentId);
+      if (!entry)
+        fail("results refused: experiment '" + experimentId +
+          "' was never registered in this harness; results can only " +
+          "be recorded for a pre-registered experiment");
+      if (entry.invalidated)
+        fail("results refused: experiment '" + experimentId +
+          "' was invalidated (" + entry.invalidated + ") and cannot " +
+          "be re-run under the same registration");
+      if (entry.results)
+        fail("results refused: experiment '" + experimentId +
+          "' already has recorded results; a second recording would " +
+          "allow re-rolling until the bar is met");
+      if (!isPlainObject(results)) fail("results must be an object");
+      checkKeys(results, RESULT_KEYS, "results");
+      var reg = entry.registration;
+      if (DATA_KINDS.indexOf(results.dataKind) === -1)
+        fail("results.dataKind must be 'real', 'synthetic' or 'mixed'");
+      /* Upgrading the declared data kind after the fact (registered
+         synthetic/mixed, results claimed real) is an integrity
+         failure, not a clerical error: it invalidates the experiment.
+         Downgrading (registered real, results synthetic/mixed) is
+         accepted and labelled, and caps the status below. */
+      if (reg.dataKind !== "real" && results.dataKind === "real") {
+        entry.invalidated = "dataKind upgrade attempted: registered as '" +
+          reg.dataKind + "', results claimed 'real'";
+        fail("results refused and experiment invalidated: " +
+          entry.invalidated);
+      }
+      var recordedAt = now();
+      if (Date.parse(recordedAt) < Date.parse(reg.registeredAt))
+        fail("results refused: recording time precedes registration " +
+          "time (clock regression); results cannot predate their " +
+          "pre-registration");
+      /* Leakage declared at results time (training/burned ids learned
+         of after registration) invalidates rather than merely
+         refusing, so the overlap cannot be quietly edited away and
+         the same registration re-presented as clean. */
+      var extraTraining = sealCaseIds(
+        results.trainingCaseIds === undefined ? [] : results.trainingCaseIds,
+        "results.trainingCaseIds", true);
+      var extraBurned = sealCaseIds(
+        results.burnedCaseIds === undefined ? [] : results.burnedCaseIds,
+        "results.burnedCaseIds", true);
+      var leak = overlapCount(extraTraining.caseIdHashes, reg.heldOut.caseIdHashes) +
+        overlapCount(extraBurned.caseIdHashes, reg.heldOut.caseIdHashes);
+      if (leak) {
+        entry.invalidated = "leakage: " + leak +
+          " training/burned case id(s) declared at results time " +
+          "overlap the sealed held-out set";
+        fail("results refused and experiment invalidated: " + entry.invalidated);
+      }
+      if (!Array.isArray(results.cases))
+        fail("results.cases must be a list covering exactly the sealed held-out set");
+      var sealed = new Set(reg.heldOut.caseIdHashes);
+      var seen = new Set(), rows = [];
+      var candidate = 0, fixedHits = 0, shamHits = 0, syntheticCases = 0;
+      results.cases.forEach(function (c, i) {
+        if (!isPlainObject(c)) fail("results.cases[" + i + "] must be an object");
+        checkKeys(c, CASE_KEYS, "results.cases[" + i + "]");
+        if (typeof c.caseId !== "string" || !c.caseId)
+          fail("results.cases[" + i + "].caseId must be a non-empty string");
+        ["candidateCorrect", "fixedCorrect", "shamCorrect"].forEach(function (k) {
+          if (typeof c[k] !== "boolean")
+            fail("results.cases[" + i + "]." + k + " must be boolean " +
+              "(truthy stand-ins are refused, not coerced)");
+        });
+        if (c.synthetic !== undefined && typeof c.synthetic !== "boolean")
+          fail("results.cases[" + i + "].synthetic must be boolean when present");
+        var h = caseIdHash(c.caseId);
+        if (!sealed.has(h))
+          fail("results refused: case '" + c.caseId + "' is not in the " +
+            "sealed held-out set (extra or substituted cases cannot " +
+            "be scored under this registration)");
+        if (seen.has(h))
+          fail("results refused: duplicate result for case '" + c.caseId + "'");
+        seen.add(h);
+        if (c.candidateCorrect) candidate += 1;
+        if (c.fixedCorrect) fixedHits += 1;
+        if (c.shamCorrect) shamHits += 1;
+        if (c.synthetic) syntheticCases += 1;
+        rows.push({ caseIdHash: h, candidateCorrect: c.candidateCorrect,
+          fixedCorrect: c.fixedCorrect, shamCorrect: c.shamCorrect,
+          synthetic: c.synthetic === true });
+      });
+      /* Exact coverage: a partial recording would let unfavourable
+         held-out cases be silently dropped. Refusal here does not
+         consume the experiment, so a clerical omission can be fixed
+         by recording the complete set. */
+      if (seen.size !== sealed.size)
+        fail("results refused: recorded " + seen.size + " of " +
+          sealed.size + " sealed held-out cases; partial results " +
+          "cannot be decided (dropping cases is cherry-picking)");
+      rows.sort(function (a, b) {
+        return a.caseIdHash < b.caseIdHash ? -1 : 1;
+      });
+      /* Effective kind is the most synthetic of what was registered,
+         what was declared at recording, and what the per-case flags
+         show: any synthetic contamination labels the whole result,
+         and a declaration can only downgrade, never upgrade. */
+      var effectiveKind =
+        (reg.dataKind === "synthetic" || results.dataKind === "synthetic" ||
+         syntheticCases === rows.length) ? "synthetic"
+        : (reg.dataKind === "mixed" || results.dataKind === "mixed" ||
+           syntheticCases > 0) ? "mixed"
+        : "real";
+      var bar = reg.effectiveBar;
+      var n = rows.length;
+      var marginVsFixed = candidate - fixedHits;
+      var marginVsSham = candidate - shamHits;
+      var barMet = n >= bar.minCases &&
+        marginVsFixed >= bar.minMarginVsFixed &&
+        marginVsSham >= bar.minMarginVsSham;
+      var verified = barMet && effectiveKind === "real";
+      var reasons = [];
+      if (n < bar.minCases)
+        reasons.push("n=" + n + " below pre-registered minCases " + bar.minCases);
+      if (marginVsFixed < bar.minMarginVsFixed)
+        reasons.push("margin vs fixed " + marginVsFixed +
+          " below required " + bar.minMarginVsFixed);
+      if (marginVsSham < bar.minMarginVsSham)
+        reasons.push("margin vs sham " + marginVsSham +
+          " below required " + bar.minMarginVsSham);
+      if (barMet && !verified)
+        reasons.push(effectiveKind + " results met the numeric bar but " +
+          "synthetic/mixed data cannot yield verified improvement");
+      var decision = {
+        experimentId: reg.id,
+        registrationHash: reg.registrationHash,
+        decidedAt: recordedAt,
+        decision: verified ? "retain" : "reject",
+        status: verified ? "verified-improvement"
+          : barMet ? effectiveKind + "-bar-met-not-verified"
+          : "not-verified",
+        verifiedImprovement: verified,
+        barMet: barMet,
+        dataKind: effectiveKind,
+        syntheticLabel: effectiveKind === "real" ? null
+          : effectiveKind.toUpperCase() +
+            " RESULTS — mechanism exercise only, not evidence of learning improvement",
+        n: n,
+        candidateCorrect: candidate,
+        fixedCorrect: fixedHits,
+        shamCorrect: shamHits,
+        marginVsFixed: marginVsFixed,
+        marginVsSham: marginVsSham,
+        effectiveBar: clone(bar),
+        reasons: reasons,
+        rule: "retain only if real results on exactly the sealed " +
+          "held-out set (n>=" + bar.minCases + ") beat fixed by >=" +
+          bar.minMarginVsFixed + " and sham by >=" + bar.minMarginVsSham +
+          " correct case(s) (pre-registered margins plus multiplicity " +
+          "adjustment " + bar.multiplicityAdjustmentCases + ")"
+      };
+      entry.results = { recordedAt: recordedAt, dataKind: results.dataKind,
+        effectiveDataKind: effectiveKind, syntheticCases: syntheticCases,
+        cases: rows,
+        resultsHash: sha(VERSION + ":results:" + canonical(
+          { registrationHash: reg.registrationHash, rows: rows,
+            dataKind: results.dataKind })) };
+      decision.resultsHash = entry.results.resultsHash;
+      entry.decision = decision;
+      return deepFreeze(clone(decision));
+    }
+
+    function getExperiment(experimentId) {
+      var entry = experiments.get(experimentId);
+      if (!entry) return null;
+      return deepFreeze(clone({
+        registration: entry.registration,
+        status: entry.invalidated ? "invalidated"
+          : entry.decision ? "decided" : "registered",
+        invalidatedReason: entry.invalidated,
+        results: entry.results ? {
+          recordedAt: entry.results.recordedAt,
+          dataKind: entry.results.dataKind,
+          effectiveDataKind: entry.results.effectiveDataKind,
+          syntheticCases: entry.results.syntheticCases,
+          n: entry.results.cases.length,
+          resultsHash: entry.results.resultsHash
+        } : null,
+        decision: entry.decision
+      }));
+    }
+    function listExperiments() {
+      return Array.from(experiments.keys()).map(getExperiment);
+    }
+    return { registerExperiment: registerExperiment,
+      recordResults: recordResults, getExperiment: getExperiment,
+      listExperiments: listExperiments };
+  }
+
+  var api = { VERSION: VERSION, createHarness: createHarness,
+    buildRegistration: buildRegistration,
+    verifyRegistration: verifyRegistration,
+    effectiveBar: effectiveBar, caseIdHash: caseIdHash,
+    canonical: canonical };
+  root.ApexLearningExperiment = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+})(typeof window !== "undefined" ? window : globalThis);
