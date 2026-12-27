@@ -38,10 +38,10 @@ test("scoring: Brier vs locked comparator, calibration, exclusion discipline",()
   assert.strictEqual(s.n,20);assert.strictEqual(s.gate20,true);assert.strictEqual(s.gate50,false);
   assert.ok(s.engine.brier<s.comparator.brier);assert.strictEqual(s.beatsComparator,true);
   assert.ok(Object.keys(s.calibrationBuckets).length>=2);
-  const sneaky=Object.assign({},res);sneaky.p0={outcome:0,excluded:true,exclusionReason:"looked bad"};
+  const sneaky=Object.assign({},res);sneaky.p0={outcome:0,excluded:true,exclusionReason:"looked bad",executedCheck:true};
   const s2=pl.scoreResolved(recs,sneaky);
   assert.strictEqual(s2.n,20,"non-pre-registered exclusion must still count");
-  const legit=Object.assign({},res);legit.p0={outcome:null,excluded:true,exclusionReason:"dataset discontinued"};
+  const legit=Object.assign({},res);legit.p0={outcome:null,excluded:true,exclusionReason:"dataset discontinued",executedCheck:true};
   assert.strictEqual(pl.scoreResolved(recs,legit,{preregisteredExclusions:["dataset discontinued"]}).n,19);
 });
 test("cohort readiness arithmetic and stop rule",()=>{
@@ -54,4 +54,21 @@ test("labelling agreement kappa with conditional cap",()=>{
   assert.ok(good.kappa>0.4);
   const bad=pl.labellingAgreement([["t","f"],["f","t"],["t","f"],["f","t"]]);
   assert.ok(bad.kappa<0.4);assert.match(bad.verdict,/conditional/);
+});
+
+test("reliability: duplicate ids, bad urls/dates, exclusion without executed check refused",()=>{
+  assert.strictEqual(pl.validateDraft(draft(),{now:NOW,existingIds:["pred-test-1"]}).ok,false);
+  const badUrl=draft();badUrl.evidence[0].url="javascript:alert(1)";
+  assert.strictEqual(pl.validateDraft(badUrl,{now:NOW}).ok,false);
+  const badDate=draft();badDate.evidence[0].retrievedAt="not-a-date";
+  assert.strictEqual(pl.validateDraft(badDate,{now:NOW}).ok,false);
+  const a=pl.lockPrediction(draft(),"GENESIS",{now:NOW});
+  const dup=pl.lockPrediction(draft(),a.hash,{now:NOW});
+  assert.strictEqual(pl.verifyLedger([a,dup]).ok,false,"duplicate id in ledger must fail");
+  const s=pl.scoreResolved([a],{"pred-test-1":{outcome:null,excluded:true,exclusionReason:"dataset discontinued"}},
+    {preregisteredExclusions:["dataset discontinued"]});
+  assert.strictEqual(s.excluded.length,0,"exclusion without executed check must not count");
+  assert.strictEqual(s.unresolved.length,1);
+  const s2=pl.scoreResolved([a],{"pred-test-1":{outcome:2,executedCheck:true}});
+  assert.strictEqual(s2.n,0,"non-binary outcome must not score");
 });

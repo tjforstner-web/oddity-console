@@ -24,6 +24,8 @@
     var now=opts.now?Date.parse(opts.now):Date.now();
     if(isDate(d.deadline)&&Date.parse(d.deadline)<=now)errors.push("deadline must be in the future at locking (no backdating / already-resolved)");
     if(d.notAlreadyResolved!==true)errors.push("notAlreadyResolved must be explicitly true");
+    if(typeof d.id!=="string"||!/^[A-Za-z0-9][A-Za-z0-9._-]{1,80}$/.test(d.id))errors.push("id must be a stable slug");
+    if(opts.existingIds&&opts.existingIds.indexOf(d.id)>=0)errors.push("duplicate prediction id already locked");
     if(d.duplicateCheck!=="passed")errors.push("duplicateCheck must be 'passed'");
     if(!Array.isArray(d.evidence)||!d.evidence.length)errors.push("at least one evidence passage with provenance is required");
     else d.evidence.forEach(function(ev,i){
@@ -31,9 +33,13 @@
         if(!ev||!ev[k])errors.push("evidence["+i+"] missing "+k);});
       if(ev&&ev.passage&&ev.passageSha256&&sha(String(ev.passage))!==String(ev.passageSha256).toLowerCase())
         errors.push("evidence["+i+"] passage hash mismatch (quarantine)");
+      if(ev&&!isDate(ev.retrievedAt))errors.push("evidence["+i+"] retrievedAt must be a parseable date/time");
       if(ev&&isDate(ev.retrievedAt)&&Date.parse(ev.retrievedAt)>now)errors.push("evidence["+i+"] retrievedAt is in the future");
+      if(ev&&ev.url&&!/^https?:\/\/[^\s]+\.[^\s]+/.test(String(ev.url)))errors.push("evidence["+i+"] url must be http(s)");
+      if(ev&&ev.passage&&String(ev.passage).trim().length<20)errors.push("evidence["+i+"] passage too short to audit");
     });
     if(!Array.isArray(d.independenceRoots)||!d.independenceRoots.length)errors.push("independenceRoots must list at least one root");
+    else if(new Set(d.independenceRoots).size!==d.independenceRoots.length)warnings.push("duplicate independence roots listed; count each root once");
     if(typeof d.counterSearch!=="string"||d.counterSearch.length<10)errors.push("counterSearch must describe the counter-evidence search performed");
     if(isDate(d.deadline)){var days=(Date.parse(d.deadline)-now)/86400000;
       if(days<7)warnings.push("horizon under 7 days: check this is not easy base-rate farming");
@@ -49,8 +55,12 @@
     return Object.freeze(record);
   }
   function verifyLedger(records){
-    var prev="GENESIS",errors=[];
+    var prev="GENESIS",errors=[],seenIds={};
     (records||[]).forEach(function(r,i){
+      if(!r||!r.id||!r.hash)errors.push("record "+i+" missing id/hash");
+      if(r&&r.id){if(seenIds[r.id])errors.push("record "+i+" duplicate id "+r.id);seenIds[r.id]=1;}
+      if(r&&r.status!=="locked")errors.push("record "+i+" status is not locked");
+      if(r&&!isDate(r.lockedAt))errors.push("record "+i+" lockedAt unparseable");
       if(r.prevHash!==prev)errors.push("record "+i+" prevHash break");
       var copy=Object.assign({},r);var h=copy.hash;delete copy.hash;
       if(sha(canonical(copy))!==h)errors.push("record "+i+" hash mismatch (tampered or regraded in place)");
@@ -65,13 +75,12 @@
     var rows=[],excluded=[],unresolved=[];
     (records||[]).forEach(function(r){
       var res=(resolutions||{})[r.id];
-      if(!res||res.outcome===null||res.outcome===undefined){unresolved.push(r.id);return;}
-      if(res.excluded){
-        if(allowed.indexOf(res.exclusionReason)>=0)excluded.push({id:r.id,reason:res.exclusionReason});
-        else rows.push({id:r.id,p:r.probability,c:r.comparatorProbability,y:res.outcome?1:0,note:"exclusion not pre-registered: counted"});
-        return;}
+      if(!res){unresolved.push(r.id);return;}
       if(res.executedCheck!==true){unresolved.push(r.id+" (no executed resolution check)");return;}
-      rows.push({id:r.id,p:r.probability,c:r.comparatorProbability,y:res.outcome?1:0});
+      if(res.excluded&&allowed.indexOf(res.exclusionReason)>=0){excluded.push({id:r.id,reason:res.exclusionReason});return;}
+      if(res.outcome!==0&&res.outcome!==1){unresolved.push(r.id+" (outcome must be 0 or 1)");return;}
+      rows.push({id:r.id,p:r.probability,c:r.comparatorProbability,y:res.outcome,
+        note:res.excluded?"exclusion not pre-registered: counted":undefined});
     });
     function metrics(get){if(!rows.length)return null;
       var b=0,l=0;rows.forEach(function(r){var p=Math.min(.999,Math.max(.001,get(r)));
