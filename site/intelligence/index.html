@@ -45,6 +45,9 @@
   <script defer src="../assets/native-store-ui.js"></script>
   <script defer src="../assets/stewardship.js"></script>
   <script defer src="../assets/stewardship-ui.js"></script>
+  <script defer src="../assets/learning-experiment.js"></script>
+  <script defer src="../assets/three-role.js"></script>
+  <script defer src="../assets/evaluation-ui.js"></script>
 </head>
 <body>
   <noscript><p class="noscript-note">ApexVoidX interactive tools require JavaScript. Published content and navigation links remain available.</p></noscript>
@@ -394,6 +397,9 @@
 <button type="button" class="button button-secondary" id="stewardship-restore-confirm" disabled>Owner confirm: overwrite live stores with this backup</button>
 <button type="button" class="button button-secondary" id="stewardship-rollback-download" disabled>Download rollback snapshot</button></p>
 <pre id="stewardship-output" role="status" aria-live="polite">Stewardship check loading…</pre></section>
+<section class="signal-group" id="evaluation" aria-labelledby="evaluation-title"><div class="signal-group-heading"><h2 id="evaluation-title">Evaluation mechanisms — pre-registration &amp; three-role pipeline</h2></div>
+<p>Mechanism only. Learning changes count only if a pre-registered experiment, sealed before results exist, beats both the fixed and sham comparators on exactly its held-out set with real data; synthetic results can never verify. The Discoverer → Investigator → Verifier pipeline seals each blind stage before the next sees anything and abstains on disagreement or failed deterministic checks. Same-model agreement is not independent corroboration, the human audit error rate is unknown until human labels exist, and no learning improvement is claimed. Rating remains 3.8/5.</p>
+<pre id="evaluation-output" role="status" aria-live="polite">Evaluation mechanism status loading…</pre></section>
 <section class="intelligence-method" aria-labelledby="method-title">
       <h2 id="method-title">How to read this page</h2>
       <p>Published cards are loaded from <code>data/intelligence-signals.json</code>. Drafts and promotions are stored locally until you export the JSON and update the published file. Dates and status describe the note, not independent confirmation. On published signal cards, signal strength is an editorial attention rating and an evidence grade (when shown) is a 2–98 probability estimate. In the Verdict Vault, scores are evidence grades: probabilities, never certainties, and never recommendations.</p>
