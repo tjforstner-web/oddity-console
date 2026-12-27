@@ -431,10 +431,20 @@
      version, entries list within cap, hex integrityHash). Deep
      entry/hash validation stays the loader's job: a structurally
      plausible but tampered envelope draws no warning here and is
-     still refused whole on load. */
+     still refused whole on load. Three-role pipeline store (A24)
+     is an envelope {kind, version, actors, artifact,
+     artifactHash, checks, stages, integrityHash} — see
+     three-role.js parsePipeline; the structural check mirrors its
+     envelope refusal criteria (exact fields, kind, version,
+     actors/stages objects, artifact/artifactHash/checks null-
+     coupling, hex integrityHash). Deep seal/hash/check validation
+     stays the loader's job: a structurally plausible but tampered
+     envelope draws no warning here and is still quarantined and
+     refused whole on load by three-role-store.js. */
   var EXPECTED_OBJECT_STORES = ["apexvoidx.aci.v1",
     "apexvoidx-ce-assessments-v1", "apexvoidx-platform-v1",
-    "apexvoidx-learning-experiment-store-v1"];
+    "apexvoidx-learning-experiment-store-v1",
+    "apexvoidx-three-role-pipeline-v1"];
   var CE_ASSESSMENTS_KEY = "apexvoidx-ce-assessments-v1";
   var CE_ASSESSMENTS_SCHEMA = "apexvoidx.ce-assessments.v1";
   var PLATFORM_KEY = "apexvoidx-platform-v1";
@@ -443,10 +453,16 @@
   var LEARNING_EXPERIMENT_KIND = "apexvoidx-learning-experiment-store";
   var LEARNING_EXPERIMENT_VERSION = "learning-experiment-v1";
   var LEARNING_EXPERIMENT_MAX_ENTRIES = 10000;
+  var THREE_ROLE_KEY = "apexvoidx-three-role-pipeline-v1";
+  var THREE_ROLE_KIND = "apexvoidx-three-role-pipeline";
+  var THREE_ROLE_VERSION = "three-role-v1";
+  var THREE_ROLE_ROLES = ["discoverer", "investigator", "verifier"];
   /* Quarantine keys the CE / unknowns / prediction / platform /
-     learning-experiment stores can create (the last has no
-     quarantine producer yet — evaluation-ui refuses in place —
-     so its slots are preserved if present, normally absent)
+     learning-experiment / three-role stores can create (the
+     learning-experiment store has no quarantine producer yet —
+     evaluation-ui refuses in place — so its slots are preserved
+     if present, normally absent; three-role-store.js does
+     quarantine corrupt pipeline bytes)
      (".corrupt", then ".corrupt.2" .. ".corrupt.100"; ".corrupt.1"
      never). Mirrors atomic-store.js, which owns the
      inventory/allowlist; this copy only drives preview warnings,
@@ -461,6 +477,8 @@
     /^apexvoidx-platform-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
   var LEARNING_EXPERIMENT_QUARANTINE_RE =
     /^apexvoidx-learning-experiment-store-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
+  var THREE_ROLE_QUARANTINE_RE =
+    /^apexvoidx-three-role-pipeline-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
   function isCeQuarantineKey(name) { return CE_QUARANTINE_RE.test(name); }
   function isUnknownsQuarantineKey(name) {
     return UNKNOWNS_QUARANTINE_RE.test(name);
@@ -475,10 +493,15 @@
     return typeof name === "string" &&
       LEARNING_EXPERIMENT_QUARANTINE_RE.test(name);
   }
+  function isThreeRoleQuarantineKey(name) {
+    return typeof name === "string" &&
+      THREE_ROLE_QUARANTINE_RE.test(name);
+  }
   function isQuarantineKey(name) {
     return isCeQuarantineKey(name) || isUnknownsQuarantineKey(name) ||
       isPredictionQuarantineKey(name) || isPlatformQuarantineKey(name) ||
-      isLearningExperimentQuarantineKey(name);
+      isLearningExperimentQuarantineKey(name) ||
+      isThreeRoleQuarantineKey(name);
   }
   function quarantineLabel(name) {
     return isCeQuarantineKey(name) ? "CE assessment quarantine"
@@ -486,6 +509,7 @@
       : isPlatformQuarantineKey(name) ? "platform quarantine"
       : isLearningExperimentQuarantineKey(name)
         ? "learning-experiment quarantine"
+      : isThreeRoleQuarantineKey(name) ? "three-role quarantine"
       : "unknowns register quarantine";
   }
   function looksLikeCeStore(s) {
@@ -504,6 +528,37 @@
       s.entries.length <= LEARNING_EXPERIMENT_MAX_ENTRIES &&
       typeof s.integrityHash === "string" &&
       /^[0-9a-f]{64}$/.test(s.integrityHash);
+  }
+  function looksLikeThreeRoleStore(s) {
+    if (!s || typeof s !== "object" || Array.isArray(s)) return false;
+    var keys = Object.keys(s).sort();
+    if (canonical(keys) !== canonical(
+        ["actors", "artifact", "artifactHash", "checks",
+         "integrityHash", "kind", "stages", "version"]) ||
+        s.kind !== THREE_ROLE_KIND ||
+        s.version !== THREE_ROLE_VERSION ||
+        !s.actors || typeof s.actors !== "object" ||
+        Array.isArray(s.actors) ||
+        !s.stages || typeof s.stages !== "object" ||
+        Array.isArray(s.stages) ||
+        typeof s.integrityHash !== "string" ||
+        !/^[0-9a-f]{64}$/.test(s.integrityHash)) return false;
+    /* Stage slots are a sealed prefix of the three roles; any
+       other stage key is refused by parsePipeline. */
+    var stageKeys = Object.keys(s.stages);
+    for (var i = 0; i < stageKeys.length; i++)
+      if (THREE_ROLE_ROLES.indexOf(stageKeys[i]) < 0) return false;
+    /* Artifact coupling parsePipeline enforces: no artifact means
+       no artifactHash/checks; an artifact means a hex artifactHash
+       and a checks object. */
+    if (s.artifact === null)
+      return s.artifactHash === null && s.checks === null;
+    return typeof s.artifact === "object" &&
+      !Array.isArray(s.artifact) &&
+      typeof s.artifactHash === "string" &&
+      /^[0-9a-f]{64}$/.test(s.artifactHash) &&
+      !!s.checks && typeof s.checks === "object" &&
+      !Array.isArray(s.checks);
   }
   function looksLikePlatformStore(s) {
     return !!(s && typeof s === "object" && !Array.isArray(s) &&
@@ -622,6 +677,15 @@
           "integrityHash): restoring would overwrite live " +
           "pre-registrations with data the learning-experiment " +
           "loader will refuse whole on load");
+      else if (n === THREE_ROLE_KEY && shape === "object" &&
+          !looksLikeThreeRoleStore(s))
+        warnings.push("store " + n + " is an object but does not look " +
+          "like a three-role pipeline store (expected exactly kind " +
+          THREE_ROLE_KIND + ", version " + THREE_ROLE_VERSION +
+          ", actors/artifact/artifactHash/checks/stages, hex " +
+          "integrityHash): restoring would overwrite the live " +
+          "three-role pipeline with data the three-role loader " +
+          "will quarantine and refuse whole on load");
       else if (EXPECTED_ARRAY_STORES.indexOf(n) >= 0 && shape !== "array")
         warnings.push("store " + n + " shape is " + shape +
           ", expected a record array for this known store");
@@ -1265,6 +1329,7 @@
     isPredictionQuarantineKey: isPredictionQuarantineKey,
     isPlatformQuarantineKey: isPlatformQuarantineKey,
     isLearningExperimentQuarantineKey: isLearningExperimentQuarantineKey,
+    isThreeRoleQuarantineKey: isThreeRoleQuarantineKey,
     isQuarantineKey: isQuarantineKey,
     MAX_BACKUP_FILE_CHARS: MAX_BACKUP_FILE_CHARS,
     MAX_NESTING_DEPTH: MAX_NESTING_DEPTH,

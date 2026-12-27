@@ -68,10 +68,11 @@
      needs an external auditable anchor, which this module does not
      provide. CAS narrows the cross-tab race but localStorage has
      no true atomic CAS (see atomic-store.js header).
-   - KEY and its quarantine slots are not yet in atomic-store's
-     KNOWN_STORES / backup allowlist, so stewardship backup/restore
-     does not cover this store yet; that inventory wiring is a
-     separate integrator step, not done here.
+   - KEY and its quarantine slots joined atomic-store's
+     KNOWN_STORES / backup allowlist in A24, so stewardship
+     backup/restore covers this store and its quarantine evidence
+     byte-exactly. Backup hashes prove internal consistency only,
+     not authenticity or independence.
    No DOM, network, publication, scoring or rating change.
 
    Browser: load competitive-engine.js and three-role.js
