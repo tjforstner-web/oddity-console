@@ -1,13 +1,21 @@
-/* ApexVoidX service worker (A50, home registration A52): offline
+/* ApexVoidX service worker (A50, home registration A52, data
+   precache A54): offline
    app shell + periodic-sync
    messaging to open clients only.
 
    Offline contract:
    - Install precaches the app shell: the root page, the intelligence
-     page, the 404 page, and every script/style/icon/image those two
-     pages reference (PRECACHE below; tests/a50-offline-recovery.test.js
-     recomputes that set from the pages and fails on any drift, so a
-     renamed/added/removed asset cannot silently stale this list).
+     page, the 404 page, every script/style/icon/image those two
+     pages reference, and the two same-origin data files those pages
+     fetch on load (data/status-log.json for home,
+     data/intelligence-signals.json for intelligence; A54 browser
+     verification found a first-visit home-only visitor got a 503
+     for the status log on offline reload because the fetch target
+     was not precached and runtime caching only helps after a
+     SW-controlled online load). PRECACHE below;
+     tests/a50-offline-recovery.test.js recomputes that set from the
+     pages and their on-load fetch targets and fails on any drift,
+     so a renamed/added/removed asset cannot silently stale it.
    - Fetch is network-first for every same-origin GET we handle, so
      online visitors never run stale code or stale data; the cache is
      only the offline fallback (last-seen copy). Cross-origin requests
@@ -26,7 +34,7 @@
      is NOT guaranteed. */
 "use strict";
 
-var CACHE_VERSION = "a52-v1";
+var CACHE_VERSION = "a54-v1";
 var SHELL_CACHE = "apexvoidx-shell-" + CACHE_VERSION;
 var RUNTIME_CACHE = "apexvoidx-runtime-" + CACHE_VERSION;
 var CACHE_PREFIX = "apexvoidx-";
@@ -77,6 +85,8 @@ var PRECACHE = CORE_PAGES.concat([
   "assets/three-role.js",
   "assets/unknowns-register.js",
   "cover-gem.jpg",
+  "data/intelligence-signals.json",
+  "data/status-log.json",
   "favicon.svg",
   "media/mark-144.jpg",
   "word-only.png"
