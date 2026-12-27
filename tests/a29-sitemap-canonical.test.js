@@ -48,11 +48,11 @@ test("A29 sitemap: noindex / nonexistent routes excluded (no broken URLs)", () =
   assert.ok(fs.existsSync(path.join(site, "scanner/index.html")));
   assert.ok(!locs.includes(BASE + "/scanner/"), "scanner stub not in sitemap");
   assert.ok(!locs.includes(BASE + "/research/"), "research not in sitemap");
-  // Domains has no route in this tree (homepage #domains is an anchor);
-  // it must not appear until a real page exists. If one is added,
-  // update this test in the same change.
-  assert.ok(!fs.existsSync(path.join(site, "domains/index.html")), "no domains route yet");
-  assert.ok(!locs.some((l) => l.includes("/domains")), "no broken domains URL in sitemap");
+  // A28 added real domains shells; both must be sitemap-listed and exist.
+  assert.ok(fs.existsSync(path.join(site, "domains/index.html")), "domains route exists (A28)");
+  assert.ok(fs.existsSync(path.join(site, "domains/crypto/index.html")), "domains/crypto exists (A28)");
+  assert.ok(locs.includes(BASE + "/domains/"), "domains in sitemap");
+  assert.ok(locs.includes(BASE + "/domains/crypto/"), "domains/crypto in sitemap");
 });
 
 test("A29 robots: allows crawling and points at the sitemap", () => {
