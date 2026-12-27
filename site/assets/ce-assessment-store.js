@@ -36,9 +36,15 @@
    and the append-only save/import is retried against the fresh
    store (bounded; opts.maxConflictRetries, default 3, and
    opts.onConflict notified per conflict), so both tabs' entries
-   survive in CAS-win order. Retries exhausted, or a retry that
-   would now backdate/diverge, fails explicitly with nothing of
-   the caller's written. Honest limit: localStorage has no true
+   survive in CAS-win order. A rival merging after our setItem but
+   before the CAS read-back also surfaces as a conflict even though
+   our write landed; the retry loop therefore checks for its own
+   landed entry/imported prefix before re-appending or declaring
+   exhaustion, so it never duplicates its own entry or falsely
+   reports failure for a write that is in the store. Retries
+   exhausted (with own-landed ruled out), or a retry that would now
+   backdate/diverge, fails explicitly with nothing of the caller's
+   written. Honest limit: localStorage has no true
    atomic CAS (see atomic-store.js header for the remaining
    check-then-write race window); this detects and merges the
    overwhelmingly common interleaving, it is not a lock.
@@ -289,7 +295,8 @@
     for (var n = 1; n <= 100; n++) {
       var qk = KEY + ".corrupt" + (n === 1 ? "" : "." + n);
       var existing;
-      try { existing = storage.getItem(qk); } catch (e) { existing = undefined; }
+      try { existing = storage.getItem(qk); }
+      catch (e) { continue; /* unreadable slot: never overwrite unknown bytes */ }
       if (existing === raw) return qk;
       if (existing == null || existing === "") {
         /* CAS the slot claim too: a rival tab quarantining different
@@ -308,10 +315,21 @@
             "): " + (result.error || "unknown storage error"),
             "CE_STORE_CORRUPT");
         }
+        /* No atomic-store: same slot-claim discipline by hand.
+           Re-read immediately before writing so a rival claim that
+           landed since the first read moves us to the next slot
+           instead of being overwritten; a rival overwriting the
+           slot after our setItem (read-back shows its bytes, not
+           ours) likewise preserves its bytes and moves us on. */
+        var current;
+        try { current = storage.getItem(qk); } catch (e) { continue; }
+        if (current === raw) return qk;
+        if (current != null && current !== "") continue;
         storage.setItem(qk, raw);
-        if (storage.getItem(qk) !== raw)
-          fail("quarantine read-back mismatch for " + qk, "CE_STORE_CORRUPT");
-        return qk;
+        var back = storage.getItem(qk);
+        if (back === raw) return qk;
+        if (back != null && back !== "") continue;
+        fail("quarantine read-back mismatch for " + qk, "CE_STORE_CORRUPT");
       }
     }
     fail("no free quarantine key for corrupt assessment store", "CE_STORE_CORRUPT");
@@ -410,8 +428,12 @@
       throw conflictError({ reason: "stale-expected" }, 1);
     storage.setItem(KEY, raw);
     if (storage.getItem(KEY) !== raw)
-      fail("CE assessment store write read-back mismatch (a concurrent " +
-        "tab write may have landed); reload before retrying", "CE_STORE_WRITE");
+      /* A rival write landed after our setItem, before the
+         read-back. That is a conflict for the retry loop to sort
+         out (own-landed check, then merge), not a plain write
+         failure: our write may be in the store under the rival's
+         merged entries. */
+      throw conflictError({ reason: "concurrent-change" }, 1);
     return data;
   }
 
@@ -519,10 +541,28 @@
        re-based onto a rival tab's entries (fresh seq/prevHash), so a
        conflict reloads and appends after them instead of clobbering
        them — unless the re-based entry would now backdate, which is
-       refused explicitly. Exhaustion throws CE_STORE_CONFLICT. */
+       refused explicitly. Exhaustion throws CE_STORE_CONFLICT.
+       Own-landed check: a rival merging after our setItem but
+       before the CAS read-back reports a conflict although our
+       entry landed (under the rival's). Before re-appending — which
+       would duplicate the entry, or backdate-refuse it — and
+       before declaring exhaustion, look for the exact attempted
+       entry hash in the freshly loaded (validated) history; if it
+       is there, the save succeeded exactly once. */
+    var attemptedEntry = null;
+    function ownLandedEntry(data) {
+      if (!attemptedEntry) return null;
+      var c = data.claims[resolved.claimId];
+      if (!c) return null;
+      for (var i = 0; i < c.history.length; i++)
+        if (c.history[i].hash === attemptedEntry.hash) return c.history[i];
+      return null;
+    }
     for (var attempt = 0; ; attempt++) {
       var loaded = loadStoreRaw(storage);
       var data = loaded.data;
+      var landed = ownLandedEntry(data);
+      if (landed) return clone(landed);
       var container = data.claims[resolved.claimId];
       if (!container) {
         container = { claimId: resolved.claimId, claim: resolved.assessment.claim,
@@ -547,6 +587,7 @@
         assessment: clone(resolved.assessment)
       };
       entry.hash = entryHash(entry);
+      attemptedEntry = clone(entry);
       history.push(entry);
       try {
         writeStoreCas(storage, data, loaded.raw);
@@ -557,7 +598,14 @@
         notifyConflict(opts, { key: KEY, attempt: attempt + 1,
           reason: e.reason, expectedHash: e.expectedHash,
           actualHash: e.actualHash, willRetry: willRetry });
-        if (!willRetry) throw conflictError(e, attempt + 1);
+        if (!willRetry) {
+          /* Last attempt conflicted: our entry may still have
+             landed under a rival merge after setItem. Verify
+             before reporting failure — never a false NOT saved. */
+          var finalLanded = ownLandedEntry(loadStore(storage));
+          if (finalLanded) return clone(finalLanded);
+          throw conflictError(e, attempt + 1);
+        }
       }
     }
   }
@@ -624,10 +672,41 @@
        fresh store (divergence re-checked), and exhaustion throws
        CE_STORE_CONFLICT with nothing imported and nothing clobbered.
        Corrupt existing data quarantines/refuses on load, before any
-       write, on every attempt. */
+       write, on every attempt. Own-landed check, as in
+       saveAssessment: a rival merging after our setItem reports a
+       conflict although the import landed; if every history we
+       attempted to write is still a prefix of the fresh store, the
+       import succeeded exactly once — report the original counts
+       against the current totals instead of re-planning to a
+       misleading appended=0 or falsely declaring exhaustion. */
+    var attemptedData = null, attemptedSummary = null;
+    function ownImportLanded(current) {
+      if (!attemptedData) return false;
+      return Object.keys(attemptedData.claims).every(function (claimId) {
+        var cur = current.claims[claimId];
+        if (!cur) return false;
+        var att = attemptedData.claims[claimId].history;
+        if (cur.history.length < att.length) return false;
+        return att.every(function (entry, i) {
+          return cur.history[i].hash === entry.hash;
+        });
+      });
+    }
+    function importSummary(counts, data, conflictRetries) {
+      var totalEntries = Object.keys(data.claims).reduce(function (sum, claimId) {
+        return sum + data.claims[claimId].history.length;
+      }, 0);
+      return { ok: true, newClaims: counts.newClaims,
+        appendedEntries: counts.appendedEntries,
+        skippedEntries: counts.skippedEntries,
+        totalClaims: Object.keys(data.claims).length,
+        totalEntries: totalEntries, conflictRetries: conflictRetries };
+    }
     for (var attempt = 0; ; attempt++) {
     var loaded = loadStoreRaw(storage);
     var data = loaded.data;
+    if (ownImportLanded(data))
+      return importSummary(attemptedSummary, data, attempt);
     var incomingAll = clone(imported);
     var appended = 0, skipped = 0, newClaims = 0;
     var claimIds = Object.keys(incomingAll.claims).sort();
@@ -665,6 +744,9 @@
       }
     });
     if (appended > 0) {
+      attemptedData = clone(data);
+      attemptedSummary = { newClaims: newClaims, appendedEntries: appended,
+        skippedEntries: skipped };
       try { writeStoreCas(storage, data, loaded.raw); }
       catch (e) {
         if (!e || e.code !== "CE_STORE_CONFLICT") throw e;
@@ -672,16 +754,17 @@
         notifyConflict(opts, { key: KEY, attempt: attempt + 1,
           reason: e.reason, expectedHash: e.expectedHash,
           actualHash: e.actualHash, willRetry: willRetry });
-        if (!willRetry) throw conflictError(e, attempt + 1);
+        if (!willRetry) {
+          var finalData = loadStore(storage);
+          if (ownImportLanded(finalData))
+            return importSummary(attemptedSummary, finalData, attempt + 1);
+          throw conflictError(e, attempt + 1);
+        }
         continue;
       }
     }
-    var totalEntries = Object.keys(data.claims).reduce(function (sum, claimId) {
-      return sum + data.claims[claimId].history.length;
-    }, 0);
-    return { ok: true, newClaims: newClaims, appendedEntries: appended,
-      skippedEntries: skipped, totalClaims: Object.keys(data.claims).length,
-      totalEntries: totalEntries, conflictRetries: attempt };
+    return importSummary({ newClaims: newClaims, appendedEntries: appended,
+      skippedEntries: skipped }, data, attempt);
     }
   }
 

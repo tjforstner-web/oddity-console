@@ -25,13 +25,16 @@ const RES_KEY = "apexvoidx-prediction-resolutions-v1";
    injected there lands exactly between the victim's load and write. */
 function sharedStorage(map) {
   const st = {
-    map, afterGet: null,
+    map, afterGet: null, afterSet: null,
     getItem(k) {
       const v = map.has(k) ? map.get(k) : null;
       if (st.afterGet) st.afterGet(k, v);
       return v;
     },
-    setItem(k, v) { map.set(k, String(v)); },
+    setItem(k, v) {
+      map.set(k, String(v));
+      if (st.afterSet) st.afterSet(k, String(v));
+    },
     removeItem(k) { map.delete(k); }
   };
   return st;
@@ -49,6 +52,20 @@ function rivalAfterNextRead(st, key, rivalWrite) {
     if (k !== key) return;
     st.afterGet = null;
     rivalWrite();
+  };
+}
+/* Arm a one-shot rival write after the next setItem of `key` — i.e.
+   after our write has landed but before the CAS read-back, so the
+   CAS reports a conflict although our write is in the store (under
+   the rival's merge). The retry loop must recognise its own landed
+   write instead of duplicating it or falsely reporting failure.
+   Rival writes go through the raw map / plainStorage so they do
+   not re-trigger the hook. */
+function rivalAfterNextSet(st, key, rivalWrite) {
+  st.afterSet = (k, v) => {
+    if (k !== key) return;
+    st.afterSet = null;
+    rivalWrite(v);
   };
 }
 
@@ -451,4 +468,323 @@ test("prediction import vs rival lock: import refuses rather than erase the riva
   assert.match(ui.output(), /another tab locked during the import/);
   assert.deepStrictEqual(ui.records().map((r) => r.id),
     ["pred-seed", "pred-rival"], "rival record preserved, import not applied");
+});
+
+/* ---- Auditor REJECT regressions: rival after setItem -------------
+   The rival merges after our write lands but before the CAS
+   read-back, so CAS reports a conflict although our write is in
+   the store. Retry loops must detect their own landed write: no
+   duplicate entry, no false NOT locked/resolved/imported. */
+
+test("CE save rival merges after setItem: own entry recognised, not duplicated", () => {
+  const map = new Map();
+  const seed = store.saveAssessment(plainStorage(map), assess(EV1, T1), { now: T1 });
+  const tabA = sharedStorage(map);
+  rivalAfterNextSet(tabA, store.KEY, () => {
+    /* Rival loads our landed entry and appends a different claim. */
+    store.saveAssessment(plainStorage(map),
+      { claim: "Unemployment fell to 4% in 2026", evidence: [] }, { now: T3 });
+  });
+  const mine = store.saveAssessment(tabA, assess(EV2, T2), { now: T2 });
+  const history = store.historyFor(plainStorage(map), CLAIM);
+  assert.strictEqual(history.length, 2, "our entry exactly once, no duplicate");
+  assert.deepStrictEqual(history.map((h) => h.hash), [seed.hash, mine.hash]);
+  assert.strictEqual(store.listClaims(plainStorage(map)).length, 2,
+    "rival claim preserved");
+  assert.strictEqual(store.validateStoreData(store.loadStore(plainStorage(map))).ok, true);
+});
+
+test("CE save rival after setItem with retries disabled: landed entry reported, not false conflict", () => {
+  const map = new Map();
+  store.saveAssessment(plainStorage(map), assess(EV1, T1), { now: T1 });
+  const tabA = sharedStorage(map);
+  rivalAfterNextSet(tabA, store.KEY, () => {
+    store.saveAssessment(plainStorage(map),
+      { claim: "Unemployment fell to 4% in 2026", evidence: [] }, { now: T3 });
+  });
+  const mine = store.saveAssessment(tabA, assess(EV2, T2),
+    { now: T2, maxConflictRetries: 0 });
+  const history = store.historyFor(plainStorage(map), CLAIM);
+  assert.strictEqual(history.length, 2);
+  assert.strictEqual(history[1].hash, mine.hash);
+  assert.strictEqual(store.listClaims(plainStorage(map)).length, 2);
+});
+
+test("CE save rival after setItem without atomic-store: fallback conflict, own entry recognised", () => {
+  const map = new Map();
+  store.saveAssessment(plainStorage(map), assess(EV1, T1), { now: T1 });
+  const tabA = sharedStorage(map);
+  rivalAfterNextSet(tabA, store.KEY, () => {
+    store.saveAssessment(plainStorage(map),
+      { claim: "Unemployment fell to 4% in 2026", evidence: [] }, { now: T3 });
+  });
+  const orig = atomic.compareAndSwap;
+  atomic.compareAndSwap = undefined;
+  try {
+    const mine = store.saveAssessment(tabA, assess(EV2, T2), { now: T2 });
+    assert.strictEqual(mine.seq, 2);
+  } finally { atomic.compareAndSwap = orig; }
+  assert.strictEqual(store.historyFor(plainStorage(map), CLAIM).length, 2,
+    "no duplicate on the fallback path");
+  assert.strictEqual(store.listClaims(plainStorage(map)).length, 2);
+});
+
+test("CE import rival merges after setItem: own import recognised with original counts", () => {
+  const source = plainStorage(new Map());
+  store.saveAssessment(source, assess(EV1, T1), { now: T1 });
+  const exported = store.exportStore(source);
+  const map = new Map();
+  const tabA = sharedStorage(map);
+  rivalAfterNextSet(tabA, store.KEY, () => {
+    store.saveAssessment(plainStorage(map),
+      { claim: "Unemployment fell to 4% in 2026", evidence: [] }, { now: T2 });
+  });
+  const summary = store.importStore(tabA, exported);
+  assert.strictEqual(summary.appendedEntries, 1,
+    "landed import reported as appended, not re-planned to 0");
+  assert.strictEqual(summary.newClaims, 1);
+  assert.strictEqual(summary.conflictRetries, 1);
+  assert.strictEqual(summary.totalClaims, 2, "rival claim preserved");
+  assert.strictEqual(summary.totalEntries, 2);
+  assert.strictEqual(store.historyFor(plainStorage(map), CLAIM).length, 1,
+    "imported entry exactly once");
+});
+
+test("CE import rival after setItem with retries disabled: landed import reported, not false conflict", () => {
+  const source = plainStorage(new Map());
+  store.saveAssessment(source, assess(EV1, T1), { now: T1 });
+  const exported = store.exportStore(source);
+  const map = new Map();
+  const tabA = sharedStorage(map);
+  rivalAfterNextSet(tabA, store.KEY, () => {
+    store.saveAssessment(plainStorage(map),
+      { claim: "Unemployment fell to 4% in 2026", evidence: [] }, { now: T2 });
+  });
+  const summary = store.importStore(tabA, exported, { maxConflictRetries: 0 });
+  assert.strictEqual(summary.appendedEntries, 1);
+  assert.strictEqual(summary.totalClaims, 2);
+  assert.strictEqual(store.historyFor(plainStorage(map), CLAIM).length, 1);
+});
+
+test("CE quarantine fallback (no atomic-store): rival slot claim after read or setItem never overwritten", () => {
+  const orig = atomic.compareAndSwap;
+  atomic.compareAndSwap = undefined;
+  try {
+    /* Rival claims the slot between our first read and our write. */
+    const map1 = new Map([[store.KEY, "{corrupt-mine"]]);
+    const tab1 = sharedStorage(map1);
+    rivalAfterNextRead(tab1, store.CORRUPT_KEY, () => {
+      map1.set(store.CORRUPT_KEY, "{corrupt-rival");
+    });
+    assert.throws(() => store.loadStore(tab1),
+      (e) => e.code === "CE_STORE_CORRUPT" &&
+        e.quarantineKey === store.CORRUPT_KEY + ".2");
+    assert.strictEqual(map1.get(store.CORRUPT_KEY), "{corrupt-rival");
+    assert.strictEqual(map1.get(store.CORRUPT_KEY + ".2"), "{corrupt-mine");
+    /* Rival overwrites the slot after our setItem, before read-back. */
+    const map2 = new Map([[store.KEY, "{corrupt-mine"]]);
+    const tab2 = sharedStorage(map2);
+    rivalAfterNextSet(tab2, store.CORRUPT_KEY, () => {
+      map2.set(store.CORRUPT_KEY, "{corrupt-rival");
+    });
+    assert.throws(() => store.loadStore(tab2),
+      (e) => e.code === "CE_STORE_CORRUPT" &&
+        e.quarantineKey === store.CORRUPT_KEY + ".2");
+    assert.strictEqual(map2.get(store.CORRUPT_KEY), "{corrupt-rival",
+      "rival quarantine bytes preserved");
+    assert.strictEqual(map2.get(store.CORRUPT_KEY + ".2"), "{corrupt-mine");
+    assert.strictEqual(map2.get(store.KEY), "{corrupt-mine");
+  } finally { atomic.compareAndSwap = orig; }
+});
+
+test("prediction lock rival merges after setItem: own lock recognised, no false NOT locked", () => {
+  const deadline = Date.now() + 30 * 86400e3;
+  const seed = pl.lockPrediction(
+    draftFor("pred-seed", "Measured value exceeds 10 by the deadline", deadline),
+    "GENESIS", { now: new Date(Date.now() - 3600e3).toISOString() });
+  const ui = setupUi([seed], null);
+  ui.fillLock("pred-mine", "Measured value exceeds 20 by the deadline", deadline);
+  rivalAfterNextSet(ui.storage, LEDGER_KEY, (landedRaw) => {
+    const landed = JSON.parse(landedRaw);
+    const rival = pl.lockPrediction(
+      draftFor("pred-rival", "Measured value exceeds 30 by the deadline", deadline),
+      landed[landed.length - 1].hash, { now: new Date().toISOString() });
+    ui.map.set(LEDGER_KEY, JSON.stringify(landed.concat([rival])));
+  });
+  ui.els["pl-lock"].dispatch("click");
+  assert.deepStrictEqual(ui.records().map((r) => r.id),
+    ["pred-seed", "pred-mine", "pred-rival"],
+    "our lock exactly once, rival preserved");
+  assert.strictEqual(pl.verifyLedger(ui.records()).ok, true);
+  assert.match(ui.output(), /Locked prediction pred-mine/);
+  assert.doesNotMatch(ui.output(), /Not locked/);
+});
+
+test("prediction lock own-landed on final attempt: verified before NOT locked exhaustion", () => {
+  const deadline = Date.now() + 30 * 86400e3;
+  const seed = pl.lockPrediction(
+    draftFor("pred-seed", "Measured value exceeds 10 by the deadline", deadline),
+    "GENESIS", { now: new Date(Date.now() - 3600e3).toISOString() });
+  const rivalChain = [seed];
+  for (let i = 1; i <= 3; i++) {
+    rivalChain.push(pl.lockPrediction(
+      draftFor("pred-rival-" + i,
+        "Measured value exceeds " + (30 + i) + " by the deadline", deadline),
+      rivalChain[i - 1].hash,
+      { now: new Date(Date.now() - 1800e3 + i * 1000).toISOString() }));
+  }
+  const ui = setupUi([seed], null);
+  ui.fillLock("pred-mine", "Measured value exceeds 20 by the deadline", deadline);
+  /* First three attempts: rival lands between load and CAS write
+     (same read pattern as the exhaustion test), so nothing of ours
+     lands. Fourth attempt reaches setItem; a rival then merges
+     after it, conflicting the final attempt although ours landed. */
+  let reads = 0, injected = 0;
+  ui.storage.afterGet = (k) => {
+    if (k !== LEDGER_KEY) return;
+    reads++;
+    if (reads % 3 === 2 && injected < 3) {
+      injected++;
+      ui.map.set(LEDGER_KEY, JSON.stringify(rivalChain.slice(0, injected + 1)));
+    }
+  };
+  rivalAfterNextSet(ui.storage, LEDGER_KEY, (landedRaw) => {
+    const landed = JSON.parse(landedRaw);
+    const rival = pl.lockPrediction(
+      draftFor("pred-rival-4", "Measured value exceeds 40 by the deadline", deadline),
+      landed[landed.length - 1].hash, { now: new Date().toISOString() });
+    ui.map.set(LEDGER_KEY, JSON.stringify(landed.concat([rival])));
+  });
+  ui.els["pl-lock"].dispatch("click");
+  ui.storage.afterGet = null;
+  assert.deepStrictEqual(ui.records().map((r) => r.id),
+    ["pred-seed", "pred-rival-1", "pred-rival-2", "pred-rival-3",
+     "pred-mine", "pred-rival-4"]);
+  assert.strictEqual(pl.verifyLedger(ui.records()).ok, true);
+  assert.match(ui.output(), /Locked prediction pred-mine/);
+  assert.doesNotMatch(ui.output(), /NOT locked/);
+});
+
+test("resolutions rival merges after setItem: own resolution recognised, no false NOT saved", () => {
+  const deadline = Date.now() - 3600e3;
+  const lockMs = deadline - 48 * 3600e3;
+  const a = pl.lockPrediction(
+    draftFor("pred-a", "Measured value exceeds 10 by the deadline", deadline, lockMs - 3600e3),
+    "GENESIS", { now: new Date(lockMs).toISOString() });
+  const b = pl.lockPrediction(
+    draftFor("pred-b", "Measured value exceeds 20 by the deadline", deadline, lockMs - 3600e3),
+    a.hash, { now: new Date(lockMs + 1000).toISOString() });
+  const ui = setupUi([a, b], null);
+  ui.fillResolve("pred-a", "1");
+  rivalAfterNextSet(ui.storage, RES_KEY, (landedRaw) => {
+    const landed = JSON.parse(landedRaw);
+    landed["pred-b"] = { outcome: 0, executedCheck: true, recordHash: b.hash,
+      resolvedAt: new Date().toISOString(),
+      checkSource: "Official dataset first release" };
+    ui.map.set(RES_KEY, JSON.stringify(landed));
+  });
+  ui.els["pl-resolve"].dispatch("click");
+  const res = ui.resolutions();
+  assert.strictEqual(res["pred-a"].outcome, 1, "our resolution stands exactly once");
+  assert.strictEqual(res["pred-b"].outcome, 0, "rival resolution preserved");
+  assert.match(ui.output(), /Resolution recorded for pred-a/);
+  assert.doesNotMatch(ui.output(), /Not resolved/);
+  assert.strictEqual(pl.scoreResolved([a, b], res).n, 2);
+});
+
+test("prediction quarantine slots never overwrite: ledger and resolutions suffix on occupied slot", () => {
+  const deadline = Date.now() + 30 * 86400e3;
+  const seed = pl.lockPrediction(
+    draftFor("pred-seed", "Measured value exceeds 10 by the deadline", deadline),
+    "GENESIS", { now: new Date(Date.now() - 3600e3).toISOString() });
+  const ui = setupUi([seed], null);
+  ui.fillLock("pred-mine", "Measured value exceeds 20 by the deadline", deadline);
+  ui.map.set(LEDGER_KEY, "{corrupt-mine");
+  ui.map.set(LEDGER_KEY + ".corrupt", "{corrupt-old");
+  ui.els["pl-lock"].dispatch("click");
+  assert.strictEqual(ui.map.get(LEDGER_KEY + ".corrupt"), "{corrupt-old",
+    "previous ledger quarantine never overwritten");
+  assert.strictEqual(ui.map.get(LEDGER_KEY + ".corrupt.2"), "{corrupt-mine");
+  assert.strictEqual(ui.map.get(LEDGER_KEY), "{corrupt-mine",
+    "main ledger key untouched");
+  assert.match(ui.output(), /Not locked: prediction ledger corrupt/);
+  assert.match(ui.output(), /quarantined at apexvoidx-prediction-ledger-v1\.corrupt\.2/);
+
+  const ui2 = setupUi([seed], null);
+  ui2.fillResolve("pred-seed", "1");
+  ui2.map.set(RES_KEY, "{res-corrupt-mine");
+  ui2.map.set(RES_KEY + ".corrupt", "{res-corrupt-old");
+  ui2.els["pl-resolve"].dispatch("click");
+  assert.strictEqual(ui2.map.get(RES_KEY + ".corrupt"), "{res-corrupt-old",
+    "previous resolutions quarantine never overwritten");
+  assert.strictEqual(ui2.map.get(RES_KEY + ".corrupt.2"), "{res-corrupt-mine");
+  assert.strictEqual(ui2.map.get(RES_KEY), "{res-corrupt-mine");
+  assert.match(ui2.output(), /Not resolved: resolutions corrupt/);
+  assert.match(ui2.output(),
+    /quarantined at apexvoidx-prediction-resolutions-v1\.corrupt\.2/);
+});
+
+test("prediction quarantine rival overwrites slot after setItem: rival preserved, ours suffixed", () => {
+  const deadline = Date.now() + 30 * 86400e3;
+  const seed = pl.lockPrediction(
+    draftFor("pred-seed", "Measured value exceeds 10 by the deadline", deadline),
+    "GENESIS", { now: new Date(Date.now() - 3600e3).toISOString() });
+  const ui = setupUi([seed], null);
+  ui.fillLock("pred-mine", "Measured value exceeds 20 by the deadline", deadline);
+  ui.map.set(LEDGER_KEY, "{corrupt-mine");
+  rivalAfterNextSet(ui.storage, LEDGER_KEY + ".corrupt", () => {
+    ui.map.set(LEDGER_KEY + ".corrupt", "{corrupt-rival");
+  });
+  ui.els["pl-lock"].dispatch("click");
+  assert.strictEqual(ui.map.get(LEDGER_KEY + ".corrupt"), "{corrupt-rival");
+  assert.strictEqual(ui.map.get(LEDGER_KEY + ".corrupt.2"), "{corrupt-mine");
+  assert.match(ui.output(), /quarantined at apexvoidx-prediction-ledger-v1\.corrupt\.2/);
+});
+
+test("prediction import verifies existing chain: forged __proto__ hash record never erased", async () => {
+  const deadline = Date.now() + 30 * 86400e3;
+  const seed = pl.lockPrediction(
+    draftFor("pred-seed", "Measured value exceeds 10 by the deadline", deadline),
+    "GENESIS", { now: new Date(Date.now() - 3600e3).toISOString() });
+  const forged = Object.assign({}, seed, { id: "pred-forged", hash: "__proto__" });
+  const ui = setupUi([forged], null);
+  ui.els["pl-import"].files = [{
+    text: async () => JSON.stringify({ records: [seed] }) }];
+  ui.els["pl-import"].dispatch("change");
+  await new Promise((r) => setImmediate(r));
+  assert.match(ui.output(), /Import refused: existing ledger fails verification/);
+  assert.match(ui.output(), /nothing was overwritten/);
+  assert.deepStrictEqual(ui.records().map((r) => r.id), ["pred-forged"],
+    "existing record not erased by the import");
+  assert.strictEqual(ui.records()[0].hash, "__proto__");
+  assert.match(PL_UI, /importedHashes = Object\.create\(null\)/,
+    "erase-check hash set is null-prototype");
+});
+
+test("prediction import rival merges after setItem: own import recognised, rival record stands", async () => {
+  const deadline = Date.now() + 30 * 86400e3;
+  const seed = pl.lockPrediction(
+    draftFor("pred-seed", "Measured value exceeds 10 by the deadline", deadline),
+    "GENESIS", { now: new Date(Date.now() - 3600e3).toISOString() });
+  const imported = pl.lockPrediction(
+    draftFor("pred-imported", "Measured value exceeds 20 by the deadline", deadline),
+    seed.hash, { now: new Date(Date.now() - 1800e3).toISOString() });
+  const ui = setupUi([seed], null);
+  ui.els["pl-import"].files = [{
+    text: async () => JSON.stringify({ records: [seed, imported] }) }];
+  rivalAfterNextSet(ui.storage, LEDGER_KEY, (landedRaw) => {
+    const landed = JSON.parse(landedRaw);
+    const rival = pl.lockPrediction(
+      draftFor("pred-rival", "Measured value exceeds 30 by the deadline", deadline),
+      landed[landed.length - 1].hash, { now: new Date().toISOString() });
+    ui.map.set(LEDGER_KEY, JSON.stringify(landed.concat([rival])));
+  });
+  ui.els["pl-import"].dispatch("change");
+  await new Promise((r) => setImmediate(r));
+  assert.deepStrictEqual(ui.records().map((r) => r.id),
+    ["pred-seed", "pred-imported", "pred-rival"],
+    "import landed exactly once, rival preserved");
+  assert.strictEqual(pl.verifyLedger(ui.records()).ok, true);
+  assert.match(ui.output(), /Imported and verified 2 locked record/);
+  assert.doesNotMatch(ui.output(), /Import refused/);
 });

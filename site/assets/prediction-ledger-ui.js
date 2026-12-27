@@ -16,20 +16,75 @@
      lock, resolution for a different prediction, import that still
      contains the full chain) and refusing explicitly where it is
      not (same prediction already resolved/locked, import that would
-     now erase a rival record). Exhaustion is reported as NOT
-     locked/resolved/imported with nothing overwritten. Honest
-     limit: localStorage has no true atomic CAS (see atomic-store.js
-     header for the remaining check-then-write race window). */
+     now erase a rival record). A rival merging after our setItem
+     but before the CAS read-back also surfaces as a conflict even
+     though our write landed; each retry loop therefore checks for
+     its own landed record/resolution/import before refusing as a
+     duplicate or declaring exhaustion, so it never falsely reports
+     NOT locked/resolved/imported for a write that is in the store.
+     Exhaustion (own-landed ruled out) is reported as NOT
+     locked/resolved/imported with nothing overwritten. Corrupt
+     ledger/resolutions bytes are quarantined into a CAS-claimed
+     ".corrupt" slot (".corrupt.2", ... when a slot already holds
+     different bytes) — a previous quarantine is never overwritten.
+     Honest limit: localStorage has no true atomic CAS (see
+     atomic-store.js header for the remaining check-then-write race
+     window). */
   var MAX_CONFLICT_RETRIES = 3;
   var CONFLICT_NOTE = " Note: another tab wrote first; reloaded and " +
     "merged after it — no record or resolution was overwritten.";
+  /* Claim a quarantine slot without ever overwriting different
+     bytes already there: CAS when atomic-store is present,
+     otherwise re-read immediately before writing and treat a
+     read-back showing a rival's bytes as a lost slot claim (move
+     to the next suffix, rival preserved). Returns the slot key,
+     or throws when no slot could be claimed. */
+  function quarantine(key, raw) {
+    for (var n = 1; n <= 100; n++) {
+      var qk = key + ".corrupt" + (n === 1 ? "" : "." + n);
+      var existing;
+      try { existing = localStorage.getItem(qk); }
+      catch (e) { continue; /* unreadable slot: never overwrite unknown bytes */ }
+      if (existing === raw) return qk;
+      if (existing != null && existing !== "") continue;
+      var atomic = window.ApexAtomicStore;
+      if (atomic && typeof atomic.compareAndSwap === "function") {
+        var result = atomic.compareAndSwap(localStorage,
+          { key: qk, expected: existing == null ? null : "", value: raw });
+        if (result.ok) return qk;
+        if (result.conflict) {
+          if (result.actualValue === raw) return qk;
+          continue;
+        }
+        throw new Error("quarantine write failed for " + qk + " (" +
+          result.reason + "): " + (result.error || "unknown storage error"));
+      }
+      var current;
+      try { current = localStorage.getItem(qk); } catch (e) { continue; }
+      if (current === raw) return qk;
+      if (current != null && current !== "") continue;
+      localStorage.setItem(qk, raw);
+      var back = localStorage.getItem(qk);
+      if (back === raw) return qk;
+      if (back != null && back !== "") continue;
+      throw new Error("quarantine read-back mismatch for " + qk);
+    }
+    throw new Error("no free quarantine key for " + key);
+  }
+  function corruptError(label, key, raw) {
+    var qk = null, qError = null;
+    try { qk = quarantine(key, raw); } catch (e) { qError = e.message; }
+    return new Error(label + " corrupt — " +
+      (qk ? "quarantined at " + qk
+          : "quarantine failed (" + qError + ")") +
+      ", refusing silent overwrite");
+  }
   function loadWithRaw() {
     var raw = localStorage.getItem(KEY); if (!raw) return { records: [], raw: raw == null ? null : String(raw) };
     try { var parsed = JSON.parse(raw);
       if (!Array.isArray(parsed)) throw new Error("not array");
       return { records: parsed, raw: String(raw) }; }
-    catch (e) { try{localStorage.setItem(KEY+".corrupt",raw);}catch(_){}
-      throw new Error("prediction ledger corrupt — quarantined, refusing silent overwrite"); }
+    catch (e) { throw corruptError("prediction ledger", KEY, String(raw)); }
   }
   function load() { return loadWithRaw().records; }
   function loadResolutionsWithRaw() {
@@ -38,8 +93,7 @@
     try { var p = JSON.parse(raw);
       if (!p || typeof p !== "object" || Array.isArray(p)) throw new Error("not object");
       return { resolutions: p, raw: String(raw) }; }
-    catch (e) { try{localStorage.setItem(RES_KEY+".corrupt",raw);}catch(_){}
-      throw new Error("resolutions corrupt — quarantined, refusing silent overwrite"); }
+    catch (e) { throw corruptError("resolutions", RES_KEY, String(raw)); }
   }
   function loadResolutions() { return loadResolutionsWithRaw().resolutions; }
   /* Returns {ok:true} or {conflict:true, reason}; storage failures
@@ -63,9 +117,24 @@
     if (current !== expectedRaw) return { conflict: true, reason: "stale-expected" };
     localStorage.setItem(key, raw);
     if (localStorage.getItem(key) !== raw)
-      throw new Error(label + " save read-back mismatch (a concurrent tab " +
-        "write may have landed); reload before retrying");
+      /* Rival landed after our setItem, before the read-back: a
+         conflict for the retry loop (own-landed check, then merge),
+         not a plain failure — our write may be in the store under
+         the rival's merged entries. */
+      return { conflict: true, reason: "concurrent-change" };
     return { ok: true };
+  }
+  /* Plain-JSON deep equality (key order irrelevant), for recognising
+     our own landed resolution after a rival merge re-serialised it. */
+  function sameJson(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+    if (Array.isArray(a) !== Array.isArray(b)) return false;
+    var ka = Object.keys(a).sort(), kb = Object.keys(b).sort();
+    if (ka.length !== kb.length) return false;
+    for (var i = 0; i < ka.length; i++)
+      if (ka[i] !== kb[i] || !sameJson(a[ka[i]], b[kb[i]])) return false;
+    return true;
   }
   function conflictExhausted(what, attempts) {
     return new Error("another tab kept writing (concurrent-write conflict " +
@@ -118,12 +187,26 @@
       /* CAS + bounded retry-merge: on conflict, reload and lock onto
          the rival tab's chain head (fresh prevHash/lockedAt); a rival
          lock of the same id/proposition surfaces as an explicit
-         duplicate refusal on the retry, never an overwrite. */
+         duplicate refusal on the retry, never an overwrite. But a
+         rival merging after our setItem conflicts although our
+         record landed — recognise our own attempted hash in the
+         verified chain first, or the retry would falsely refuse
+         our own lock as another tab's duplicate. */
+      var attemptedLock = null;
+      function renderLocked(locked) {
+        render("Locked prediction " + locked.id + " at " + locked.lockedAt +
+          ". Original probability is immutable." + CONFLICT_NOTE);
+      }
       for (var attempt = 0; ; attempt++) {
         var loaded = loadWithRaw();
         var records = loaded.records;
         var verification = window.ApexPredictionLedger.verifyLedger(records);
         if (!verification.ok) throw new Error("existing ledger fails verification; refusing to append");
+        if (attemptedLock && records.some(function (r) {
+              return r.hash === attemptedLock.hash; })) {
+          renderLocked(attemptedLock);
+          return;
+        }
         var proposition = value("pl-proposition");
         var duplicate = records.some(function (r) {
           return String(r.proposition).trim().toLowerCase() === proposition.toLowerCase();
@@ -164,6 +247,7 @@
           throw e;
         }
         records.push(locked);
+        attemptedLock = locked;
         var saved = casSave(KEY, loaded.raw, JSON.stringify(records), "ledger");
         if (saved.ok) {
           render("Locked prediction " + locked.id + " at " + locked.lockedAt +
@@ -171,8 +255,22 @@
             (attempt > 0 ? CONFLICT_NOTE : ""));
           return;
         }
-        if (attempt >= MAX_CONFLICT_RETRIES)
+        if (attempt >= MAX_CONFLICT_RETRIES) {
+          /* Final attempt conflicted: our record may still have
+             landed under a rival merge after setItem. Verify the
+             fresh chain before reporting NOT locked. */
+          var finalRecords = load();
+          var finalVerification =
+            window.ApexPredictionLedger.verifyLedger(finalRecords);
+          if (!finalVerification.ok)
+            throw new Error("existing ledger fails verification; refusing to append");
+          if (finalRecords.some(function (r) {
+                return r.hash === attemptedLock.hash; })) {
+            renderLocked(attemptedLock);
+            return;
+          }
           throw conflictExhausted("this prediction was NOT locked", attempt + 1);
+        }
       }
     } catch (e) { out.textContent = "Not locked: " + e.message; }
   });
@@ -195,26 +293,67 @@
       var records = Array.isArray(parsed) ? parsed : parsed.records;
       var v = window.ApexPredictionLedger.verifyLedger(records || []);
       if (!v.ok) throw new Error("import refused, ledger verification failed: " + v.errors.join("; "));
-      /* CAS + bounded retry: the full-chain check is re-run against
-         the fresh ledger on every attempt, so a record another tab
-         locked mid-import makes the import refuse explicitly rather
-         than erase it. */
-      var importedHashes = {}; (records || []).forEach(function (r) { importedHashes[r.hash] = 1; });
+      /* CAS + bounded retry: the existing chain is verified and the
+         full-chain erase check is re-run against the fresh ledger
+         on every attempt, so a record another tab locked mid-import
+         makes the import refuse explicitly rather than erase it,
+         and an existing chain that fails verification (e.g. a
+         forged "__proto__" hash) is never silently overwritten.
+         The hash set is null-prototype: a plain {} would answer
+         truthy for "__proto__"/"constructor" hashes that were never
+         imported, bypassing the erase check. Own-landed: a rival
+         merging after our setItem conflicts although the import
+         landed; if every imported record is in the verified fresh
+         chain, the import succeeded and the rival record stands. */
+      var importedHashes = Object.create(null);
+      (records || []).forEach(function (r) { importedHashes[r.hash] = 1; });
+      var attemptedImport = false;
+      function ownImportLanded(existing) {
+        if (!attemptedImport) return false;
+        var present = Object.create(null);
+        existing.forEach(function (r) { present[r.hash] = 1; });
+        return (records || []).every(function (r) { return !!present[r.hash]; });
+      }
       for (var attempt = 0; ; attempt++) {
         var loaded = loadWithRaw();
+        var existingVerification =
+          window.ApexPredictionLedger.verifyLedger(loaded.records);
+        if (!existingVerification.ok) throw new Error(
+          "existing ledger fails verification (" +
+          existingVerification.errors.join("; ") +
+          "); refusing to import over it, nothing was overwritten");
+        if (ownImportLanded(loaded.records)) {
+          render("Imported and verified " + records.length +
+            " locked record(s)." + CONFLICT_NOTE);
+          return;
+        }
         var missing = loaded.records.filter(function (r) { return !importedHashes[r.hash]; });
         if (missing.length) throw new Error("it would erase " + missing.length +
           " existing locked record(s)" +
           (attempt > 0 ? " (including record(s) another tab locked during the import)" : "") +
           "; imports must contain the full existing chain; nothing was overwritten");
+        attemptedImport = true;
         var saved = casSave(KEY, loaded.raw, JSON.stringify(records), "ledger");
         if (saved.ok) {
           render("Imported and verified " + records.length + " locked record(s)." +
             (attempt > 0 ? CONFLICT_NOTE : ""));
           return;
         }
-        if (attempt >= MAX_CONFLICT_RETRIES)
+        if (attempt >= MAX_CONFLICT_RETRIES) {
+          var finalRecords = load();
+          var finalVerification =
+            window.ApexPredictionLedger.verifyLedger(finalRecords);
+          if (!finalVerification.ok) throw new Error(
+            "existing ledger fails verification (" +
+            finalVerification.errors.join("; ") +
+            "); refusing to import over it, nothing was overwritten");
+          if (ownImportLanded(finalRecords)) {
+            render("Imported and verified " + records.length +
+              " locked record(s)." + CONFLICT_NOTE);
+            return;
+          }
           throw conflictExhausted("this import was NOT applied", attempt + 1);
+        }
       }
     }).catch(function (e) { out.textContent = "Import refused: " + e.message; });
   });
@@ -252,8 +391,24 @@
          tab's resolution for a different prediction is merged under
          ours; a rival resolution for THIS prediction surfaces on the
          retry as an explicit already-recorded refusal and is never
-         overwritten. The ledger itself is only read here (the
-         resolution is bound to the locked record hash). */
+         overwritten. But a rival merging a different resolution
+         after our setItem conflicts although ours landed — recognise
+         our own attempted resolution (exact JSON equality) before
+         the already-recorded refusal, or the retry would falsely
+         report ours NOT saved. The ledger itself is only read here
+         (the resolution is bound to the locked record hash). */
+      var attemptedResolution = null;
+      function renderResolved(id, outcomeRaw, resolution, records, resolutions) {
+        var check = window.ApexPredictionLedger.scoreResolved(records, resolutions);
+        if (outcomeRaw === "void" || outcomeRaw === "tie")
+          render((outcomeRaw === "void" ? "Void" : "Tie") + " resolution recorded for " + id +
+            " (unscored; excluded from Brier N and gate N). Locked rule cited: \"" +
+            resolution.ruleCitation + "\". Locked record unchanged; scored N=" + check.n +
+            " · voided=" + check.voidCount + " · tied=" + check.tieCount + "." + CONFLICT_NOTE);
+        else
+          render("Resolution recorded for " + id + " (outcome " + outcomeRaw +
+            "). Locked record unchanged; scored N=" + check.n + "." + CONFLICT_NOTE);
+      }
       for (var attempt = 0; ; attempt++) {
         var records = load();
         var id = value("pl-resolve-id");
@@ -267,6 +422,12 @@
           throw new Error("executed-check confirmation required; unchecked = unresolved");
         var loadedRes = loadResolutionsWithRaw();
         var resolutions = loadedRes.resolutions;
+        if (attemptedResolution &&
+            sameJson(resolutions[id], attemptedResolution)) {
+          renderResolved(id, outcomeRaw, attemptedResolution,
+            records, resolutions);
+          return;
+        }
         if (Object.prototype.hasOwnProperty.call(resolutions, id))
           throw new Error((attempt > 0
             ? "another tab recorded a resolution for " + id + " first; yours " +
@@ -301,6 +462,9 @@
           return String(u).split(" ")[0] === id; });
         if (bad.length) throw new Error("resolution refused: " + bad.join("; ") +
           ". Nothing was saved; " + id + " stays unresolved.");
+        /* Normalised copy: undefined fields drop out, exactly as
+           stored, so sameJson recognises it after a rival merge. */
+        attemptedResolution = JSON.parse(JSON.stringify(resolution));
         var saved = casSave(RES_KEY, loadedRes.raw,
           JSON.stringify(resolutions), "resolutions");
         if (saved.ok) {
@@ -315,8 +479,18 @@
               "). Locked record unchanged; scored N=" + check.n + "." + note);
           return;
         }
-        if (attempt >= MAX_CONFLICT_RETRIES)
+        if (attempt >= MAX_CONFLICT_RETRIES) {
+          /* Final attempt conflicted: our resolution may still have
+             landed under a rival merge after setItem. Verify before
+             reporting NOT recorded. */
+          var finalResolutions = loadResolutions();
+          if (sameJson(finalResolutions[id], attemptedResolution)) {
+            renderResolved(id, outcomeRaw, attemptedResolution,
+              load(), finalResolutions);
+            return;
+          }
           throw conflictExhausted("this resolution was NOT recorded", attempt + 1);
+        }
       }
     } catch (e) { out.textContent = "Not resolved: " + e.message; }
   });
