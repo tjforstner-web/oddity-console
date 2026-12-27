@@ -44,6 +44,12 @@
       message || "Prediction ledger (local only; nothing is published).",
       "Locked records: " + records.length + " · verification: " + (v.ok ? "PASS" : "FAIL — " + v.errors.join("; ")),
       "Resolved scored: " + score.n + " · Brier: " + (score.engine ? score.engine.brier : "not yet available (N=0 is disclosed, never filled in)"),
+      "Voided (unscored): " + (score.voidCount || 0) +
+        ((score.voided && score.voided.length) ? " (" + score.voided.map(function (v) { return v.id; }).join(", ") + ")" : "") +
+        " · Tied (unscored): " + (score.tieCount || 0) +
+        ((score.tied && score.tied.length) ? " (" + score.tied.map(function (v) { return v.id; }).join(", ") + ")" : "") +
+        (score.voidTieShare != null ? " · void/tie share of accounted: " + score.voidTieShare : "") +
+        " — void/tie are excluded from Brier N and gate N; they never inflate scored N.",
       "Unresolved: " + (score.unresolved.length ? score.unresolved.join(", ") : "none"),
       resError ? "Resolutions unavailable: " + resError : "Resolutions are self-attested by the operator and bound to the locked record hash; they are not independent verification.",
       "Rating is not computed or awarded here. Frozen grader unchanged.",
@@ -132,6 +138,33 @@
       save(records); render("Imported and verified " + records.length + " locked record(s).");
     }).catch(function (e) { out.textContent = "Import refused: " + e.message; });
   });
+  /* Void/tie (A2): the citation is never typed or trusted from the
+     form — it is auto-filled verbatim from the locked record's
+     voidRule/tieRule, and scoring re-checks that the locked rule
+     itself authorizes an unscored void/tie. A post-hoc void/tie is
+     refused before anything is saved, so the prediction stays
+     unresolved (and blocks gates while due), never silently dropped
+     or counted toward Brier/gate N. */
+  function lockedRule(target, kind) {
+    return kind === "void" ? target.voidRule : target.tieRule;
+  }
+  function refreshRuleCitation() {
+    var el = document.getElementById("pl-resolve-rule-citation");
+    if (!el) return;
+    var outcomeRaw = value("pl-resolve-outcome");
+    if (outcomeRaw !== "void" && outcomeRaw !== "tie") { el.value = ""; return; }
+    var target = null;
+    try {
+      var id = value("pl-resolve-id");
+      target = load().filter(function (r) { return r.id === id; })[0] || null;
+    } catch (e) { target = null; }
+    el.value = target ? String(lockedRule(target, outcomeRaw) || "") : "";
+  }
+  ["pl-resolve-id", "pl-resolve-outcome"].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) { el.addEventListener("change", refreshRuleCitation);
+      el.addEventListener("input", refreshRuleCitation); }
+  });
   var resolveBtn = document.getElementById("pl-resolve");
   if (resolveBtn) resolveBtn.addEventListener("click", function () {
     try {
@@ -140,25 +173,51 @@
       var target = records.filter(function (r) { return r.id === id; })[0];
       if (!target) throw new Error("no locked prediction with that ID");
       var outcomeRaw = value("pl-resolve-outcome");
-      if (outcomeRaw !== "0" && outcomeRaw !== "1")
-        throw new Error("select outcome True (1) or False (0)");
+      if (outcomeRaw !== "0" && outcomeRaw !== "1" &&
+          outcomeRaw !== "void" && outcomeRaw !== "tie")
+        throw new Error("select outcome True (1), False (0), Void or Tie");
       if (!document.getElementById("pl-resolve-executed").checked)
         throw new Error("executed-check confirmation required; unchecked = unresolved");
       var resolutions = loadResolutions();
       if (Object.prototype.hasOwnProperty.call(resolutions, id))
         throw new Error("resolution already recorded for " + id + " (append-only; never overwritten)");
-      resolutions[id] = { outcome: Number(outcomeRaw), executedCheck: true,
+      var resolution = { outcome: outcomeRaw, executedCheck: true,
         recordHash: target.hash, claimId: target.claimId || null,
         resolvedAt: new Date().toISOString(),
         checkSource: value("pl-resolve-source"),
         earlyResolutionEvidence: value("pl-resolve-early") || undefined };
+      if (outcomeRaw === "0" || outcomeRaw === "1") {
+        resolution.outcome = Number(outcomeRaw);
+      } else {
+        refreshRuleCitation();
+        var rule = String(lockedRule(target, outcomeRaw) || "");
+        if (!window.ApexPredictionLedger.ruleAuthorizes(outcomeRaw, rule))
+          throw new Error("post-hoc " + outcomeRaw + " refused: locked " +
+            outcomeRaw + "Rule does not authorize a " + outcomeRaw +
+            " resolution (\"" + rule + "\"). Nothing was saved; " + id +
+            " stays unresolved and unscored — resolve it 0/1 under its locked rules.");
+        var condition = value("pl-resolve-condition");
+        if (condition.length < 20)
+          throw new Error(outcomeRaw + " resolution requires rule-condition evidence " +
+            "(state how the pre-registered condition occurred, at least 20 characters)");
+        resolution.ruleCitation = rule;
+        resolution.ruleConditionEvidence = condition;
+      }
+      resolutions[id] = resolution;
       var check = window.ApexPredictionLedger.scoreResolved(records, resolutions);
       var bad = check.unresolved.filter(function (u) {
         return String(u).split(" ")[0] === id; });
-      if (bad.length) throw new Error("resolution refused: " + bad.join("; "));
+      if (bad.length) throw new Error("resolution refused: " + bad.join("; ") +
+        ". Nothing was saved; " + id + " stays unresolved.");
       saveResolutions(resolutions);
-      render("Resolution recorded for " + id + " (outcome " + outcomeRaw +
-        "). Locked record unchanged; scored N=" + check.n + ".");
+      if (outcomeRaw === "void" || outcomeRaw === "tie")
+        render((outcomeRaw === "void" ? "Void" : "Tie") + " resolution recorded for " + id +
+          " (unscored; excluded from Brier N and gate N). Locked rule cited: \"" +
+          resolution.ruleCitation + "\". Locked record unchanged; scored N=" + check.n +
+          " · voided=" + check.voidCount + " · tied=" + check.tieCount + ".");
+      else
+        render("Resolution recorded for " + id + " (outcome " + outcomeRaw +
+          "). Locked record unchanged; scored N=" + check.n + ".");
     } catch (e) { out.textContent = "Not resolved: " + e.message; }
   });
   render();

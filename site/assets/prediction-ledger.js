@@ -104,29 +104,97 @@
   function normRule(s){return String(s==null?"":s).trim().replace(/\s+/g," ");}
   /* Does the LOCKED rule text itself authorize an unscored void/tie?
      Fail-closed text check, not natural-language proof: negated,
-     deterministic ("tie=false", "void counts as false") or silent rules
-     refuse, so a post-hoc void/tie cannot borrow a rule that never
-     granted one. Ambiguous phrasing refuses; write rules plainly
-     ("void only if ...", "a tie is void/unscored") at lock time. */
+     forbidding, deterministic ("tie=false", "void counts as false")
+     or silent rules refuse, so a post-hoc void/tie cannot borrow a
+     rule that never granted one. Refusal is clause-scoped (';' / '.'
+     separate clauses) and unbounded within a clause: a prohibition
+     word anywhere in a void/tie/unscored clause refuses ("void is
+     absolutely ... forbidden"), as does negation governing the
+     void/tie/marker itself, before it ("never be treated as void",
+     "ties are not void and not unscored") or in the predicate after
+     it, up to any conditional ("void must never be used ...",
+     "a void never happens"). Negation inside the condition does not
+     refuse ("void only if bulletin not published", "if not
+     rescheduled, void"), and authorizing negations ("not scored",
+     "no score", "neither true nor false") are scrubbed to the
+     unscored marker before scanning. A partial prohibition in any
+     clause refuses the whole rule. Ambiguous phrasing refuses; write
+     rules plainly ("void only if ...", "a tie is void/unscored")
+     at lock time. */
   function ruleAuthorizes(kind,rule){
-    var t=normRule(rule).toLowerCase();
-    if(kind==="void"){
-      if(!/\bvoid\b/.test(t))return false;
-      if(/\b(no|never|not|none)\b[^.;]{0,40}\bvoid/.test(t))return false;
-      if(/\bvoid\s*[:=]\s*(none|no|never)\b/.test(t))return false;
-      if(/\bvoid\b\s+(is\s+)?(not|never)\s+(permitted|allowed|available|an option)\b/.test(t))return false;
-      if(/\bvoid\b[^.;]{0,20}\b(prohibited|disallowed|forbidden)\b/.test(t))return false;
-      if(/\bvoid\b[^.;]{0,40}\b(counts? as|resolves? (to|as)|scored as)\s+(true|false|0|1|yes|no)\b/.test(t))return false;
-      return true;
+    if(kind!=="void"&&kind!=="tie")return false;
+    var t=normRule(rule).toLowerCase().replace(/[‘’]/g,"'")
+      .replace(/\bcan'?t\b/g,"can not").replace(/\bcannot\b/g,"can not")
+      .replace(/\bwon'?t\b/g,"will not").replace(/n't\b/g," not")
+      /* Authorizing / non-governing negations -> unscored marker, so
+         the negation scans below see only forbidding negation. */
+      .replace(/\bneither true nor false\b/g,"unscored")
+      .replace(/\b(?:not|never)\s+(?:scored|counted|treated|resolved|classified)\s+as\s+(?:true|false|0|1|yes|no)\b/g,"unscored")
+      .replace(/\b(?:not|never)\s+counts?\s+as\s+(?:true|false|0|1|yes|no)\b/g,"unscored")
+      .replace(/\b(?:no|not|never)\s+(?:scored|counted)\b/g,"unscored")
+      .replace(/\bno score\b/g,"unscored")
+      .replace(/\bnot\s+(?:true|false)\b/g,"unscored")
+      .replace(/\bnot only\b/g,"only")
+      .replace(/\bno (?:later|earlier|more|less) than\b/g,"by");
+    var VOID="void(?:s|ed|ing)?",TIE="tie[ds]?",
+      MARKER="(?:void(?:s|ed|ing)?|unscored|excluded)";
+    if(kind==="void"&&!new RegExp("\\b"+VOID+"\\b").test(t))return false;
+    if(kind==="tie"&&(!new RegExp("\\b"+TIE+"\\b").test(t)||
+      !/\b(?:void|unscored|excluded|push)\b/.test(t)))return false;
+    /* Unbounded within the clause: distance from the subject is
+       irrelevant, only the clause boundary scopes it. */
+    var PROHIB=/\b(?:prohibited|prohibition|forbidden|forbids?|forbidding|disallowed|banned|barred|impermissible|inadmissible|unavailable|be avoided|out of the question|off the table)\b/;
+    var UNDER_NO=/\b(?:under no circumstances|in no (?:case|circumstances)|on no account|at no (?:time|point)|never under any circumstances)\b/;
+    /* Words allowed between a negation and the subject it governs:
+       auxiliaries/adverbs and "be treated/used/... as" glue. A
+       content word in between ("not published, void") means the
+       negation governs that condition, not the void/tie/marker. */
+    var GLUE="(?:is|are|was|were|be|been|being|a|an|the|ever|absolutely|strictly|simply|just|really|treated|used|classified|resolved|scored|counted|regarded|considered|as|to|under|in|any|circumstances|case|way|form|manner)";
+    function clauseForbids(clause,subject){
+      var re=new RegExp("\\b"+subject+"\\b","g");
+      if(!re.test(clause))return false;
+      if(PROHIB.test(clause)||UNDER_NO.test(clause))return true;
+      if(new RegExp("\\b(?:no|never|not|none|neither|nor)\\s+(?:"+GLUE+"\\s+){0,6}"+subject+"\\b").test(clause))
+        return true;
+      /* Negation (or impossibility) in the predicate after the
+         subject. Conditional sub-clauses are exempt (their negation
+         governs the condition: "void only if bulletin not
+         published", "..., and not rescheduled"), but a later
+         non-conditional predicate is not ("void, if cancelled,
+         must never be used"). */
+      var m;re.lastIndex=0;
+      while((m=re.exec(clause))!==null){
+        var rest=clause.slice(m.index+m[0].length),inCond=false;
+        var parts=rest.split(",");
+        for(var p=0;p<parts.length;p++){
+          var part=parts[p];
+          if(/^\s*(?:if|when|unless|provided that|in the event)\b/.test(part)){inCond=true;continue;}
+          var cut=part.search(/\b(?:if|when|unless|provided that|in the event)\b/);
+          if(cut>=0){part=part.slice(0,cut);inCond=true;}
+          else if(inCond&&/^\s*(?:and|or)\b/.test(part))continue;
+          if(/\b(?:never|not|no|none|impossible)\b/.test(part))return true;
+        }
+      }
+      return false;
     }
-    if(kind==="tie"){
-      if(!/\btie[ds]?\b/.test(t))return false;
-      if(/\bno tie\b/.test(t))return false;
-      if(/\btie\b[^.;]{0,30}\b(impossible|not possible|cannot occur)\b/.test(t))return false;
-      if(/\btie[ds]?\b[^.;]{0,40}(=|:|counts? as|resolves? (to|as)|scored as|is)\s*(true|false|0|1|yes|no)\b/.test(t))return false;
-      return /\b(void|unscored|excluded|not scored|no score|push|neither true nor false)\b/.test(t);
-    }
-    return false;
+    var subjects=kind==="void"?[VOID,MARKER]:[TIE,MARKER];
+    var clauses=t.split(/[.;\n]+/);
+    for(var i=0;i<clauses.length;i++)
+      for(var j=0;j<subjects.length;j++)
+        if(clauseForbids(clauses[i],subjects[j]))return false;
+    /* Deterministic scoring of the void/tie itself ("void counts as
+       false", "tie=false"), clause-scoped, unbounded up to any
+       conditional: a deterministic phrase inside the condition
+       ("a tie is void if the threshold counts as false") is not
+       deterministic scoring of the tie. */
+    var subject=kind==="void"?VOID:TIE;
+    if(new RegExp("\\b"+subject+"\\b(?:(?!\\b(?:if|when|unless)\\b)[^.;])*?\\b(?:counts?|resolves?|scored|treated)\\s+(?:as\\s+|to\\s+)?(?:true|false|0|1|yes|no)\\b").test(t))
+      return false;
+    if(new RegExp("\\b"+subject+"\\s*[:=]\\s*(?:true|false|0|1|yes|no|none|never|not)\\b").test(t))
+      return false;
+    if(new RegExp("\\b"+subject+"\\b(?:\\s+(?!(?:if|when|unless)\\b)\\w+){0,3}?\\s+(?:is|are)\\s+(?:true|false|0|1|yes|no)\\b").test(t))
+      return false;
+    return true;
   }
   /* resolutions: {id: {outcome:0|1|"void"|"tie"|null,
        resolutionType?:"binary"|"void"|"tie", excluded?:bool,

@@ -338,10 +338,12 @@
 <button type="button" class="button button-secondary" id="pl-export">Export ledger JSON</button>
 <label class="button button-secondary" for="pl-import">Import ledger JSON</label><input id="pl-import" type="file" accept="application/json" hidden></p>
 <h3>Resolve a locked prediction (executed check only)</h3>
-<p class="field-help">Resolutions are append-only and stored separately; the locked record and its original probability never change. No executed check = unresolved, never scored. Pre-deadline resolution requires early-resolution evidence.</p>
+<p class="field-help">Resolutions are append-only and stored separately; the locked record and its original probability never change. No executed check = unresolved, never scored. Pre-deadline resolution requires early-resolution evidence. Void/Tie count only under the locked pre-registered rule, are unscored, and never count toward Brier or gate N; a post-hoc void/tie is refused and stays unresolved.</p>
 <div class="pl-grid">
 <label>Prediction ID to resolve <input id="pl-resolve-id" type="text" maxlength="80" placeholder="pred-2027-example"></label>
-<label>Outcome <select id="pl-resolve-outcome"><option value="">Select outcome</option><option value="1">True (1)</option><option value="0">False (0)</option></select></label>
+<label>Outcome <select id="pl-resolve-outcome"><option value="">Select outcome</option><option value="1">True (1)</option><option value="0">False (0)</option><option value="void">Void (unscored, locked rule only)</option><option value="tie">Tie (unscored, locked rule only)</option></select></label>
+<label>Locked rule citation (auto-filled for void/tie) <input id="pl-resolve-rule-citation" type="text" maxlength="300" readonly placeholder="Select Void or Tie — filled from the locked record, never typed"></label>
+<label>Rule-condition evidence (void/tie only) <input id="pl-resolve-condition" type="text" maxlength="500" placeholder="How the pre-registered void/tie condition occurred"></label>
 <label>Check source <input id="pl-resolve-source" type="text" maxlength="300" placeholder="Official source actually checked"></label>
 <label>Early-resolution evidence (only if before deadline) <input id="pl-resolve-early" type="text" maxlength="500" placeholder="Why this is already settled before deadline"></label>
 <label><input id="pl-resolve-executed" type="checkbox"> I executed this resolution check against the source of truth</label>
