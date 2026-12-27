@@ -283,3 +283,17 @@ test("A11 fail-closed: secret in quarantine bytes and read-error slot refuse bac
   assert.throws(() => S.exportBackupFile(c.stores, { now: NOW }),
     /read-error placeholder/);
 });
+
+test("A11 auditor fix: PEM and unicode-escaped secrets in quarantine refuse backup", () => {
+  const pem = fakeStorage({ [KEY + ".corrupt.8"]:
+    "-----BEGIN RSA PRIVATE KEY-----\nMIIabc\n-----END RSA PRIVATE KEY-----" });
+  assert.throws(() => S.exportBackupFile(A.collectStores(pem).stores, { now: NOW }),
+    /secret-like/);
+  const esc = fakeStorage({ [KEY + ".corrupt.9"]:
+    '{"api\\u005fkey":"abc123"}' });
+  assert.throws(() => S.exportBackupFile(A.collectStores(esc).stores, { now: NOW }),
+    /secret-like/);
+  const esc2 = fakeStorage({ [KEY + ".corrupt.10"]: "token\\u003a abc123" });
+  assert.throws(() => S.exportBackupFile(A.collectStores(esc2).stores, { now: NOW }),
+    /secret-like/);
+});

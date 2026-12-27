@@ -16,7 +16,7 @@
   /* Secret-like content inside string values (incl. __corruptRaw bytes):
      a secret label with an assigned value, or a named secret phrase.
      Bare prose mentions ("token launch", "seed funding") do not match. */
-  var SECRET_STRING = /(\b(?:api[\s_-]?key|private[\s_-]?key|password|passwd|passphrase|secret|token|seed|mnemonic|cookie|session|credentials?|authorization)\b\s*["']?\s*[:=]|\b(?:seed|mnemonic)\s+phrase\b|\b(?:mnemonic|seed|passphrase|password)\s+is\s+\S|\b(?:token|secret|credentials?|cookie|session)\s+is\s+(?:["'][^"']+["']|\S*\d\S*)|\b(?:access|refresh|auth|bearer|session)\s+token\b|\bsession\s+cookie\b|\bclient\s+secret\b|\bbearer\s+[A-Za-z0-9._-]{8,}|\bsk-[A-Za-z0-9]{16,})/i;
+  var SECRET_STRING = /(\b(?:api[\s_-]?key|private[\s_-]?key|password|passwd|passphrase|secret|token|seed|mnemonic|cookie|session|credentials?|authorization)\b\s*["']?\s*[:=]|\b(?:seed|mnemonic)\s+phrase\b|\b(?:mnemonic|seed|passphrase|password)\s+is\s+\S|\b(?:token|secret|credentials?|cookie|session)\s+is\s+(?:["'][^"']+["']|\S*\d\S*)|\b(?:access|refresh|auth|bearer|session)\s+token\b|\bsession\s+cookie\b|\bclient\s+secret\b|\bbearer\s+[A-Za-z0-9._-]{8,}|\bsk-[A-Za-z0-9]{16,}|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----)/i;
   var MAX_NESTING_DEPTH = 200;
 
   function text(v) { return String(v == null ? "" : v).trim(); }
@@ -114,7 +114,10 @@
     if (depth > MAX_NESTING_DEPTH)
       throw new Error("nesting too deep refused (over " + MAX_NESTING_DEPTH + " levels)");
     if (typeof v === "string") {
-      if (SECRET_STRING.test(v)) found.push(path || "(string value)");
+      var unescaped = v.replace(/\\u([0-9a-fA-F]{4})/g, function (m, h) {
+        return String.fromCharCode(parseInt(h, 16)); });
+      if (SECRET_STRING.test(v) || SECRET_STRING.test(unescaped))
+        found.push(path || "(string value)");
       return found;
     }
     if (!v || typeof v !== "object") return found;
