@@ -447,6 +447,25 @@
     if(countedGroups.length&&avgProvenance<50)abstainReasons.push("provenance completeness below 50/100");
     if(countedGroups.length&&independenceConfidence<0.35)abstainReasons.push("independence confidence below 0.35");
     var cls=classify(claim);
+    /* Atom-evidence mapping: evidence must cover each material atom.
+       Coverage is lexical overlap with counted roots only; an uncovered
+       atom is an explicit unknown, never silently carried by the whole. */
+    var atomCoverage=cls.atoms.map(function(atom){
+      var covering=countedGroups.filter(function(g){
+        var rep=usable.filter(function(x){return x.id===g.representativeId;})[0];
+        return rep&&overlap(atom.text,rep.passage)>=0.35;
+      });
+      return {atomId:atom.id,text:atom.text,
+        supportingRoots:covering.filter(function(g){return g.stance==="supporting";}).map(function(g){return g.groupId;}),
+        contradictingRoots:covering.filter(function(g){return g.stance==="contradicting";}).map(function(g){return g.groupId;}),
+        covered:covering.length>0};
+    });
+    var uncoveredAtoms=atomCoverage.filter(function(a){return !a.covered;});
+    if(cls.atoms.length>1&&uncoveredAtoms.length&&countedGroups.length){
+      abstainReasons.push("uncovered claim atom: "+uncoveredAtoms.map(function(a){return a.atomId;}).join(", "));
+      warn("uncovered-atom","evidence does not cover atom(s): "+uncoveredAtoms.map(function(a){return a.text;}).join(" | "));
+    }
+    if(independentRoots===1)abstainReasons.push("single independent root: corroboration not established");
     var missing=[];
     if(!supportRoots.size)missing.push("supporting primary evidence");
     if(!contraRoots.size)missing.push("counter-evidence search");
@@ -474,6 +493,7 @@
         invalid:records.filter(function(r){return r.status==="invalid";}).length,
         hashVerified:records.filter(function(r){return r.hashVerified;}).length,
         hashMismatches:records.filter(function(r){return r.hashMismatch;}).length},
+      atomCoverage:atomCoverage,uncoveredAtoms:uncoveredAtoms.map(function(a){return a.atomId;}),
       stanceConflictCount:stanceConflicts.length,
       stanceConflicts:stanceConflicts.map(function(r){return {id:r.id,stance:r.stance,reasons:r.stanceReasons};}),
       conflictedRoots:conflictedGroups,
@@ -510,12 +530,13 @@
   }
   function benchmark(cases){
     var rows=(cases||[]).map(function(c){var a=assess(c);return {label:c.label?1:0,p:a.probability,abstain:a.abstain,state:a.state};});
-    function metrics(getP){var b=rows.reduce(function(s,r){var p=getP(r);return s+Math.pow(p-r.label,2);},0)/(rows.length||1);
-      var acc=rows.filter(function(r){return (getP(r)>=.5?1:0)===r.label;}).length/(rows.length||1);
+    function metrics(getP){if(!rows.length)return {accuracy:null,brier:null};
+      var b=rows.reduce(function(s,r){var p=getP(r);return s+Math.pow(p-r.label,2);},0)/rows.length;
+      var acc=rows.filter(function(r){return (getP(r)>=.5?1:0)===r.label;}).length/rows.length;
       return {accuracy:Number(acc.toFixed(4)),brier:Number(b.toFixed(4))};}
     var sham=rows.map(function(r,i){return {label:r.label,p:((i*2654435761)>>>0)%1000/1000};});
-    return {n:rows.length,engine:Object.assign(metrics(function(r){return r.p;}),{auc:auc(rows)==null?null:Number(auc(rows).toFixed(4)),coverage:Number((rows.filter(function(r){return !r.abstain;}).length/(rows.length||1)).toFixed(4))}),
-      fixedBaseRate:metrics(function(){return .5;}),sham:{accuracy:Number((sham.filter(function(r){return (r.p>=.5?1:0)===r.label;}).length/(rows.length||1)).toFixed(4)),brier:Number((sham.reduce(function(s,r){return s+Math.pow(r.p-r.label,2);},0)/(rows.length||1)).toFixed(4))},
+    return {n:rows.length,engine:Object.assign(metrics(function(r){return r.p;}),{auc:auc(rows)==null?null:Number(auc(rows).toFixed(4)),coverage:rows.length?Number((rows.filter(function(r){return !r.abstain;}).length/rows.length).toFixed(4)):null}),
+      fixedBaseRate:metrics(function(){return .5;}),sham:rows.length?{accuracy:Number((sham.filter(function(r){return (r.p>=.5?1:0)===r.label;}).length/rows.length).toFixed(4)),brier:Number((sham.reduce(function(s,r){return s+Math.pow(r.p-r.label,2);},0)/rows.length).toFixed(4))}:{accuracy:null,brier:null},
       interpretation:"Benchmark of evidence aggregation on supplied cases only. It does not prove real-world claim accuracy or superiority over other AI systems."};
   }
   function syntheticEvidence(id,passage,stance,quality,source,url,locator){

@@ -6,10 +6,15 @@
 (function(root){
   var ce=(typeof module!=="undefined"&&module.exports)?require("./competitive-engine.js"):root.ApexCompetitiveEngine;
   function sha(s){if(!ce||!ce.sha256Hex)throw new Error("competitive-engine sha256 unavailable");return ce.sha256Hex(s);}
-  function canonical(v){
-    if(v===null||typeof v!=="object")return JSON.stringify(v);
-    if(Array.isArray(v))return "["+v.map(canonical).join(",")+"]";
-    return "{"+Object.keys(v).sort().map(function(k){return JSON.stringify(k)+":"+canonical(v[k]);}).join(",")+"}";
+  function canonical(v,seen){
+    if(v===null||typeof v==="string"||typeof v==="boolean")return JSON.stringify(v);
+    if(typeof v==="number"){if(!isFinite(v))throw new Error("canonical: non-finite number");return JSON.stringify(v);}
+    if(typeof v!=="object")throw new Error("canonical: unsupported value type "+typeof v);
+    seen=seen||[];if(seen.indexOf(v)>=0)throw new Error("canonical: circular value");
+    seen.push(v);
+    var out=Array.isArray(v)?"["+v.map(function(x){return canonical(x,seen);}).join(",")+"]"
+      :"{"+Object.keys(v).sort().map(function(k){return JSON.stringify(k)+":"+canonical(v[k],seen);}).join(",")+"}";
+    seen.pop();return out;
   }
   function isDate(s){return typeof s==="string"&&!isNaN(Date.parse(s));}
   var REQUIRED=["id","proposition","resolutionTest","sourceOfTruth","deadline","timezone","tieRule","voidRule","subject","probability","comparatorProbability","counterSearch","independenceRoots","notAlreadyResolved","duplicateCheck"];
@@ -20,6 +25,10 @@
     ["probability","comparatorProbability"].forEach(function(k){
       if(typeof d[k]!=="number"||d[k]<0.02||d[k]>0.98)errors.push(k+" must be a number in [0.02,0.98] (score/100 as decimal, clamped band)");
     });
+    ["proposition","resolutionTest","sourceOfTruth","tieRule","voidRule"].forEach(function(k){
+      if(typeof d[k]!=="string"||d[k].trim().length<8)errors.push(k+" must be a substantive string");});
+    if(typeof d.subject!=="string"||!/^[A-Za-z][A-Za-z0-9_-]{1,40}$/.test(d.subject))errors.push("subject must be a stable slug");
+    try{new Intl.DateTimeFormat("en",{timeZone:d.timezone});}catch(e){errors.push("timezone must be a valid IANA timezone");}
     if(!isDate(d.deadline))errors.push("deadline must be a parseable date/time");
     var now=opts.now?Date.parse(opts.now):Date.now();
     if(isDate(d.deadline)&&Date.parse(d.deadline)<=now)errors.push("deadline must be in the future at locking (no backdating / already-resolved)");
@@ -55,28 +64,49 @@
     return Object.freeze(record);
   }
   function verifyLedger(records){
-    var prev="GENESIS",errors=[],seenIds={};
-    (records||[]).forEach(function(r,i){
-      if(!r||!r.id||!r.hash)errors.push("record "+i+" missing id/hash");
-      if(r&&r.id){if(seenIds[r.id])errors.push("record "+i+" duplicate id "+r.id);seenIds[r.id]=1;}
-      if(r&&r.status!=="locked")errors.push("record "+i+" status is not locked");
-      if(r&&!isDate(r.lockedAt))errors.push("record "+i+" lockedAt unparseable");
+    var prev="GENESIS",errors=[],seenIds=[],prevLockedAt=null;
+    if(!Array.isArray(records))return {ok:false,errors:["records must be an array"],count:0,head:prev};
+    records.forEach(function(r,i){
+      if(!r||typeof r!=="object"){errors.push("record "+i+" is not an object");return;}
+      if(!r.id||!r.hash)errors.push("record "+i+" missing id/hash");
+      if(r.status!=="locked")errors.push("record "+i+" status is not locked");
+      if(!isDate(r.lockedAt))errors.push("record "+i+" lockedAt unparseable");
+      else{
+        if(prevLockedAt!==null&&Date.parse(r.lockedAt)<prevLockedAt)errors.push("record "+i+" lockedAt precedes previous record");
+        prevLockedAt=Date.parse(r.lockedAt);
+        /* Revalidate the draft as of its own lock time: a rehashed record
+           with impossible probability/deadline/provenance must not verify
+           merely because its hash was recomputed. */
+        var v=validateDraft(r,{now:r.lockedAt,existingIds:seenIds});
+        v.errors.forEach(function(e){errors.push("record "+i+" invalid at lock time: "+e);});
+      }
+      if(r.id)seenIds.push(r.id);
       if(r.prevHash!==prev)errors.push("record "+i+" prevHash break");
       var copy=Object.assign({},r);var h=copy.hash;delete copy.hash;
-      if(sha(canonical(copy))!==h)errors.push("record "+i+" hash mismatch (tampered or regraded in place)");
+      try{if(sha(canonical(copy))!==h)errors.push("record "+i+" hash mismatch (tampered or regraded in place)");}
+      catch(e){errors.push("record "+i+" cannot canonicalize: "+e.message);}
       prev=h;
     });
-    return {ok:errors.length===0,errors:errors,count:(records||[]).length,head:prev};
+    return {ok:errors.length===0,errors:errors,count:records.length,head:prev};
   }
   /* resolutions: {id: {outcome:0|1|null, excluded?:bool, exclusionReason?:string, resolvedAt, executedCheck:true}}
      Exclusions count only if reason was pre-registered (passed in opts.preregisteredExclusions). */
   function scoreResolved(records,resolutions,opts){
     opts=opts||{};var allowed=opts.preregisteredExclusions||[];
+    var verification=verifyLedger(records||[]);
+    if(!verification.ok)return {n:0,engine:null,comparator:null,beatsComparator:false,
+      calibrationBuckets:{},excluded:[],unresolved:(records||[]).map(function(r){return r&&r.id;}).filter(Boolean),
+      gate20:false,gate50:false,invalidLedger:true,verification:verification,
+      interpretation:"Ledger failed verification; no prediction was scored. Awards no rating."};
     var rows=[],excluded=[],unresolved=[];
     (records||[]).forEach(function(r){
       var res=(resolutions||{})[r.id];
       if(!res){unresolved.push(r.id);return;}
       if(res.executedCheck!==true){unresolved.push(r.id+" (no executed resolution check)");return;}
+      if(!isDate(res.resolvedAt)||Date.parse(res.resolvedAt)<Date.parse(r.lockedAt)){
+        unresolved.push(r.id+" (resolution check must carry resolvedAt at/after lock)");return;}
+      if(typeof res.checkSource!=="string"||res.checkSource.trim().length<8){
+        unresolved.push(r.id+" (resolution check must name its source)");return;}
       if(res.excluded&&allowed.indexOf(res.exclusionReason)>=0){excluded.push({id:r.id,reason:res.exclusionReason});return;}
       if(res.outcome!==0&&res.outcome!==1){unresolved.push(r.id+" (outcome must be 0 or 1)");return;}
       rows.push({id:r.id,p:r.probability,c:r.comparatorProbability,y:res.outcome,
@@ -93,7 +123,7 @@
       b.meanPredicted=Number((b.predicted/b.n).toFixed(3));b.observedRate=Number((b.observed/b.n).toFixed(3));
       delete b.predicted;delete b.observed;});
     var engine=metrics(function(r){return r.p;}),comp=metrics(function(r){return r.c;});
-    return {n:rows.length,engine:engine,comparator:comp,
+    return {n:rows.length,engine:engine,comparator:comp,verification:verification,
       beatsComparator:!!(engine&&comp&&engine.brier<comp.brier),
       calibrationBuckets:buckets,excluded:excluded,unresolved:unresolved,
       gate20:rows.length>=20,gate50:rows.length>=50,

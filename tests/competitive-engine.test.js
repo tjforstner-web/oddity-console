@@ -153,3 +153,18 @@ test("duplicate ids, unresolved derivation and cycles are surfaced without mutat
  assert.ok(a.warningDetails.some(w=>w.code==="derived-from-unresolved"));
  assert.ok(a.warningDetails.some(w=>w.code==="derivation-cycle"));
 });
+
+test("AVX-M45: uncovered atom and single root abstain; empty benchmark is null not perfect",()=>{
+  const passage="Revenue rose 5% in 2026 according to the audited filing";
+  const ev={id:"a",passage,exactPassage:true,stance:"supporting",quality:"primary",
+    source:"Audited filing",url:"https://example.test/filing",retrievedAt:"2026-12-26T12:00:00Z",
+    locator:"page 4",passageSha256:ce.passageHash(passage)};
+  const a=ce.assess({claim:"Revenue rose 5% in 2026 and profit doubled in 2026",evidence:[ev]});
+  assert.strictEqual(a.abstain,true);
+  assert.ok(a.uncoveredAtoms.length>=1);
+  assert.ok(a.abstainReasons.some(r=>/single independent root|uncovered/.test(r)));
+  const empty=ce.benchmark([]);
+  assert.strictEqual(empty.engine.brier,null);
+  assert.strictEqual(empty.engine.accuracy,null);
+  assert.strictEqual(empty.sham.brier,null);
+});

@@ -23,7 +23,7 @@
         if (parsed && typeof parsed === "object") {
           if (!parsed.id) parsed.id = stance + "-" + (index + 1);
           if (!parsed.stance) parsed.stance = stance;
-          if (!parsed.quality) parsed.quality = "reporting";
+          if (!parsed.quality) parsed.quality = "unknown";
           return parsed;
         }
       } catch (e) { /* fall through: treat as a plain passage */ }
@@ -33,7 +33,7 @@
       id: stance + "-" + (index + 1),
       passage: parts[0],
       stance: stance,
-      quality: "reporting"
+      quality: "unknown"
     };
     var recognized = 0;
     parts.slice(1).forEach(function (part) {
@@ -75,6 +75,21 @@
         (g.collapseReasons.length ? " — collapsed: " + g.collapseReasons.join("; ") : "");
     });
 
+    var unknownsNote = "Unknowns register: not loaded";
+    if (window.ApexUnknownsRegister) {
+      try {
+        var adapter = window.ApexUnknownsRegister.storageAdapter(localStorage);
+        var result = window.ApexUnknownsRegister.fromAssessment(a, adapter.load(), { owner: "owner" });
+        adapter.save(result.register);
+        var summary = window.ApexUnknownsRegister.summarize(result.register);
+        unknownsNote = "Unknowns register: +" + result.added.length + " new · open " +
+          summary.open + " · investigating " + summary.investigating + " · resolved " + summary.resolved;
+        var list = document.getElementById("unknowns-output");
+        if (list) list.textContent = result.register.filter(function (e) { return e.status !== "resolved"; })
+          .slice(-12).map(function (e) { return "- [" + e.status + "] " + e.unknown + " (owner: " + e.owner + ")"; })
+          .join("\n") || "No open unknowns.";
+      } catch (e) { unknownsNote = "Unknowns register error: " + e.message; }
+    }
     out.textContent = [
       "State: " + a.state + (a.abstain ? " (abstain — do not treat as settled: " + a.abstainReasons.join("; ") + ")" : ""),
       "Evidence probability: " + Math.round(a.probability * 100) + "%  interval " +
@@ -90,6 +105,10 @@
       "Stance/passage contradictions: " + a.stanceConflictCount + " · conflicted roots: " + a.conflictedRoots,
       "Specificity: " + a.classification.specificity + "/100 · falsifiability: " + a.classification.falsifiability + "/100",
       "Atoms: " + a.classification.atoms.map(function (x) { return x.text; }).join(" | "),
+      "Atom coverage: " + a.atomCoverage.map(function (x) {
+        return x.atomId + "=" + (x.covered ? "covered" : "UNCOVERED"); }).join(", "),
+      unknownsNote,
+      "Reconciliation: this evidence probability is not the frozen 2–98 grader score; the grader uses entered checks and a subject prior, this panel aggregates supplied passages and independence roots. Neither overrides the other.",
       "Evidence roots:",
       groupLines.length ? groupLines.join("\n") : "- none counted",
       "Warnings:",

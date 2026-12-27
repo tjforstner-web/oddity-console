@@ -28,6 +28,9 @@
   <script defer src="../assets/intelligence.js"></script>
   <script defer src="../assets/competitive-engine.js"></script>
   <script defer src="../assets/competitive-engine-ui.js"></script>
+  <script defer src="../assets/prediction-ledger.js"></script>
+  <script defer src="../assets/prediction-ledger-ui.js"></script>
+  <script defer src="../assets/unknowns-register.js"></script>
 </head>
 <body>
   <noscript><p class="noscript-note">ApexVoidX interactive tools require JavaScript. Published content and navigation links remain available.</p></noscript>
@@ -290,11 +293,37 @@
 
     <section class="signal-group" aria-labelledby="ce-title"><div class="signal-group-heading"><h2 id="ce-title">Competitive Engine — claim &amp; evidence analysis</h2></div>
 <p>Generalized local analysis: decompose the claim, separate supporting from contradicting evidence, collapse copies, widen uncertainty when roots are few or conflicted, and abstain when evidence is insufficient. This does not publish anything and does not change the frozen grader.</p>
+<p class="signal-storage-note">Provenance format (one passage per line): exact passage || source=Name || url=https://… || retrievedAt=2026-12-26T12:00:00Z || locator=paragraph 3 || quality=primary || exact=true. Plain pasted passages default to unknown quality and incomplete provenance — they are discounted, never upgraded.</p>
 <label for="ce-claim">Claim</label><textarea id="ce-claim" rows="3" maxlength="1200" placeholder="Example: Revenue rose 5% in 2026 and will exceed 10% by 2027"></textarea>
 <label for="ce-support">Supporting evidence (one passage per line)</label><textarea id="ce-support" rows="3" maxlength="4000" placeholder="Paste each supporting passage on its own line"></textarea>
 <label for="ce-contra">Contradicting evidence (one passage per line)</label><textarea id="ce-contra" rows="3" maxlength="4000" placeholder="Paste each contradicting passage on its own line"></textarea>
 <p class="ce-actions"><button type="button" class="button button-primary" id="ce-run">Analyze claim</button> <button type="button" class="button button-secondary" id="ce-benchmark" aria-describedby="ce-benchmark-note">Run synthetic benchmark</button></p><p class="signal-storage-note" id="ce-benchmark-note">The synthetic benchmark checks the mechanism on constructed cases only. It is not evidence of real-world accuracy.</p>
-<pre id="ce-output" role="status" aria-live="polite">Enter a claim and evidence. No evidence means abstention, not a verdict.</pre></section>
+<pre id="ce-output" role="status" aria-live="polite">Enter a claim and evidence. No evidence means abstention, not a verdict.</pre>
+<h3>Unknowns register</h3><p>Missing evidence and abstention reasons persist here with an owner and resolution test. Closing an unknown requires evidence; unknowns are never silently deleted.</p>
+<pre id="unknowns-output" role="status" aria-live="polite">No assessment run yet this session.</pre></section>
+<section class="signal-group" aria-labelledby="pl-title"><div class="signal-group-heading"><h2 id="pl-title">Prediction ledger — lock before reality answers</h2></div>
+<p>Lock an exact proposition, resolution test, deadline, comparator and passage provenance before the outcome is known. Records stay in this browser until exported; nothing is published and no rating is awarded here. Resolved N=0 remains disclosed until genuine resolutions occur.</p>
+<div class="pl-grid">
+<label>Prediction ID <input id="pl-id" type="text" maxlength="80" placeholder="pred-2027-example"></label>
+<label>Subject <input id="pl-subject" type="text" maxlength="40" value="science"></label>
+<label>Proposition <input id="pl-proposition" type="text" maxlength="500" placeholder="Exact observable proposition"></label>
+<label>Resolution test <input id="pl-resolution" type="text" maxlength="500" placeholder="What result counts true/false, tie included"></label>
+<label>Source of truth <input id="pl-source" type="text" maxlength="300" placeholder="Official source that settles it"></label>
+<label>Deadline <input id="pl-deadline" type="datetime-local"></label>
+<label>Timezone <input id="pl-timezone" type="text" maxlength="60" value="America/Toronto"></label>
+<label>Probability % <input id="pl-probability" type="number" min="2" max="98" step="1" value="50"></label>
+<label>Comparator % <input id="pl-comparator" type="number" min="2" max="98" step="1" value="50"></label>
+<label>Tie rule <input id="pl-tie" type="text" maxlength="300" placeholder="Exactly equal counts…"></label>
+<label>Void rule <input id="pl-void" type="text" maxlength="300" placeholder="Pre-registered void condition only"></label>
+<label>Independence roots <input id="pl-roots" type="text" maxlength="300" placeholder="root-one, root-two"></label>
+</div>
+<label for="pl-counter">Counter-evidence search performed</label><textarea id="pl-counter" rows="2" maxlength="1000" placeholder="What contrary evidence did you search for?"></textarea>
+<label for="pl-evidence">Evidence passages with provenance (one per line)</label><textarea id="pl-evidence" rows="3" maxlength="6000" placeholder="Exact passage || source=Name || url=https://… || retrievedAt=2026-12-26T12:00:00Z || locator=paragraph 3"></textarea>
+<label><input id="pl-not-resolved" type="checkbox"> This proposition is not already resolved</label>
+<p class="ce-actions"><button type="button" class="button button-primary" id="pl-lock">Lock prediction</button>
+<button type="button" class="button button-secondary" id="pl-export">Export ledger JSON</button>
+<label class="button button-secondary" for="pl-import">Import ledger JSON</label><input id="pl-import" type="file" accept="application/json" hidden></p>
+<pre id="pl-output" role="status" aria-live="polite">Prediction ledger loading…</pre></section>
 <section class="intelligence-method" aria-labelledby="method-title">
       <h2 id="method-title">How to read this page</h2>
       <p>Published cards are loaded from <code>data/intelligence-signals.json</code>. Drafts and promotions are stored locally until you export the JSON and update the published file. Dates and status describe the note, not independent confirmation. On published signal cards, signal strength is an editorial attention rating and an evidence grade (when shown) is a 2–98 probability estimate. In the Verdict Vault, scores are evidence grades: probabilities, never certainties, and never recommendations.</p>

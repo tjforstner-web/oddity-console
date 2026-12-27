@@ -202,3 +202,8 @@ main#content:focus{outline:none}
 @media(max-width:680px){.signal-form input,.signal-form textarea,.signal-form select,#ce-claim,#ce-support,#ce-contra{font-size:16px}.ce-actions .button{flex:1 1 100%}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 @media(forced-colors:active){.button,.intelligence-tab,.signal-card,#ce-output{border:1px solid ButtonText}}
+
+.pl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:.75rem;margin:1rem 0}
+.pl-grid label{display:grid;gap:.35rem}
+.pl-grid input{min-height:44px}
+#ce-output,#unknowns-output,#pl-output{white-space:pre-wrap;overflow-wrap:anywhere}
