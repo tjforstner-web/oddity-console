@@ -1178,7 +1178,11 @@
       current = decision.effectiveUrl;
       var fetchPromise;
       try {
+        /* A49: credentials omitted explicitly — allowlisted public
+           APIs never receive cookies, even if a future same-origin
+           source is added to the allowlist. */
         fetchPromise = fetchFn(current, { headers: { accept: "application/json" },
+          credentials: "omit",
           referrerPolicy: "no-referrer", redirect: "follow", signal: signal });
       } catch (syncErr) { fetchPromise = Promise.reject(syncErr); }
       return Promise.resolve(fetchPromise)

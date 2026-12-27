@@ -81,6 +81,10 @@
      story re-hosted under www/m/amp/tracking-parameter/trailing-
      slash/http variants is ONE independent root, not corroboration. */
   var TRACKING = /^(utm_|fbclid$|gclid$|dclid$|mc_cid$|mc_eid$|igshid$|ref$|ref_src$|source$|output$|amp$|_ga$)/;
+  /* A49: sensitive parameter names never survive into the canonical
+     URL (it is persisted in independence graphs/exports); userinfo is
+     already dropped by the host-only reconstruction below. */
+  var SENSITIVE_PARAM = /(token|api[-_]?key|auth|password|passwd|pwd|secret|signature|session|credential|jwt|otp|csrf|bearer|cookie|passphrase|private[-_]?key|access[-_]?key)/i;
   function canonicalizeUrl(url) {
     var raw = str(url, 1000).trim();
     if (!raw) return "";
@@ -97,7 +101,7 @@
     try { path = decodeURIComponent(path); } catch (e) { /* keep raw path */ }
     var params = [];
     u.searchParams.forEach(function (v, k) {
-      if (!TRACKING.test(k.toLowerCase())) params.push(k + "=" + v);
+      if (!TRACKING.test(k.toLowerCase()) && !SENSITIVE_PARAM.test(k)) params.push(k + "=" + v);
     });
     params.sort();
     /* Scheme normalized: http and https copies of one page collapse. */

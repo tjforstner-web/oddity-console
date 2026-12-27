@@ -54,28 +54,37 @@
     };
   }
 
+  /* A49: textContent-only rendering. Values were already internal
+     constants/numbers, but this was the last innerHTML assignment in
+     hand-written site JS; removing the sink removes the audit class. */
   function render(el, state) {
-    var dayHtml;
-    var amountHtml;
+    var dayText;
+    var amountText;
     if (state.status === "not-started") {
-      dayHtml = "The 30-day story starts November 18, 2026 (ET).";
-      amountHtml = "";
+      dayText = "The 30-day story starts November 18, 2026 (ET).";
+      amountText = "";
       el.classList.remove("is-complete");
     } else if (state.status === "complete") {
-      dayHtml = "Story complete";
-      amountHtml = "Future chapters are undecided.";
+      dayText = "Story complete";
+      amountText = "Future chapters are undecided.";
       el.classList.add("is-complete");
     } else {
-      dayHtml = "Day " + state.day + " of " + state.maxDay;
-      amountHtml = state.amount;
+      dayText = "Day " + state.day + " of " + state.maxDay;
+      amountText = state.amount;
       el.classList.remove("is-complete");
     }
-    var parts = '<p class="story-counter-day">' + dayHtml + "</p>";
-    if (amountHtml) {
-      parts += '<p class="story-counter-amount">' + amountHtml + "</p>";
+    function para(className, text) {
+      var p = document.createElement("p");
+      p.className = className;
+      p.textContent = text;
+      return p;
     }
-    parts += '<p class="story-counter-note">This is a fictional story counter, not the token’s price.</p>';
-    el.innerHTML = parts;
+    var parts = [para("story-counter-day", dayText)];
+    if (amountText) parts.push(para("story-counter-amount", amountText));
+    parts.push(para("story-counter-note",
+      "This is a fictional story counter, not the token’s price."));
+    el.textContent = "";
+    parts.forEach(function (p) { el.appendChild(p); });
   }
 
   var api = {

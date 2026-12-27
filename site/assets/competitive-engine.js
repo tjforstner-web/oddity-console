@@ -326,7 +326,10 @@
       if((u.protocol==="https:"&&u.port==="443")||(u.protocol==="http:"&&u.port==="80"))u.port="";
       var drop=[];u.searchParams.forEach(function(v,k){
         if(/^(utm_|fbclid$|gclid$|mc_cid$|mc_eid$|ref$|source$)/i.test(k))drop.push(k);
-        else if(/(token|api[-_]?key|auth|password|secret|signature|session|credential)/i.test(k)){drop.push(k);strippedSensitive=true;}
+        /* A49: widened to the native-browsing sensitive-name set
+           (jwt/otp/csrf/pwd/bearer/cookie/passphrase/private-key
+           were previously recorded verbatim in the canonical URL). */
+        else if(/(token|api[-_]?key|auth|password|passwd|pwd|secret|signature|session|credential|jwt|otp|csrf|bearer|cookie|passphrase|private[-_]?key|access[-_]?key)/i.test(k)){drop.push(k);strippedSensitive=true;}
       });
       drop.forEach(function(k){u.searchParams.delete(k);});
       u.searchParams.sort();

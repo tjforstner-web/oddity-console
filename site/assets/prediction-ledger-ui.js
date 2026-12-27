@@ -300,6 +300,14 @@
   if (importEl) importEl.addEventListener("change", function () {
     var file = importEl.files && importEl.files[0];
     if (!file) return;
+    /* A49: same 5 MB import cap as history/signals/vault imports —
+       this was the one uncapped file read (a crafted oversize file
+       would be fully read and JSON-parsed before any check). */
+    if (file.size > 5242880) {
+      out.textContent = "Import refused: file exceeds 5 MB limit; nothing was overwritten.";
+      importEl.value = "";
+      return;
+    }
     file.text().then(function (text) {
       var parsed = JSON.parse(text);
       var records = Array.isArray(parsed) ? parsed : parsed.records;
@@ -367,7 +375,8 @@
           throw conflictExhausted("this import was NOT applied", attempt + 1);
         }
       }
-    }).catch(function (e) { out.textContent = "Import refused: " + e.message; });
+    }).catch(function (e) { out.textContent = "Import refused: " + e.message; })
+      .finally(function () { importEl.value = ""; });
   });
   /* Void/tie (A2): the citation is never typed or trusted from the
      form — it is auto-filled verbatim from the locked record's

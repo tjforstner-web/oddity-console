@@ -66,11 +66,17 @@
       typeof approval.priorStatus === "string" && approval.priorStatus.length > 0;
   }
 
+  /* A49: https only, and no userinfo/whitespace/backslash disguise
+     (https://trusted.example@evil.example/ is evil.example, and a
+     credentialed URL would persist its secret into local storage and
+     signal exports). Same rule core-schema parseEvidenceUrl applies. */
   function isHttpUrl(value) {
-    if (typeof value !== "string" || !value) return false;
+    if (typeof value !== "string" || !value ||
+        value !== value.trim() || /[\s\\]/.test(value)) return false;
     try {
       var url = new URL(value);
-      return url.protocol === "https:";
+      return url.protocol === "https:" && !!url.hostname &&
+        !url.username && !url.password;
     } catch (error) {
       return false;
     }
@@ -310,7 +316,7 @@
     var strength = strengthRaw === "" ? null : Number(strengthRaw);
     var grade = gradeRaw === "" ? null : Number(gradeRaw);
     if (!isHttpUrl(sourceUrl)) {
-      storageNote.textContent = "Enter a valid http or https source URL.";
+      storageNote.textContent = "Enter a valid https source URL (no embedded credentials).";
       return;
     }
     if (strength !== null && (!Number.isInteger(strength) || strength < 0 || strength > 100)) {

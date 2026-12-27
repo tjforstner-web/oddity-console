@@ -29,7 +29,12 @@
    This test asserts the manifest matches the files exactly, with
    an explicit empty stale list: any future intentional change to a
    pinned file must regenerate its line and document provenance
-   here, or add the path to STALE with the reason. */
+   here, or add the path to STALE with the reason.
+   - A49 (2026-12-27, security audit): native-browsing.js changed
+     intentionally (fetch credentials:"omit" explicit); its line
+     regenerated 8e31bb23... -> ce18cce3... . Other eight lines
+     untouched; gh-pages copy remains pre-A49 bytes until an
+     authorized deploy mirrors site/. */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
