@@ -196,8 +196,10 @@ test("A55 failed update install (core page 404) never skips waiting and leaves g
 });
 
 test("A55 committed worker is unmodified gen1; simulated version never committed; no forced client reload", () => {
-  assert.equal(V1, "a54-v1",
-    "no defect found in A55, so no version bump was committed");
+  assert.equal(V1, "b24-v1",
+    "A55 found no defect and bumped nothing (browser gen1 was a54-v1); " +
+    "B24 later bumped to b24-v1 for its precached module — update " +
+    "contract itself is version-agnostic (V1 parsed from source)");
   for (const rel of ["sw.js", "assets/sw-register.js", "index.html",
                      "intelligence/index.html"]) {
     assert.ok(!fs.readFileSync(path.join(site, rel), "utf8").includes(V2),
