@@ -598,6 +598,11 @@
     document.documentElement.classList.add("js");
     document.addEventListener("keydown", function (event) {
       if (event.key !== "Escape") return;
+      // Layered Escape: an open dropdown closes first (merged-preview.js
+      // returns focus to its toggle); only a second Escape, with no
+      // dropdown open, closes the drawer/mobile nav. Without this the
+      // nav handler stole focus to the menu button on phones (A35).
+      if (document.querySelector(".dd.open")) return;
       if (!elements.drawer.hidden) { setDrawerOpen(false); return; }
       if (elements.nav.classList.contains("is-open")) {
         elements.nav.classList.remove("is-open");
