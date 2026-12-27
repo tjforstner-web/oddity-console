@@ -124,8 +124,14 @@ test("static wiring: B9/B10 after competitive-engine, before evaluation-ui, each
   assert.match(ui, /\.textContent =/);
   assert.doesNotMatch(ui, /innerHTML|outerHTML|document\.write|insertAdjacentHTML/,
     "dynamic text via textContent only");
-  assert.doesNotMatch(ui, /localStorage\.(setItem|removeItem|clear)/,
-    "panel never writes storage");
+  /* A22 supersedes the A20 read-only contract: evaluation-ui.js now
+     also holds the owner writer. Loading still writes nothing
+     (asserted behaviourally below: storage.writes === 0 on load,
+     including the corrupt-store case); writes happen only on an
+     explicit owner action, never delete/clear, and are covered by
+     tests/a22-experiment-writer.test.js. */
+  assert.doesNotMatch(ui, /localStorage\.(removeItem|clear)/,
+    "writer never deletes or clears storage");
   assert.doesNotMatch(ui, FORBIDDEN_CLAIMS);
 });
 

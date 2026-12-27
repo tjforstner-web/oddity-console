@@ -1,26 +1,59 @@
 "use strict";
-/* Milestone A20: evaluation mechanism panel. Wires the B9
-   pre-registered learning-experiment harness (learning-experiment.js)
-   and the B10 three-role blind pipeline (three-role.js) into the
-   Intelligence page as a read-only status display.
+/* Milestone A20 panel + A22 writer: evaluation mechanisms on the
+   Intelligence page. Wires the B9 pre-registered learning-experiment
+   harness (learning-experiment.js) and the B10 three-role blind
+   pipeline (three-role.js) as a status display, and (A22) lets the
+   owner pre-register a learning experiment and record its results,
+   persisting harness.serialize() to localStorage key
+   apexvoidx-learning-experiment-store-v1 — the key this panel reads.
+   Before A22 no writer existed, so the panel could only ever show
+   the honest empty state in practice.
 
-   Mechanism only. This panel:
+   Mechanism only. This panel/writer:
    - reports how many pre-registrations a persisted store in this
      browser actually holds, deriving every count from the store
      itself (validated whole by the B9 harness on load; a store that
      fails validation is reported as refused, never partially read,
      overwritten or deleted);
+   - on an explicit owner action only (button + confirmation
+     checkbox; loading the page writes nothing), registers an
+     experiment or records results through the harness and persists
+     the whole serialized store with atomic-store CAS against the
+     exact bytes that were loaded (bounded retry on a rival tab's
+     write, re-validating and re-applying against the rival's state
+     so no registration is silently clobbered), or, when
+     atomic-store.js is unavailable, a re-read-compare-write with
+     read-back verification. A write is claimed only after the
+     stored bytes read back identical and re-validate;
+   - refuses to write over a corrupt existing store: the corrupt
+     bytes are left untouched in place and copied byte-for-byte to
+     a quarantine key (STORE_KEY + ".corrupt", then ".corrupt.2" ..
+     ".corrupt.100", CAS-claimed so a rival quarantine is never
+     overwritten) and the refusal says where they were quarantined,
+     or that quarantine failed. Resolving a corrupt store is an
+     owner decision outside this writer; it never deletes or
+     repairs it;
+   - persists an invalidation the harness records while refusing
+     results (dataKind upgrade, results-time leakage), so the
+     invalidation survives reload instead of vanishing with the
+     refused attempt;
    - explains the Discoverer -> Investigator -> Verifier pipeline;
    - claims no learning improvement, no accuracy and no superiority.
-     Same-model agreement is not independent corroboration, and the
-     human audit error rate is unknown until human labels exist.
-     Rating remains 3.8/5.
-   It writes nothing to storage, runs no experiment, labels no case
-   and publishes nothing. Dynamic text is rendered with textContent
-   only, with control characters collapsed so stored text cannot
-   spoof extra status lines. */
+     Synthetic/mixed results can never verify. Same-model agreement
+     is not independent corroboration, and the human audit error
+     rate is unknown until human labels exist. Rating remains 3.8/5.
+   It runs no experiment, labels no case and publishes nothing.
+   Correctness flags in recorded results are caller-asserted; the
+   harness checks shape/coverage, not truth. Registration here is
+   not a trusted timestamp and the store hash is unkeyed: anchoring
+   the registration hash somewhere auditable before results exist
+   remains the owner's job (see learning-experiment.js header).
+   Dynamic text is rendered with textContent only, with control
+   characters collapsed so stored text cannot spoof extra status
+   lines. */
 (function () {
   var STORE_KEY = "apexvoidx-learning-experiment-store-v1";
+  var MAX_ATTEMPTS = 3;
 
   function clean(v) {
     return String(v == null ? "" : v)
@@ -114,7 +147,335 @@
     out.textContent = lines.join("\n");
   }
 
+  /* ---- A22 writer ---- */
+
+  function atomicMod() {
+    var a = window.ApexAtomicStore;
+    return (a && typeof a.compareAndSwap === "function") ? a : null;
+  }
+
+  /* Copy corrupt bytes byte-for-byte to a free quarantine slot,
+     CAS-claimed when atomic-store is present, same slot-claim
+     discipline by hand otherwise (mirrors ce-assessment-store.js).
+     Never touches STORE_KEY itself. Returns the slot key, or null
+     with the reason in `error`. */
+  function quarantine(raw) {
+    var lastError = "no free quarantine key";
+    for (var n = 1; n <= 100; n++) {
+      var qk = STORE_KEY + ".corrupt" + (n === 1 ? "" : "." + n);
+      var existing;
+      try { existing = localStorage.getItem(qk); }
+      catch (e) { continue; /* unreadable slot: never overwrite unknown bytes */ }
+      if (existing === raw) return { key: qk, already: true };
+      if (existing !== null && existing !== "") continue;
+      var atomic = atomicMod();
+      if (atomic) {
+        var result = atomic.compareAndSwap(localStorage,
+          { key: qk, expected: existing === null ? null : "", value: raw });
+        if (result.ok) return { key: qk, already: false };
+        if (result.conflict) {
+          if (result.actualValue === raw) return { key: qk, already: true };
+          continue;
+        }
+        lastError = "quarantine write failed for " + qk + " (" +
+          clean(result.reason) + "): " +
+          clean(result.error || "unknown storage error");
+        return { key: null, error: lastError };
+      }
+      var current;
+      try { current = localStorage.getItem(qk); } catch (e2) { continue; }
+      if (current === raw) return { key: qk, already: true };
+      if (current !== null && current !== "") continue;
+      try { localStorage.setItem(qk, raw); }
+      catch (e3) {
+        return { key: null, error: "quarantine write failed for " + qk +
+          ": " + clean(e3 && e3.message) };
+      }
+      var back;
+      try { back = localStorage.getItem(qk); } catch (e4) { continue; }
+      if (back === raw) return { key: qk, already: false };
+      if (back !== null && back !== "") continue;
+      return { key: null, error: "quarantine read-back mismatch for " + qk };
+    }
+    return { key: null, error: lastError };
+  }
+
+  /* Persist `serialized` only if the store still holds exactly
+     `expectedRaw` (null = absent). Returns {ok} / {conflict} /
+     {error, uncertain}. Success is claimed only after read-back
+     bytes match and re-validate through the harness. */
+  function persist(expectedRaw, serialized) {
+    var atomic = atomicMod();
+    if (atomic) {
+      var result = atomic.compareAndSwap(localStorage,
+        { key: STORE_KEY, expected: expectedRaw, value: serialized });
+      if (!result.ok) {
+        if (result.conflict) return { conflict: true };
+        return { error: "CAS write failed (" + clean(result.reason) +
+          "): " + clean(result.error || "unknown storage error"),
+          uncertain: result.uncertain === true };
+      }
+    } else {
+      var current;
+      try { current = localStorage.getItem(STORE_KEY); }
+      catch (e) {
+        return { error: "store unreadable before write (" +
+          clean(e && e.message) + "); nothing written" };
+      }
+      if (current !== expectedRaw) return { conflict: true };
+      try { localStorage.setItem(STORE_KEY, serialized); }
+      catch (e2) {
+        return { error: "write failed (" + clean(e2 && e2.message) +
+          "); the store may be unchanged — re-check the panel above",
+          uncertain: true };
+      }
+    }
+    var back;
+    try { back = localStorage.getItem(STORE_KEY); }
+    catch (e3) {
+      return { error: "write reported success but read-back failed (" +
+        clean(e3 && e3.message) + "); persistence is UNVERIFIED",
+        uncertain: true };
+    }
+    if (back !== serialized)
+      return { conflict: true, readBackMismatch: true };
+    try {
+      window.ApexLearningExperiment.createHarness({ serialized: back });
+    } catch (e4) {
+      return { error: "stored bytes failed re-validation (" +
+        clean(e4 && e4.message) + "); persistence is NOT claimed",
+        uncertain: true };
+    }
+    return { ok: true, viaCas: !!atomic };
+  }
+
+  /* One owner mutation: load+validate the existing store (refusing
+     corrupt bytes untouched, quarantined), apply through the
+     harness, persist the whole serialized store. On a CAS conflict
+     (a rival tab wrote first) reload and re-apply against the
+     rival's state, bounded; the harness itself then refuses a
+     duplicate id or a second results recording, so a retry can
+     never silently overwrite the rival's registration/decision.
+     If applying throws but changed harness state (an invalidation),
+     that state is persisted before the refusal is reported. */
+  function mutate(apply) {
+    var le = window.ApexLearningExperiment;
+    if (!le || typeof le.createHarness !== "function")
+      return { ok: false, message: "Refused: learning-experiment.js " +
+        "is not loaded, so nothing was written." };
+    for (var attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      var raw;
+      try { raw = localStorage.getItem(STORE_KEY); }
+      catch (e) {
+        return { ok: false, message: "Refused: the existing store is " +
+          "unreadable in this browser (" + clean(e && e.message) +
+          "); nothing was written." };
+      }
+      var harness;
+      if (raw === null || raw === "") {
+        harness = le.createHarness();
+      } else {
+        try { harness = le.createHarness({ serialized: raw }); }
+        catch (e2) {
+          var q = quarantine(raw);
+          return { ok: false, corrupt: true, message:
+            "Refused: the existing persisted store failed validation " +
+            "whole (" + clean(e2 && e2.message) + "). It was left " +
+            "untouched in place — not overwritten, repaired or " +
+            "deleted — and " + (q.key
+              ? (q.already ? "its exact bytes were already quarantined at "
+                           : "its exact bytes were quarantined at ") + q.key
+              : "quarantine FAILED (" + clean(q.error) + ")") +
+            ". Nothing was registered or recorded. Resolving a " +
+            "corrupt store is an owner decision outside this writer." };
+        }
+      }
+      var baseline = harness.serialize();
+      var result = null, applyError = null;
+      try { result = apply(harness); }
+      catch (e3) { applyError = e3; }
+      var serialized = harness.serialize();
+      if (applyError && serialized === baseline)
+        return { ok: false, message: "Refused by the harness: " +
+          clean(applyError && applyError.message) +
+          " Nothing was written." };
+      var written = persist(raw, serialized);
+      if (written.conflict) {
+        if (attempt < MAX_ATTEMPTS) continue;
+        return { ok: false, conflict: true, message:
+          "Refused: another tab changed the store during this " +
+          "attempt" + (written.readBackMismatch
+            ? " (read-back bytes differ from what was written)" : "") +
+          ", and bounded retry (" + MAX_ATTEMPTS + " attempts) did " +
+          "not settle. Nothing from this attempt is claimed " +
+          "persisted; re-check the panel above and retry manually." };
+      }
+      if (!written.ok)
+        return { ok: false, message: "Not persisted: " + written.error +
+          (written.uncertain
+            ? " Whether the write landed is uncertain; re-check the " +
+              "panel above before retrying (a duplicate id or second " +
+              "results recording will be refused, not overwritten)."
+            : "") };
+      if (applyError)
+        return { ok: false, invalidatedPersisted: true, message:
+          "Refused by the harness: " +
+          clean(applyError && applyError.message) +
+          " The invalidation the harness recorded was persisted " +
+          "(verified read-back), so it survives reload; the " +
+          "experiment cannot be re-run under the same registration." };
+      return { ok: true, result: result, viaCas: written.viaCas,
+        attempts: attempt };
+    }
+    return { ok: false, message: "Refused: retry bound reached." };
+  }
+
+  var HONEST_TAIL = "Mechanism only: no learning improvement is " +
+    "claimed, synthetic/mixed results can never verify, and the " +
+    "rating remains 3.8/5.";
+
+  function registerExperiment(spec) {
+    var out = mutate(function (h) { return h.registerExperiment(spec); });
+    if (!out.ok) return out;
+    var reg = out.result;
+    out.message = "Pre-registered '" + clean(reg.id) + "' and " +
+      "persisted to " + STORE_KEY + " in this browser (" +
+      (out.viaCas ? "atomic-store CAS" : "re-read-compare write, " +
+        "atomic-store unavailable") + ", verified read-back" +
+      (out.attempts > 1 ? ", after " + out.attempts + " attempts" : "") +
+      "). Data kind " + clean(reg.dataKind) + ", held-out cases " +
+      reg.heldOut.count + ", effective bar: beat fixed by >= " +
+      reg.effectiveBar.minMarginVsFixed + " and sham by >= " +
+      reg.effectiveBar.minMarginVsSham + " correct case(s), n >= " +
+      reg.effectiveBar.minCases + ". Registration hash " +
+      clean(reg.registrationHash) + " — anchor it somewhere " +
+      "auditable before results exist; this browser store alone is " +
+      "not a trusted timestamp. " + HONEST_TAIL;
+    return out;
+  }
+
+  function recordResults(experimentId, results) {
+    var out = mutate(function (h) {
+      return h.recordResults(experimentId, results);
+    });
+    if (!out.ok) return out;
+    var d = out.result;
+    out.message = "Results recorded once for '" + clean(d.experimentId) +
+      "' and persisted to " + STORE_KEY + " in this browser (" +
+      (out.viaCas ? "atomic-store CAS" : "re-read-compare write, " +
+        "atomic-store unavailable") + ", verified read-back" +
+      (out.attempts > 1 ? ", after " + out.attempts + " attempts" : "") +
+      "). Decision " + clean(d.decision) + " (" + clean(d.status) +
+      "), n=" + d.n + ", candidate " + d.candidateCorrect +
+      " vs fixed " + d.fixedCorrect + " vs sham " + d.shamCorrect +
+      " correct case(s)." +
+      (d.syntheticLabel ? " " + clean(d.syntheticLabel) + "." : "") +
+      " Correctness flags are caller-asserted; a stored decision is " +
+      "the pre-registered rule recomputed over them, not by itself " +
+      "evidence of improved learning. " + HONEST_TAIL;
+    return out;
+  }
+
+  window.ApexEvaluationWriter = {
+    STORE_KEY: STORE_KEY,
+    registerExperiment: registerExperiment,
+    recordResults: recordResults
+  };
+
+  /* ---- owner form wiring (elements optional; absent = panel only) ---- */
+
+  var TEMPLATE = {
+    id: "template-exp-1",
+    hypothesis: "TEMPLATE — replace every value: candidate improves held-out action choice",
+    candidateId: "candidate-v2",
+    frozenBaselineId: "fixed-policy-v1",
+    comparators: {
+      fixed: { id: "fixed-policy-v1",
+        description: "Frozen fixed policy, no learned strategies" },
+      sham: { id: "sham-deranged-v1",
+        description: "Deranged-retrieval sham arm",
+        method: "deterministic case-id-hash derangement, sealed seeds" }
+    },
+    heldOutCaseIds: ["template-held-0", "template-held-1",
+      "template-held-2", "template-held-3", "template-held-4",
+      "template-held-5", "template-held-6", "template-held-7",
+      "template-held-8", "template-held-9"],
+    trainingCaseIds: [],
+    burnedCaseIds: [],
+    successBar: { metric: "correct-cases", minCases: 8,
+      minMarginVsFixed: 2, minMarginVsSham: 2 },
+    multiplicity: { note: "single candidate, first attempt on this holdout",
+      candidatesTested: 1, priorAttempts: 0 },
+    dataKind: "synthetic"
+  };
+
+  function writerOut(message) {
+    var out = document.getElementById("evaluation-writer-output");
+    if (out) out.textContent = message;
+  }
+  function parseJsonField(id, what) {
+    var el = document.getElementById(id);
+    var text = el ? String(el.value || "").trim() : "";
+    if (!text) return { error: "Refused: the " + what + " field is " +
+      "empty; nothing was written." };
+    try { return { value: JSON.parse(text) }; }
+    catch (e) {
+      return { error: "Refused: the " + what + " field is not valid " +
+        "JSON (" + clean(e && e.message) + "); nothing was written." };
+    }
+  }
+  function confirmed(id) {
+    var el = document.getElementById(id);
+    return !!(el && el.checked);
+  }
+
+  function wireWriter() {
+    var templateBtn = document.getElementById("evaluation-register-template");
+    if (templateBtn) templateBtn.addEventListener("click", function () {
+      var el = document.getElementById("evaluation-register-spec");
+      if (el) el.value = JSON.stringify(TEMPLATE, null, 2);
+      writerOut("Template loaded into the registration field. It is " +
+        "NOT registered: replace every template value (ids, " +
+        "hypothesis, held-out case ids, bar, dataKind) with the " +
+        "real pre-registration before confirming. Registering the " +
+        "template unchanged would record a synthetic mechanism " +
+        "exercise, not a real experiment.");
+    });
+    var registerBtn = document.getElementById("evaluation-register-button");
+    if (registerBtn) registerBtn.addEventListener("click", function () {
+      if (!confirmed("evaluation-register-confirm"))
+        return writerOut("Refused: tick the confirmation first — " +
+          "registration is immutable and must be sealed before " +
+          "results exist. Nothing was written.");
+      var parsed = parseJsonField("evaluation-register-spec",
+        "registration spec");
+      if (parsed.error) return writerOut(parsed.error);
+      var out = registerExperiment(parsed.value);
+      writerOut(out.message);
+      render();
+    });
+    var resultsBtn = document.getElementById("evaluation-results-button");
+    if (resultsBtn) resultsBtn.addEventListener("click", function () {
+      if (!confirmed("evaluation-results-confirm"))
+        return writerOut("Refused: tick the confirmation first — " +
+          "results are recorded once, cover exactly the sealed " +
+          "held-out set, and correctness flags are caller-asserted. " +
+          "Nothing was written.");
+      var idEl = document.getElementById("evaluation-results-id");
+      var experimentId = idEl ? String(idEl.value || "").trim() : "";
+      if (!experimentId)
+        return writerOut("Refused: enter the experiment id; " +
+          "nothing was written.");
+      var parsed = parseJsonField("evaluation-results-spec", "results");
+      if (parsed.error) return writerOut(parsed.error);
+      var out = recordResults(experimentId, parsed.value);
+      writerOut(out.message);
+      render();
+    });
+  }
+
+  function init() { render(); wireWriter(); }
   if (document.readyState === "loading")
-    document.addEventListener("DOMContentLoaded", render);
-  else render();
+    document.addEventListener("DOMContentLoaded", init);
+  else init();
 })();
