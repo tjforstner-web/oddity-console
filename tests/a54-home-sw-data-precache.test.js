@@ -8,8 +8,9 @@
    pages fetch on load, and runtime caching only helps after a
    SW-controlled online load. Same class on the intelligence page
    (data/intelligence-signals.json). Fix: precache both data files
-   and bump CACHE_VERSION (a54-v1 then; b24-v1 since B24 added
-   resolution-due-queue.js to the shell) so activate purges old caches.
+   and bump CACHE_VERSION (a54-v1 then; b24-v1 when B24 added
+   resolution-due-queue.js, a57-v1 when A57 added its UI) so
+   activate purges old caches.
    These tests pin the fix against drift; the real-browser proof is
    the A54 headless run (evidence outside the repo). No deploy,
    grader/scoring untouched, rating 3.8/5 frozen. */
@@ -24,8 +25,8 @@ const sw = fs.readFileSync(path.join(site, "sw.js"), "utf8");
 
 const DATA_FILES = ["data/intelligence-signals.json", "data/status-log.json"];
 
-test("A54 shell precaches both on-load data files under b24-v1", () => {
-  assert.match(sw, /var CACHE_VERSION = "b24-v1";/,
+test("A54 shell precaches both on-load data files under a57-v1", () => {
+  assert.match(sw, /var CACHE_VERSION = "a57-v1";/,
     "shell changed, so the cache version bumped (a52 caches purge)");
   for (const rel of DATA_FILES) {
     assert.ok(sw.includes('"' + rel + '",'), "precached: " + rel);
