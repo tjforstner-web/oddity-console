@@ -12,10 +12,18 @@
      derivedFrom/syndicatedFrom/copiedFrom, datasetId/wireId/pressReleaseId.
    Incomplete provenance is discounted and warned about, never silently
    upgraded. Hash mismatches, missing passages, impossible retrieval times
-   and explicitly non-exact summaries are quarantined from the weights. */
+   and explicitly non-exact summaries are quarantined from the weights.
+   A19 stance quarantine: a directional label whose passage lexically
+   points the other way (negation/antonym flips, quoted or framed denial,
+   mixed clauses), is substantively irrelevant, or is explicitly ambiguous
+   (absence-of-evidence / not-proven phrasing) is stance-quarantined:
+   zero effective weight, never counted as an independent root, and the
+   assessment abstains with headlineProbability null until a human
+   resolves the label. Lexical direction is a consistency check only —
+   paraphrase outside the lexicon can still be missed or over-flagged. */
 (function (root) {
   "use strict";
-  var VERSION = "ce-v2-2026-12-26";
+  var VERSION = "ce-v3-2026-12-27";
   var STOP = new Set(("a an the and or but if then than that this these those is are was were be been being to of in on at for from by with as it its into over under after before during will would can could should may might do does did have has had not no never").split(" "));
   var NEG = /\b(not|no|never|none|neither|nor|without|fails?|failed|false|denies|denied|refutes?|debunked|doesn't|didn't|isn't|aren't|won't|cannot|can't)\b/i;
   var VAGUE = /\b(soon|secret|huge|massive|many|some|something|someone|they|insider|breaking|guaranteed|always|everyone|nobody|eventually|major|significant)\b/gi;
@@ -89,27 +97,213 @@
   }
 
   /* Direction the passage itself appears to point, independent of the
-     stance label a human/agent attached to it. This is a consistency
-     check, not a truth judgement: a passage quoting the claim in order
-     to refute it can still be flagged for human review. */
+     stance label a human/agent attached to it. Clause-level lexical
+     analysis (A19): negation parity per clause (double negation cancels,
+     a negated antonym flips back), antonym/direction-group predicates,
+     quoted/reported speech versus endorsed assertion, denial framing
+     around a quote, contrast-number negation ("rose 5%, not 9%") and
+     idiom negators ("no doubt", "not only") that do not negate the
+     proposition. This is a consistency check, not a truth judgement:
+     a passage quoting the claim in order to refute it is read through
+     its framing, and anything the lexicon cannot settle is reported
+     as unclear/ambiguous rather than silently trusted. */
+  var MORPH={rose:"rise",risen:"rise",rising:"rise",rises:"rise",
+    fell:"fall",fallen:"fall",falling:"fall",falls:"fall",
+    increased:"increase",increases:"increase",increasing:"increase",
+    decreased:"decrease",decreases:"decrease",decreasing:"decrease",
+    exceeded:"exceed",exceeds:"exceed",exceeding:"exceed",
+    missed:"miss",misses:"miss",won:"win",wins:"win",lost:"lose",loses:"lose",
+    approved:"approve",approves:"approve",rejected:"reject",rejects:"reject",
+    launched:"launch",launches:"launch",cancelled:"cancel",canceled:"cancel",cancels:"cancel",
+    supports:"support",supported:"support",opposes:"oppose",opposed:"oppose",
+    causes:"cause",caused:"cause",prevents:"prevent",prevented:"prevent",
+    grew:"growth",grows:"growth",declined:"decline",declines:"decline"};
+  function canonToken(t){return MORPH[t]||t;}
+  var CANON_ANTONYMS=(function(){
+    var seen={},out=[];
+    ANTONYMS.forEach(function(p){
+      var a=canonToken(p[0]),b=canonToken(p[1]),k=[a,b].sort().join("/");
+      if(a!==b&&!seen[k]){seen[k]=true;out.push([a,b]);}
+    });
+    return out;
+  })();
+  /* Same-direction predicate groups: "above the threshold" supports an
+     "exceeded" claim and "below" contradicts it even though above/below
+     is not the antonym pair of exceed/miss. */
+  var UP_WORDS=["rise","increase","higher","above","exceed","growth","profit"];
+  var DOWN_WORDS=["fall","decrease","lower","below","miss","decline","loss"];
+  var NEGATORS={not:1,no:1,never:1,none:1,neither:1,nor:1,cannot:1,
+    fail:1,fails:1,failed:1,failing:1,failure:1,
+    deny:1,denies:1,denied:1,denial:1,refute:1,refutes:1,refuted:1,refutation:1,
+    debunk:1,debunks:1,debunked:1,untrue:1,incorrect:1,lack:1,lacks:1,lacked:1};
+  var DENIAL_FRAMING=/\b(deny|denies|denied|denial|refute|refutes|refuted|debunk|debunks|debunked|false|untrue|incorrect)\b/;
+  var REPORTING=/\b(said|says|say|claimed|claims|claim|argued|argues|asserted|asserts|alleged|alleges|wrote|writes)\b/;
+  var AMBIGUOUS=/\b(no|not|never|without)\b[^.;]{0,40}\b(evidence|proof|record|confirmation)\b|\bnot (necessarily|proven|confirmed|clear|established)\b|\b(unclear|unknown|uncertain) whether\b/;
+  function expandNegations(v){
+    return text(v).toLowerCase()
+      .replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d]/g,'"')
+      .replace(/\bcan't\b/g,"can not").replace(/\bwon't\b/g,"will not")
+      .replace(/n't\b/g," not").replace(/\bcannot\b/g,"can not");
+  }
+  function stripIdiomNegations(s){
+    return s.replace(/\bno\.\s*\d+/g," ")
+      .replace(/\b(no|without) (doubt|question)\b/g," ")
+      .replace(/\bnot (only|just|merely|least|surprisingly)\b/g," ")
+      .replace(/\bnever been (higher|lower|greater|stronger|weaker)\b/g,"been $1")
+      .replace(/\bno less than\b/g,"at least");
+  }
+  function rawTokens(s){return s.split(/[^a-z0-9%]+/).filter(function(t){return !!t;});}
+  function negatorCount(clause,claimCanon){
+    var toks=rawTokens(clause),n=0;
+    toks.forEach(function(t,i){
+      if(NEGATORS[t])n++;
+      else if(t==="false"&&claimCanon.indexOf("true")<0)n++;
+      else if(t==="without"){
+        /* "without interruption" does not negate the proposition;
+           "without revenue growth" does. Count only near claim words. */
+        var near=toks.slice(i+1,i+5).map(canonToken);
+        if(near.some(function(x){return claimCanon.indexOf(x)>=0;}))n++;
+      }
+    });
+    return n;
+  }
+  function nonYearNumbers(v){
+    return numbers(v).filter(function(x){return !/^(19|20)\d{2}\b/.test(x);});
+  }
   function passageDirection(claim,passage){
-    var c=text(claim),p=text(passage),ov=overlap(c,p),contra=contradiction(c,p);
-    var claimNums=numbers(c).filter(function(x){return !/^(19|20)\d{2}$/.test(x);});
-    var passNums=numbers(p).filter(function(x){return !/^(19|20)\d{2}$/.test(x);});
+    var c=text(claim),p=text(passage),ov=overlap(c,p);
+    var claimNums=nonYearNumbers(c),passNums=nonYearNumbers(p);
     var sharedNums=claimNums.filter(function(x){return passNums.indexOf(x)>=0;});
     var sharedDates=dates(c).filter(function(x){return dates(p).indexOf(x)>=0;});
-    var numericConflict=ov>=0.25&&claimNums.length>0&&passNums.length>0&&sharedNums.length===0;
-    var negationConflict=ov>=0.25&&NEG.test(c)!==NEG.test(p);
-    var antonyms=antonymHits(c,p);
-    var contradicts=contra.contradiction||numericConflict||negationConflict||(ov>=0.2&&antonyms.length>0);
-    var reasons=contra.reasons.slice();
-    if(numericConflict)reasons.push("passage numbers do not match claim numbers: "+claimNums.join(", ")+" vs "+passNums.join(", "));
-    if(negationConflict&&reasons.indexOf("negation mismatch on overlapping proposition")<0)reasons.push("negation mismatch on overlapping proposition");
-    var numbersCompatible=!claimNums.length||!passNums.length||sharedNums.length>0;
-    var apparentSupport=!contradicts&&ov>=0.45&&NEG.test(c)===NEG.test(p)&&numbersCompatible;
-    var relevance=(ov>=0.08||sharedNums.length>0||sharedDates.length>0)?"related":"low";
-    return {overlap:round(ov,3),contradictsClaim:!!contradicts,apparentSupport:!!apparentSupport,
-      relevance:relevance,sharedNumbers:uniq(sharedNums),sharedDates:sharedDates,reasons:uniq(reasons)};
+    var claimCanon=uniq(tokens(c).map(canonToken));
+    var claimSign=(negatorCount(stripIdiomNegations(expandNegations(c)),claimCanon)%2)?-1:1;
+    var antonymOf={};
+    CANON_ANTONYMS.forEach(function(pair){
+      if(claimCanon.indexOf(pair[0])>=0)antonymOf[pair[1]]=pair[0];
+      if(claimCanon.indexOf(pair[1])>=0)antonymOf[pair[0]]=pair[1];
+    });
+    var claimUp=claimCanon.some(function(t){return UP_WORDS.indexOf(t)>=0;});
+    var claimDown=claimCanon.some(function(t){return DOWN_WORDS.indexOf(t)>=0;});
+    var prepared=stripIdiomNegations(expandNegations(p));
+    /* Contrast-number negation scopes to the rejected figure, not the
+       proposition: "rose 5%, not 9%" still asserts the 5% rise. Only
+       strip when the claim figure itself is present in the passage. */
+    if(sharedNums.length)
+      prepared=prepared.replace(/\bnot\s+(?:by\s+)?-?\d[\d,.]*\s*(?:%|percent)?/g," ");
+    var clauseTexts=prepared.replace(/(\d)\.(\d)/g,"$1\u0001$2")
+      .split(/[.;!?]+|\bbut\b|\bhowever\b|\byet\b|\balthough\b|\bwhereas\b|\bwhile\b|\band\b|,/i)
+      .map(function(x){return x.replace(/\u0001/g,".").trim();})
+      .filter(function(x){return rawTokens(x).length>0;});
+    var clauses=clauseTexts.map(function(clause){
+      var content=uniq(tokens(clause).map(canonToken));
+      var shared=content.filter(function(t){return claimCanon.indexOf(t)>=0;});
+      var sharedSubject=shared.filter(function(t){return !/^\d/.test(t);});
+      var antonyms=content.filter(function(t){return antonymOf[t];});
+      var up=content.some(function(t){return UP_WORDS.indexOf(t)>=0;});
+      var down=content.some(function(t){return DOWN_WORDS.indexOf(t)>=0;});
+      var sameGroup=(claimUp&&up)||(claimDown&&down);
+      var oppositeGroup=(claimUp&&down&&!up)||(claimDown&&up&&!down);
+      var predicateShared=shared.some(function(t){
+        return UP_WORDS.indexOf(t)>=0||DOWN_WORDS.indexOf(t)>=0||
+          CANON_ANTONYMS.some(function(pair){return pair[0]===t||pair[1]===t;});
+      });
+      var clauseNums=nonYearNumbers(clause);
+      var clauseSharedNums=claimNums.filter(function(x){return clauseNums.indexOf(x)>=0;});
+      var numericIdentity=sharedSubject.length>=1&&clauseSharedNums.length>0;
+      var hasPredicate=predicateShared||antonyms.length>0||sameGroup||oppositeGroup||numericIdentity;
+      var relevant=hasPredicate&&(sharedSubject.length>=1||clauseSharedNums.length>0);
+      var flip=(antonyms.length>0||oppositeGroup)&&!predicateShared&&!sameGroup;
+      var mixedClause=(antonyms.length>0||oppositeGroup)&&(predicateShared||sameGroup);
+      var negs=negatorCount(clause,claimCanon);
+      var sign=((negs+(flip?1:0))%2)?-1:1;
+      var numericConflict=relevant&&claimNums.length>0&&clauseNums.length>0&&clauseSharedNums.length===0;
+      var direction=null;
+      if(relevant&&mixedClause)direction="mixed";
+      /* A different magnitude ("rose 9%" vs claim "rose 5%") does not
+         flip the stance direction; it is flagged separately as a
+         numeric conflict, discounted and abstain-contributing in
+         validateEvidence, rather than stance-quarantined. */
+      else if(relevant)direction=(sign===claimSign)?"supporting":"contradicting";
+      return {text:clause,content:content,shared:shared,sharedSubject:sharedSubject,
+        antonyms:antonyms,negators:negs,relevant:relevant,direction:direction,
+        numericConflict:numericConflict,sharedNums:clauseSharedNums,
+        ambiguous:AMBIGUOUS.test(clause),
+        quoted:clause.indexOf('"')>=0,reporting:REPORTING.test(clause),
+        denialFraming:DENIAL_FRAMING.test(clause)};
+    });
+    /* Elliptical contrast clause ("rose in Europe but fell in Asia",
+       "rose but not in Asia") inherits the established subject. */
+    clauses.forEach(function(cl,i){
+      if(cl.relevant||i===0)return;
+      var prior=clauses.slice(0,i).some(function(x){return x.relevant;});
+      /* A clause carrying its own unshared figures ("unemployment fell
+         to 4%") is about another subject, not an elliptical contrast.
+         Denial framing ("that statement is false", "officials denied")
+         frames the reported proposition; it is not itself a clause
+         asserting the opposite predicate. */
+      var ownFigures=nonYearNumbers(cl.text).some(function(x){return claimNums.indexOf(x)<0;});
+      if(!prior||cl.content.length>4||ownFigures||cl.denialFraming)return;
+      var hasAntonym=cl.antonyms.length>0;
+      if(hasAntonym||cl.negators>0){
+        cl.relevant=true;cl.inheritedSubject=true;
+        var sign=((cl.negators+(hasAntonym?1:0))%2)?-1:1;
+        cl.direction=(sign===claimSign)?"supporting":"contradicting";
+      }
+    });
+    var reasons=[];
+    var directional=clauses.filter(function(cl){return cl.relevant&&cl.direction;});
+    var endorsed=directional.filter(function(cl){return !cl.quoted&&!cl.reporting;});
+    var pool=endorsed.length?endorsed:directional;
+    /* Denial framing around reported/quoted material flips it:
+       '"Revenue rose 5%," officials denied.' An endorsed assertion in
+       the passage itself outranks the reported material it rebuts. */
+    if(!endorsed.length&&directional.length){
+      var framed=clauses.some(function(cl){return !cl.relevant&&cl.denialFraming;});
+      if(framed){
+        pool=directional.map(function(cl){
+          var copy=Object.assign({},cl);
+          if(copy.direction==="supporting")copy.direction="contradicting";
+          else if(copy.direction==="contradicting")copy.direction="supporting";
+          return copy;
+        });
+        reasons.push("quoted/reported proposition is denied or refuted by the passage framing");
+      }
+    }
+    var signs=uniq(pool.map(function(cl){return cl.direction;}));
+    var ambiguous=pool.some(function(cl){return cl.ambiguous;})||
+      (!directional.length&&clauses.some(function(cl){return cl.ambiguous&&cl.sharedSubject.length>=1;}));
+    var lexical="unclear";
+    if(ambiguous){lexical="ambiguous";reasons.push("absence-of-evidence or not-proven phrasing is not directional evidence");}
+    else if(signs.length>1||signs[0]==="mixed"){lexical="mixed";reasons.push("passage clauses point in opposite directions");}
+    else if(signs.length===1)lexical=signs[0];
+    pool.forEach(function(cl){
+      if(cl.direction==="contradicting"&&cl.negators%2===1)
+        reasons.push("negation flips the overlapping proposition");
+      if(cl.direction==="contradicting"&&cl.antonyms.length)
+        reasons.push("antonym predicate: "+cl.antonyms.join(", "));
+      if(cl.numericConflict)
+        reasons.push("passage numbers do not match claim numbers: "+claimNums.join(", ")+" vs "+nonYearNumbers(cl.text).join(", "));
+      if(cl.negators>=2&&cl.direction==="supporting")
+        reasons.push("double negation cancels: passage asserts the proposition");
+    });
+    var passageContent=uniq(tokens(p).map(canonToken));
+    var sharedContent=passageContent.filter(function(t){return claimCanon.indexOf(t)>=0;});
+    var substantive=passageContent.length>=6;
+    var irrelevant=!directional.length&&substantive&&sharedContent.length<=1&&
+      !sharedNums.length&&!sharedDates.length;
+    if(irrelevant&&lexical==="unclear"){
+      lexical="irrelevant";
+      reasons.push("substantive passage has no detectable overlap with the claim proposition");
+    }
+    var relevance=(lexical==="irrelevant")?"low":
+      ((ov>=0.08||sharedNums.length>0||sharedDates.length>0||directional.length)?"related":"low");
+    var numericConflict=pool.some(function(cl){return cl.numericConflict;})&&
+      !pool.some(function(cl){return cl.sharedNums&&cl.sharedNums.length;});
+    return {overlap:round(ov,3),contradictsClaim:lexical==="contradicting",
+      numericConflict:!!numericConflict,
+      apparentSupport:lexical==="supporting",lexicalDirection:lexical,
+      relevance:relevance,sharedNumbers:uniq(sharedNums),sharedDates:sharedDates,
+      reasons:uniq(reasons)};
   }
 
   function normalizeStance(v){
@@ -229,16 +423,46 @@
     var quality=QUALITY[qualityKey]||QUALITY.unknown;
 
     var direction=passageDirection(claim||"",passage);
-    var stanceMismatch=false,stanceReasons=[];
-    if(claim&&passage&&stance==="supporting"&&direction.contradictsClaim){
-      stanceMismatch=true;stanceReasons=direction.reasons.slice();
-      issue("stance-passage-contradiction","warning","labelled supporting but passage appears to contradict the claim: "+(stanceReasons.join("; ")||"direction check"));
-    }else if(claim&&passage&&stance==="contradicting"&&direction.apparentSupport){
-      stanceMismatch=true;stanceReasons=["passage closely matches the claim with compatible negation/numbers"];
-      issue("stance-passage-contradiction","warning","labelled contradicting but passage appears to support the claim");
+    /* A19 stance quarantine: a directional label the passage itself
+       contradicts (or that is mixed, substantively irrelevant, or
+       explicitly ambiguous) contributes zero weight and forces
+       abstention. It is never merely discounted: a discounted flip
+       could still tip a settled result. Short/unclear fragments the
+       lexicon cannot audit keep the legacy low-relevance discount. */
+    var stanceMismatch=false,stanceQuarantined=false,stanceReasons=[];
+    var directionalStance=stance==="supporting"||stance==="contradicting";
+    if(claim&&passage&&directionalStance){
+      var lexical=direction.lexicalDirection;
+      if(lexical==="mixed"||(stance==="supporting"&&lexical==="contradicting")||
+         (stance==="contradicting"&&lexical==="supporting")){
+        stanceMismatch=true;stanceQuarantined=true;
+        stanceReasons=direction.reasons.length?direction.reasons.slice():
+          ["passage closely matches the claim with compatible negation/numbers"];
+        issue("stance-passage-contradiction","warning",
+          (stance==="supporting"
+            ?"labelled supporting but passage appears to contradict the claim: "
+            :"labelled contradicting but passage appears to support the claim: ")+
+          stanceReasons.join("; ")+" — stance-quarantined, zero weight");
+      }else if(lexical==="irrelevant"){
+        stanceQuarantined=true;stanceReasons=direction.reasons.slice();
+        issue("stance-passage-irrelevant","warning",
+          "labelled "+stance+" but passage is substantively irrelevant to the claim — stance-quarantined, zero weight");
+      }else if(lexical==="ambiguous"){
+        stanceQuarantined=true;stanceReasons=direction.reasons.slice();
+        issue("stance-passage-ambiguous","warning",
+          "labelled "+stance+" but passage phrasing is absence-of-evidence/not-proven, not directional — stance-quarantined, zero weight");
+      }else if(direction.numericConflict){
+        /* Same direction, different magnitude: not a stance flip, so
+           not quarantined — but discounted and abstain-contributing
+           until the quantity discrepancy is resolved. */
+        stanceMismatch=true;stanceReasons=direction.reasons.slice();
+        issue("stance-numeric-conflict","warning",
+          "passage direction matches its "+stance+" label but its numbers conflict with the claim: "+
+          stanceReasons.join("; "));
+      }
     }
     var circular=issues.some(function(i){return i.code==="passage-equals-claim";});
-    var lowRelevance=!!(claim&&passage&&(stance==="supporting"||stance==="contradicting")&&direction.relevance==="low");
+    var lowRelevance=!!(claim&&passage&&directionalStance&&direction.relevance==="low"&&!stanceQuarantined);
     if(lowRelevance)issue("passage-low-relevance","warning","passage has little detectable overlap with the claim; relevance needs human confirmation");
 
     var completeness=0;
@@ -250,10 +474,10 @@
     if(canon.valid)completeness+=10;
     if(hashVerified)completeness+=10;
     var hasError=issues.some(function(i){return i.severity==="error";});
-    var status=hasError?"invalid":(completeness>=85&&!stanceMismatch?"complete":"incomplete");
+    var status=hasError?"invalid":(completeness>=85&&!stanceQuarantined&&!stanceMismatch?"complete":"incomplete");
     var provenanceFactor=hasError?0:round(0.35+0.65*(completeness/100),4);
-    var stanceFactor=stanceMismatch?0.2:(circular?0.5:(lowRelevance?0.7:1));
-    var directional=stance==="supporting"||stance==="contradicting";
+    var stanceFactor=stanceQuarantined?0:(stanceMismatch?0.2:(circular?0.5:(lowRelevance?0.7:1)));
+    var directional=directionalStance;
     return {
       id:id,index:options.index||0,passage:passage,stance:stance,quality:qualityKey||"unknown",
       qualityWeight:quality,source:source,author:author,title:title,
@@ -266,7 +490,8 @@
       datasetId:firstText(ev,["datasetId","wireId","pressReleaseId","sourceDocumentId","documentId"]),
       organisation:firstText(ev,["organisation","organization","publisher","source"]),
       provenanceCompleteness:completeness,provenanceFactor:provenanceFactor,
-      stanceFactor:stanceFactor,stanceMismatch:stanceMismatch,stanceReasons:stanceReasons,
+      stanceFactor:stanceFactor,stanceMismatch:stanceMismatch,
+      stanceQuarantined:stanceQuarantined,stanceReasons:stanceReasons,
       direction:direction,effectiveWeight:directional?round(quality*provenanceFactor*stanceFactor,4):0,
       status:status,quarantined:hasError,issues:issues,
       normalizedPassage:normalize(passage),passageTokens:uniq(tokens(passage))
@@ -363,7 +588,11 @@
       var directional=members.filter(function(r){return r.stance==="supporting"||r.stance==="contradicting";});
       var stances=uniq(directional.map(function(r){return r.stance;}));
       var conflicted=stances.length>1;
-      var representative=directional.slice().sort(function(a,b){return b.effectiveWeight-a.effectiveWeight;})[0]||members[0];
+      /* Stance-quarantined members stay in the group for conflict
+         detection but can never be its counted representative. */
+      var countable=directional.filter(function(r){return !r.stanceQuarantined;});
+      var representative=countable.slice().sort(function(a,b){return b.effectiveWeight-a.effectiveWeight;})[0]||
+        directional[0]||members[0];
       var reasons=[];
       Object.keys(groupReasons).forEach(function(k){
         var pair=k.split("|");
@@ -371,9 +600,11 @@
       });
       var group={groupId:"root-"+(gi+1),rootKey:rootKey,memberIds:members.map(function(r){return r.id;}),
         stance:conflicted?"conflicted":(stances[0]||"non-directional"),conflicted:conflicted,
-        counted:!conflicted&&directional.length>0&&representative.effectiveWeight>0,
+        counted:!conflicted&&countable.length>0&&representative.effectiveWeight>0,
+        stanceQuarantinedMemberIds:members.filter(function(r){return r.stanceQuarantined;})
+          .map(function(r){return r.id;}),
         representativeId:representative.id,
-        weight:(!conflicted&&directional.length)?representative.effectiveWeight:0,
+        weight:(!conflicted&&countable.length)?representative.effectiveWeight:0,
         provenanceCompleteness:representative.provenanceCompleteness,
         collapseReasons:uniq(reasons),
         sources:uniq(members.map(function(r){return r.source||r.domain;}).filter(Boolean))};
@@ -418,6 +649,7 @@
     var duplicateRatio=usable.length?Math.max(0,usable.length-groups.length)/usable.length:0;
     var conflictedGroups=groups.filter(function(g){return g.conflicted;}).length;
     var stanceConflicts=records.filter(function(r){return r.stanceMismatch;});
+    var stanceQuarantinedRecords=records.filter(function(r){return r.stanceQuarantined;});
     var independenceRaw=independentRoots?(
       Math.min(1,independentRoots/3)*0.35+(avgProvenance/100)*0.35+explicitCoverage*0.10+separation*0.20
       -duplicateRatio*0.10-conflictedGroups*0.10-Math.min(0.15,stanceConflicts.length*0.05)):0;
@@ -434,7 +666,7 @@
        weak independence; copied evidence never narrows it. */
     var width=total?Math.min(.48,.08+.30/Math.sqrt(Math.max(1,independentRoots))+.14*conflict
       +.12*(1-independenceConfidence)+.08*(1-avgProvenance/100)
-      +(stanceConflicts.length?.06:0)+(conflictedGroups?.06:0)):.48;
+      +(stanceQuarantinedRecords.length?.06:0)+(conflictedGroups?.06:0)):.48;
     var state="insufficient-evidence";
     if(!rawEv.length)state="not-investigated";
     else if(supportRoots.size&&contraRoots.size&&conflict>=.45)state="contested";
@@ -443,6 +675,9 @@
     var abstainReasons=[];
     if(state==="insufficient-evidence"||state==="not-investigated"||state==="contested")abstainReasons.push(state);
     if(stanceConflicts.length)abstainReasons.push("unresolved stance/passage contradiction");
+    if(stanceQuarantinedRecords.length)abstainReasons.push(
+      "stance-quarantined evidence excluded from weights: "+
+      stanceQuarantinedRecords.map(function(r){return r.id;}).join(", "));
     if(conflictedGroups)abstainReasons.push("conflicted independent root");
     if(countedGroups.length&&avgProvenance<50)abstainReasons.push("provenance completeness below 50/100");
     if(countedGroups.length&&independenceConfidence<0.35)abstainReasons.push("independence confidence below 0.35");
@@ -475,6 +710,7 @@
     if(records.some(function(r){return !r.locator;}))missing.push("passage locator (page/section/paragraph/anchor)");
     if(records.some(function(r){return r.passage&&!r.hashVerified;}))missing.push("verified passage SHA-256");
     if(stanceConflicts.length)missing.push("resolve stance/passage contradictions");
+    if(stanceQuarantinedRecords.length)missing.push("human resolution of stance-quarantined evidence labels");
     if(conflictedGroups)missing.push("resolve conflicting stances within a root");
     var abstain=abstainReasons.length>0;
     return {version:VERSION,claim:claim,classification:cls,state:state,
@@ -485,6 +721,7 @@
       supportWeight:round(support,3),contradictionWeight:round(contra,3),
       independentRoots:independentRoots,totalGroups:groups.length,rawEvidence:rawEv.length,
       usableEvidence:usable.length,quarantinedEvidence:records.length-usable.length,
+      stanceQuarantinedEvidence:stanceQuarantinedRecords.length,
       copiesCollapsed:Math.max(0,usable.length-groups.length),
       independenceConfidence:independenceConfidence,
       independence:{confidence:independenceConfidence,rootCap:rootCap,
@@ -500,6 +737,9 @@
       atomCoverage:atomCoverage,uncoveredAtoms:uncoveredAtoms.map(function(a){return a.atomId;}),
       stanceConflictCount:stanceConflicts.length,
       stanceConflicts:stanceConflicts.map(function(r){return {id:r.id,stance:r.stance,reasons:r.stanceReasons};}),
+      stanceQuarantine:stanceQuarantinedRecords.map(function(r){
+        return {id:r.id,stance:r.stance,lexicalDirection:r.direction.lexicalDirection,reasons:r.stanceReasons};
+      }),
       conflictedRoots:conflictedGroups,
       evidenceGroups:groups,
       evidenceAudit:records.map(function(r){
@@ -509,7 +749,8 @@
           retrievedAt:r.retrievedAt,locator:r.locator,exactPassage:r.exactPassage,
           passageSha256:r.passageSha256,hashVerified:r.hashVerified,
           provenanceCompleteness:r.provenanceCompleteness,effectiveWeight:r.effectiveWeight,
-          stanceMismatch:r.stanceMismatch,direction:r.direction,issues:r.issues};
+          stanceMismatch:r.stanceMismatch,stanceQuarantined:r.stanceQuarantined,
+          stanceReasons:r.stanceReasons,direction:r.direction,issues:r.issues};
       }),
       abstain:abstain,abstainReasons:uniq(abstainReasons),
       warnings:uniq(warnings),warningDetails:warningDetails,
