@@ -62,7 +62,7 @@
     });
     var lower = String(input.claim || "").toLowerCase();
     if (/\burgent\b|act now|do not ignore|don't ignore/.test(lower)) flagged.urgency = true;
-    if (/briefed|can't give|can’t give|secret|they don't want you to know/.test(lower)) {
+       if (/briefed|can't give|can’t give|\bsecret(s|ly|ive)?\b|they don't want you to know/.test(lower)) {
       checks.push({ key: "secrecy", label: "Secrecy framing (briefed / details withheld)", points: -8 });
       score -= 8;
     }
