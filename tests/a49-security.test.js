@@ -283,7 +283,11 @@ test("A49 message channels are same-origin and gated; no window message listener
     "SW tick must stay gated on owner-enabled running state");
   const sw = textOf(path.join(site, "sw.js"));
   assert.match(sw, /clients\.matchAll\(\)/, "SW messages open clients only");
-  assert.ok(!/\bfetch\s*\(|caches\./.test(sw), "SW gained fetch/cache handling: re-audit");
+  // A50 re-audit: SW now has fetch/cache handling, pinned to
+  // same-origin GET only; cross-origin/non-GET pass through.
+  assert.match(sw, /request\.method !== "GET"/, "SW must pass non-GET through");
+  assert.match(sw, /url\.origin !== new URL\(scopeUrl\(\)\)\.origin/,
+    "SW must pass cross-origin through");
 });
 
 function loadSignalsGate() {

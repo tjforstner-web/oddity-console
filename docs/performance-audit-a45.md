@@ -106,8 +106,11 @@ domains page weight.
 - **Render-blocking CSS** is 3–4 sheets, ~30–33 KB raw (~9 KB
   gzipped) per audited page. Concatenating would churn the layered
   design-asset order other tests pin, for negligible gain.
-- `sw.js` precaches nothing (no-cache worker), so it adds no
-  first-load weight beyond its own small file when registered.
+- `sw.js` precached nothing at A45 time. Superseded by A50
+  (2026-12-27): it now precaches the offline app shell (~1.85 MB
+  raw, budget <2 MB pinned in tests/a50-offline-recovery.test.js)
+  in the background after the intelligence page loads; page-weight
+  budgets above are unchanged because precache is not render-path.
 
 ## Budgets pinned (tests/a45-performance.test.js)
 

@@ -30,11 +30,11 @@
    an explicit empty stale list: any future intentional change to a
    pinned file must regenerate its line and document provenance
    here, or add the path to STALE with the reason.
-   - A49 (2026-12-27, security audit): native-browsing.js changed
-     intentionally (fetch credentials:"omit" explicit); its line
-     regenerated 8e31bb23... -> ce18cce3... . Other eight lines
-     untouched; gh-pages copy remains pre-A49 bytes until an
-     authorized deploy mirrors site/. */
+   - A49+A50 integrated (2026-12-27): native-browsing.js changed
+     intentionally (credentials:"omit" + offline SW shell registration
+     on intelligence load; periodic sync stays owner-enabled); merged
+     line regenerated -> a72990ce... . Other eight lines untouched;
+     gh-pages copy remains pre-A49/A50 bytes until authorized deploy. */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");

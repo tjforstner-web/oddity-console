@@ -1889,6 +1889,14 @@
     save(); render(reason || "stopped by owner");
   }
   document.addEventListener("DOMContentLoaded", function () {
+    /* A50: register the offline app shell on page load. This only
+       installs sw.js caching; it does NOT start browsing and does
+       not register periodic sync — both stay owner-enabled in
+       start() below. Without this, the shell only existed after a
+       browsing session, so offline recovery was unavailable to
+       anyone who had never enabled browsing. */
+    if ("serviceWorker" in navigator)
+      navigator.serviceWorker.register("../sw.js").catch(function () {});
     var minsEl0 = document.getElementById("nb-minutes"), intEl0 = document.getElementById("nb-interval");
     if (minsEl0) minsEl0.value = state.dailyMinutes;
     if (intEl0) intEl0.value = state.intervalMinutes;
