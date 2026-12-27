@@ -5,33 +5,72 @@
   var KEY = "apexvoidx-prediction-ledger-v1";
   var RES_KEY = "apexvoidx-prediction-resolutions-v1";
   var out = document.getElementById("pl-output");
-  function load() {
-    var raw = localStorage.getItem(KEY); if (!raw) return [];
+  /* Cross-tab CAS (Milestone A10): every write is compare-and-swap
+     against the exact raw bytes the caller loaded (atomic-store.js
+     compareAndSwap when present — the intelligence page loads it
+     before this script — otherwise an equivalent re-read-and-compare
+     before writing). If another tab wrote first, the write is
+     refused, never a silent clobber, and the handler reloads and
+     retries a bounded number of times, merging onto the rival tab's
+     records/resolutions where that is still valid (append-only
+     lock, resolution for a different prediction, import that still
+     contains the full chain) and refusing explicitly where it is
+     not (same prediction already resolved/locked, import that would
+     now erase a rival record). Exhaustion is reported as NOT
+     locked/resolved/imported with nothing overwritten. Honest
+     limit: localStorage has no true atomic CAS (see atomic-store.js
+     header for the remaining check-then-write race window). */
+  var MAX_CONFLICT_RETRIES = 3;
+  var CONFLICT_NOTE = " Note: another tab wrote first; reloaded and " +
+    "merged after it — no record or resolution was overwritten.";
+  function loadWithRaw() {
+    var raw = localStorage.getItem(KEY); if (!raw) return { records: [], raw: raw == null ? null : String(raw) };
     try { var parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) throw new Error("not array"); return parsed; }
+      if (!Array.isArray(parsed)) throw new Error("not array");
+      return { records: parsed, raw: String(raw) }; }
     catch (e) { try{localStorage.setItem(KEY+".corrupt",raw);}catch(_){}
       throw new Error("prediction ledger corrupt — quarantined, refusing silent overwrite"); }
   }
-  function save(records) {
-    var raw = JSON.stringify(records);
-    if (window.ApexAtomicStore)
-      window.ApexAtomicStore.atomicWrite(localStorage, [{ key: KEY, value: raw }]);
-    else { localStorage.setItem(KEY, raw);
-      if (localStorage.getItem(KEY) !== raw) throw new Error("ledger save read-back mismatch"); }
-  }
-  function loadResolutions() {
-    var raw = localStorage.getItem(RES_KEY); if (!raw) return {};
+  function load() { return loadWithRaw().records; }
+  function loadResolutionsWithRaw() {
+    var raw = localStorage.getItem(RES_KEY);
+    if (!raw) return { resolutions: {}, raw: raw == null ? null : String(raw) };
     try { var p = JSON.parse(raw);
       if (!p || typeof p !== "object" || Array.isArray(p)) throw new Error("not object");
-      return p; }
+      return { resolutions: p, raw: String(raw) }; }
     catch (e) { try{localStorage.setItem(RES_KEY+".corrupt",raw);}catch(_){}
       throw new Error("resolutions corrupt — quarantined, refusing silent overwrite"); }
   }
-  function saveResolutions(res) {
-    var raw = JSON.stringify(res);
-    if (window.ApexAtomicStore)
-      window.ApexAtomicStore.atomicWrite(localStorage, [{ key: RES_KEY, value: raw }]);
-    else localStorage.setItem(RES_KEY, raw);
+  function loadResolutions() { return loadResolutionsWithRaw().resolutions; }
+  /* Returns {ok:true} or {conflict:true, reason}; storage failures
+     throw. A conflict means the rival tab's bytes were preserved
+     and nothing of ours was written. */
+  function casSave(key, expectedRaw, raw, label) {
+    var atomic = window.ApexAtomicStore;
+    if (atomic && typeof atomic.compareAndSwap === "function") {
+      var result = atomic.compareAndSwap(localStorage,
+        { key: key, expected: expectedRaw, value: raw });
+      if (result.ok) return { ok: true };
+      if (result.conflict) return { conflict: true, reason: result.reason };
+      throw new Error(label + " save failed (" + result.reason + "): " +
+        (result.error || "unknown storage error") +
+        (result.uncertain
+          ? "; the write may or may not have landed — reload before retrying"
+          : "; nothing was written"));
+    }
+    var current = localStorage.getItem(key);
+    current = current == null ? null : String(current);
+    if (current !== expectedRaw) return { conflict: true, reason: "stale-expected" };
+    localStorage.setItem(key, raw);
+    if (localStorage.getItem(key) !== raw)
+      throw new Error(label + " save read-back mismatch (a concurrent tab " +
+        "write may have landed); reload before retrying");
+    return { ok: true };
+  }
+  function conflictExhausted(what, attempts) {
+    return new Error("another tab kept writing (concurrent-write conflict " +
+      "after " + attempts + " attempts); " + what +
+      " and no existing record or resolution was overwritten — try again");
   }
   function value(id) { var el = document.getElementById(id); return el ? el.value.trim() : ""; }
   function render(message) {
@@ -76,39 +115,65 @@
   }
   lockBtn.addEventListener("click", function () {
     try {
-      var records = load();
-      var verification = window.ApexPredictionLedger.verifyLedger(records);
-      if (!verification.ok) throw new Error("existing ledger fails verification; refusing to append");
-      var proposition = value("pl-proposition");
-      var duplicate = records.some(function (r) {
-        return String(r.proposition).trim().toLowerCase() === proposition.toLowerCase();
-      });
-      if (duplicate) throw new Error("duplicate proposition already locked");
-      var deadlineRaw = value("pl-deadline");
-      var draft = {
-        id: value("pl-id") || ("pred-" + Date.now().toString(36)),
-        proposition: proposition,
-        claimId: window.ApexClaimId ? window.ApexClaimId.safeClaimId(proposition) : null,
-        resolutionTest: value("pl-resolution"),
-        sourceOfTruth: value("pl-source"),
-        deadline: deadlineRaw ? new Date(deadlineRaw).toISOString() : "",
-        timezone: value("pl-timezone") || "America/Toronto",
-        tieRule: value("pl-tie"), voidRule: value("pl-void"),
-        subject: value("pl-subject") || "other",
-        probability: Number(value("pl-probability")) / 100,
-        comparatorProbability: Number(value("pl-comparator") || "50") / 100,
-        counterSearch: value("pl-counter"),
-        independenceRoots: value("pl-roots").split(",").map(function (x) { return x.trim(); }).filter(Boolean),
-        notAlreadyResolved: document.getElementById("pl-not-resolved").checked,
-        duplicateCheck: "passed",
-        evidence: parseEvidence()
-      };
-      var prev = records.length ? records[records.length - 1].hash : "GENESIS";
-      var locked = window.ApexPredictionLedger.lockPrediction(draft, prev, {
-        existingIds: records.map(function (r) { return r.id; })
-      });
-      records.push(locked); save(records);
-      render("Locked prediction " + locked.id + " at " + locked.lockedAt + ". Original probability is immutable.");
+      /* CAS + bounded retry-merge: on conflict, reload and lock onto
+         the rival tab's chain head (fresh prevHash/lockedAt); a rival
+         lock of the same id/proposition surfaces as an explicit
+         duplicate refusal on the retry, never an overwrite. */
+      for (var attempt = 0; ; attempt++) {
+        var loaded = loadWithRaw();
+        var records = loaded.records;
+        var verification = window.ApexPredictionLedger.verifyLedger(records);
+        if (!verification.ok) throw new Error("existing ledger fails verification; refusing to append");
+        var proposition = value("pl-proposition");
+        var duplicate = records.some(function (r) {
+          return String(r.proposition).trim().toLowerCase() === proposition.toLowerCase();
+        });
+        if (duplicate) throw new Error((attempt > 0
+          ? "another tab locked this proposition first; yours was NOT locked " +
+            "and theirs was not overwritten — "
+          : "") + "duplicate proposition already locked");
+        var deadlineRaw = value("pl-deadline");
+        var draft = {
+          id: value("pl-id") || ("pred-" + Date.now().toString(36)),
+          proposition: proposition,
+          claimId: window.ApexClaimId ? window.ApexClaimId.safeClaimId(proposition) : null,
+          resolutionTest: value("pl-resolution"),
+          sourceOfTruth: value("pl-source"),
+          deadline: deadlineRaw ? new Date(deadlineRaw).toISOString() : "",
+          timezone: value("pl-timezone") || "America/Toronto",
+          tieRule: value("pl-tie"), voidRule: value("pl-void"),
+          subject: value("pl-subject") || "other",
+          probability: Number(value("pl-probability")) / 100,
+          comparatorProbability: Number(value("pl-comparator") || "50") / 100,
+          counterSearch: value("pl-counter"),
+          independenceRoots: value("pl-roots").split(",").map(function (x) { return x.trim(); }).filter(Boolean),
+          notAlreadyResolved: document.getElementById("pl-not-resolved").checked,
+          duplicateCheck: "passed",
+          evidence: parseEvidence()
+        };
+        var prev = records.length ? records[records.length - 1].hash : "GENESIS";
+        var locked;
+        try {
+          locked = window.ApexPredictionLedger.lockPrediction(draft, prev, {
+            existingIds: records.map(function (r) { return r.id; })
+          });
+        } catch (e) {
+          if (attempt > 0 && /duplicate prediction id/.test(e.message))
+            throw new Error("another tab locked prediction id " + draft.id +
+              " first; yours was NOT locked and theirs was not overwritten");
+          throw e;
+        }
+        records.push(locked);
+        var saved = casSave(KEY, loaded.raw, JSON.stringify(records), "ledger");
+        if (saved.ok) {
+          render("Locked prediction " + locked.id + " at " + locked.lockedAt +
+            ". Original probability is immutable." +
+            (attempt > 0 ? CONFLICT_NOTE : ""));
+          return;
+        }
+        if (attempt >= MAX_CONFLICT_RETRIES)
+          throw conflictExhausted("this prediction was NOT locked", attempt + 1);
+      }
     } catch (e) { out.textContent = "Not locked: " + e.message; }
   });
   var exportBtn = document.getElementById("pl-export");
@@ -130,12 +195,27 @@
       var records = Array.isArray(parsed) ? parsed : parsed.records;
       var v = window.ApexPredictionLedger.verifyLedger(records || []);
       if (!v.ok) throw new Error("import refused, ledger verification failed: " + v.errors.join("; "));
-      var existing = load();
+      /* CAS + bounded retry: the full-chain check is re-run against
+         the fresh ledger on every attempt, so a record another tab
+         locked mid-import makes the import refuse explicitly rather
+         than erase it. */
       var importedHashes = {}; (records || []).forEach(function (r) { importedHashes[r.hash] = 1; });
-      var missing = existing.filter(function (r) { return !importedHashes[r.hash]; });
-      if (missing.length) throw new Error("import refused: it would erase " + missing.length +
-        " existing locked record(s); imports must contain the full existing chain");
-      save(records); render("Imported and verified " + records.length + " locked record(s).");
+      for (var attempt = 0; ; attempt++) {
+        var loaded = loadWithRaw();
+        var missing = loaded.records.filter(function (r) { return !importedHashes[r.hash]; });
+        if (missing.length) throw new Error("it would erase " + missing.length +
+          " existing locked record(s)" +
+          (attempt > 0 ? " (including record(s) another tab locked during the import)" : "") +
+          "; imports must contain the full existing chain; nothing was overwritten");
+        var saved = casSave(KEY, loaded.raw, JSON.stringify(records), "ledger");
+        if (saved.ok) {
+          render("Imported and verified " + records.length + " locked record(s)." +
+            (attempt > 0 ? CONFLICT_NOTE : ""));
+          return;
+        }
+        if (attempt >= MAX_CONFLICT_RETRIES)
+          throw conflictExhausted("this import was NOT applied", attempt + 1);
+      }
     }).catch(function (e) { out.textContent = "Import refused: " + e.message; });
   });
   /* Void/tie (A2): the citation is never typed or trusted from the
@@ -168,56 +248,76 @@
   var resolveBtn = document.getElementById("pl-resolve");
   if (resolveBtn) resolveBtn.addEventListener("click", function () {
     try {
-      var records = load();
-      var id = value("pl-resolve-id");
-      var target = records.filter(function (r) { return r.id === id; })[0];
-      if (!target) throw new Error("no locked prediction with that ID");
-      var outcomeRaw = value("pl-resolve-outcome");
-      if (outcomeRaw !== "0" && outcomeRaw !== "1" &&
-          outcomeRaw !== "void" && outcomeRaw !== "tie")
-        throw new Error("select outcome True (1), False (0), Void or Tie");
-      if (!document.getElementById("pl-resolve-executed").checked)
-        throw new Error("executed-check confirmation required; unchecked = unresolved");
-      var resolutions = loadResolutions();
-      if (Object.prototype.hasOwnProperty.call(resolutions, id))
-        throw new Error("resolution already recorded for " + id + " (append-only; never overwritten)");
-      var resolution = { outcome: outcomeRaw, executedCheck: true,
-        recordHash: target.hash, claimId: target.claimId || null,
-        resolvedAt: new Date().toISOString(),
-        checkSource: value("pl-resolve-source"),
-        earlyResolutionEvidence: value("pl-resolve-early") || undefined };
-      if (outcomeRaw === "0" || outcomeRaw === "1") {
-        resolution.outcome = Number(outcomeRaw);
-      } else {
-        refreshRuleCitation();
-        var rule = String(lockedRule(target, outcomeRaw) || "");
-        if (!window.ApexPredictionLedger.ruleAuthorizes(outcomeRaw, rule))
-          throw new Error("post-hoc " + outcomeRaw + " refused: locked " +
-            outcomeRaw + "Rule does not authorize a " + outcomeRaw +
-            " resolution (\"" + rule + "\"). Nothing was saved; " + id +
-            " stays unresolved and unscored — resolve it 0/1 under its locked rules.");
-        var condition = value("pl-resolve-condition");
-        if (condition.length < 20)
-          throw new Error(outcomeRaw + " resolution requires rule-condition evidence " +
-            "(state how the pre-registered condition occurred, at least 20 characters)");
-        resolution.ruleCitation = rule;
-        resolution.ruleConditionEvidence = condition;
+      /* CAS + bounded retry-merge on the resolutions store: a rival
+         tab's resolution for a different prediction is merged under
+         ours; a rival resolution for THIS prediction surfaces on the
+         retry as an explicit already-recorded refusal and is never
+         overwritten. The ledger itself is only read here (the
+         resolution is bound to the locked record hash). */
+      for (var attempt = 0; ; attempt++) {
+        var records = load();
+        var id = value("pl-resolve-id");
+        var target = records.filter(function (r) { return r.id === id; })[0];
+        if (!target) throw new Error("no locked prediction with that ID");
+        var outcomeRaw = value("pl-resolve-outcome");
+        if (outcomeRaw !== "0" && outcomeRaw !== "1" &&
+            outcomeRaw !== "void" && outcomeRaw !== "tie")
+          throw new Error("select outcome True (1), False (0), Void or Tie");
+        if (!document.getElementById("pl-resolve-executed").checked)
+          throw new Error("executed-check confirmation required; unchecked = unresolved");
+        var loadedRes = loadResolutionsWithRaw();
+        var resolutions = loadedRes.resolutions;
+        if (Object.prototype.hasOwnProperty.call(resolutions, id))
+          throw new Error((attempt > 0
+            ? "another tab recorded a resolution for " + id + " first; yours " +
+              "was NOT saved and theirs was not overwritten — "
+            : "") +
+            "resolution already recorded for " + id + " (append-only; never overwritten)");
+        var resolution = { outcome: outcomeRaw, executedCheck: true,
+          recordHash: target.hash, claimId: target.claimId || null,
+          resolvedAt: new Date().toISOString(),
+          checkSource: value("pl-resolve-source"),
+          earlyResolutionEvidence: value("pl-resolve-early") || undefined };
+        if (outcomeRaw === "0" || outcomeRaw === "1") {
+          resolution.outcome = Number(outcomeRaw);
+        } else {
+          refreshRuleCitation();
+          var rule = String(lockedRule(target, outcomeRaw) || "");
+          if (!window.ApexPredictionLedger.ruleAuthorizes(outcomeRaw, rule))
+            throw new Error("post-hoc " + outcomeRaw + " refused: locked " +
+              outcomeRaw + "Rule does not authorize a " + outcomeRaw +
+              " resolution (\"" + rule + "\"). Nothing was saved; " + id +
+              " stays unresolved and unscored — resolve it 0/1 under its locked rules.");
+          var condition = value("pl-resolve-condition");
+          if (condition.length < 20)
+            throw new Error(outcomeRaw + " resolution requires rule-condition evidence " +
+              "(state how the pre-registered condition occurred, at least 20 characters)");
+          resolution.ruleCitation = rule;
+          resolution.ruleConditionEvidence = condition;
+        }
+        resolutions[id] = resolution;
+        var check = window.ApexPredictionLedger.scoreResolved(records, resolutions);
+        var bad = check.unresolved.filter(function (u) {
+          return String(u).split(" ")[0] === id; });
+        if (bad.length) throw new Error("resolution refused: " + bad.join("; ") +
+          ". Nothing was saved; " + id + " stays unresolved.");
+        var saved = casSave(RES_KEY, loadedRes.raw,
+          JSON.stringify(resolutions), "resolutions");
+        if (saved.ok) {
+          var note = attempt > 0 ? CONFLICT_NOTE : "";
+          if (outcomeRaw === "void" || outcomeRaw === "tie")
+            render((outcomeRaw === "void" ? "Void" : "Tie") + " resolution recorded for " + id +
+              " (unscored; excluded from Brier N and gate N). Locked rule cited: \"" +
+              resolution.ruleCitation + "\". Locked record unchanged; scored N=" + check.n +
+              " · voided=" + check.voidCount + " · tied=" + check.tieCount + "." + note);
+          else
+            render("Resolution recorded for " + id + " (outcome " + outcomeRaw +
+              "). Locked record unchanged; scored N=" + check.n + "." + note);
+          return;
+        }
+        if (attempt >= MAX_CONFLICT_RETRIES)
+          throw conflictExhausted("this resolution was NOT recorded", attempt + 1);
       }
-      resolutions[id] = resolution;
-      var check = window.ApexPredictionLedger.scoreResolved(records, resolutions);
-      var bad = check.unresolved.filter(function (u) {
-        return String(u).split(" ")[0] === id; });
-      if (bad.length) throw new Error("resolution refused: " + bad.join("; ") +
-        ". Nothing was saved; " + id + " stays unresolved.");
-      saveResolutions(resolutions);
-      if (outcomeRaw === "void" || outcomeRaw === "tie")
-        render((outcomeRaw === "void" ? "Void" : "Tie") + " resolution recorded for " + id +
-          " (unscored; excluded from Brier N and gate N). Locked rule cited: \"" +
-          resolution.ruleCitation + "\". Locked record unchanged; scored N=" + check.n +
-          " · voided=" + check.voidCount + " · tied=" + check.tieCount + ".");
-      else
-        render("Resolution recorded for " + id + " (outcome " + outcomeRaw +
-          "). Locked record unchanged; scored N=" + check.n + ".");
     } catch (e) { out.textContent = "Not resolved: " + e.message; }
   });
   render();

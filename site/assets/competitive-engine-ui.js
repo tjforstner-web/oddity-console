@@ -83,6 +83,12 @@
         "; the stored bytes were left untouched and will not be silently overwritten. (" +
         oneLine(e.message) + ")";
     }
+    if (e && e.code === "CE_STORE_CONFLICT") {
+      return prefix + " — another tab kept saving first (concurrent-write " +
+        "conflict); this assessment was NOT saved and the other tab's " +
+        "entries were not overwritten. Run Analyze again to append after " +
+        "them. (" + oneLine(e.message) + ")";
+    }
     return prefix + " — " + oneLine(e && e.message ? e.message : String(e));
   }
 
@@ -142,13 +148,18 @@
       /* Same timestamp as assess() above: the store recomputes the
          assessment from the raw evidence and refuses a mismatch, so
          the recomputation must see the identical "now". */
+      var conflicts = 0;
       var entry = window.ApexCeAssessmentStore.saveAssessment(localStorage,
         { claim: claim, evidence: evidence, assessment: assessment },
-        { now: assessedAt });
+        { now: assessedAt, onConflict: function () { conflicts++; } });
       return { claimId: entry.claimId, note: "Assessment store: saved append-only entry #" +
         entry.seq + " for " + entry.claimId + " at " + entry.savedAt +
-        " (hash " + entry.hash.slice(0, 12) + "…). Prior entries are never overwritten; " +
-        "nothing is published." };
+        " (hash " + entry.hash.slice(0, 12) + "…). " +
+        (conflicts
+          ? "Another tab saved first; this entry was reloaded and appended " +
+            "after theirs — no entry was overwritten. "
+          : "") +
+        "Prior entries are never overwritten; nothing is published." };
     } catch (e) {
       return { claimId: null, note: storeErrorNote("Assessment store: NOT SAVED", e) };
     }

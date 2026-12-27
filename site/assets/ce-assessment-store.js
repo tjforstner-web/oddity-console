@@ -28,8 +28,23 @@
      the stored one appends its suffix, an already-present prefix is
      skipped, and a diverged history is refused with no partial write.
 
+   Cross-tab writes (Milestone A10): every save/import writes with
+   compare-and-swap against the exact raw bytes it loaded
+   (atomic-store.js compareAndSwap when present; otherwise an
+   equivalent re-read-and-compare before writing). If another tab
+   wrote first, the write is refused — never a silent clobber —
+   and the append-only save/import is retried against the fresh
+   store (bounded; opts.maxConflictRetries, default 3, and
+   opts.onConflict notified per conflict), so both tabs' entries
+   survive in CAS-win order. Retries exhausted, or a retry that
+   would now backdate/diverge, fails explicitly with nothing of
+   the caller's written. Honest limit: localStorage has no true
+   atomic CAS (see atomic-store.js header for the remaining
+   check-then-write race window); this detects and merges the
+   overwhelmingly common interleaving, it is not a lock.
+
    Browser: load claim-id.js and competitive-engine.js (atomic-store.js
-   optional, used for verified writes when present) before calling;
+   optional, used for CAS writes when present) before calling;
    dependencies are resolved lazily from window at call time.
    Node: dependencies are required from sibling asset files. */
 (function (root) {
@@ -277,6 +292,22 @@
       try { existing = storage.getItem(qk); } catch (e) { existing = undefined; }
       if (existing === raw) return qk;
       if (existing == null || existing === "") {
+        /* CAS the slot claim too: a rival tab quarantining different
+           bytes into the same slot first must not be overwritten —
+           on conflict, move to the next slot. */
+        var atomic = atomicMod();
+        if (atomic && typeof atomic.compareAndSwap === "function") {
+          var result = atomic.compareAndSwap(storage,
+            { key: qk, expected: existing == null ? null : "", value: raw });
+          if (result.ok) return qk;
+          if (result.conflict) {
+            if (result.actualValue === raw) return qk;
+            continue;
+          }
+          fail("quarantine write failed for " + qk + " (" + result.reason +
+            "): " + (result.error || "unknown storage error"),
+            "CE_STORE_CORRUPT");
+        }
         storage.setItem(qk, raw);
         if (storage.getItem(qk) !== raw)
           fail("quarantine read-back mismatch for " + qk, "CE_STORE_CORRUPT");
@@ -286,12 +317,17 @@
     fail("no free quarantine key for corrupt assessment store", "CE_STORE_CORRUPT");
   }
 
-  function loadStore(storage) {
+  /* Returns the parsed store plus the exact raw bytes it came from
+     (null when absent, "" when present-but-empty): that raw value is
+     the CAS expectation for the write that follows, so a rival tab's
+     intervening write is detected instead of overwritten. */
+  function loadStoreRaw(storage) {
     checkStorage(storage);
     requireDeps();
     var raw = storage.getItem(KEY);
-    if (raw == null || raw === "") return emptyStore();
+    if (raw == null) return { data: emptyStore(), raw: null };
     raw = String(raw);
+    if (raw === "") return { data: emptyStore(), raw: "" };
     var data = null, errors = [];
     try { data = JSON.parse(raw); }
     catch (e) { errors.push("stored data is not valid JSON: " + e.message); }
@@ -313,24 +349,85 @@
       err.errors = errors;
       throw err;
     }
-    return data;
+    return { data: data, raw: raw };
   }
 
-  function writeStore(storage, data) {
+  function loadStore(storage) { return loadStoreRaw(storage).data; }
+
+  /* A refused CAS write: another tab's bytes are in the store and
+     were preserved; nothing of the caller's was written. */
+  function conflictError(info, attempts) {
+    var err = new Error("CE assessment store concurrent-write conflict: " +
+      "another tab saved first (" + (info.reason || "stale-expected") +
+      ") and its entries were preserved, not overwritten" +
+      (attempts > 1
+        ? "; giving up after " + attempts + " attempts — retry the save " +
+          "to append after the other tab's entries"
+        : "; retry the save to append after the other tab's entries"));
+    err.code = "CE_STORE_CONFLICT";
+    err.conflict = true;
+    err.key = KEY;
+    err.reason = info.reason || "stale-expected";
+    err.expectedHash = info.expectedHash || null;
+    err.actualHash = info.actualHash || null;
+    err.attempts = attempts;
+    return err;
+  }
+
+  /* CAS write against the exact raw bytes the caller loaded. Throws
+     a CE_STORE_CONFLICT error (err.conflict) when the stored bytes
+     no longer match that expectation; other storage failures throw
+     CE_STORE_WRITE (err.uncertain when a write may have landed). */
+  function writeStoreCas(storage, data, expectedRaw) {
     var v = validateStoreData(data);
     if (!v.ok)
       fail("refusing to write invalid CE assessment store: " + v.errors.join("; "),
         "CE_STORE_INVALID");
     var raw = serialize(data);
     var atomic = atomicMod();
-    if (atomic && typeof atomic.atomicWrite === "function") {
-      atomic.atomicWrite(storage, [{ key: KEY, value: raw }]);
-    } else {
-      storage.setItem(KEY, raw);
-      if (storage.getItem(KEY) !== raw)
-        fail("CE assessment store write read-back mismatch", "CE_STORE_WRITE");
+    if (atomic && typeof atomic.compareAndSwap === "function") {
+      var result = atomic.compareAndSwap(storage,
+        { key: KEY, expected: expectedRaw, value: raw });
+      if (result.ok) return data;
+      if (result.conflict) throw conflictError(result, 1);
+      var err = new Error("CE assessment store write failed (" +
+        result.reason + "): " + (result.error || "unknown storage error") +
+        (result.uncertain
+          ? "; the write may or may not have landed — reload before retrying"
+          : "; nothing was written"));
+      err.code = "CE_STORE_WRITE";
+      err.reason = result.reason;
+      err.uncertain = !!result.uncertain;
+      throw err;
     }
+    /* No atomic-store loaded: re-read and compare before writing.
+       Same check-then-write race window as CAS itself, but a rival
+       write that landed since the load is still refused, not
+       silently overwritten. */
+    var current = storage.getItem(KEY);
+    current = current == null ? null : String(current);
+    if (current !== expectedRaw)
+      throw conflictError({ reason: "stale-expected" }, 1);
+    storage.setItem(KEY, raw);
+    if (storage.getItem(KEY) !== raw)
+      fail("CE assessment store write read-back mismatch (a concurrent " +
+        "tab write may have landed); reload before retrying", "CE_STORE_WRITE");
     return data;
+  }
+
+  var DEFAULT_MAX_CONFLICT_RETRIES = 3;
+  function conflictPolicy(opts) {
+    var max = opts.maxConflictRetries === undefined
+      ? DEFAULT_MAX_CONFLICT_RETRIES : opts.maxConflictRetries;
+    if (!Number.isInteger(max) || max < 0 || max > 10)
+      fail("maxConflictRetries must be an integer in [0,10]", "CE_STORE_INVALID");
+    return max;
+  }
+  /* Notification only: a throwing onConflict must not change
+     persistence semantics (the refused write already wrote nothing). */
+  function notifyConflict(opts, info) {
+    if (typeof opts.onConflict !== "function") return;
+    try { opts.onConflict(info); } catch (e) { /* notification only */ }
   }
 
   /* ---- save (append-only) --------------------------------------- */
@@ -416,31 +513,53 @@
   function saveAssessment(storage, input, opts) {
     checkStorage(storage);
     opts = isObj(opts) ? opts : {};
+    var maxRetries = conflictPolicy(opts);
     var resolved = resolveInput(input, opts);
-    var data = loadStore(storage);
-    var container = data.claims[resolved.claimId];
-    if (!container) {
-      container = { claimId: resolved.claimId, claim: resolved.assessment.claim,
-        history: [] };
-      data.claims[resolved.claimId] = container;
+    /* CAS + bounded retry-merge: append-only history can always be
+       re-based onto a rival tab's entries (fresh seq/prevHash), so a
+       conflict reloads and appends after them instead of clobbering
+       them — unless the re-based entry would now backdate, which is
+       refused explicitly. Exhaustion throws CE_STORE_CONFLICT. */
+    for (var attempt = 0; ; attempt++) {
+      var loaded = loadStoreRaw(storage);
+      var data = loaded.data;
+      var container = data.claims[resolved.claimId];
+      if (!container) {
+        container = { claimId: resolved.claimId, claim: resolved.assessment.claim,
+          history: [] };
+        data.claims[resolved.claimId] = container;
+      }
+      var history = container.history;
+      var last = history[history.length - 1] || null;
+      if (last && Date.parse(resolved.savedAt) < Date.parse(last.savedAt))
+        fail((attempt > 0
+            ? "another tab saved a later entry for this claim first; "
+            : "") +
+          "savedAt " + resolved.savedAt + " precedes the latest entry for " +
+          resolved.claimId + " (" + last.savedAt + "); backdating refused" +
+          (attempt > 0 ? " — nothing was overwritten" : ""),
+          "CE_STORE_BACKDATE");
+      var entry = {
+        seq: history.length + 1,
+        claimId: resolved.claimId,
+        savedAt: resolved.savedAt,
+        prevHash: last ? last.hash : "GENESIS",
+        assessment: clone(resolved.assessment)
+      };
+      entry.hash = entryHash(entry);
+      history.push(entry);
+      try {
+        writeStoreCas(storage, data, loaded.raw);
+        return clone(entry);
+      } catch (e) {
+        if (!e || e.code !== "CE_STORE_CONFLICT") throw e;
+        var willRetry = attempt < maxRetries;
+        notifyConflict(opts, { key: KEY, attempt: attempt + 1,
+          reason: e.reason, expectedHash: e.expectedHash,
+          actualHash: e.actualHash, willRetry: willRetry });
+        if (!willRetry) throw conflictError(e, attempt + 1);
+      }
     }
-    var history = container.history;
-    var last = history[history.length - 1] || null;
-    if (last && Date.parse(resolved.savedAt) < Date.parse(last.savedAt))
-      fail("savedAt " + resolved.savedAt + " precedes the latest entry for " +
-        resolved.claimId + " (" + last.savedAt + "); backdating refused",
-        "CE_STORE_BACKDATE");
-    var entry = {
-      seq: history.length + 1,
-      claimId: resolved.claimId,
-      savedAt: resolved.savedAt,
-      prevHash: last ? last.hash : "GENESIS",
-      assessment: resolved.assessment
-    };
-    entry.hash = entryHash(entry);
-    history.push(entry);
-    writeStore(storage, data);
-    return clone(entry);
   }
 
   /* ---- reads ----------------------------------------------------- */
@@ -498,15 +617,24 @@
       fail("import refused: invalid CE assessment store data: " +
         v.errors.join("; "), "CE_STORE_IMPORT");
     imported = clone(imported);
+    var maxRetries = conflictPolicy(opts);
 
-    /* Corrupt existing data quarantines/refuses here, before any write. */
-    var data = loadStore(storage);
+    /* CAS + bounded retry-merge, as in saveAssessment: a rival tab's
+       write refuses our write, the merge is re-planned against the
+       fresh store (divergence re-checked), and exhaustion throws
+       CE_STORE_CONFLICT with nothing imported and nothing clobbered.
+       Corrupt existing data quarantines/refuses on load, before any
+       write, on every attempt. */
+    for (var attempt = 0; ; attempt++) {
+    var loaded = loadStoreRaw(storage);
+    var data = loaded.data;
+    var incomingAll = clone(imported);
     var appended = 0, skipped = 0, newClaims = 0;
-    var claimIds = Object.keys(imported.claims).sort();
+    var claimIds = Object.keys(incomingAll.claims).sort();
     /* Decide the whole merge first: a diverged history anywhere
        refuses the import with no partial write. */
     var plan = claimIds.map(function (claimId) {
-      var incoming = imported.claims[claimId];
+      var incoming = incomingAll.claims[claimId];
       var existing = data.claims[claimId];
       if (!existing)
         return { claimId: claimId, incoming: incoming, appendFrom: 0,
@@ -536,13 +664,25 @@
         skipped += Math.min(step.appendFrom, incoming.history.length);
       }
     });
-    if (appended > 0) writeStore(storage, data);
+    if (appended > 0) {
+      try { writeStoreCas(storage, data, loaded.raw); }
+      catch (e) {
+        if (!e || e.code !== "CE_STORE_CONFLICT") throw e;
+        var willRetry = attempt < maxRetries;
+        notifyConflict(opts, { key: KEY, attempt: attempt + 1,
+          reason: e.reason, expectedHash: e.expectedHash,
+          actualHash: e.actualHash, willRetry: willRetry });
+        if (!willRetry) throw conflictError(e, attempt + 1);
+        continue;
+      }
+    }
     var totalEntries = Object.keys(data.claims).reduce(function (sum, claimId) {
       return sum + data.claims[claimId].history.length;
     }, 0);
     return { ok: true, newClaims: newClaims, appendedEntries: appended,
       skippedEntries: skipped, totalClaims: Object.keys(data.claims).length,
-      totalEntries: totalEntries };
+      totalEntries: totalEntries, conflictRetries: attempt };
+    }
   }
 
   function createStore(storage) {
