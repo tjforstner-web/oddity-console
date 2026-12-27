@@ -55,6 +55,82 @@
   function isDate(s) { return typeof s === "string" && !isNaN(Date.parse(s)); }
   function text(v) { return typeof v === "string" ? v.trim() : ""; }
   function clone(v) { return JSON.parse(JSON.stringify(v)); }
+  /* Identity comparison is normalized: surrounding/internal
+     whitespace and case never turn the submitter into a different
+     reviewer (" Owner " / "OWNER" is still "owner"). */
+  function normalizeActorId(v) {
+    return typeof v === "string" ? v.trim().replace(/\s+/g, " ").toLowerCase() : "";
+  }
+  function isSyntheticRecord(r) {
+    return !!r && (r.synthetic === true ||
+      (isObj(r.provenance) && (r.provenance.synthetic === true ||
+        r.provenance.origin === "synthetic-fixture")));
+  }
+  /* Parse the URL and judge the hostname, never a substring: a
+     synthetic fixture URL must actually resolve (syntactically) to
+     an example.* host, with no userinfo that could disguise the
+     real host (https://example.test@evil.example/ is evil.example). */
+  function parseEvidenceUrl(url) {
+    if (typeof url !== "string" || url !== url.trim() || /[\s\\]/.test(url))
+      return null;
+    try {
+      var u = new URL(url);
+      if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+      if (u.username || u.password) return null;
+      var host = u.hostname.toLowerCase().replace(/\.$/, "");
+      if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host)) return null;
+      return u;
+    } catch (e) { return null; }
+  }
+  function isExampleHostname(hostname) {
+    var h = String(hostname || "").toLowerCase().replace(/\.$/, "");
+    return ["example.test", "example.com", "example.org", "example.net"]
+      .some(function (base) { return h === base || h.endsWith("." + base); });
+  }
+  var FIXTURE_MARKER_RE =
+    /(hypothetical|synthetic)[^a-z0-9]{0,24}fixture|fixture[^a-z0-9]{0,24}(passage|evidence|claim|data)|\(fixture\)/i;
+  function hasFixtureMarker(v) {
+    if (typeof v === "string") return FIXTURE_MARKER_RE.test(v);
+    if (Array.isArray(v)) return v.some(hasFixtureMarker);
+    if (isObj(v)) return Object.keys(v).some(function (k) {
+      return hasFixtureMarker(v[k]); });
+    return false;
+  }
+  var ALLOWED_FIELDS = {
+    claim: ["schemaVersion", "recordType", "id", "createdAt", "provenance",
+      "unknowns", "text", "domain", "status", "abstain", "resolution",
+      "domainFields", "synthetic"],
+    evidence: ["schemaVersion", "recordType", "id", "createdAt", "provenance",
+      "unknowns", "claimId", "passage", "stance", "quality", "synthetic"],
+    assessment: ["schemaVersion", "recordType", "id", "createdAt", "provenance",
+      "unknowns", "claimId", "state", "probability", "headlineProbability",
+      "interval", "abstain", "abstainReasons", "independentRoots",
+      "engineVersion", "evidenceIds", "vaultEntryHash", "vaultSeq", "synthetic"],
+    prediction: ["schemaVersion", "recordType", "id", "createdAt", "provenance",
+      "unknowns", "proposition", "probability", "comparatorProbability",
+      "resolution", "status", "lockedAt", "notAlreadyResolved", "hash",
+      "prevHash", "subject", "claimId", "synthetic"],
+    resolution: ["schemaVersion", "recordType", "id", "createdAt", "provenance",
+      "unknowns", "predictionId", "outcomeType", "outcome", "executedCheck",
+      "checkSource", "resolvedAt", "ruleCitation", "recordHash", "synthetic"],
+    review: ["schemaVersion", "recordType", "id", "createdAt", "provenance",
+      "unknowns", "subjectId", "subjectType", "claimId", "decision",
+      "submittedBy", "reviewer", "decidedAt", "rationale",
+      "publicationStatus", "synthetic"]
+  };
+  var PROVENANCE_FIELDS = ["origin", "actorId", "actorKind", "source",
+    "capturedAt", "synthetic"];
+  var EVIDENCE_PROVENANCE_FIELDS = PROVENANCE_FIELDS.concat(
+    ["url", "retrievedAt", "locator", "exactPassage", "passageSha256",
+     "rootId", "derivedFrom"]);
+  function refuseExtraFields(obj, allowed, errors, label) {
+    if (!isObj(obj)) return;
+    Object.keys(obj).forEach(function (k) {
+      if (allowed.indexOf(k) < 0)
+        errors.push(label + " has unknown field " + JSON.stringify(k) +
+          " (extra fields are refused, never silently carried)");
+    });
+  }
 
   /* Optional passage-hash verification: reuse the Competitive
      Engine's SHA-256 when it is loaded (Node sibling or browser
@@ -76,6 +152,8 @@
       if (typeof u === "string") {
         if (!u.trim()) errors.push(label + ".unknowns[" + i + "] must not be empty");
       } else if (isObj(u)) {
+        refuseExtraFields(u, ["id", "question", "owner", "resolutionTest"],
+          errors, label + ".unknowns[" + i + "]");
         if (!text(u.question) && !text(u.id))
           errors.push(label + ".unknowns[" + i + "] needs a question or id");
       } else {
@@ -84,11 +162,20 @@
     });
   }
 
-  function validateProvenance(p, errors, label) {
+  function validateProvenance(p, errors, label, recordType) {
     if (!isObj(p)) {
       errors.push(label + ".provenance must be an object");
       return;
     }
+    refuseExtraFields(p, recordType === "evidence"
+      ? EVIDENCE_PROVENANCE_FIELDS : PROVENANCE_FIELDS, errors,
+      label + ".provenance");
+    if (p.actorId != null && (typeof p.actorId !== "string" || !p.actorId.trim()))
+      errors.push(label + ".provenance.actorId must be a non-empty string when present");
+    if (p.source != null && typeof p.source !== "string")
+      errors.push(label + ".provenance.source must be a string when present");
+    if (p.synthetic != null && typeof p.synthetic !== "boolean")
+      errors.push(label + ".provenance.synthetic must be a boolean when present");
     if (ORIGINS.indexOf(p.origin) < 0)
       errors.push(label + ".provenance.origin must be one of " + ORIGINS.join(", "));
     if (p.actorKind != null && ACTOR_KINDS.indexOf(p.actorKind) < 0)
@@ -101,7 +188,8 @@
       errors.push(label + " is marked synthetic but provenance.origin is not synthetic-fixture");
   }
 
-  function validateEnvelope(r, errors, label) {
+  function validateEnvelope(r, errors, label, opts) {
+    opts = isObj(opts) ? opts : {};
     if (r.schemaVersion !== SCHEMA_VERSION)
       errors.push(label + ".schemaVersion must be " + SCHEMA_VERSION +
         " (got " + JSON.stringify(r.schemaVersion == null ? null : r.schemaVersion) + ")");
@@ -111,7 +199,20 @@
       errors.push(label + ".id must be a stable slug");
     if (!isDate(r.createdAt))
       errors.push(label + ".createdAt must be a parseable date/time");
-    validateProvenance(r.provenance, errors, label);
+    validateProvenance(r.provenance, errors, label, r.recordType);
+    /* Synthetic marking must be consistent wherever it appears:
+       relabelling provenance alone cannot launder a fixture. */
+    if (r.synthetic != null && typeof r.synthetic !== "boolean")
+      errors.push(label + ".synthetic must be a boolean when present");
+    if (r.synthetic === true && !(isObj(r.provenance) &&
+        r.provenance.origin === "synthetic-fixture" &&
+        r.provenance.synthetic === true))
+      errors.push(label + " is marked synthetic but provenance is not synthetic-fixture");
+    if (isObj(r.provenance) && r.provenance.synthetic === true &&
+        r.synthetic === false)
+      errors.push(label + ".synthetic=false contradicts synthetic provenance (relabel refused)");
+    if (ALLOWED_FIELDS[r.recordType])
+      refuseExtraFields(r, ALLOWED_FIELDS[r.recordType], errors, label);
     validateUnknowns(r.unknowns, errors, label);
     if (r.published === true)
       errors.push(label + ".published must never be true on a core record " +
@@ -124,6 +225,8 @@
       return;
     }
     if (!isObj(spec)) { errors.push(label + ".resolution must be an object"); return; }
+    refuseExtraFields(spec, ["test", "sourceOfTruth", "deadline", "timezone",
+      "tieRule", "voidRule"], errors, label + ".resolution");
     ["test", "sourceOfTruth", "tieRule", "voidRule"].forEach(function (k) {
       if (text(spec[k]).length < 8)
         errors.push(label + ".resolution." + k + " must be a substantive string");
@@ -161,6 +264,10 @@
         warnings.push("claim has no resolution spec yet: not prediction-ready");
       if (r.domainFields != null && !isObj(r.domainFields))
         errors.push("claim.domainFields must be an object when present");
+      if (!isSyntheticRecord(r) &&
+          (hasFixtureMarker(r.text) || hasFixtureMarker(r.domainFields)))
+        errors.push("claim carries synthetic/hypothetical fixture markers " +
+          "but provenance is not synthetic-fixture (relabel refused)");
     },
     evidence: function (r, errors, warnings, opts) {
       if (typeof r.claimId !== "string" || !ID_RE.test(r.claimId))
@@ -177,11 +284,14 @@
          must not enter the platform as evidence. Synthetic fixtures
          use example.test URLs and say so. */
       if (!text(p.source)) errors.push("evidence.provenance.source is required");
-      if (!text(p.url) || !/^https?:\/\/[^\s]+\.[^\s]+/.test(p.url))
-        errors.push("evidence.provenance.url must be an http(s) URL");
+      var parsedUrl = parseEvidenceUrl(p.url);
+      if (!parsedUrl)
+        errors.push("evidence.provenance.url must be an http(s) URL with a " +
+          "parseable hostname and no userinfo");
       if (!isDate(p.retrievedAt))
         errors.push("evidence.provenance.retrievedAt must be a parseable date/time");
-      else if (opts.now && Date.parse(p.retrievedAt) > Date.parse(opts.now))
+      else if (Date.parse(p.retrievedAt) >
+          (isDate(opts.now) ? Date.parse(opts.now) : Date.now()))
         errors.push("evidence.provenance.retrievedAt is in the future");
       if (!text(p.locator)) errors.push("evidence.provenance.locator is required");
       if (p.exactPassage !== true)
@@ -201,10 +311,18 @@
       } else {
         warnings.push("evidence has no passageSha256: provenance incomplete");
       }
-      if (p.synthetic === true && text(p.url) &&
-          !/(^|\.)example\.(test|com|org|net)(\/|$)/.test(p.url.replace(/^https?:\/\//, "")))
-        errors.push("synthetic fixture evidence must use an example.test/example.* URL, " +
-          "never a real-looking source URL");
+      if (parsedUrl && isSyntheticRecord(r) &&
+          !isExampleHostname(parsedUrl.hostname))
+        errors.push("synthetic fixture evidence must use an example.test/example.* " +
+          "hostname, never a real-looking source URL");
+      if (parsedUrl && !isSyntheticRecord(r) &&
+          isExampleHostname(parsedUrl.hostname))
+        errors.push("evidence URL hostname is example.* but provenance is not " +
+          "synthetic-fixture (relabel refused)");
+      if (!isSyntheticRecord(r) &&
+          (hasFixtureMarker(r.passage) || hasFixtureMarker(p.source)))
+        errors.push("evidence carries synthetic/hypothetical fixture markers " +
+          "but provenance is not synthetic-fixture (relabel refused)");
     },
     assessment: function (r, errors, warnings, opts) {
       if (typeof r.claimId !== "string" || !ID_RE.test(r.claimId))
@@ -258,6 +376,17 @@
         if (r.notAlreadyResolved !== true)
           errors.push("locked prediction must assert notAlreadyResolved === true");
       }
+      if (r.subject != null && (typeof r.subject !== "string" ||
+          !/^[A-Za-z][A-Za-z0-9_-]{1,40}$/.test(r.subject)))
+        errors.push("prediction.subject must be a stable slug when present");
+      if (isSyntheticRecord(r) && r.subject != null &&
+          !/^synthetic[-_]/.test(r.subject))
+        errors.push("synthetic prediction subject must be labelled synthetic-* " +
+          "(synthetic marking must survive into the ledger subject)");
+      if (!isSyntheticRecord(r) && typeof r.subject === "string" &&
+          /^synthetic[-_]/.test(r.subject))
+        errors.push("prediction subject is labelled synthetic but provenance " +
+          "is not synthetic-fixture (relabel refused)");
       if (r.hash != null && (typeof r.hash !== "string" || !SHA256_RE.test(r.hash)))
         errors.push("prediction.hash must be a SHA-256 hex digest when present");
       if (r.prevHash != null && r.prevHash !== "GENESIS" &&
@@ -297,11 +426,19 @@
       if (REVIEW_DECISIONS.indexOf(r.decision) < 0)
         errors.push("review.decision must be one of " + REVIEW_DECISIONS.join(", "));
       var sub = isObj(r.submittedBy) ? r.submittedBy : null;
-      if (!sub || !text(sub.id) || ACTOR_KINDS.indexOf(sub.kind) < 0)
+      if (sub) refuseExtraFields(sub, ["id", "kind"], errors, "review.submittedBy");
+      if (!sub || !normalizeActorId(sub.id) || ACTOR_KINDS.indexOf(sub.kind) < 0)
         errors.push("review.submittedBy must be {id, kind: human|agent|system}");
-      if (r.decision !== "pending") {
+      if (r.decision === "pending") {
+        /* A pending review carries no decision artefacts: it cannot
+           be "re-decided" to pending to smuggle a reviewer/rationale
+           or to overwrite a recorded decision. */
+        if (r.reviewer != null || r.decidedAt != null || r.rationale != null)
+          errors.push("pending review must have reviewer/decidedAt/rationale null");
+      } else if (REVIEW_DECISIONS.indexOf(r.decision) >= 0) {
         var rev = isObj(r.reviewer) ? r.reviewer : null;
-        if (!rev || !text(rev.id))
+        if (rev) refuseExtraFields(rev, ["id", "kind"], errors, "review.reviewer");
+        if (!rev || !normalizeActorId(rev.id))
           errors.push("decided review must record reviewer {id, kind}");
         else {
           /* Semi-automatic queue, human decision: an agent may
@@ -309,7 +446,7 @@
              own submission. */
           if (rev.kind !== "human")
             errors.push("review decision must come from a human reviewer (agent/system cannot decide)");
-          if (sub && rev.id === sub.id)
+          if (sub && normalizeActorId(rev.id) === normalizeActorId(sub.id))
             errors.push("reviewer cannot decide their own submission (no self-approval)");
         }
         if (!isDate(r.decidedAt))
@@ -329,7 +466,7 @@
       return { ok: false, errors: ["record must be an object"], warnings: warnings };
     try { JSON.stringify(record); }
     catch (e) { errors.push("record is not JSON-safe: " + e.message); }
-    validateEnvelope(record, errors, record.recordType || "record");
+    validateEnvelope(record, errors, record.recordType || "record", opts);
     var fn = validators[record.recordType];
     if (fn) fn(record, errors, warnings, opts);
     return { ok: errors.length === 0, errors: errors, warnings: warnings,
@@ -396,6 +533,20 @@
         warnings.push("review " + r.id + " subject " + r.subjectType + "/" +
           r.subjectId + " is not in this bundle (may live in the Vault/ledger store)");
     });
+    /* Synthetic consistency across the bundle: synthetic evidence /
+       assessments cannot be attached to a real claim (or vice versa)
+       to launder the label away. */
+    var claimById = {};
+    (bundle.claims || []).forEach(function (c) { if (c && c.id) claimById[c.id] = c; });
+    [["evidence", bundle.evidence || []], ["assessment", bundle.assessments || []]]
+      .forEach(function (pair) {
+        pair[1].forEach(function (rec) {
+          var claim = rec && claimById[rec.claimId];
+          if (claim && isSyntheticRecord(rec) !== isSyntheticRecord(claim))
+            errors.push(pair[0] + " " + rec.id + " synthetic marking does not " +
+              "match its claim " + claim.id + " (relabel refused)");
+        });
+      });
     return { ok: errors.length === 0, errors: errors, warnings: warnings };
   }
 
@@ -421,7 +572,9 @@
     ASSESSMENT_STATES: ASSESSMENT_STATES.slice(),
     REVIEW_DECISIONS: REVIEW_DECISIONS.slice(),
     validateRecord: validateRecord, validateBundle: validateBundle,
-    makeRecord: makeRecord,
+    makeRecord: makeRecord, normalizeActorId: normalizeActorId,
+    isSyntheticRecord: isSyntheticRecord, parseEvidenceUrl: parseEvidenceUrl,
+    isExampleHostname: isExampleHostname, hasFixtureMarker: hasFixtureMarker,
     clone: clone
   };
   root.ApexCoreSchema = api;

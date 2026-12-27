@@ -42,6 +42,142 @@
     return String(v == null ? "" : v).toLowerCase()
       .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
   }
+  function normKey(v) { return text(v).toLowerCase(); }
+  function extraKeys(obj, allowed) {
+    return isObj(obj) ? Object.keys(obj).filter(function (k) {
+      return allowed.indexOf(k) < 0; }) : [];
+  }
+  function canonicalJson(v) {
+    if (v === null || typeof v !== "object") return JSON.stringify(v);
+    if (Array.isArray(v)) return "[" + v.map(canonicalJson).join(",") + "]";
+    return "{" + Object.keys(v).sort().map(function (k) {
+      return JSON.stringify(k) + ":" + canonicalJson(v[k]); }).join(",") + "}";
+  }
+  /* Shared adapter validation: domain identity, extra-field refusal,
+     text/domainFields/resolution consistency (the structured fields
+     are the claim; free text that disagrees with them is refused),
+     claim-id binding, settler-field types. Drafts may warn on a
+     missing settler/period; lockReadiness() below is the hard gate
+     platform-flow applies before a prediction may lock. */
+  function validateAdapterClaim(adapter, record, opts, spec) {
+    opts = isObj(opts) ? opts : {};
+    var errors = [], warnings = [], claim = null;
+    var isRecord = isObj(record) && record.recordType === "claim";
+    if (!isRecord) {
+      var input = isObj(record) ? record : {};
+      extraKeys(input, spec.inputFields).forEach(function (k) {
+        errors.push(adapter.domain + " adapter: unknown input field " +
+          JSON.stringify(k) + " (extra claim fields are refused)");
+      });
+      if (input.domain != null && text(input.domain) !== adapter.domain)
+        errors.push(adapter.domain + " adapter: input domain " +
+          JSON.stringify(input.domain) + " does not match adapter domain");
+      spec.textInputFields.forEach(function (k) {
+        if (input[k] != null && typeof input[k] !== "string")
+          errors.push(adapter.domain + " adapter: " + k + " must be a string");
+        else if (typeof input[k] === "string" && input[k].length > 200)
+          errors.push(adapter.domain + " adapter: " + k + " is implausibly long");
+      });
+      if (input.threshold != null && typeof input.threshold !== "number")
+        errors.push(adapter.domain + " adapter: threshold must be a number, not " +
+          typeof input.threshold);
+      if (input.deadline != null && typeof input.deadline !== "string")
+        errors.push(adapter.domain + " adapter: deadline must be an ISO string");
+      if (input.measure != null && input.indicator != null &&
+          normKey(input.measure) !== normKey(input.indicator))
+        errors.push(adapter.domain + " adapter: measure and indicator disagree");
+      claim = adapter.normalizeClaim(input, opts);
+    } else {
+      claim = record;
+      extraKeys(claim, ["schemaVersion", "recordType", "id", "createdAt",
+        "provenance", "unknowns", "text", "domain", "status", "abstain",
+        "resolution", "domainFields", "synthetic"]).forEach(function (k) {
+        errors.push(adapter.domain + " adapter: unknown claim field " +
+          JSON.stringify(k) + " (extra claim fields are refused)");
+      });
+    }
+    if (claim.domain !== adapter.domain)
+      errors.push(adapter.domain + " adapter: claim.domain " +
+        JSON.stringify(claim.domain) + " does not match adapter domain " +
+        "(domain check refused)");
+    var v = core().validateRecord(claim, opts);
+    errors = errors.concat(v.errors); warnings = warnings.concat(v.warnings);
+    var f = isObj(claim.domainFields) ? claim.domainFields : {};
+    extraKeys(f, spec.domainFields).forEach(function (k) {
+      errors.push(adapter.domain + " adapter: unknown domainFields field " +
+        JSON.stringify(k) + " (extra claim fields are refused)");
+    });
+    spec.textDomainFields.forEach(function (k) {
+      if (f[k] != null && (typeof f[k] !== "string" || !f[k].trim() ||
+          f[k] !== f[k].trim() || f[k].length > 200))
+        errors.push(adapter.domain + " adapter: domainFields." + k +
+          " must be a trimmed non-empty string or null");
+    });
+    var meta = spec.measures[f[spec.measureField]];
+    if (!meta)
+      errors.push(adapter.domain + " adapter: unknown " + spec.measureField +
+        " " + JSON.stringify(f[spec.measureField]) + " (known: " +
+        Object.keys(spec.measures).join(", ") + ")");
+    else if (f.unit !== meta.unit)
+      errors.push(adapter.domain + " adapter: domainFields.unit " +
+        JSON.stringify(f.unit) + " does not match " + f[spec.measureField] +
+        " unit " + JSON.stringify(meta.unit) + " (text/fields inconsistency)");
+    if (typeof f.threshold !== "number" || !isFinite(f.threshold))
+      errors.push(adapter.domain + " adapter: numeric threshold is required");
+    if (["at-or-below", "at-or-above"].indexOf(f.comparator) < 0)
+      errors.push(adapter.domain + " adapter: comparator must be at-or-below or at-or-above");
+    /* Text consistency: claim.text must be exactly the canonical
+       sentence the structured fields generate. */
+    if (meta && typeof f.threshold === "number" && isFinite(f.threshold)) {
+      var canonical = spec.canonicalText(f, meta);
+      if (claim.text !== canonical)
+        errors.push(adapter.domain + " adapter: claim text does not match its " +
+          "structured fields (expected " + JSON.stringify(canonical) + ")");
+      if (claim.id !== claimRecordId(claim.text, spec.idPrefix))
+        errors.push(adapter.domain + " adapter: claim id does not bind to its " +
+          "claim text (id collision / linkage poisoning refused)");
+    }
+    /* Resolution consistency: the recorded settler/test/tie/void must
+       be exactly what this adapter derives from the fields. */
+    if (!isObj(claim.resolution))
+      errors.push(adapter.domain + " adapter: resolution spec is required");
+    else {
+      var expected = adapter.resolutionSource(claim, {
+        deadline: claim.resolution.deadline,
+        timezone: claim.resolution.timezone });
+      if (canonicalJson(claim.resolution) !== canonicalJson(expected))
+        errors.push(adapter.domain + " adapter: resolution spec does not match " +
+          "the adapter-derived settler/test/tie/void rules for these fields");
+    }
+    spec.settlerFields.forEach(function (k) {
+      if (!f[k]) warnings.push(adapter.domain + " adapter: settler field " +
+        k + " unstated (required before locking)");
+    });
+    if (!f.period)
+      warnings.push(adapter.domain + " adapter: reference period unstated (required before locking)");
+    return { ok: errors.length === 0, errors: errors, warnings: warnings,
+      claim: claim };
+  }
+  function lockReadiness(adapter, claim, opts, spec) {
+    var v = validateAdapterClaim(adapter, claim, opts, spec);
+    var errors = v.errors.slice();
+    var f = (claim && claim.domainFields) || {};
+    spec.settlerFields.concat(["period"]).forEach(function (k) {
+      if (!text(f[k]))
+        errors.push(adapter.domain + " adapter: " + k +
+          " is required before locking (named settler required)");
+    });
+    if (!claim || !isObj(claim.resolution) || !claim.resolution.deadline)
+      errors.push(adapter.domain + " adapter: resolution deadline is required before locking");
+    else if (opts && opts.now &&
+        Date.parse(claim.resolution.deadline) <= Date.parse(opts.now))
+      errors.push(adapter.domain + " adapter: resolution deadline must be in the future at locking");
+    if (claim && isObj(claim.resolution) &&
+        text(claim.resolution.sourceOfTruth).length < 8)
+      errors.push(adapter.domain + " adapter: named settler (sourceOfTruth) is required before locking");
+    return { ok: errors.length === 0, errors: errors, warnings: v.warnings,
+      claim: claim };
+  }
   /* Claim ids come from the shared claim-id module when available so
      adapter claims key identically in the Vault/CE store and ledger;
      otherwise a deterministic slug fallback (never random). */
@@ -56,7 +192,7 @@
     var c = ce();
     return core().makeRecord("evidence", {
       id: id, claimId: claimId, passage: passage, stance: stance,
-      quality: quality,
+      quality: quality, synthetic: true,
       provenance: {
         origin: "synthetic-fixture", synthetic: true,
         actorKind: "system", source: source,
@@ -78,6 +214,22 @@
     "unemployment-rate": { label: "unemployment rate", unit: "%",
       settler: "the national statistics agency labour-force release (first published value)" }
   };
+  var ECON_SPEC = {
+    measures: ECON_INDICATORS, measureField: "indicator", idPrefix: "claim-econ",
+    inputFields: ["id", "text", "domain", "indicator", "comparator",
+      "threshold", "period", "jurisdiction", "deadline", "timezone"],
+    domainFields: ["indicator", "comparator", "threshold", "unit", "period",
+      "jurisdiction"],
+    textInputFields: ["id", "text", "domain", "indicator", "comparator",
+      "period", "jurisdiction", "timezone"],
+    textDomainFields: ["indicator", "comparator", "unit", "period", "jurisdiction"],
+    settlerFields: ["jurisdiction"],
+    canonicalText: function (f, meta) {
+      return meta.label + " will be " +
+        (f.comparator === "at-or-below" ? "at or below " : "at or above ") +
+        f.threshold + meta.unit + (f.period ? " for " + f.period : "") + ".";
+    }
+  };
   var economicsAdapter = {
     domain: "economics-official-statistics",
     label: "Economics — official statistics (CPI / policy rate)",
@@ -85,9 +237,9 @@
     normalizeClaim: function (input, opts) {
       opts = isObj(opts) ? opts : {};
       input = isObj(input) ? input : {};
-      var indicator = text(input.indicator) || "cpi-inflation";
+      var indicator = normKey(input.indicator) || "cpi-inflation";
       var meta = ECON_INDICATORS[indicator] || { label: indicator, unit: "%", settler: "the named official release" };
-      var comparator = text(input.comparator) || "at-or-below";
+      var comparator = normKey(input.comparator) || "at-or-below";
       var threshold = typeof input.threshold === "number" ? input.threshold : null;
       var period = text(input.period);
       var claimText = text(input.text) || (
@@ -99,6 +251,7 @@
       var claim = core().makeRecord("claim", {
         id: text(input.id) || claimRecordId(claimText, "claim-econ"),
         text: claimText, domain: this.domain, status: "draft",
+        synthetic: opts.origin === "synthetic-fixture" ? true : undefined,
         domainFields: { indicator: indicator, comparator: comparator,
           threshold: threshold, unit: meta.unit, period: period || null,
           jurisdiction: text(input.jurisdiction) || null },
@@ -108,6 +261,11 @@
           text(input.jurisdiction) ? [] : ["jurisdiction not stated: which official release settles this?"])
       }, opts);
       claim.resolution = this.resolutionSource(claim, input);
+      if (opts.origin === "synthetic-fixture") {
+        claim.synthetic = true;
+        claim.provenance = Object.assign({}, claim.provenance,
+          { origin: "synthetic-fixture", synthetic: true });
+      } else delete claim.synthetic;
       return claim;
     },
     evidenceRequirements: function (claim) {
@@ -134,7 +292,7 @@
           (f.comparator === "at-or-above" ? "at or above " : "at or below ") +
           (f.threshold == null ? "the stated threshold" : f.threshold + meta.unit) +
           "; later revisions do not change the outcome.",
-        sourceOfTruth: meta.settler,
+        sourceOfTruth: (f.jurisdiction ? f.jurisdiction + " — " : "") + meta.settler,
         deadline: deadline,
         timezone: text(input.timezone) || "America/Toronto",
         tieRule: "A value exactly at the threshold counts as " +
@@ -144,21 +302,10 @@
       };
     },
     validate: function (record, opts) {
-      opts = isObj(opts) ? opts : {};
-      var claim = record && record.recordType === "claim"
-        ? record : this.normalizeClaim(record, opts);
-      var v = core().validateRecord(claim, opts);
-      var errors = v.errors.slice(), warnings = v.warnings.slice();
-      var f = claim.domainFields || {};
-      if (!ECON_INDICATORS[f.indicator])
-        errors.push("economics adapter: unknown indicator " + JSON.stringify(f.indicator) +
-          " (known: " + Object.keys(ECON_INDICATORS).join(", ") + ")");
-      if (typeof f.threshold !== "number" || !isFinite(f.threshold))
-        errors.push("economics adapter: numeric threshold is required");
-      if (["at-or-below", "at-or-above"].indexOf(f.comparator) < 0)
-        errors.push("economics adapter: comparator must be at-or-below or at-or-above");
-      if (!f.period) warnings.push("economics adapter: reference period unstated");
-      return { ok: errors.length === 0, errors: errors, warnings: warnings, claim: claim };
+      return validateAdapterClaim(this, record, opts, ECON_SPEC);
+    },
+    lockReadiness: function (claim, opts) {
+      return lockReadiness(this, claim, opts || {}, ECON_SPEC);
     },
     fixtures: function (opts) {
       opts = isObj(opts) ? opts : {};
@@ -192,6 +339,24 @@
     "co2-concentration": { label: "atmospheric CO2 concentration (monthly mean)", unit: "ppm",
       settler: "the named observatory monthly-mean release" }
   };
+  var SCI_SPEC = {
+    measures: SCI_MEASURES, measureField: "measure", idPrefix: "claim-sci",
+    inputFields: ["id", "text", "domain", "measure", "indicator", "comparator",
+      "threshold", "period", "dataset", "baseline", "deadline", "timezone"],
+    domainFields: ["measure", "comparator", "threshold", "unit", "period",
+      "dataset", "baseline"],
+    textInputFields: ["id", "text", "domain", "measure", "indicator",
+      "comparator", "period", "dataset", "baseline", "timezone"],
+    textDomainFields: ["measure", "comparator", "unit", "period", "dataset",
+      "baseline"],
+    settlerFields: ["dataset", "baseline"],
+    canonicalText: function (f, meta) {
+      return "The " + meta.label + " will be " +
+        (f.comparator === "at-or-above" ? "at or above " : "at or below ") +
+        f.threshold + " " + meta.unit +
+        (f.period ? " for " + f.period : "") + ".";
+    }
+  };
   var scienceAdapter = {
     domain: "science-measurement",
     label: "Science — observational measurement",
@@ -199,9 +364,9 @@
     normalizeClaim: function (input, opts) {
       opts = isObj(opts) ? opts : {};
       input = isObj(input) ? input : {};
-      var measure = text(input.measure) || text(input.indicator) || "temperature-anomaly";
+      var measure = normKey(input.measure) || normKey(input.indicator) || "temperature-anomaly";
       var meta = SCI_MEASURES[measure] || { label: measure, unit: "", settler: "the named dataset release" };
-      var comparator = text(input.comparator) || "at-or-above";
+      var comparator = normKey(input.comparator) || "at-or-above";
       var threshold = typeof input.threshold === "number" ? input.threshold : null;
       var period = text(input.period);
       var claimText = text(input.text) || (
@@ -213,6 +378,7 @@
       var claim = core().makeRecord("claim", {
         id: text(input.id) || claimRecordId(claimText, "claim-sci"),
         text: claimText, domain: this.domain, status: "draft",
+        synthetic: opts.origin === "synthetic-fixture" ? true : undefined,
         domainFields: { measure: measure, comparator: comparator,
           threshold: threshold, unit: meta.unit, period: period || null,
           dataset: text(input.dataset) || null,
@@ -224,6 +390,11 @@
           text(input.baseline) ? [] : ["baseline/reference period not stated"])
       }, opts);
       claim.resolution = this.resolutionSource(claim, input);
+      if (opts.origin === "synthetic-fixture") {
+        claim.synthetic = true;
+        claim.provenance = Object.assign({}, claim.provenance,
+          { origin: "synthetic-fixture", synthetic: true });
+      } else delete claim.synthetic;
       return claim;
     },
     evidenceRequirements: function (claim) {
@@ -259,22 +430,10 @@
       };
     },
     validate: function (record, opts) {
-      opts = isObj(opts) ? opts : {};
-      var claim = record && record.recordType === "claim"
-        ? record : this.normalizeClaim(record, opts);
-      var v = core().validateRecord(claim, opts);
-      var errors = v.errors.slice(), warnings = v.warnings.slice();
-      var f = claim.domainFields || {};
-      if (!SCI_MEASURES[f.measure])
-        errors.push("science adapter: unknown measure " + JSON.stringify(f.measure) +
-          " (known: " + Object.keys(SCI_MEASURES).join(", ") + ")");
-      if (typeof f.threshold !== "number" || !isFinite(f.threshold))
-        errors.push("science adapter: numeric threshold is required");
-      if (["at-or-below", "at-or-above"].indexOf(f.comparator) < 0)
-        errors.push("science adapter: comparator must be at-or-below or at-or-above");
-      if (!f.dataset) warnings.push("science adapter: settling dataset unnamed");
-      if (!f.baseline) warnings.push("science adapter: baseline unstated");
-      return { ok: errors.length === 0, errors: errors, warnings: warnings, claim: claim };
+      return validateAdapterClaim(this, record, opts, SCI_SPEC);
+    },
+    lockReadiness: function (claim, opts) {
+      return lockReadiness(this, claim, opts || {}, SCI_SPEC);
     },
     fixtures: function (opts) {
       opts = isObj(opts) ? opts : {};

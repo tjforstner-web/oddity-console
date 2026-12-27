@@ -34,17 +34,41 @@
       "Working-platform feasibility — not proven native intelligence.",
       line("Vault (CE assessments)", (m.counts.vaultClaims == null
         ? "unavailable (store error)" : m.counts.vaultClaims + " claim(s), " +
-          m.counts.vaultAssessments + " assessment(s)")),
+          m.counts.vaultAssessments + " assessment(s)" +
+          (m.syntheticCounts && m.syntheticCounts.vaultClaims
+            ? " (" + m.syntheticCounts.vaultClaims + " synthetic fixture claim(s))"
+            : ""))),
       line("Platform claims / evidence / assessments",
-        m.counts.claims + " / " + m.counts.evidence + " / " + m.counts.assessments),
+        m.counts.claims + " / " + m.counts.evidence + " / " + m.counts.assessments +
+        " (real " + m.realCounts.claims + "/" + m.realCounts.evidence + "/" +
+        m.realCounts.assessments + "; synthetic fixture " +
+        m.syntheticCounts.claims + "/" + m.syntheticCounts.evidence + "/" +
+        m.syntheticCounts.assessments + ", excluded from real metrics)"),
       line("Prediction ledger", m.counts.lockedPredictions + " locked, resolved N=" +
-        m.resolvedN),
-      line("Brier", m.brier == null
-        ? "null (N=" + m.resolvedN + " — no accuracy claim)"
-        : m.brier + " vs comparator " + m.comparatorBrier),
-      line("Coverage / abstention", (m.coverage == null ? "null (no assessments)"
+        m.resolvedN + " (real " + m.realCounts.lockedPredictions + " locked; " +
+        "synthetic fixture " + m.syntheticCounts.lockedPredictions +
+        " locked, synthetic resolved N=" + m.syntheticResolvedN +
+        ", excluded from Brier)"),
+      line("Ledger validity", m.invalidLedger
+        ? "INVALID LEDGER — verification failed (" +
+          (m.ledgerErrors || []).join("; ") + "); no Brier, no accuracy claim"
+        : "valid (hash chain verifies)"),
+      line("Brier", m.invalidLedger
+        ? "null (INVALID LEDGER — no accuracy claim)"
+        : m.brier == null
+          ? "null (N=" + m.resolvedN + " — no accuracy claim)"
+          : m.brier + " vs comparator " + m.comparatorBrier +
+            " (resolved N=" + m.resolvedN + ")" +
+            (m.smallN
+              ? " — small N caveat: N<20, descriptive only, not proof of accuracy"
+              : "")),
+      line("Coverage / abstention (real assessments only)",
+        (m.coverage == null ? "null (no real assessments)"
         : m.coverage + " / " + m.abstentionRate) +
-        " (" + m.abstainedAssessments + " abstained)"),
+        " (" + m.abstainedAssessments + " abstained; synthetic fixture " +
+        "assessments excluded" +
+        (m.syntheticCoverage == null ? "" :
+          ", synthetic coverage " + m.syntheticCoverage) + ")"),
       line("Review queue", "pending " + m.reviewQueue.pending +
         ", approved " + m.reviewQueue.approved +
         ", rejected " + m.reviewQueue.rejected +
@@ -73,7 +97,11 @@
       var row = document.createElement("div");
       var label = document.createElement("span");
       label.textContent = review.id + " — " + review.subjectType + " " +
-        review.subjectId + " (submitted by " +
+        review.subjectId +
+        (review.synthetic === true ||
+            (review.provenance && review.provenance.synthetic === true)
+          ? " [synthetic fixture] " : " ") +
+        "(submitted by " +
         (review.submittedBy ? review.submittedBy.id + "/" + review.submittedBy.kind : "?") +
         "; unpublished) ";
       row.appendChild(label);

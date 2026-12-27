@@ -23,7 +23,7 @@ non-crypto domain — without changing the core per domain?
 
 | # | Criterion | Result | Evidence |
 |---|---|---|---|
-| P1 | Versioned core schema for claim / evidence / assessment / prediction / resolution / review, domain-agnostic, with provenance, explicit unknowns, and explicit abstain fields | **Pass (as tested)** | `site/assets/core-schema.js` (`apexvoidx.core.v1`, 429 lines). Unknown schema versions refused; abstaining assessment must have `headlineProbability === null` + named reasons; a core record can never carry `published: true`. |
+| P1 | Versioned core schema for claim / evidence / assessment / prediction / resolution / review, domain-agnostic, with provenance, explicit unknowns, and explicit abstain fields | **Pass (as tested)** | `site/assets/core-schema.js` (`apexvoidx.core.v1`, 582 lines after auditor hardening). Unknown schema versions refused; abstaining assessment must have `headlineProbability === null` + named reasons; a core record can never carry `published: true`. |
 | P2 | One non-crypto domain end-to-end adapter (economics official-statistics: CPI / policy-rate style) with `normalizeClaim` / `evidenceRequirements` / `resolutionSource` / `validate`, no network fabrication, fixtures labelled synthetic/hypothetical | **Pass (as tested)** | `economics-official-statistics` adapter in `site/assets/domain-adapters.js`. Fixtures carry `provenance.origin: "synthetic-fixture"`, `synthetic: true`, `example.test` URLs, "Hypothetical fixture" passages; the core schema refuses synthetic evidence wearing a real-looking URL. |
 | P3 | A second adapter in a different domain proving schema reuse | **Pass (as tested)** | `science-measurement` adapter (temperature anomaly / seismic magnitude / CO₂ style). Both domains produce identical core claim/evidence record shapes and run the identical flow into one hash-chained ledger. |
 | P4 | End-to-end flow: claim intake → evidence support/contra → CE assessment → Vault/CE store save → prediction-ledger lock (future resolution, locked comparator) → human review queue (approve / reject / request-evidence, nothing publishes, decision recorded, agent cannot self-approve) → export bundle JSON (vault + ledger + reviews) that validates and imports | **Pass (as tested)** | `site/assets/platform-flow.js` reuses the existing CE store and prediction ledger keys (no parallel stores). Bundle validates (core records + ledger hash chain + vault store validation + cross-references), imports into an empty store, re-import is idempotent, tampered bundles are refused. Review approval sets `published: false` and `publicationStatus: "unpublished"` — approval is not publication. |
@@ -39,31 +39,83 @@ plumbing, not about whether the assessments are *right*.
 
 Measured on the delivered files, not estimated:
 
-- `core-schema.js`: 429 lines (written once).
-- `domain-adapters.js`: 330 lines total, of which the shared
-  interface/registry/fixture helpers are ~100 lines.
-- Economics adapter section: **113 lines** (incl. section markers).
-- Science adapter section (the second domain): **115 lines** incl.
-  markers — i.e. adding a domain cost ~115 lines of adapter code,
+- `core-schema.js`: 582 lines (written once; includes the auditor
+  hardening below).
+- `domain-adapters.js`: 489 lines total, of which the shared
+  interface/registry/fixture/validation helpers are ~215 lines.
+- Economics adapter section: **124 lines** (incl. section markers)
+  plus a 16-line declarative spec.
+- Science adapter section (the second domain): **127 lines** incl.
+  markers plus an 18-line spec — i.e. adding a domain cost ~145
+  lines of adapter code,
   **zero changes** to core schema, Competitive Engine, CE store,
   prediction ledger, platform flow, or UI, plus fixture/validation
   tests reusing the same harness (`runDomain` in
   `tests/feasibility-platform.test.js` runs both domains through the
   identical assertions).
-- `platform-flow.js`: 693 lines (flow + metrics + bundle).
-- `platform-ui.js`: 133 lines.
+- `platform-flow.js`: 1375 lines (flow + metrics + bundle integrity /
+  atomic import).
+- `platform-ui.js`: 161 lines.
 - New tests: `tests/feasibility-platform.test.js` (schema, adapters,
   both-domain end-to-end, review refusals, bundle tamper, metrics,
   UI wiring + vm behaviour, this doc).
 
 Interpretation, honestly bounded: a new *well-structured* domain
 (official release / named dataset settles a numeric threshold) is
-cheap because the schema was designed around that shape. Domains
+cheap because the schema was designed around that shape. (Line counts
+re-measured after the auditor-hardening pass below; the original
+delivery measured ~115 lines for the science section before the
+shared validation hardening was factored into helpers + specs.) Domains
 without a clean settler (contested narratives, legal outcomes,
 multi-causal claims) will cost more — mostly in `resolutionSource`
 and evidence-requirement design, not code volume — and some may not
 fit a threshold/comparator shape at all. Two adapters prove reuse;
 they do not prove universality.
+
+### Auditor REJECT hardening (2026-12-27)
+
+An independent-feasibility audit rejected the first delivery in five
+areas; all were fixed with regression tests in
+`tests/feasibility-platform.test.js` (same-model tests, still
+UNVERIFIED):
+
+- **Review identity:** reviewer/submitter ids are compared normalized
+  (trim/case/whitespace), so the submitter cannot reappear as a
+  "different" reviewer; `pending` is not a decision and a review
+  cannot be re-decided to pending; pending reviews carry no decision
+  artefacts.
+- **Synthetic labelling:** evidence URLs are judged by parsed
+  hostname (no userinfo, no substring tricks); example.* hosts and
+  hypothetical-fixture markers require synthetic provenance and vice
+  versa (relabel refused both directions, including claim/evidence/
+  assessment/review/prediction cross-checks); locking a synthetic
+  claim preserves the label in the ledger subject (`synthetic-*`),
+  a hashed `synthetic` flag + label, and every ledger evidence
+  entry — locking synthetic as real is refused.
+- **Bundle integrity:** SHA-256 over the canonical form of all
+  sections except the integrity block; all sections required,
+  unknown sections refused; metrics are recomputed from bundle
+  contents (re-hashing tampered metrics still fails); raw ledger
+  records/resolutions are cross-checked field-by-field against
+  their core counterparts; import plans every merge before writing
+  and rolls back all keys on any failure (no partial import). The
+  hash is tamper-evidence, not a signature.
+- **Honest metrics/UI:** synthetic records are inventoried in
+  `syntheticCounts` and excluded from real Brier/resolved-N/
+  coverage/abstention; an invalid ledger is flagged
+  `INVALID LEDGER` with Brier null; Brier at resolved N<20 carries
+  an explicit small-N caveat in metrics and in the panel.
+- **Adapters:** claim text must exactly match the canonical sentence
+  its structured fields generate (unit, settler/resolution spec and
+  claim-id binding likewise); domain mismatches, extra claim/input/
+  domainFields fields, and non-string text fields are refused; id
+  collisions at intake/lock are refused (identical re-intake stays
+  idempotent); a named settler (jurisdiction, or dataset+baseline,
+  plus period and future deadline) is required before locking;
+  future `retrievedAt` is refused with or without an explicit clock.
+
+None of this moves Gate 2: it hardens the recording plumbing, it is
+not accuracy evidence. Rating remains **3.8/5**, 4.5 not achieved.
 
 ## Gate 2 — proven native intelligence
 
@@ -126,7 +178,8 @@ is not demonstrated intelligence.
    relying on backups for review history. Until then, bundle export
    is the portable copy.
 4. **Review identity is a typed id.** The queue enforces human-kind +
-   not-the-submitter + recorded rationale, but identity is
+   not-the-submitter (normalized id comparison) + recorded rationale,
+   but identity is
    self-asserted in a local browser. That is proportionate for a
    local single-owner tool; it is not authentication, and must not
    be described as such.

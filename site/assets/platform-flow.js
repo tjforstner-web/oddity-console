@@ -87,8 +87,66 @@
       fail("platform-flow needs a localStorage-like storage", "PLATFORM_STORAGE");
   }
   function actorOr(actor, fallback) {
-    if (isObj(actor) && actor.id && actor.kind) return { id: String(actor.id), kind: actor.kind };
+    if (isObj(actor) && typeof actor.id === "string" && actor.id.trim() &&
+        typeof actor.kind === "string" && actor.kind.trim())
+      return { id: actor.id.trim().replace(/\s+/g, " "),
+        kind: actor.kind.trim().toLowerCase() };
     return fallback || { id: "system", kind: "system" };
+  }
+  function canonical(v, seen) {
+    if (v === null || typeof v === "string" || typeof v === "boolean")
+      return JSON.stringify(v);
+    if (typeof v === "number") {
+      if (!isFinite(v)) throw new Error("canonical: non-finite number");
+      return JSON.stringify(v);
+    }
+    if (typeof v !== "object" || v === undefined)
+      throw new Error("canonical: unsupported value type " + typeof v);
+    seen = seen || [];
+    if (seen.indexOf(v) >= 0) throw new Error("canonical: circular value");
+    seen.push(v);
+    var out = Array.isArray(v)
+      ? "[" + v.map(function (x) { return canonical(x, seen); }).join(",") + "]"
+      : "{" + Object.keys(v).filter(function (k) {
+          return v[k] !== undefined; }).sort().map(function (k) {
+          return JSON.stringify(k) + ":" + canonical(v[k], seen); }).join(",") + "}";
+    seen.pop();
+    return out;
+  }
+  function sha256(textValue) {
+    var c = ce();
+    if (!c || !c.sha256Hex) fail("competitive-engine sha256 unavailable",
+      "PLATFORM_DEPENDENCY");
+    return c.sha256Hex(textValue);
+  }
+  function recordSynthetic(rec) {
+    if (!isObj(rec)) return false;
+    if (core() && core().isSyntheticRecord) return core().isSyntheticRecord(rec);
+    return rec.synthetic === true ||
+      (isObj(rec.provenance) && rec.provenance.synthetic === true);
+  }
+  /* A ledger record is synthetic if any durable marker says so —
+     including legacy records locked before explicit labelling,
+     whose evidence still points at example.* / fixture passages.
+     Detection is fail-closed: one synthetic marker labels the
+     whole record, so relabelling one field cannot launder it. */
+  function ledgerRecordSynthetic(rec, claimById) {
+    if (!isObj(rec)) return false;
+    if (rec.synthetic === true) return true;
+    if (typeof rec.subject === "string" && /^synthetic[-_]/i.test(rec.subject))
+      return true;
+    if (claimById && rec.claimId && claimById[rec.claimId] &&
+        recordSynthetic(claimById[rec.claimId])) return true;
+    return (Array.isArray(rec.evidence) ? rec.evidence : []).some(function (e) {
+      if (!isObj(e)) return false;
+      if (e.synthetic === true || e.provenanceOrigin === "synthetic-fixture")
+        return true;
+      var parsed = core() && core().parseEvidenceUrl
+        ? core().parseEvidenceUrl(e.url) : null;
+      if (parsed && core().isExampleHostname(parsed.hostname)) return true;
+      return core() && core().hasFixtureMarker &&
+        (core().hasFixtureMarker(e.passage) || core().hasFixtureMarker(e.source));
+    });
   }
 
   /* ---- storage primitives (CAS + bounded retry-merge) ----------- */
@@ -196,21 +254,37 @@
       passageSha256: p.passageSha256 || undefined,
       rootId: p.rootId || undefined, derivedFrom: p.derivedFrom || undefined };
   }
-  function ledgerRecordToCorePrediction(rec) {
-    return core().makeRecord("prediction", {
+  function ledgerRecordToCorePrediction(rec, claimById) {
+    var synthetic = ledgerRecordSynthetic(rec, claimById);
+    var subject = typeof rec.subject === "string" ? rec.subject : null;
+    if (synthetic && subject && !/^synthetic[-_]/i.test(subject))
+      subject = ("synthetic-" + subject).slice(0, 41);
+    var pred = core().makeRecord("prediction", {
       id: rec.id, proposition: rec.proposition,
       probability: rec.probability,
       comparatorProbability: rec.comparatorProbability,
       status: "locked", lockedAt: rec.lockedAt,
       notAlreadyResolved: rec.notAlreadyResolved === true,
       hash: rec.hash, prevHash: rec.prevHash,
+      subject: subject, claimId: rec.claimId || null,
+      synthetic: synthetic ? true : undefined,
       resolution: { test: rec.resolutionTest, sourceOfTruth: rec.sourceOfTruth,
         deadline: rec.deadline, timezone: rec.timezone,
         tieRule: rec.tieRule, voidRule: rec.voidRule },
-      provenance: { origin: "system", actorKind: "system",
-        source: "prediction ledger (locked record)" },
-      unknowns: []
+      provenance: synthetic
+        ? { origin: "synthetic-fixture", synthetic: true, actorKind: "system",
+            source: "prediction ledger (locked synthetic-fixture record; " +
+              "labelled synthetic, excluded from real metrics)" }
+        : { origin: "system", actorKind: "system",
+            source: "prediction ledger (locked record)" },
+      unknowns: synthetic
+        ? ["synthetic fixture prediction: not a real-world prediction, " +
+           "excluded from resolved-N/Brier metrics"] : []
     }, { now: rec.lockedAt });
+    if (!synthetic) delete pred.synthetic;
+    if (!pred.claimId) delete pred.claimId;
+    if (!pred.subject) delete pred.subject;
+    return pred;
   }
   function resolutionsToCore(resolutions, records) {
     var byId = {};
@@ -220,43 +294,127 @@
       var outcomeType = r.outcome === 0 || r.outcome === 1 ? "resolved"
         : (r.void === true || r.outcomeType === "void") ? "void"
         : (r.tie === true || r.outcomeType === "tie") ? "tie" : "excluded";
-      return core().makeRecord("resolution", {
+      var synthetic = byId[id] ? ledgerRecordSynthetic(byId[id]) : false;
+      var coreRes = core().makeRecord("resolution", {
         id: "resolution-" + id, predictionId: id, outcomeType: outcomeType,
+        synthetic: synthetic ? true : undefined,
         outcome: outcomeType === "resolved" ? r.outcome : null,
         executedCheck: r.executedCheck === true,
         checkSource: r.checkSource || null,
         resolvedAt: r.resolvedAt || null,
         ruleCitation: r.ruleCitation || r.exclusionReason || null,
         recordHash: r.recordHash || (byId[id] && byId[id].hash) || null,
-        provenance: { origin: "system", actorKind: "system",
-          source: "prediction resolutions store" },
-        unknowns: []
+        provenance: synthetic
+          ? { origin: "synthetic-fixture", synthetic: true, actorKind: "system",
+              source: "prediction resolutions store (synthetic prediction)" }
+          : { origin: "system", actorKind: "system",
+              source: "prediction resolutions store" },
+        unknowns: synthetic
+          ? ["resolution of a synthetic fixture prediction: excluded from metrics"]
+          : []
       }, { now: r.resolvedAt || undefined });
+      if (!synthetic) delete coreRes.synthetic;
+      return coreRes;
     });
   }
 
   /* ---- honest metrics ------------------------------------------- */
+  /* Synthetic records are inventoried and labelled, never counted
+     as real performance: Brier/resolved-N/coverage/abstention are
+     computed over real records only, with synthetic figures shown
+     separately. An invalid ledger is flagged as invalid (Brier
+     null), never silently scored or shown as N=0-clean. Small
+     resolved N carries an explicit caveat wherever Brier appears. */
   function computeMetrics(input) {
     input = isObj(input) ? input : {};
-    var claims = input.claims || [], evidence = input.evidence || [];
-    var assessments = input.assessments || [];
-    var records = input.ledgerRecords || [];
-    var resolutions = input.resolutions || {};
-    var reviews = input.reviews || [];
-    var vaultClaims = input.vaultClaims || null;
-    var score = null, scoreError = null;
-    if (ledger()) {
-      try { score = ledger().scoreResolved(records, resolutions,
-        input.now ? { now: input.now } : {}); }
-      catch (e) { scoreError = e.message; }
+    var claims = Array.isArray(input.claims) ? input.claims : [];
+    var evidence = Array.isArray(input.evidence) ? input.evidence : [];
+    var assessments = Array.isArray(input.assessments) ? input.assessments : [];
+    var records = Array.isArray(input.ledgerRecords) ? input.ledgerRecords : [];
+    var ledgerShapeInvalid = input.ledgerRecords != null &&
+      !Array.isArray(input.ledgerRecords);
+    var resolutions = isObj(input.resolutions) ? input.resolutions : {};
+    var reviews = Array.isArray(input.reviews) ? input.reviews : [];
+    var vaultClaims = Array.isArray(input.vaultClaims) ? input.vaultClaims : null;
+    var claimById = {};
+    claims.forEach(function (c) { if (c && c.id) claimById[c.id] = c; });
+    function splitSynthetic(list, isSynth) {
+      var real = [], synthetic = [];
+      list.forEach(function (x) { (isSynth(x) ? synthetic : real).push(x); });
+      return { real: real, synthetic: synthetic };
     }
-    var resolvedN = score ? score.n : 0;
-    var abstained = assessments.filter(function (a) { return a.abstain === true; }).length;
-    var reviewCounts = { pending: 0, approved: 0, rejected: 0, "request-evidence": 0 };
-    reviews.forEach(function (r) {
-      if (reviewCounts.hasOwnProperty(r.decision)) reviewCounts[r.decision]++;
-    });
+    var claimSplit = splitSynthetic(claims, recordSynthetic);
+    var evidenceSplit = splitSynthetic(evidence, recordSynthetic);
+    var assessmentSplit = splitSynthetic(assessments, recordSynthetic);
+    var reviewSplit = splitSynthetic(reviews, recordSynthetic);
+    var ledgerSplit = splitSynthetic(records, function (r) {
+      return ledgerRecordSynthetic(r, claimById); });
+    /* Score real and synthetic separately by filtering resolutions:
+       the full hash chain still verifies, but synthetic resolutions
+       cannot enter the real Brier/resolved-N. */
+    function resolutionsFor(list) {
+      var out = {};
+      list.forEach(function (r) {
+        if (r && resolutions[r.id]) out[r.id] = resolutions[r.id]; });
+      return out;
+    }
+    var score = null, syntheticScore = null, scoreError = null;
+    var ledgerValid = true, ledgerErrors = [];
+    if (ledgerShapeInvalid) {
+      ledgerValid = false;
+      ledgerErrors = ["ledger records are not an array"];
+      scoreError = ledgerErrors[0];
+    } else if (!ledger()) {
+      ledgerValid = false;
+      ledgerErrors = ["prediction-ledger.js not loaded"];
+      scoreError = ledgerErrors[0];
+    } else {
+      try {
+        var verification = ledger().verifyLedger(records);
+        if (!verification.ok) {
+          ledgerValid = false;
+          ledgerErrors = verification.errors.slice();
+        }
+        var scoreOpts = input.now ? { now: input.now } : {};
+        score = ledger().scoreResolved(records,
+          resolutionsFor(ledgerSplit.real), scoreOpts);
+        syntheticScore = ledger().scoreResolved(records,
+          resolutionsFor(ledgerSplit.synthetic), scoreOpts);
+        if (score && score.invalidLedger) {
+          ledgerValid = false;
+          if (!ledgerErrors.length)
+            ledgerErrors = ["ledger failed verification; no prediction was scored"];
+        }
+      } catch (e) {
+        scoreError = e.message;
+        ledgerValid = false;
+        ledgerErrors = [e.message];
+      }
+    }
+    var resolvedN = ledgerValid && score ? score.n : 0;
+    var syntheticResolvedN = ledgerValid && syntheticScore ? syntheticScore.n : 0;
+    function coverageOf(list) {
+      if (!list.length) return { coverage: null, abstentionRate: null, abstained: 0 };
+      var abstained = list.filter(function (a) { return a.abstain === true; }).length;
+      return { coverage: Number(((list.length - abstained) / list.length).toFixed(4)),
+        abstentionRate: Number((abstained / list.length).toFixed(4)),
+        abstained: abstained };
+    }
+    var realCoverage = coverageOf(assessmentSplit.real);
+    var syntheticCoverage = coverageOf(assessmentSplit.synthetic);
+    function reviewCountsOf(list) {
+      var counts = { pending: 0, approved: 0, rejected: 0, "request-evidence": 0 };
+      list.forEach(function (r) {
+        if (counts.hasOwnProperty(r.decision)) counts[r.decision]++; });
+      return counts;
+    }
+    var syntheticClaimIds = {};
+    claimSplit.synthetic.forEach(function (c) { syntheticClaimIds[c.id] = true; });
+    var syntheticVaultClaims = vaultClaims
+      ? vaultClaims.filter(function (c) { return syntheticClaimIds[c.claimId]; })
+      : null;
     var cohort = input.cohort || RECORDED_COHORT;
+    var smallN = resolvedN > 0 && resolvedN < 20;
     return {
       version: VERSION,
       counts: {
@@ -264,29 +422,72 @@
         assessments: assessments.length,
         vaultClaims: vaultClaims ? vaultClaims.length : null,
         vaultAssessments: vaultClaims
-          ? vaultClaims.reduce(function (s, c) { return s + (c.assessments || 0); }, 0)
+          ? vaultClaims.reduce(function (sum, c) { return sum + (c.assessments || 0); }, 0)
           : null,
         lockedPredictions: records.length,
         reviews: reviews.length
       },
+      realCounts: {
+        claims: claimSplit.real.length, evidence: evidenceSplit.real.length,
+        assessments: assessmentSplit.real.length,
+        lockedPredictions: ledgerSplit.real.length,
+        reviews: reviewSplit.real.length
+      },
+      syntheticCounts: {
+        claims: claimSplit.synthetic.length,
+        evidence: evidenceSplit.synthetic.length,
+        assessments: assessmentSplit.synthetic.length,
+        lockedPredictions: ledgerSplit.synthetic.length,
+        reviews: reviewSplit.synthetic.length,
+        vaultClaims: syntheticVaultClaims ? syntheticVaultClaims.length : null,
+        vaultAssessments: syntheticVaultClaims
+          ? syntheticVaultClaims.reduce(function (sum, c) {
+              return sum + (c.assessments || 0); }, 0) : null,
+        label: "synthetic/hypothetical fixture records: labelled and " +
+          "excluded from real Brier/resolved-N/coverage metrics"
+      },
       resolvedN: resolvedN,
-      /* Brier is null — not 0, not estimated — while nothing has
-         resolved. No accuracy claim exists at N=0. */
-      brier: resolvedN > 0 && score && score.engine ? score.engine.brier : null,
-      comparatorBrier: resolvedN > 0 && score && score.comparator
+      syntheticResolvedN: syntheticResolvedN,
+      ledgerValid: ledgerValid,
+      invalidLedger: !ledgerValid,
+      ledgerErrors: ledgerErrors,
+      /* Brier is null — not 0, not estimated — while nothing real
+         has resolved, and null when the ledger is invalid. */
+      brier: ledgerValid && resolvedN > 0 && score && score.engine
+        ? score.engine.brier : null,
+      comparatorBrier: ledgerValid && resolvedN > 0 && score && score.comparator
         ? score.comparator.brier : null,
-      beatsComparator: resolvedN > 0 && score ? score.beatsComparator === true : null,
+      beatsComparator: ledgerValid && resolvedN > 0 && score
+        ? score.beatsComparator === true : null,
+      smallN: smallN,
+      smallNCaveat: resolvedN === 0
+        ? "N=0: no Brier and no accuracy claim."
+        : smallN
+          ? "Small N (resolved N=" + resolvedN + " < 20): Brier is " +
+            "descriptive only, not proof of accuracy or of beating the comparator."
+          : "Resolved N=" + resolvedN + ": Brier over resolved locked " +
+            "real predictions only; synthetic resolutions excluded.",
       accuracyClaim: null,
-      accuracyNote: resolvedN === 0
-        ? "No resolved predictions yet (N=0): no Brier, no accuracy claim."
-        : "Brier over resolved locked predictions only; small N is not proof of accuracy.",
-      coverage: assessments.length
-        ? Number(((assessments.length - abstained) / assessments.length).toFixed(4))
-        : null,
-      abstentionRate: assessments.length
-        ? Number((abstained / assessments.length).toFixed(4)) : null,
-      abstainedAssessments: abstained,
-      reviewQueue: reviewCounts,
+      accuracyNote: !ledgerValid
+        ? "INVALID LEDGER: prediction ledger failed verification (" +
+          ledgerErrors.join("; ") + "); no Brier, no accuracy claim."
+        : resolvedN === 0
+          ? "No resolved real predictions yet (N=0" +
+            (syntheticResolvedN
+              ? "; " + syntheticResolvedN + " synthetic resolution(s) excluded"
+              : "") + "): no Brier, no accuracy claim."
+          : "Brier over resolved locked real predictions only (N=" + resolvedN +
+            "); synthetic predictions/resolutions excluded." +
+            (smallN ? " Small N is not proof of accuracy." : ""),
+      coverage: realCoverage.coverage,
+      abstentionRate: realCoverage.abstentionRate,
+      abstainedAssessments: realCoverage.abstained,
+      syntheticCoverage: syntheticCoverage.coverage,
+      syntheticAbstentionRate: syntheticCoverage.abstentionRate,
+      syntheticAbstainedAssessments: syntheticCoverage.abstained,
+      reviewQueue: reviewCountsOf(reviews),
+      realReviewQueue: reviewCountsOf(reviewSplit.real),
+      syntheticReviewQueue: reviewCountsOf(reviewSplit.synthetic),
       cohort: { included: cohort.included, target: cohort.target,
         minimum: cohort.minimum, asOf: cohort.asOf, live: false,
         label: cohort.label || RECORDED_COHORT.label },
@@ -296,6 +497,34 @@
   }
 
   /* ---- bundle export / validate / import ------------------------ */
+  /* Bundle integrity: a SHA-256 over the canonical form of every
+     section except the integrity block itself (platform records,
+     vault, raw ledger + resolutions, core predictions/resolutions,
+     metrics, exportedAt). Validation additionally recomputes the
+     metrics from the bundle contents and cross-checks raw ledger
+     records/resolutions against their core counterparts, so
+     re-hashing a tampered metrics block still fails. The hash is
+     tamper-evidence, not a signature: anyone can recompute it,
+     which is why the semantic cross-checks matter. */
+  var BUNDLE_SECTIONS = ["schemaVersion", "bundleVersion", "exportedAt",
+    "publicationStatus", "note", "claims", "evidence", "assessments",
+    "predictions", "resolutions", "reviews", "vault", "ledger", "metrics",
+    "integrity"];
+  function bundleIntegrityHash(bundle) {
+    var copy = {};
+    Object.keys(bundle).forEach(function (k) {
+      if (k !== "integrity") copy[k] = bundle[k];
+    });
+    return sha256(canonical(copy));
+  }
+  function vaultClaimsFromData(vaultData) {
+    if (!isObj(vaultData) || !isObj(vaultData.claims)) return null;
+    return Object.keys(vaultData.claims).sort().map(function (claimId) {
+      var c = vaultData.claims[claimId] || {};
+      return { claimId: claimId, claim: c.claim,
+        assessments: Array.isArray(c.history) ? c.history.length : 0 };
+    });
+  }
   function buildBundle(storage, opts) {
     opts = isObj(opts) ? opts : {};
     checkStorage(storage); requireDeps();
@@ -307,17 +536,23 @@
       vaultData = ceStore().loadStore(storage);
       vaultClaims = ceStore().listClaims(storage);
     } catch (e) { vaultError = e.message; }
+    var exportedAt = opts.now || new Date().toISOString();
+    var claimById = {};
+    state.claims.forEach(function (c) { claimById[c.id] = c; });
     var bundle = {
       schemaVersion: core().SCHEMA_VERSION,
       bundleVersion: BUNDLE_VERSION,
-      exportedAt: opts.now || new Date().toISOString(),
+      exportedAt: exportedAt,
       publicationStatus: "unpublished",
       note: "Platform feasibility bundle: vault + ledger + reviews + core " +
         "records. Synthetic fixtures, where present, are labelled in " +
-        "provenance. Nothing in this bundle is published.",
+        "provenance, in ledger subject/evidence, and in metrics " +
+        "syntheticCounts (excluded from real Brier/coverage). Nothing " +
+        "in this bundle is published.",
       claims: state.claims, evidence: state.evidence,
       assessments: state.assessments,
-      predictions: records.map(ledgerRecordToCorePrediction),
+      predictions: records.map(function (r) {
+        return ledgerRecordToCorePrediction(r, claimById); }),
       resolutions: resolutionsToCore(resolutions, records),
       reviews: state.reviews,
       vault: { ceAssessments: vaultData, error: vaultError },
@@ -325,8 +560,11 @@
       metrics: computeMetrics({ claims: state.claims, evidence: state.evidence,
         assessments: state.assessments, ledgerRecords: records,
         resolutions: resolutions, reviews: state.reviews,
-        vaultClaims: vaultClaims, now: opts.now })
+        vaultClaims: vaultClaims, now: exportedAt })
     };
+    bundle.integrity = { algorithm: "sha256",
+      scope: "canonical JSON of all bundle sections except integrity",
+      hash: bundleIntegrityHash(bundle) };
     return bundle;
   }
   function validateBundle(bundle, opts) {
@@ -334,102 +572,382 @@
     var errors = [], warnings = [];
     if (!isObj(bundle))
       return { ok: false, errors: ["bundle must be an object"], warnings: warnings };
+    /* Required sections: a bundle missing a section is refused,
+       never imported as a partial platform. Unknown sections are
+       refused too (extra fields are not silently carried). */
+    BUNDLE_SECTIONS.forEach(function (k) {
+      if (!(k in bundle)) errors.push("bundle." + k + " section is required");
+    });
+    Object.keys(bundle).forEach(function (k) {
+      if (BUNDLE_SECTIONS.indexOf(k) < 0)
+        errors.push("bundle has unknown section " + JSON.stringify(k));
+    });
     if (bundle.bundleVersion !== BUNDLE_VERSION)
       errors.push("bundle.bundleVersion must be " + BUNDLE_VERSION);
     if (bundle.publicationStatus !== "unpublished")
       errors.push("bundle.publicationStatus must be \"unpublished\"");
+    if (typeof bundle.exportedAt !== "string" || isNaN(Date.parse(bundle.exportedAt)))
+      errors.push("bundle.exportedAt must be a parseable date/time");
+    ["claims", "evidence", "assessments", "predictions", "resolutions",
+     "reviews"].forEach(function (k) {
+      if (k in bundle && !Array.isArray(bundle[k]))
+        errors.push("bundle." + k + " must be an array");
+    });
+    if (!isObj(bundle.vault))
+      errors.push("bundle.vault section must be an object");
+    else {
+      Object.keys(bundle.vault).forEach(function (k) {
+        if (["ceAssessments", "error"].indexOf(k) < 0)
+          errors.push("bundle.vault has unknown field " + JSON.stringify(k));
+      });
+      if (bundle.vault.error)
+        errors.push("bundle.vault carries an export error (" +
+          bundle.vault.error + "); refusing a bundle with a missing vault");
+      if (!isObj(bundle.vault.ceAssessments))
+        errors.push("bundle.vault.ceAssessments is required");
+    }
+    if (!isObj(bundle.ledger))
+      errors.push("bundle.ledger section must be an object");
+    else {
+      Object.keys(bundle.ledger).forEach(function (k) {
+        if (["records", "resolutions"].indexOf(k) < 0)
+          errors.push("bundle.ledger has unknown field " + JSON.stringify(k));
+      });
+      if (!Array.isArray(bundle.ledger.records))
+        errors.push("bundle.ledger.records must be an array");
+      if (!isObj(bundle.ledger.resolutions))
+        errors.push("bundle.ledger.resolutions must be an object");
+    }
+    if (!isObj(bundle.metrics))
+      errors.push("bundle.metrics section must be an object");
+    /* Integrity hash over all sections. */
+    if (!isObj(bundle.integrity) || bundle.integrity.algorithm !== "sha256" ||
+        bundle.integrity.scope !==
+          "canonical JSON of all bundle sections except integrity" ||
+        Object.keys(bundle.integrity).sort().join(",") !==
+          "algorithm,hash,scope" ||
+        typeof bundle.integrity.hash !== "string" ||
+        !/^[0-9a-f]{64}$/.test(bundle.integrity.hash))
+      errors.push("bundle.integrity {algorithm:\"sha256\", scope, hash} is required");
+    else {
+      try {
+        if (bundleIntegrityHash(bundle) !== bundle.integrity.hash)
+          errors.push("bundle integrity hash mismatch: a section was " +
+            "tampered with after export");
+      } catch (e) {
+        errors.push("bundle cannot be canonicalized for integrity check: " +
+          e.message);
+      }
+    }
     var v = core().validateBundle(bundle, opts || {});
     errors = errors.concat(v.errors); warnings = warnings.concat(v.warnings);
-    var records = bundle.ledger && Array.isArray(bundle.ledger.records)
+    /* Global id uniqueness across record types. */
+    var seenIds = {};
+    ["claims", "evidence", "assessments", "predictions", "resolutions",
+     "reviews"].forEach(function (k) {
+      (Array.isArray(bundle[k]) ? bundle[k] : []).forEach(function (rec) {
+        if (rec && rec.id) {
+          if (seenIds[rec.id])
+            errors.push("duplicate record id across bundle sections: " + rec.id);
+          seenIds[rec.id] = k;
+        }
+      });
+    });
+    var claimById = {};
+    (Array.isArray(bundle.claims) ? bundle.claims : []).forEach(function (c) {
+      if (c && c.id) claimById[c.id] = c;
+    });
+    /* Every platform claim must still pass its domain adapter
+       (domain, text/fields/resolution consistency, id binding,
+       extra fields) even if the integrity hash was recomputed. */
+    (Array.isArray(bundle.claims) ? bundle.claims : []).forEach(function (c) {
+      if (!c) return;
+      var adapter = adapters() && adapters().getAdapter(c.domain);
+      if (!adapter) {
+        errors.push("claim " + c.id + " has unknown domain " +
+          JSON.stringify(c.domain) + " (no adapter; domain check refused)");
+        return;
+      }
+      var av = adapter.validate(c, { now: bundle.exportedAt });
+      av.errors.forEach(function (e) {
+        errors.push("claim " + c.id + ": " + e); });
+    });
+    var evidenceById = {};
+    (Array.isArray(bundle.evidence) ? bundle.evidence : []).forEach(function (e) {
+      if (e && e.id) evidenceById[e.id] = e;
+    });
+    (Array.isArray(bundle.assessments) ? bundle.assessments : [])
+      .forEach(function (a) {
+        if (!a) return;
+        (Array.isArray(a.evidenceIds) ? a.evidenceIds : []).forEach(function (id) {
+          var e = evidenceById[id];
+          if (!e) errors.push("assessment " + a.id +
+            " references unknown evidence " + id);
+          else if (e.claimId !== a.claimId)
+            errors.push("assessment " + a.id + " evidence " + id +
+              " belongs to claim " + e.claimId + ", not " + a.claimId);
+        });
+      });
+    var records = isObj(bundle.ledger) && Array.isArray(bundle.ledger.records)
       ? bundle.ledger.records : null;
-    if (!records) errors.push("bundle.ledger.records must be an array");
-    else {
+    var rawResolutions = isObj(bundle.ledger) &&
+      isObj(bundle.ledger.resolutions) ? bundle.ledger.resolutions : null;
+    if (records) {
       var lv = ledger().verifyLedger(records);
       if (!lv.ok) errors = errors.concat(lv.errors.map(function (e) {
         return "ledger: " + e; }));
       warnings = warnings.concat((lv.warnings || []).map(function (w) {
         return "ledger: " + w; }));
-      var coreIds = (bundle.predictions || []).map(function (p) { return p.id; }).sort();
-      var ledgerIds = records.map(function (r) { return r.id; }).sort();
+      /* Raw ledger <-> core prediction cross-check, field by field. */
+      var corePreds = Array.isArray(bundle.predictions) ? bundle.predictions : [];
+      var coreIds = corePreds.map(function (p) { return p && p.id; }).sort();
+      var ledgerIds = records.map(function (r) { return r && r.id; }).sort();
       if (JSON.stringify(coreIds) !== JSON.stringify(ledgerIds))
         errors.push("bundle predictions do not match ledger record ids");
-      (bundle.predictions || []).forEach(function (p) {
+      corePreds.forEach(function (p) {
+        if (!p) return;
         var rec = records.filter(function (r) { return r.id === p.id; })[0];
-        if (rec && p.hash !== rec.hash)
-          errors.push("prediction " + p.id + " hash does not match its ledger record");
+        if (!rec) return;
+        var expected = ledgerRecordToCorePrediction(rec, claimById);
+        ["proposition", "probability", "comparatorProbability", "lockedAt",
+         "hash", "prevHash", "subject", "claimId"].forEach(function (k) {
+          if (JSON.stringify(p[k] == null ? null : p[k]) !==
+              JSON.stringify(expected[k] == null ? null : expected[k]))
+            errors.push("prediction " + p.id + "." + k +
+              " does not match its raw ledger record");
+        });
+        if (canonical(p.resolution || null) !== canonical(expected.resolution))
+          errors.push("prediction " + p.id +
+            ".resolution does not match its raw ledger record");
+        if (recordSynthetic(p) !== ledgerRecordSynthetic(rec, claimById))
+          errors.push("prediction " + p.id + " synthetic marking does not " +
+            "match its raw ledger record (relabel refused)");
+        if (rec.claimId && claimById[rec.claimId] &&
+            recordSynthetic(claimById[rec.claimId]) !==
+              ledgerRecordSynthetic(rec, claimById))
+          errors.push("ledger record " + rec.id + " synthetic marking does " +
+            "not match its claim " + rec.claimId);
+        if (rec.published === true)
+          errors.push("ledger record " + rec.id + " must never carry published:true");
+        if (rec.claimId && claimById[rec.claimId]) {
+          var claim = claimById[rec.claimId];
+          if (rec.proposition !== claim.text)
+            errors.push("ledger record " + rec.id +
+              " proposition does not match its claim text");
+          if (typeof rec.synthetic !== "boolean")
+            errors.push("ledger record " + rec.id +
+              " synthetic marking is missing (platform-locked records " +
+              "must carry synthetic true/false in the ledger)");
+          else if (rec.synthetic !== recordSynthetic(claim))
+            errors.push("ledger record " + rec.id + ".synthetic does not " +
+              "match its claim (relabel refused)");
+          (Array.isArray(rec.evidence) ? rec.evidence : []).forEach(function (e, i) {
+            if (!e || typeof e.synthetic !== "boolean")
+              errors.push("ledger record " + rec.id + " evidence[" + i +
+                "] synthetic marking is missing");
+            else if (e.synthetic !== recordSynthetic(claim))
+              errors.push("ledger record " + rec.id + " evidence[" + i +
+                "] synthetic marking does not match its claim");
+            if (e && e.published === true)
+              errors.push("ledger record " + rec.id + " evidence[" + i +
+                "] must never carry published:true");
+          });
+        }
       });
     }
-    if (bundle.vault && bundle.vault.ceAssessments) {
+    if (records && rawResolutions) {
+      /* Raw resolutions <-> core resolutions cross-check. */
+      var coreRes = Array.isArray(bundle.resolutions) ? bundle.resolutions : [];
+      var expectedCore = resolutionsToCore(rawResolutions, records);
+      var expectedById = {};
+      expectedCore.forEach(function (r) { expectedById[r.id] = r; });
+      var coreResIds = coreRes.map(function (r) { return r && r.id; }).sort();
+      var expectedIds = expectedCore.map(function (r) { return r.id; }).sort();
+      if (JSON.stringify(coreResIds) !== JSON.stringify(expectedIds))
+        errors.push("bundle core resolutions do not match raw ledger resolutions");
+      coreRes.forEach(function (r) {
+        if (!r) return;
+        var exp = expectedById[r.id];
+        if (!exp) return;
+        ["predictionId", "outcomeType", "outcome", "executedCheck",
+         "checkSource", "resolvedAt", "ruleCitation", "recordHash"]
+          .forEach(function (k) {
+            if (JSON.stringify(r[k] == null ? null : r[k]) !==
+                JSON.stringify(exp[k] == null ? null : exp[k]))
+              errors.push("resolution " + r.id + "." + k +
+                " does not match the raw ledger resolution");
+          });
+        if (recordSynthetic(r) !== recordSynthetic(exp))
+          errors.push("resolution " + r.id + " synthetic marking does not " +
+            "match its prediction");
+      });
+      Object.keys(rawResolutions).forEach(function (id) {
+        if (!records.some(function (r) { return r.id === id; }))
+          errors.push("raw resolution references unknown ledger record " + id);
+      });
+    }
+    if (isObj(bundle.vault) && isObj(bundle.vault.ceAssessments)) {
       var sv = ceStore().validateStoreData(bundle.vault.ceAssessments);
       if (!sv.ok) errors = errors.concat(sv.errors.map(function (e) {
         return "vault: " + e; }));
       warnings = warnings.concat((sv.warnings || []).map(function (w) {
         return "vault: " + w; }));
-    } else if (bundle.vault && bundle.vault.error) {
-      warnings.push("vault export carried an error: " + bundle.vault.error);
+      /* Core assessments must point at vault entries that exist. */
+      var vaultHashes = {};
+      var vaultClaimsData = bundle.vault.ceAssessments.claims || {};
+      Object.keys(vaultClaimsData).forEach(function (claimId) {
+        ((vaultClaimsData[claimId] || {}).history || []).forEach(function (entry) {
+          vaultHashes[entry.hash] = claimId;
+        });
+      });
+      (Array.isArray(bundle.assessments) ? bundle.assessments : [])
+        .forEach(function (a) {
+          if (a && a.vaultEntryHash && !vaultHashes[a.vaultEntryHash])
+            errors.push("assessment " + a.id + " vaultEntryHash is not in " +
+              "the bundle vault");
+          else if (a && a.vaultEntryHash &&
+              vaultHashes[a.vaultEntryHash] !== a.claimId)
+            errors.push("assessment " + a.id + " vault entry belongs to " +
+              "claim " + vaultHashes[a.vaultEntryHash] + ", not " + a.claimId);
+        });
     }
-    (bundle.reviews || []).forEach(function (r) {
-      if (r && r.publicationStatus !== "unpublished")
+    /* Review subjects must be inside the bundle (no dangling queue). */
+    var assessmentIds = {};
+    (Array.isArray(bundle.assessments) ? bundle.assessments : [])
+      .forEach(function (a) { if (a && a.id) assessmentIds[a.id] = true; });
+    (Array.isArray(bundle.reviews) ? bundle.reviews : []).forEach(function (r) {
+      if (!r) return;
+      if (r.publicationStatus !== "unpublished")
         errors.push("review " + r.id + " publicationStatus must stay unpublished");
+      if (r.subjectType === "assessment" && !assessmentIds[r.subjectId])
+        errors.push("review " + r.id + " subject assessment " + r.subjectId +
+          " is not in this bundle");
+      var subject = (Array.isArray(bundle.assessments) ? bundle.assessments : [])
+        .filter(function (a) { return a.id === r.subjectId; })[0];
+      if (subject && recordSynthetic(r) !== recordSynthetic(subject))
+        errors.push("review " + r.id + " synthetic marking does not match " +
+          "its subject assessment");
+      if (subject && r.claimId && r.claimId !== subject.claimId)
+        errors.push("review " + r.id + " claimId does not match its " +
+          "subject assessment claimId");
     });
+    /* Metrics recompute: the exported metrics must be exactly what
+       the bundle contents produce at exportedAt. */
+    if (isObj(bundle.metrics) && records && rawResolutions &&
+        Array.isArray(bundle.claims)) {
+      try {
+        var recomputed = computeMetrics({
+          claims: bundle.claims, evidence: bundle.evidence || [],
+          assessments: bundle.assessments || [], ledgerRecords: records,
+          resolutions: rawResolutions, reviews: bundle.reviews || [],
+          vaultClaims: vaultClaimsFromData(
+            isObj(bundle.vault) ? bundle.vault.ceAssessments : null),
+          now: bundle.exportedAt });
+        if (canonical(recomputed) !== canonical(bundle.metrics))
+          errors.push("bundle metrics do not recompute from bundle contents " +
+            "(metrics were tampered with or are stale)");
+      } catch (e) {
+        errors.push("bundle metrics recompute failed: " + e.message);
+      }
+    }
     return { ok: errors.length === 0, errors: errors, warnings: warnings };
   }
-  function sameJson(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+  function sameJson(a, b) {
+    try { return canonical(a) === canonical(b); }
+    catch (e) { return JSON.stringify(a) === JSON.stringify(b); }
+  }
+  /* Atomic import: every merge is planned and divergence-checked
+     against the current stores BEFORE any write; writes then land
+     key by key with CAS, and any failure rolls every touched key
+     back to its pre-import raw value. No partial import survives. */
   function importBundle(storage, bundle, opts) {
     checkStorage(storage); requireDeps();
     var v = validateBundle(bundle, opts || {});
     if (!v.ok)
       fail("bundle import refused: " + v.errors.join("; "), "PLATFORM_IMPORT");
+    var vaultKey = ceStore().KEY || "apexvoidx-ce-assessments-v1";
+    var keys = [PLATFORM_KEY, LEDGER_KEY, RESOLUTIONS_KEY, vaultKey];
+    var snapshot = {};
+    keys.forEach(function (k) { snapshot[k] = readRaw(storage, k); });
+    /* Preflight: parse current stores (corruption refuses here,
+       before any write) and plan every merge. */
+    var state = loadPlatformState(storage);
+    var currentRecords = loadLedgerRecords(storage);
+    var currentResolutions = loadResolutions(storage);
+    ceStore().loadStore(storage); /* vault corruption refuses pre-write */
     var summary = { claims: 0, evidence: 0, assessments: 0, reviews: 0,
       ledgerRecords: 0, resolutions: 0, vault: null, published: false };
-    /* Platform records: merge by id; identical re-import is a no-op,
-       a different record under an existing id is refused whole. */
-    updateJson(storage, PLATFORM_KEY, emptyPlatformState(), function (state) {
-      var changed = false;
-      [["claims", bundle.claims || []], ["evidence", bundle.evidence || []],
-       ["assessments", bundle.assessments || []], ["reviews", bundle.reviews || []]
-      ].forEach(function (pair) {
-        var key = pair[0];
-        pair[1].forEach(function (rec) {
-          var existing = state[key].filter(function (r) { return r.id === rec.id; })[0];
-          if (!existing) { state[key].push(clone(rec)); summary[key]++; changed = true; }
-          else if (!sameJson(existing, rec))
-            fail("bundle import refused: " + key + " id " + rec.id +
-              " already exists with different content", "PLATFORM_IMPORT");
-        });
-      });
-      return changed ? state : null;
-    }, "platform");
-    /* Ledger: append-only prefix merge, divergence refused. */
-    var incoming = (bundle.ledger && bundle.ledger.records) || [];
-    updateJson(storage, LEDGER_KEY, [], function (records) {
-      var shared = Math.min(records.length, incoming.length);
-      for (var i = 0; i < shared; i++) {
-        if (records[i].hash !== incoming[i].hash)
-          fail("bundle import refused: ledger diverges at record " + (i + 1) +
-            "; append-only merge cannot overwrite locked records",
-            "PLATFORM_IMPORT");
-      }
-      if (incoming.length <= records.length) return null;
-      summary.ledgerRecords = incoming.length - records.length;
-      return records.concat(clone(incoming.slice(records.length)));
-    }, "prediction ledger");
-    var incomingRes = (bundle.ledger && bundle.ledger.resolutions) || {};
-    updateJson(storage, RESOLUTIONS_KEY, {}, function (resolutions) {
-      var changed = false;
-      Object.keys(incomingRes).forEach(function (id) {
-        if (!(id in resolutions)) {
-          resolutions[id] = clone(incomingRes[id]);
-          summary.resolutions++; changed = true;
-        } else if (!sameJson(resolutions[id], incomingRes[id]))
-          fail("bundle import refused: resolution for " + id +
+    var plannedState = clone(state);
+    [["claims", bundle.claims], ["evidence", bundle.evidence],
+     ["assessments", bundle.assessments], ["reviews", bundle.reviews]
+    ].forEach(function (pair) {
+      var key = pair[0];
+      pair[1].forEach(function (rec) {
+        var existing = plannedState[key].filter(function (r) {
+          return r.id === rec.id; })[0];
+        if (!existing) {
+          plannedState[key].push(clone(rec)); summary[key]++;
+        } else if (!sameJson(existing, rec))
+          fail("bundle import refused: " + key + " id " + rec.id +
             " already exists with different content", "PLATFORM_IMPORT");
       });
-      return changed ? resolutions : null;
-    }, "prediction resolutions");
-    if (bundle.vault && bundle.vault.ceAssessments) {
+    });
+    var incoming = bundle.ledger.records;
+    var shared = Math.min(currentRecords.length, incoming.length);
+    for (var i = 0; i < shared; i++) {
+      if (!sameJson(currentRecords[i], incoming[i]))
+        fail("bundle import refused: ledger diverges at record " + (i + 1) +
+          "; append-only merge cannot overwrite locked records",
+          "PLATFORM_IMPORT");
+    }
+    var plannedRecords = incoming.length > currentRecords.length
+      ? currentRecords.concat(clone(incoming.slice(currentRecords.length)))
+      : currentRecords;
+    summary.ledgerRecords = Math.max(0, incoming.length - currentRecords.length);
+    var plannedResolutions = clone(currentResolutions);
+    Object.keys(bundle.ledger.resolutions).forEach(function (id) {
+      if (!(id in plannedResolutions)) {
+        plannedResolutions[id] = clone(bundle.ledger.resolutions[id]);
+        summary.resolutions++;
+      } else if (!sameJson(plannedResolutions[id],
+          bundle.ledger.resolutions[id]))
+        fail("bundle import refused: resolution for " + id +
+          " already exists with different content", "PLATFORM_IMPORT");
+    });
+    /* Write phase with rollback. Vault goes last (its own import is
+       internally atomic); if it refuses, earlier keys roll back. */
+    var written = [];
+    function writePlanned(key, value) {
+      var raw = JSON.stringify(value);
+      if (snapshot[key] === raw) return;
+      var result = casWrite(storage, key, snapshot[key], raw);
+      if (!result.ok)
+        fail("bundle import refused: write conflict on " + key +
+          "; import rolled back, nothing partially imported",
+          "PLATFORM_IMPORT");
+      written.push(key);
+    }
+    try {
+      writePlanned(PLATFORM_KEY, plannedState);
+      writePlanned(LEDGER_KEY, plannedRecords);
+      writePlanned(RESOLUTIONS_KEY, plannedResolutions);
       summary.vault = ceStore().importStore(storage,
         JSON.stringify(bundle.vault.ceAssessments));
+      written.push(vaultKey);
+    } catch (e) {
+      var rollbackErrors = [];
+      written.slice().reverse().forEach(function (k) {
+        try {
+          if (snapshot[k] == null) {
+            if (typeof storage.removeItem === "function") storage.removeItem(k);
+            else storage.setItem(k, "");
+          } else storage.setItem(k, snapshot[k]);
+        } catch (re) { rollbackErrors.push(k + ": " + re.message); }
+      });
+      if (rollbackErrors.length)
+        fail("bundle import failed (" + e.message + ") and rollback was " +
+          "incomplete for " + rollbackErrors.join(", "), "PLATFORM_IMPORT");
+      throw e;
     }
     return summary;
   }
@@ -461,30 +979,55 @@
         var adapter = adapters().getAdapter(domain);
         if (!adapter) fail("unknown domain adapter: " + domain, "PLATFORM_DOMAIN");
         var who = actorOr(actor);
-        var claim = adapter.normalizeClaim(input, {
-          now: now(opts),
-          origin: opts.origin || (who.kind === "human" ? "human" : "agent"),
+        var origin = opts.origin ||
+          (who.kind === "human" ? "human" : "agent");
+        if (isObj(input) && input.domain != null &&
+            String(input.domain).trim() !== domain)
+          fail("claim intake refused: input domain " +
+            JSON.stringify(input.domain) + " does not match adapter domain " +
+            domain, "PLATFORM_INVALID");
+        /* Validate the raw input first: extra fields / wrong types /
+           inconsistent text are refused before normalization can
+           silently drop them. */
+        var iv = adapter.validate(input, { now: now(opts), origin: origin,
           actorId: who.id, actorKind: who.kind });
-        if (opts.origin === "synthetic-fixture")
-          claim.provenance.synthetic = true;
+        if (!iv.ok)
+          fail("claim intake refused: " + iv.errors.join("; "),
+            "PLATFORM_INVALID");
+        var claim = adapter.normalizeClaim(input, {
+          now: now(opts), origin: origin,
+          actorId: who.id, actorKind: who.kind });
         var v = adapter.validate(claim, { now: now(opts) });
         if (!v.ok)
           fail("claim intake refused: " + v.errors.join("; "), "PLATFORM_INVALID");
+        var stored = claim;
         mutateState(function (state) {
           var existing = findClaim(state, claim.id);
           if (existing) {
-            if (!sameJson(existing, claim)) return null; /* idempotent re-intake */
+            /* Identical re-intake is idempotent; a different claim
+               under an existing id is a collision and is refused,
+               never silently dropped or overwritten. Status may
+               have advanced since intake, so compare content with
+               status normalized to the incoming draft. */
+            var comparable = clone(existing);
+            comparable.status = claim.status;
+            if (!sameJson(comparable, claim))
+              fail("claim intake refused: claim id " + claim.id +
+                " already exists with different content (id collision)",
+                "PLATFORM_INVALID");
+            stored = existing;
             return null;
           }
           state.claims.push(claim);
         });
-        return { claim: claim, warnings: v.warnings,
-          evidenceRequirements: adapter.evidenceRequirements(claim) };
+        return { claim: stored, warnings: v.warnings,
+          evidenceRequirements: adapter.evidenceRequirements(stored) };
       },
       addEvidence: function (claimId, evidence, actor, opts) {
         opts = isObj(opts) ? opts : {};
         var state = loadPlatformState(storage);
-        if (!findClaim(state, claimId))
+        var claim = findClaim(state, claimId);
+        if (!claim)
           fail("evidence refused: unknown claim " + claimId, "PLATFORM_INVALID");
         if (!isObj(evidence) || evidence.recordType !== "evidence")
           fail("evidence must be a core evidence record (see core-schema.js)",
@@ -495,7 +1038,17 @@
         var v = core().validateRecord(evidence, { now: now(opts) });
         if (!v.ok)
           fail("evidence refused: " + v.errors.join("; "), "PLATFORM_INVALID");
+        if (recordSynthetic(evidence) !== recordSynthetic(claim))
+          fail("evidence refused: synthetic marking does not match its claim " +
+            "(synthetic evidence cannot support a real claim, and real " +
+            "evidence cannot be filed under a synthetic claim)",
+            "PLATFORM_INVALID");
         mutateState(function (s) {
+          ["claims", "assessments", "reviews"].forEach(function (k) {
+            if (s[k].some(function (r) { return r.id === evidence.id; }))
+              fail("evidence id " + evidence.id + " collides with an existing " +
+                k + " record id", "PLATFORM_INVALID");
+          });
           var existing = s.evidence.filter(function (e) { return e.id === evidence.id; })[0];
           if (existing) {
             if (!sameJson(existing, evidence))
@@ -523,9 +1076,12 @@
         var entry = ceStore().saveAssessment(storage,
           { assessment: assessment, evidence: ceEvidence, claim: claim.text },
           { now: now(opts) });
+        var synthetic = recordSynthetic(claim) ||
+          evidence.some(recordSynthetic);
         var coreAssessment = core().makeRecord("assessment", {
           id: "asmt-" + claimId.replace(/^claim-/, "") + "-" + entry.seq,
           claimId: claimId, state: assessment.state,
+          synthetic: synthetic ? true : undefined,
           probability: assessment.probability,
           headlineProbability: assessment.headlineProbability,
           interval: assessment.interval, abstain: assessment.abstain,
@@ -534,11 +1090,18 @@
           engineVersion: assessment.version,
           evidenceIds: evidence.map(function (e) { return e.id; }),
           vaultEntryHash: entry.hash, vaultSeq: entry.seq,
-          provenance: { origin: who.kind === "human" ? "human" : "agent",
-            actorId: who.id, actorKind: who.kind,
-            source: "competitive-engine assessment via platform-flow" },
-          unknowns: assessment.missingEvidence || []
+          provenance: synthetic
+            ? { origin: "synthetic-fixture", synthetic: true,
+                actorId: who.id, actorKind: who.kind,
+                source: "competitive-engine assessment via platform-flow " +
+                  "(synthetic fixture claim/evidence; excluded from real metrics)" }
+            : { origin: who.kind === "human" ? "human" : "agent",
+                actorId: who.id, actorKind: who.kind,
+                source: "competitive-engine assessment via platform-flow" },
+          unknowns: (assessment.missingEvidence || []).concat(synthetic
+            ? ["synthetic fixture assessment: not real-world evidence"] : [])
         }, { now: now(opts) });
+        if (!synthetic) delete coreAssessment.synthetic;
         var cv = core().validateRecord(coreAssessment, { now: now(opts) });
         if (!cv.ok)
           fail("core assessment invalid: " + cv.errors.join("; "), "PLATFORM_INVALID");
@@ -546,18 +1109,37 @@
           id: "review-" + coreAssessment.id,
           subjectId: coreAssessment.id, subjectType: "assessment",
           claimId: claimId, decision: "pending",
+          synthetic: synthetic ? true : undefined,
           submittedBy: who, reviewer: null, decidedAt: null,
           rationale: null, publicationStatus: "unpublished",
-          provenance: { origin: "system", actorKind: "system",
-            source: "platform review queue (semi-automatic)" },
-          unknowns: assessment.abstain
-            ? ["assessment abstains: " + assessment.abstainReasons.join("; ")] : []
+          provenance: synthetic
+            ? { origin: "synthetic-fixture", synthetic: true,
+                actorKind: "system",
+                source: "platform review queue (semi-automatic; synthetic fixture)" }
+            : { origin: "system", actorKind: "system",
+                source: "platform review queue (semi-automatic)" },
+          unknowns: (assessment.abstain
+            ? ["assessment abstains: " + assessment.abstainReasons.join("; ")] : [])
+            .concat(synthetic
+              ? ["synthetic fixture review: approval would not be real-world validation"]
+              : [])
         }, { now: now(opts) });
+        if (!synthetic) delete review.synthetic;
         mutateState(function (s) {
-          if (!s.assessments.some(function (a) { return a.id === coreAssessment.id; }))
-            s.assessments.push(coreAssessment);
-          if (!s.reviews.some(function (r) { return r.id === review.id; }))
-            s.reviews.push(review);
+          var existingA = s.assessments.filter(function (a) {
+            return a.id === coreAssessment.id; })[0];
+          if (existingA && !sameJson(existingA, coreAssessment))
+            fail("assessment id " + coreAssessment.id +
+              " already exists with different content (id collision)",
+              "PLATFORM_INVALID");
+          if (!existingA) s.assessments.push(coreAssessment);
+          var existingR = s.reviews.filter(function (r) {
+            return r.id === review.id; })[0];
+          if (existingR && !sameJson(existingR, review))
+            fail("review id " + review.id +
+              " already exists with different content (id collision)",
+              "PLATFORM_INVALID");
+          if (!existingR) s.reviews.push(review);
           var c = findClaim(s, claimId);
           if (c && c.status === "draft") c.status = "under-review";
         });
@@ -571,8 +1153,33 @@
         var claim = findClaim(state, claimId);
         if (!claim) fail("lock refused: unknown claim " + claimId, "PLATFORM_INVALID");
         var adapter = adapters().getAdapter(claim.domain);
-        var resolution = adapter
-          ? adapter.resolutionSource(claim, spec) : claim.resolution;
+        if (!adapter)
+          fail("lock refused: no domain adapter for claim domain " +
+            claim.domain + " (domain check)", "PLATFORM_INVALID");
+        /* Extra lock-spec fields are refused, never silently carried
+           into the hashed ledger record. */
+        Object.keys(spec).forEach(function (k) {
+          if (["id", "subject", "probability", "comparatorProbability",
+               "counterSearch", "notAlreadyResolved", "deadline", "timezone",
+               "synthetic"].indexOf(k) < 0)
+            fail("lock refused: unknown lock spec field " + JSON.stringify(k),
+              "PLATFORM_INVALID");
+        });
+        var resolution = adapter.resolutionSource(claim, spec);
+        /* Settler gate: named settler fields + period + future
+           deadline are required before locking, not warnings. The
+           claim as stored must also still validate (text/fields/
+           resolution consistency, domain, id binding); a deadline
+           supplied at lock time is checked against the adapter
+           derivation with that deadline. */
+        var claimForLock = clone(claim);
+        claimForLock.resolution = resolution;
+        var readiness = adapter.lockReadiness
+          ? adapter.lockReadiness(claimForLock, { now: now(opts) })
+          : adapter.validate(claimForLock, { now: now(opts) });
+        if (!readiness.ok)
+          fail("lock refused: " + readiness.errors.join("; "),
+            "PLATFORM_INVALID");
         if (!resolution || !resolution.deadline)
           fail("lock refused: claim has no resolution deadline (not prediction-ready)",
             "PLATFORM_INVALID");
@@ -581,6 +1188,37 @@
         if (!evidence.length)
           fail("lock refused: at least one evidence passage with provenance is required",
             "PLATFORM_INVALID");
+        evidence.forEach(function (e) {
+          var ev = core().validateRecord(e, { now: now(opts) });
+          if (!ev.ok)
+            fail("lock refused: evidence " + e.id + " is invalid at lock " +
+              "time: " + ev.errors.join("; "), "PLATFORM_INVALID");
+          if (recordSynthetic(e) !== recordSynthetic(claim))
+            fail("lock refused: evidence " + e.id + " synthetic marking " +
+              "does not match its claim", "PLATFORM_INVALID");
+        });
+        /* Synthetic marking is preserved into the ledger subject and
+           every evidence entry, and locking a synthetic claim as
+           real (synthetic:false, or a real-looking subject that
+           would hide the label) is refused outright. */
+        var synthetic = recordSynthetic(claim);
+        if (spec.synthetic != null && typeof spec.synthetic !== "boolean")
+          fail("lock refused: spec.synthetic must be a boolean when present",
+            "PLATFORM_INVALID");
+        if (synthetic && spec.synthetic === false)
+          fail("lock refused: synthetic fixture claim cannot be locked as " +
+            "a real prediction (synthetic marking must be preserved)",
+            "PLATFORM_INVALID");
+        if (!synthetic && spec.synthetic === true)
+          fail("lock refused: real claim cannot be locked as synthetic " +
+            "(relabel refused)", "PLATFORM_INVALID");
+        var subject = typeof spec.subject === "string" && spec.subject.trim()
+          ? spec.subject.trim() : claim.domain;
+        if (synthetic && !/^synthetic[-_]/i.test(subject))
+          subject = ("synthetic-" + subject).slice(0, 41);
+        if (!synthetic && /^synthetic[-_]/i.test(subject))
+          fail("lock refused: real prediction subject cannot be labelled " +
+            "synthetic (relabel refused)", "PLATFORM_INVALID");
         var roots = [];
         evidence.forEach(function (e) {
           var rootId = (e.provenance && (e.provenance.rootId || e.provenance.source)) || e.id;
@@ -590,6 +1228,9 @@
         updateJson(storage, LEDGER_KEY, [], function (records) {
           var ids = records.map(function (r) { return r.id; });
           var id = spec.id || ("pred-" + claim.domain + "-" + (records.length + 1));
+          if (spec.id && ids.indexOf(id) >= 0)
+            fail("lock refused: prediction id " + id +
+              " already exists (id collision)", "PLATFORM_INVALID");
           var n = records.length + 1;
           while (ids.indexOf(id) >= 0) { n++; id = "pred-" + claim.domain + "-" + n; }
           var draft = {
@@ -598,7 +1239,12 @@
             sourceOfTruth: resolution.sourceOfTruth,
             deadline: resolution.deadline, timezone: resolution.timezone || "UTC",
             tieRule: resolution.tieRule, voidRule: resolution.voidRule,
-            subject: spec.subject || claim.domain,
+            subject: subject,
+            synthetic: synthetic,
+            syntheticLabel: synthetic
+              ? "synthetic/hypothetical fixture prediction — not a " +
+                "real-world prediction; excluded from real metrics"
+              : null,
             probability: spec.probability,
             comparatorProbability: spec.comparatorProbability,
             counterSearch: spec.counterSearch,
@@ -610,6 +1256,8 @@
               var p = e.provenance || {};
               return { passage: e.passage, source: p.source, url: p.url,
                 retrievedAt: p.retrievedAt, locator: p.locator,
+                synthetic: recordSynthetic(e),
+                provenanceOrigin: p.origin || null,
                 passageSha256: p.passageSha256 || ce().passageHash(e.passage) };
             })
           };
@@ -625,12 +1273,43 @@
           var c = findClaim(s, claimId);
           if (c) c.status = "locked";
         });
-        return { prediction: ledgerRecordToCorePrediction(locked),
-          ledgerRecord: locked };
+        var claimById = {};
+        claimById[claim.id] = claim;
+        return { prediction: ledgerRecordToCorePrediction(locked, claimById),
+          ledgerRecord: locked, synthetic: synthetic };
       },
       decideReview: function (reviewId, decisionSpec, opts) {
         opts = isObj(opts) ? opts : {};
         decisionSpec = isObj(decisionSpec) ? decisionSpec : {};
+        /* A decision must be a decision: "pending" (re-deciding to
+           pending), unknown decisions and extra fields are refused
+           before any state is touched. Reviewer identity is
+           normalized (trim/case) by core validation, so the
+           submitter cannot reappear as a "different" reviewer. */
+        Object.keys(decisionSpec).forEach(function (k) {
+          if (["decision", "reviewer", "rationale"].indexOf(k) < 0)
+            fail("review decision refused: unknown field " + JSON.stringify(k),
+              "PLATFORM_INVALID");
+        });
+        var decision = typeof decisionSpec.decision === "string"
+          ? decisionSpec.decision.trim().toLowerCase() : "";
+        if (["approved", "rejected", "request-evidence"].indexOf(decision) < 0)
+          fail("review decision refused: decision must be approved, " +
+            "rejected or request-evidence (pending is not a decision; " +
+            "a review cannot be re-decided to pending)",
+            "PLATFORM_INVALID");
+        if (isObj(decisionSpec.reviewer))
+          Object.keys(decisionSpec.reviewer).forEach(function (k) {
+            if (["id", "kind"].indexOf(k) < 0)
+              fail("review decision refused: unknown reviewer field " +
+                JSON.stringify(k), "PLATFORM_INVALID");
+          });
+        var reviewer = isObj(decisionSpec.reviewer)
+          ? { id: typeof decisionSpec.reviewer.id === "string"
+                ? decisionSpec.reviewer.id.trim().replace(/\s+/g, " ") : "",
+              kind: typeof decisionSpec.reviewer.kind === "string"
+                ? decisionSpec.reviewer.kind.trim().toLowerCase() : "" }
+          : null;
         var decided = null;
         mutateState(function (state) {
           var review = state.reviews.filter(function (r) {
@@ -642,10 +1321,11 @@
               review.decision + "); decisions are recorded once, not rewritten",
               "PLATFORM_INVALID");
           var next = clone(review);
-          next.decision = decisionSpec.decision;
-          next.reviewer = decisionSpec.reviewer || null;
+          next.decision = decision;
+          next.reviewer = reviewer;
           next.decidedAt = now(opts);
-          next.rationale = decisionSpec.rationale || null;
+          next.rationale = typeof decisionSpec.rationale === "string"
+            ? decisionSpec.rationale.trim() : null;
           next.publicationStatus = "unpublished";
           var v = core().validateRecord(next, { now: now(opts) });
           if (!v.ok)
@@ -684,6 +1364,8 @@
     RESOLUTIONS_KEY: RESOLUTIONS_KEY, RECORDED_COHORT: clone(RECORDED_COHORT),
     createPlatform: createPlatform, computeMetrics: computeMetrics,
     buildBundle: buildBundle, validateBundle: validateBundle,
+    bundleIntegrityHash: bundleIntegrityHash,
+    ledgerRecordSynthetic: ledgerRecordSynthetic,
     importBundle: importBundle,
     loadPlatformState: loadPlatformState,
     loadLedgerRecords: loadLedgerRecords, loadResolutions: loadResolutions,
