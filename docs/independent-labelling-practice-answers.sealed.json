@@ -1,0 +1,102 @@
+{
+  "kind": "apexvoidx-labelling-practice-answers-sealed",
+  "version": "b17-practice-v1",
+  "status": "OWNER ONLY - DO NOT SEND TO CANDIDATES. Sealed answer key for screening; burned for evaluation.",
+  "burnedForEvaluation": true,
+  "packetId": "packet-897aa6d02b430085",
+  "packetHash": "3dc930cbf9a341443d4dc1f28575efe4b4e6180af933746414abb5af9aeb0758",
+  "passBar": {
+    "minCorrect": 10,
+    "total": 12,
+    "minPerLabelClass": 3,
+    "rationaleRequirement": "Every rationale must cite the passages shown, not outside knowledge; owner reads all 12.",
+    "note": "Pre-registered screening bar. Do not lower it after seeing a candidate score; a candidate who misses it is thanked, not coached into the audit on these cases."
+  },
+  "answers": [
+    {
+      "caseRef": "case-350fa1cefa127d56",
+      "expectedLabel": "uncertain",
+      "skill": "insufficient quantity: no death toll in passages",
+      "resolution": "Published death estimates cluster around 1,500 (roughly 1,490-1,517 in common summaries); the passages shown give no toll, so they cannot settle the exact threshold.",
+      "whyPassagesGiveThatLabel": "Passages establish the sinking and lifeboat shortage but give no death count, so the more-than-1,500 threshold is unsettled by the passages alone."
+    },
+    {
+      "caseRef": "case-9ea5fecb0a7c61ac",
+      "expectedLabel": "contradicted",
+      "skill": "geography contradicted by course described",
+      "resolution": "The Amazon flows across northern South America from the Peruvian Andes through Brazil to the Atlantic.",
+      "whyPassagesGiveThatLabel": "Passages place the river entirely in South America, contradicting a course through Australia."
+    },
+    {
+      "caseRef": "case-5844a02c69af511e",
+      "expectedLabel": "contradicted",
+      "skill": "negation: only robotic missions",
+      "resolution": "No human has landed on Mars; Mars has been explored only by robotic missions.",
+      "whyPassagesGiveThatLabel": "Passages say Mars exploration is robotic only, which denies a human landing in any year including 2020."
+    },
+    {
+      "caseRef": "case-64730860a92830fe",
+      "expectedLabel": "supported",
+      "skill": "first clinical use, place and year",
+      "resolution": "Leonard Thompson received insulin injections at Toronto General Hospital in January 1922 (11 and 23 January), the first successful clinical use.",
+      "whyPassagesGiveThatLabel": "Passages state the first patient, Toronto hospital and January 1922 dates directly."
+    },
+    {
+      "caseRef": "case-7107fb1baff7e746",
+      "expectedLabel": "uncertain",
+      "skill": "scope: tallest at completion is not tallest ever",
+      "resolution": "It was the tallest structure in the world until the Chrysler Building in 1929/30; taller structures followed, but the passages shown only cover its standing at completion.",
+      "whyPassagesGiveThatLabel": "Passages give its height and that it towered over structures of its own time; neither passage compares it with every structure ever built, so the ever claim is unsettled by the passages alone."
+    },
+    {
+      "caseRef": "case-1696483d82589080",
+      "expectedLabel": "supported",
+      "skill": "exact event and date",
+      "resolution": "Titanic struck an iceberg late on 14 April 1912 and sank in the early hours of 15 April 1912.",
+      "whyPassagesGiveThatLabel": "Both passages state the iceberg collision and the 15 April 1912 sinking."
+    },
+    {
+      "caseRef": "case-b3593c1ead2e4ffc",
+      "expectedLabel": "supported",
+      "skill": "exact date and place stated in passages",
+      "resolution": "First powered controlled flight was at Kitty Hawk, North Carolina, on 17 December 1903 (12 seconds, 120 feet).",
+      "whyPassagesGiveThatLabel": "Both passages state the date, place and powered controlled flight directly."
+    },
+    {
+      "caseRef": "case-c307117478c1c461",
+      "expectedLabel": "contradicted",
+      "skill": "date mismatch: began versus ended",
+      "resolution": "The Second World War ran 1939-1945; it began in 1939 and ended in 1945.",
+      "whyPassagesGiveThatLabel": "Passages date the war 1939-45 and describe its beginning in September 1939, contradicting an end in 1939."
+    },
+    {
+      "caseRef": "case-402ee7b40b020c4e",
+      "expectedLabel": "supported",
+      "skill": "completion year stated plainly",
+      "resolution": "The Eiffel Tower was built 1887-89 and opened to the public on 15 May 1889.",
+      "whyPassagesGiveThatLabel": "Passages state it was designed and built 1887-89 and opened in May 1889."
+    },
+    {
+      "caseRef": "case-55691abfa73001a7",
+      "expectedLabel": "contradicted",
+      "skill": "category error contradicted by classification",
+      "resolution": "Sharks are cartilaginous fish, not mammals.",
+      "whyPassagesGiveThatLabel": "Passages classify sharks as cartilaginous fish with gills and cartilage skeletons, contradicting mammal classification."
+    },
+    {
+      "caseRef": "case-6c5d7022ea30488d",
+      "expectedLabel": "uncertain",
+      "skill": "conflicting estimates with no plain resolution",
+      "resolution": "Modern estimates differ by method (about 7.7 surface-wave, 7.9 moment-magnitude preferred); exactness is not settled.",
+      "whyPassagesGiveThatLabel": "Passages give two different magnitude estimates from different methods and no plain resolution, so exactly 7.9 is uncertain from the passages."
+    },
+    {
+      "caseRef": "case-cc8f66164bb40286",
+      "expectedLabel": "uncertain",
+      "skill": "insufficient count: events given, athletes not counted",
+      "resolution": "Common counts give about 241-280 athletes, below 300, but the passages shown give events and sports without an athlete count.",
+      "whyPassagesGiveThatLabel": "Passages establish Athens 1896 and 43 events but give no athlete total, so the more-than-300 threshold is unsettled by the passages alone."
+    }
+  ],
+  "answersHash": "81c501b7aa7940687631ad23981e3a78bfed28df270a2b72c917d92bd554ed73"
+}

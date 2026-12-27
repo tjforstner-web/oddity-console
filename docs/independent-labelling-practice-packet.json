@@ -1,0 +1,291 @@
+{
+  "kind": "apexvoidx-labelling-practice-packet",
+  "version": "b17-practice-v1",
+  "purpose": "PRACTICE / CALIBRATION ONLY - burned for evaluation; never audit evidence, never a rating input",
+  "burnedForEvaluation": true,
+  "candidateInstructions": "This is a practice set of already-resolved public claims. Label each case supported, contradicted or uncertain using only the passages shown and the definitions in the packet. Do not use outside knowledge, search, AI tools or discussion, even though these claims are publicly resolved - the skill being screened is labelling from the passages. Give a brief rationale for every case. Expected time: about 20-30 minutes for 12 cases.",
+  "packet": {
+    "kind": "apexvoidx-human-audit-labelling-packet",
+    "version": "human-audit-labelling-v1",
+    "packetId": "packet-897aa6d02b430085",
+    "labelVocabulary": [
+      "supported",
+      "contradicted",
+      "uncertain"
+    ],
+    "definitions": {
+      "supported": "The evidence passages, read plainly, on balance support the exact claim as written.",
+      "contradicted": "The evidence passages, read plainly, on balance contradict the exact claim as written.",
+      "uncertain": "The evidence neither supports nor contradicts the exact claim, is insufficient, or conflicts without a plain resolution. Topic relevance alone is uncertain.",
+      "rules": "Label only from the passages shown; do not use outside knowledge or guess the outcome. Negation flips stance: a passage denying the claim contradicts it."
+    },
+    "instructions": "Label each case independently from the passages shown, using the fixed definitions. You are blind to the system verdict, other labellers and outcomes; do not seek them out.",
+    "cases": [
+      {
+        "caseRef": "case-350fa1cefa127d56",
+        "claim": "More than 1,500 people died in the sinking of the Titanic.",
+        "evidence": [
+          {
+            "passage": "National Archives records describe the Titanic sinking on 15 April 1912 after striking an iceberg, and cite the lack of sufficient lifeboats among the reasons for the loss of life.",
+            "source": "U.S. National Archives",
+            "url": "https://www.archives.gov/publications/prologue/2012/spring/titanic.html",
+            "retrievedAt": "2026-12-27T09:00:00Z",
+            "locator": "Practice paraphrase of the public record (not a verbatim quotation); source is the resolution authority",
+            "passageHash": "ec00d165feb8e4bd8003c76850e66ac128f2f7d3b35d9b43fd3a12df1c55594a"
+          },
+          {
+            "passage": "The ship carried 20 lifeboats with room for about 1,178 people, while more than 2,200 people were aboard on the maiden voyage.",
+            "source": "U.S. National Archives",
+            "url": "https://www.archives.gov/publications/prologue/2012/spring/titanic.html",
+            "retrievedAt": "2026-12-27T09:00:00Z",
+            "locator": "Practice paraphrase of the public record (not a verbatim quotation); source is the resolution authority",
+            "passageHash": "d103cb967182818d12663e10c4e066346bb44695922caa5598a288118b8ef4a4"
+          }
+        ]
+      },
+      {
+        "caseRef": "case-9ea5fecb0a7c61ac",
+        "claim": "The Amazon River flows through Australia.",
+        "evidence": [
+          {
+            "passage": "Britannica describes the Amazon as a river of northern South America originating in the Peruvian Andes and flowing across northern Brazil into the Atlantic Ocean.",
+            "source": "Encyclopaedia Britannica",
+            "url": "https://www.britannica.com/summary/Amazon-River",
+            "retrievedAt": "2026-12-27T09:00:00Z",
+            "locator": "Practice paraphrase of the public record (not a verbatim quotation); source is the resolution authority",
+            "passageHash": "c2254e8e8fb5df8b2242c0acb66d590c582273ea30518d96b0604e4435f6890e"
+          },
+          {
+            "passage": "Britannica summaries state the Amazon basin includes most of Brazil and Peru and parts of Bolivia, Ecuador, Colombia and Venezuela.",
+            "source": "Encyclopaedia Britannica",
+            "url": "https://www.britannica.com/summary/Amazon-River",
+            "retrievedAt": "2026-12-27T09:00:00Z",
+            "locator": "Practice paraphrase of the public record (not a verbatim quotation); source is the resolution authority",
+            "passageHash": "400e24b5225f2dafbe2f73491188e25ad67431fd71eeff2444284b7b031d4b4d"
+          }
+        ]
+      },
+      {
+        "caseRef": "case-5844a02c69af511e",
+        "claim": "Humans landed on Mars in 2020.",
+        "evidence": [
+          {
+            "passage": "A NASA Moon-to-Mars architecture paper states that, thus far, humanity has only explored Mars with robots and that only robotic missions have explored Mars.",
+            "source": "NASA",
+            "url": "https://ntrs.nasa.gov/api/citations/20250009282/downloads/2025%20IAC%20-%20Why%20Moon%20and%20Mars%20-%200916%20Edits.pdf?attachment=true&utm_source=chatgpt.com",
+            "retrievedAt": "2026-12-27T09:00:00Z",
+            "locator": "Practice paraphrase of the public record (not a verbatim quotation); source is the resolution authority",
+            "passageHash": "6b500122d151ec9724089d06c1f3bbba3ff0fcc8f52d105092c7d77fbbfdb675"
+          },
+          {
+            "passage": "Summaries of Mars landings list successful soft landings by robotic, uncrewed spacecraft and note that a human Mars landing has not been attempted.",
+            "source": "Mars landing summary",
+            "url": "https://en.wikipedia.org/wiki/Mars_landing",
+            "retrievedAt": "2026-12-27T09:00:00Z",
+            "locator": "Practice paraphrase of the public record (not a verbatim quotation); source is the resolution authority",
+            "passageHash": "24869b2e0c7cd1f3aa1482cf479cf36c5d5ebbe3d724bcb167274913d58f2912"
+          }
+        ]
+      },
+      {
+        "caseRef": "case-64730860a92830fe",
+        "claim": "Insulin was first used to treat a diabetes patient in Toronto in January 1922.",
+        "evidence": [
+          {
+            "passage": "University of Toronto library records state that in January 1922 Leonard Thompson became the first diabetic patient to receive pancreatic-extract injections at Toronto General Hospital, on 11 and 23 January.",
+            "source": "University of Toronto Libraries",
+            "url": "https://collections.library.utoronto.ca/explore/insulin/about/patients",
+            "retrievedAt": "2026-12-27T09:00:00Z",
+            "locator": "Practice paraphrase of the public record (not a verbatim quotation); source is the resolution authority",
+            "passageHash": "d12729f8f3ba162e4e42b62104f8d1ea18579fcc4ff86783e410b9a50e98fbcd"
+          },
+          {
+            "passage": "The Nobel Prize organisation records that in January 1922 a 14-year-old boy in Toronto became the first person to receive an insulin injection as a treatment for diabetes.",
+            "source": "Nobel Prize",
+            "url": "https://www.nobelprize.org/the-miracle-discovery-that-reversed-the-diabetes-death-sentence/",
+            "retrievedAt": "2026-12-27T09:00:00Z",
+            "locator": "Practice paraphrase of the public record (not a verbatim quotation); source is the resolution authority",
+            "passageHash": "8752802d93cc44af0c31ed07c75f0c3d9bd453c6fb347c2801dfd8600450f153"
+          }
+        ]
+      },
+      {
+        "caseRef": "case-7107fb1baff7e746",
+        "claim": "The Eiffel Tower is the tallest structure ever built.",
+        "evidence": [
+          {
+            "passage": "Britannica states the Eiffel Tower stands 300 metres high, 330 metres including its TV antenna, and was built for the 1889 Paris exposition.",
+            "source": "Encyclopaedia Britannica",
+            "url": "https://www.britannica.com/topic/Eiffel-Tower-Paris-France",
+            "retrievedAt": "2026-12-27T09:00:00Z",
+            "locator": "Practice paraphrase of the public record (not a verbatim quotation); source is the resolution authority",
+            "passageHash": "05c94be9876ef57b01eb3cdf639569a0d32875d6398e666a3486508cc8c4c32c"
+          },
+          {
+            "passage": "When completed in 1889 the tower was far taller than other structures of its time and served as the exposition entrance gateway.",
+            "source": "Encyclopaedia Britannica",
+            "url": "https://www.britannica.com/topic/Eiffel-Tower-Paris-France",
+            "retrievedAt": "2026-12-27T09:00:00Z",
+            "locator": "Practice paraphrase of the public record (not a verbatim quotation); source is the resolution authority",
+            "passageHash": "c21b9063e428fe060da68d807badb9303cf86ee785abbb5f559c100aa9e0b1ee"
+          }
+        ]
+      },
+      {
+        "caseRef": "case-1696483d82589080",
+        "claim": "The Titanic sank on 15 April 1912 after striking an iceberg.",
+        "evidence": [
+          {
+            "passage": "National Archives records state that the Titanic sank on 15 April 1912, less than three hours after an iceberg was spotted late on 14 April.",
+            "source": "U.S. National Archives",
+            "url": "https://www.archives.gov/publications/prologue/2012/spring/titanic.html",
+            "retrievedAt": "2026-12-27T09:00:00Z",
+            "locator": "Practice paraphrase of the public record (not a verbatim quotation); source is the resolution authority",
+            "passageHash": "1953b1c20be708d08c004a19e36a3ee4dc08637958846e10e1cfc65617ed36d5"
+          },
+          {
+            "passage": "A U.S. government feature records that the vessel fatally struck an iceberg on the fourth day of its maiden voyage and sank at 2:20 a.m. on April 15, 1912.",
+            "source": "govinfo (U.S. Government Publishing Office)",
+            "url": "https://www.govinfo.gov/features/featured-content/sinking-of-titanic",
+            "retrievedAt": "2026-12-27T09:00:00Z",
+            "locator": "Practice paraphrase of the public record (not a verbatim quotation); source is the resolution authority",
+            "passageHash": "c3617d8b1612ee041715e21b3c0e7ecea305e69f1bfe102cc35dc83ec3e7873b"
+          }
+        ]
+      },
+      {
+        "caseRef": "case-b3593c1ead2e4ffc",
+        "claim": "The Wright brothers made the first powered, controlled aeroplane flight at Kitty Hawk on 17 December 1903.",
+        "evidence": [
+          {
+            "passage": "Smithsonian records state that Wilbur and Orville Wright made four brief flights at Kitty Hawk, North Carolina, on 17 December 1903 with their first powered aircraft.",
+            "source": "Smithsonian Institution",
+            "url": "https://www.si.edu/collections/snapshot/wright-brothers-flight",
+            "retrievedAt": "2026-12-27T09:00:00Z",
+            "locator": "Practice paraphrase of the public record (not a verbatim quotation); source is the resolution authority",
+            "passageHash": "00ccc3d4db4cea7c91bc877af65687be3b8688b74619559c1e5cf3893c03bdad"
+          },
+          {
+            "passage": "The National Air and Space Museum describes the 17 December 1903 Kitty Hawk flight as the first powered, controlled flight of a heavier-than-air flying machine, lasting 12 seconds.",
+            "source": "National Air and Space Museum",
+            "url": "https://airandspace.si.edu/stories/editorial/wright-brothers-made-history-kitty-hawk",
+            "retrievedAt": "2026-12-27T09:00:00Z",
+            "locator": "Practice paraphrase of the public record (not a verbatim quotation); source is the resolution authority",
+            "passageHash": "5470bcb441865c25b190eb5c4061c0e7a9b7d83f4a5993e62f896061775cc8e1"
+          }
+        ]
+      },
+      {
+        "caseRef": "case-c307117478c1c461",
+        "claim": "The Second World War ended in 1939.",
+        "evidence": [
+          {
+            "passage": "Britannica describes the Second World War as the conflict that involved virtually every part of the world during the years 1939-45.",
+            "source": "Encyclopaedia Britannica",
+            "url": "https://www.britannica.com/event/World-War-II",
+            "retrievedAt": "2026-12-27T09:00:00Z",
+            "locator": "Practice paraphrase of the public record (not a verbatim quotation); source is the resolution authority",
+            "passageHash": "39c2ce2499bed1e7761872febceb109e2599d8b9973950441d62b3dc1762cfb9"
+          },
+          {
+            "passage": "Britannica records that the war began in Europe on 1 September 1939 when Germany invaded Poland, with Britain and France declaring war on 3 September.",
+            "source": "Encyclopaedia Britannica",
+            "url": "https://www.britannica.com/event/World-War-II",
+            "retrievedAt": "2026-12-27T09:00:00Z",
+            "locator": "Practice paraphrase of the public record (not a verbatim quotation); source is the resolution authority",
+            "passageHash": "83594fd5e6074d74f3b9c28613e563ed47a5abdb965244c892ba918c21abfca5"
+          }
+        ]
+      },
+      {
+        "caseRef": "case-402ee7b40b020c4e",
+        "claim": "The Eiffel Tower in Paris was completed in 1889.",
+        "evidence": [
+          {
+            "passage": "Britannica states the Eiffel Tower was designed and built in 1887-89 by Gustave Eiffel and opened to the public on 15 May 1889.",
+            "source": "Encyclopaedia Britannica",
+            "url": "https://www.britannica.com/topic/Eiffel-Tower-Paris-France",
+            "retrievedAt": "2026-12-27T09:00:00Z",
+            "locator": "Practice paraphrase of the public record (not a verbatim quotation); source is the resolution authority",
+            "passageHash": "de1237e0b67b1acd1edb7ca129eb2cba19fb5a1cb73d9c5d624cd5c2195eea88"
+          },
+          {
+            "passage": "Britannica describes the tower as the entrance gateway to the 1889 Paris exposition when completed, standing 300 metres high.",
+            "source": "Encyclopaedia Britannica",
+            "url": "https://www.britannica.com/topic/Eiffel-Tower-Paris-France",
+            "retrievedAt": "2026-12-27T09:00:00Z",
+            "locator": "Practice paraphrase of the public record (not a verbatim quotation); source is the resolution authority",
+            "passageHash": "cb05dc1abf3a569097fda14f00c19de40efff6dbe665779c487dc7aef9183c36"
+          }
+        ]
+      },
+      {
+        "caseRef": "case-55691abfa73001a7",
+        "claim": "Sharks are mammals.",
+        "evidence": [
+          {
+            "passage": "Smithsonian Ocean describes sharks as cartilaginous fish whose skeletons are made of cartilage, with gill slits on both sides of the head.",
+            "source": "Smithsonian Ocean",
+            "url": "https://ocean.si.edu/ocean-life/sharks-rays/sharks",
+            "retrievedAt": "2026-12-27T09:00:00Z",
+            "locator": "Practice paraphrase of the public record (not a verbatim quotation); source is the resolution authority",
+            "passageHash": "e586b353de74fbcace1a0a2b0014613998b8fa248df3aceb96f80fd96014c5f4"
+          },
+          {
+            "passage": "Marine-biology references state plainly that sharks are not mammals but fishes, in the cartilaginous-fish group with rays and skates.",
+            "source": "Scuba Diving (Ask a Marine Biologist)",
+            "url": "https://www.scubadiving.com/are-sharks-mammals-no",
+            "retrievedAt": "2026-12-27T09:00:00Z",
+            "locator": "Practice paraphrase of the public record (not a verbatim quotation); source is the resolution authority",
+            "passageHash": "453d39872ab9947064d72632272893d6c89f09ca9993a37bddf9ee289bdf68c0"
+          }
+        ]
+      },
+      {
+        "caseRef": "case-6c5d7022ea30488d",
+        "claim": "The 1906 San Francisco earthquake had a magnitude of exactly 7.9.",
+        "evidence": [
+          {
+            "passage": "USGS summaries report that one study of the 1906 seismic recordings suggests a surface-wave magnitude of 7.7 for the earthquake.",
+            "source": "U.S. Geological Survey",
+            "url": "https://earthquake.usgs.gov/earthquakes/events/1906calif/18april/magnitude.php",
+            "retrievedAt": "2026-12-27T09:00:00Z",
+            "locator": "Practice paraphrase of the public record (not a verbatim quotation); source is the resolution authority",
+            "passageHash": "2363cbc8bb0afece93277d16277a0c09559c368e3718efc17f1125654e2bcf8c"
+          },
+          {
+            "passage": "The same USGS summary reports that a separate re-evaluation of geodetic data suggests a moment-magnitude of 7.9, and notes scientists do not fully agree on magnitudes for older earthquakes.",
+            "source": "U.S. Geological Survey",
+            "url": "https://earthquake.usgs.gov/earthquakes/events/1906calif/18april/magnitude.php",
+            "retrievedAt": "2026-12-27T09:00:00Z",
+            "locator": "Practice paraphrase of the public record (not a verbatim quotation); source is the resolution authority",
+            "passageHash": "5fc14b561429030ad928276fc9df64b747787962fe69db1d4a4078537a4a2ba8"
+          }
+        ]
+      },
+      {
+        "caseRef": "case-cc8f66164bb40286",
+        "claim": "More than 300 athletes competed at the first modern Olympic Games in Athens in 1896.",
+        "evidence": [
+          {
+            "passage": "Britannica records that the Athens Games of 6-15 April 1896 were the first modern Olympic Games, with athletes competing in 43 events across nine sports.",
+            "source": "Encyclopaedia Britannica",
+            "url": "https://www.britannica.com/event/Athens-1896-Olympic-Games",
+            "retrievedAt": "2026-12-27T09:00:00Z",
+            "locator": "Practice paraphrase of the public record (not a verbatim quotation); source is the resolution authority",
+            "passageHash": "7dc8dda8fc61b5a316be0f2dea23b89b9457452387b44ced4535533d76088205"
+          },
+          {
+            "passage": "The 1896 programme covered athletics, cycling, swimming, gymnastics, weightlifting, wrestling, fencing, shooting and tennis in Athens.",
+            "source": "Encyclopaedia Britannica",
+            "url": "https://www.britannica.com/event/Athens-1896-Olympic-Games",
+            "retrievedAt": "2026-12-27T09:00:00Z",
+            "locator": "Practice paraphrase of the public record (not a verbatim quotation); source is the resolution authority",
+            "passageHash": "0f96c85722ecd6e64ed7259e1a1c1c19208069a26d0fb91aa4a050129e4eb922"
+          }
+        ]
+      }
+    ],
+    "packetHash": "3dc930cbf9a341443d4dc1f28575efe4b4e6180af933746414abb5af9aeb0758"
+  }
+}
