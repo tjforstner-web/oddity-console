@@ -8,6 +8,7 @@
   var statusLogReady = false;
   var history = [];
   var elements = {};
+  var lastDrawerOpener = null;
 
   function byId(id) {
     return document.getElementById(id);
@@ -468,7 +469,13 @@
     }
   }
 
-  function setDrawerOpen(open, focusSearch) {
+  function setDrawerOpen(open, focusSearch, opener) {
+    if (open && opener) lastDrawerOpener = opener;
+    /* Closing while focus is inside the drawer (Close button, Escape)
+       would drop focus to <body> when the drawer hides; remember to
+       return it to the control that opened the drawer. */
+    var returnFocus = !open && document.activeElement &&
+      elements.drawer.contains(document.activeElement);
     elements.drawer.hidden = !open;
     elements.drawer.setAttribute("aria-hidden", open ? "false" : "true");
     [elements.scannerButton, elements.searchButton, elements.heroButton].forEach(function (button) {
@@ -476,8 +483,15 @@
     });
     if (open) {
       if (focusSearch) setMode("log_lookup");
-      elements.drawer.scrollIntoView({ behavior: "smooth", block: "start" });
+      var reduceMotion = window.matchMedia &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      elements.drawer.scrollIntoView({
+        behavior: reduceMotion ? "auto" : "smooth", block: "start" });
       window.setTimeout(function () { elements.query.focus(); }, 0);
+    } else if (returnFocus) {
+      var target = lastDrawerOpener && !lastDrawerOpener.hidden
+        ? lastDrawerOpener : elements.scannerButton;
+      if (target) target.focus();
     }
   }
 
@@ -536,9 +550,9 @@
   }
 
   function bindEvents() {
-    elements.scannerButton.addEventListener("click", function () { setDrawerOpen(elements.drawer.hidden); });
-    elements.searchButton.addEventListener("click", function () { setDrawerOpen(true, true); });
-    elements.heroButton.addEventListener("click", function () { setDrawerOpen(elements.drawer.hidden); });
+    elements.scannerButton.addEventListener("click", function () { setDrawerOpen(elements.drawer.hidden, false, elements.scannerButton); });
+    elements.searchButton.addEventListener("click", function () { setDrawerOpen(true, true, elements.searchButton); });
+    elements.heroButton.addEventListener("click", function () { setDrawerOpen(elements.drawer.hidden, false, elements.heroButton); });
     elements.closeButton.addEventListener("click", function () { setDrawerOpen(false); });
     elements.mode.addEventListener("change", function () { setMode(elements.mode.value); });
     elements.query.addEventListener("input", function () { showFieldError(elements.query, elements.queryError, ""); });
@@ -583,7 +597,14 @@
     // actually works; without JS the nav stays visible (p0-identity.css).
     document.documentElement.classList.add("js");
     document.addEventListener("keydown", function (event) {
-      if (event.key === "Escape" && !elements.drawer.hidden) setDrawerOpen(false);
+      if (event.key !== "Escape") return;
+      if (!elements.drawer.hidden) { setDrawerOpen(false); return; }
+      if (elements.nav.classList.contains("is-open")) {
+        elements.nav.classList.remove("is-open");
+        elements.menuButton.setAttribute("aria-expanded", "false");
+        elements.menuButton.setAttribute("aria-label", "Open menu");
+        elements.menuButton.focus();
+      }
     });
   }
 
