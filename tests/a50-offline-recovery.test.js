@@ -112,7 +112,7 @@ async function installedWorker() {
 }
 
 /* ---- precache list matches actual site assets ---- */
-test("A50 precache list exactly matches root+intelligence referenced assets", () => {
+test("A50 precache list exactly matches root+intelligence referenced assets + on-load data", () => {
   const w = makeWorker(onlineFetch());
   const referenced = new Set();
   for (const [page, base] of [["index.html", ""], ["intelligence/index.html", "intelligence"]]) {
@@ -126,6 +126,22 @@ test("A50 precache list exactly matches root+intelligence referenced assets", ()
     }
   }
   assert.ok(referenced.size >= 40, "anti-vacuity: referenced assets found");
+  // A54: the shell pages also fetch same-origin data on load; those
+  // fetch targets are part of the offline shell or a first-visit
+  // visitor gets a 503 for them on offline reload (browser-verified).
+  // Each entry must still be a real fetch literal in its page script,
+  // so this list cannot silently stale either.
+  const dataFiles = [
+    ["data/status-log.json", "assets/console.js",
+     /fetch\(new URL\("data\/status-log\.json", document\.baseURI\)/],
+    ["data/intelligence-signals.json", "assets/intelligence.js",
+     /fetch\("\.\.\/data\/intelligence-signals\.json"/],
+  ];
+  for (const [rel, script, fetchLiteral] of dataFiles) {
+    assert.match(fs.readFileSync(path.join(site, script), "utf8"), fetchLiteral,
+      script + " still fetches " + rel + " on load");
+    referenced.add(rel);
+  }
   const expected = [...w.config.corePages, ...[...referenced].sort()];
   assert.deepEqual([...w.config.precache].sort(), [...expected].sort(),
     "precache drift: update sw.js PRECACHE (and bump CACHE_VERSION) with the pages");
@@ -139,7 +155,7 @@ test("A50 precache list exactly matches root+intelligence referenced assets", ()
     bytes += fs.statSync(full).size;
   }
   assert.ok(bytes < 2_000_000, "shell precache budget <2MB, actual " + bytes);
-  assert.match(w.config.version, /^a52-v\d+$/); // bumped in A52 (home registrar precached)
+  assert.equal(w.config.version, "a54-v1"); // A52 registrar, A54 data precache
   assert.equal(w.config.shellCache, "apexvoidx-shell-" + w.config.version);
   assert.equal(w.config.runtimeCache, "apexvoidx-runtime-" + w.config.version);
 });

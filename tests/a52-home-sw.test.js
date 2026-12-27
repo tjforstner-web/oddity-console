@@ -150,8 +150,8 @@ test("A52 periodic sync stays single-site, owner-enabled, intelligence-only", ()
 
 test("A52 shell precaches the registrar under the bumped cache version", () => {
   const sw = fs.readFileSync(path.join(site, "sw.js"), "utf8");
-  assert.match(sw, /var CACHE_VERSION = "a52-v1";/,
-    "shell changed, so the cache version bumped (a50 caches purge)");
+  assert.match(sw, /var CACHE_VERSION = "a54-v1";/,
+    "shell changed (A52 registrar, A54 data files), version bumped, old caches purge");
   assert.match(sw, /"assets\/sw-register\.js",/,
     "registrar is part of the precached shell");
 });
