@@ -16,10 +16,17 @@
 .intelligence-nav .nav-action{min-height:44px;display:inline-flex;align-items:center}
 
 /* --- mobile menu (homepage header): real toggle, collapsible nav --- */
+/* No-JS fallback: nav is visible by default and the (dead without JS) toggle
+   stays hidden; console.js adds html.js only after the toggle is wired, and
+   only then does the mobile nav collapse behind it. Record/Lab dropdown
+   menus likewise render open/static until JS can operate them. */
+html:not(.js) .design-header .dd-menu{display:block;position:static;width:auto;max-width:none;box-shadow:none}
 @media(max-width:900px){
-  .design-header .mobile-menu-toggle{display:inline-flex!important;align-items:center;min-height:44px;margin-left:auto;padding:.35rem .8rem;border:1px solid #3a3224;border-radius:.35rem;background:rgba(17,16,9,.88);color:#d4d0c6;font:inherit;cursor:pointer;touch-action:manipulation}
-  .design-header .primary-nav{display:none;flex:1 0 100%;flex-direction:column;align-items:stretch;gap:2px;padding-top:.5rem;border-top:1px solid #3a3224}
-  .design-header .primary-nav.is-open{display:flex}
+  .design-header .mobile-menu-toggle{display:none!important}
+  html.js .design-header .mobile-menu-toggle{display:inline-flex!important;align-items:center;min-height:44px;margin-left:auto;padding:.35rem .8rem;border:1px solid #3a3224;border-radius:.35rem;background:rgba(17,16,9,.88);color:#d4d0c6;font:inherit;cursor:pointer;touch-action:manipulation}
+  .design-header .primary-nav{display:flex;flex:1 0 100%;flex-direction:column;align-items:stretch;gap:2px;padding-top:.5rem;border-top:1px solid #3a3224}
+  html.js .design-header .primary-nav{display:none}
+  html.js .design-header .primary-nav.is-open{display:flex}
   .design-header .nav-primary-list{flex-direction:column;align-items:stretch;gap:0}
   .design-header .nav-primary-list a{width:100%;padding:8px 4px;font-size:16px}
   .design-header .dd-secondary>button{width:100%;text-align:left;padding:12px 4px;font-size:14px}

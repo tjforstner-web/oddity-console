@@ -68,13 +68,67 @@ test("Record and Lab remain accessible but de-emphasized as secondary", () => {
 test("mobile menu: toggle wired with aria, CSS collapses and opens nav", () => {
   assert.match(home, /id="mobile-menu-toggle"[^>]*aria-expanded="false"[^>]*aria-controls="primary-nav"/);
   assert.match(css, /@media\(max-width:900px\)/);
-  assert.match(css, /\.design-header \.primary-nav\{display:none/);
-  assert.match(css, /\.design-header \.primary-nav\.is-open\{display:flex\}/);
-  assert.match(css, /\.design-header \.mobile-menu-toggle\{display:inline-flex!important/);
+  assert.match(css, /html\.js \.design-header \.primary-nav\{display:none\}/);
+  assert.match(css, /html\.js \.design-header \.primary-nav\.is-open\{display:flex\}/);
+  assert.match(css, /html\.js \.design-header \.mobile-menu-toggle\{display:inline-flex!important/);
   // console.js toggle wiring (aria-expanded + is-open) is what the CSS hooks into
   const consoleJs = fs.readFileSync(path.join(root, "site/assets/console.js"), "utf8");
   assert.match(consoleJs, /classList\.toggle\("is-open"\)/);
   assert.match(consoleJs, /menuButton\.setAttribute\("aria-expanded"/);
+});
+
+test("mobile nav no-JS fallback: nav default-visible, JS collapses only after wiring", () => {
+  // default (no html.js): nav shown as a column, dead toggle hidden,
+  // Record/Lab dropdown menus rendered open/static
+  assert.match(css, /\.design-header \.primary-nav\{display:flex;flex:1 0 100%;flex-direction:column/);
+  assert.match(css, /\.design-header \.mobile-menu-toggle\{display:none!important\}/);
+  assert.match(css, /html:not\(\.js\) \.design-header \.dd-menu\{display:block;position:static/);
+  // no un-gated rule may hide the mobile nav
+  assert.doesNotMatch(css, /(^|\n)  \.design-header \.primary-nav\{display:none/);
+  // html.js is added by console.js, after the toggle listener is bound
+  const consoleJs = fs.readFileSync(path.join(root, "site/assets/console.js"), "utf8");
+  const wired = consoleJs.indexOf('menuButton.addEventListener("click"');
+  const marked = consoleJs.indexOf('document.documentElement.classList.add("js")');
+  assert.ok(wired > -1 && marked > wired, "js class added only after toggle wiring");
+  assert.doesNotMatch(home, /<html[^>]*class="[^"]*\bjs\b/, "js class not hard-coded in markup");
+});
+
+test("discovery copy: designed/mechanism only, owner-gated, scheduled-scan attribution", () => {
+  const discovery = home.slice(home.indexOf('id="discovery"'), home.indexOf('id="vault"'));
+  assert.match(discovery, /<strong>designed<\/strong> to surface/);
+  assert.match(discovery, /<strong>mechanism only<\/strong>/);
+  assert.match(discovery, /not demonstrated autonomous discovery/);
+  assert.match(discovery, /advisory and owner-gated/);
+  assert.match(discovery, /<strong>scheduled agent scans<\/strong>, not ApexVoidX discovering on its own/);
+  assert.match(discovery, /without the owner's explicit approval/);
+  assert.doesNotMatch(discovery, /Discovery is the autonomous side/);
+  assert.doesNotMatch(home, /autonomous side of the engine/);
+});
+
+test("aria-current: intelligence nav marks the current page, six primary intact", () => {
+  assert.match(navBlock(intel), /<a class="nav-secondary-link" href="\.\/" aria-current="page">Intelligence<\/a>/);
+  assert.strictEqual((intel.match(/aria-current="page"/g) || []).length, 1);
+  assert.deepStrictEqual(primaryLabels(intel).map((l) => l.label), PRIMARY);
+});
+
+test("unknowns import copy: export-only interface, no restore claim", () => {
+  const vault = home.slice(home.indexOf('id="vault"'), home.indexOf('id="ledger"'));
+  assert.match(vault, /importing Vault, signals, or ledger JSON merges records back in/);
+  assert.match(vault, /Unknowns are export-only in the interface today/);
+  assert.match(vault, /no unknowns import control/);
+  assert.match(vault, /not a restore path/);
+  // ground truth: export button exists, no unknowns import control exists
+  assert.ok(intel.includes('id="unknowns-export"'));
+  assert.doesNotMatch(intel, /id="unknowns-import/);
+});
+
+test("OG descriptions align with designed-to / accuracy-unproven qualifier", () => {
+  for (const html of [home, intel]) {
+    const og = html.match(/property="og:description" content="([^"]+)"/)[1];
+    assert.match(og, /[Dd]esigned to grade/);
+    assert.match(og, /Accuracy is unproven until locked assessments resolve/);
+    assert.doesNotMatch(og, /Grades live claims|Grade claims in any domain/);
+  }
 });
 
 test("flagship worked example: non-crypto, prominent, full chain, labelled illustrative", () => {
