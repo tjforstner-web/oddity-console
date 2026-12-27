@@ -155,7 +155,7 @@ test("A50 precache list exactly matches root+intelligence referenced assets + on
     bytes += fs.statSync(full).size;
   }
   assert.ok(bytes < 2_000_000, "shell precache budget <2MB, actual " + bytes);
-  assert.equal(w.config.version, "a54-v1"); // A52 registrar, A54 data precache
+  assert.equal(w.config.version, "b24-v1"); // A52 registrar, A54 data precache
   assert.equal(w.config.shellCache, "apexvoidx-shell-" + w.config.version);
   assert.equal(w.config.runtimeCache, "apexvoidx-runtime-" + w.config.version);
 });
