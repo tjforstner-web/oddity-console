@@ -63,8 +63,9 @@ const GROUPS = [
   { name: "homepage", pages: ["index.html"],
     reason: "console.js fetches data/status-log.json (connect 'self'); " +
       "JSON-LD inline block hash-pinned like every inline script; " +
-      "worker 'self' so the root-scoped service worker registered from " +
-      "intelligence (../sw.js) is never CSP-blocked on this app page",
+      "worker 'self' so the root-scoped service worker this page " +
+      "registers itself (sw.js via assets/sw-register.js, A52; the " +
+      "same worker intelligence registers as ../sw.js) is allowed",
     script: (h) => "'self' " + h, style: () => "'self'", font: "'none'",
     connect: "'self'", worker: "'self'" },
   { name: "intelligence", pages: ["intelligence/index.html"],

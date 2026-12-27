@@ -83,7 +83,7 @@ test("A45 budgets: JS/CSS subtotals and largest single asset per page", () => {
 });
 
 test("A45 inventory: script counts pinned, zero eager scripts on audited pages", () => {
-  assert.strictEqual(home.scripts.length, 7);
+  assert.strictEqual(home.scripts.length, 8); // + sw-register.js (A52, ~1.6 KB)
   assert.strictEqual(intelligence.scripts.length, 36);
   assert.strictEqual(domains.scripts.length, 0);
   assert.strictEqual(crypto.scripts.length, 0);

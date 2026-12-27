@@ -12,7 +12,7 @@
      while legacy pages genuinely need font-src 'self' (css/fonts.css).
    - frame/media/worker/manifest fell back to default-src 'self' although
      no page frames, plays media, or links a manifest; worker is the one
-     real use (intelligence registers ../sw.js, homepage meta allows it),
+     real use (home registers sw.js, intelligence ../sw.js),
      so worker-src is explicit 'self', the rest explicit 'none'.
    - img-src allowed data: although A37 proved no data: images anywhere
      in site HTML/JS/CSS -> dropped to 'self', matching every meta.
@@ -174,11 +174,14 @@ test("A40 explicit 'none'/'self' match actual site-wide resource use", () => {
                       "object-src", "form-action"])
     assert.deepStrictEqual(header.get(name), ["'none'"], name);
   assert.deepStrictEqual(header.get("img-src"), ["'self'"]);
-  // Worker is the exception: intelligence registers ../sw.js, so the
-  // header must allow 'self'; only homepage+intelligence metas do.
+  // Worker is the exception: home registers sw.js (A52) and
+  // intelligence ../sw.js, so the header must allow 'self'; only
+  // homepage+intelligence metas do.
   assert.deepStrictEqual(header.get("worker-src"), ["'self'"]);
   assert.match(fs.readFileSync(path.join(site, "assets/native-browsing.js"), "utf8"),
     /serviceWorker\.register\("\.\.\/sw\.js"\)/);
+  assert.match(fs.readFileSync(path.join(site, "assets/sw-register.js"), "utf8"),
+    /serviceWorker\.register\("sw\.js"\)/);
   assert.ok(fs.existsSync(path.join(site, "sw.js")), "sw.js exists");
   const workerPages = pages.filter((rel) =>
     directives(metaCsp(rel)).get("worker-src").join(" ") === "'self'");

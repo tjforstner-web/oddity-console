@@ -172,6 +172,7 @@ const SOURCE_CLASSIFIED = {
   "../": "link-target",
   "../data/intelligence-signals.json": "fetch-target",
   "../sw.js": "sw-target",
+  "sw.js": "sw-target", // A52 home registrar (document-relative from root)
   "./atomic-store.js": "require-dep", "./ce-assessment-store.js": "require-dep",
   "./claim-id.js": "require-dep", "./competitive-engine.js": "require-dep",
   "./core-schema.js": "require-dep", "./domain-adapters.js": "require-dep",
@@ -301,8 +302,12 @@ test("A41 source URL sinks are inventoried; no other construction routes", () =>
   // native-browsing's variable fetch is origin-allowlist gated (test 5);
   // service-worker registration is the one other document-relative load.
   assert.match(text["native-browsing.js"], /serviceWorker\.register\("\.\.\/sw\.js"\)/);
-  assert.strictEqual(
-    source.filter((f) => /serviceWorker\.register/.test(text[f])).length, 1);
+  // A52: the home registrar is the second (and only other) site;
+  // both resolve to the same site/sw.js from their loading pages.
+  assert.match(text["sw-register.js"], /serviceWorker\.register\("sw\.js"\)/);
+  assert.deepStrictEqual(
+    source.filter((f) => /serviceWorker\.register/.test(text[f])).sort(),
+    ["native-browsing.js", "sw-register.js"]);
 });
 
 test("A41 data-driven hrefs stay behind their validators", () => {

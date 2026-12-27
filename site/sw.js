@@ -1,4 +1,5 @@
-/* ApexVoidX service worker (A50): offline app shell + periodic-sync
+/* ApexVoidX service worker (A50, home registration A52): offline
+   app shell + periodic-sync
    messaging to open clients only.
 
    Offline contract:
@@ -16,14 +17,16 @@
      changes incompatibly; activate deletes every older apexvoidx-*
      cache, so a version bump cannot leave a mixed old/new shell.
      Unrelated caches on the origin are left untouched.
-   - Registration (native-browsing.js) installs this shell on the
-     intelligence page; it does NOT start browsing. Periodic sync is
-     registered only by the owner-enabled browsing start, and
+   - Registration installs this shell from the home page
+     (assets/sw-register.js, A52) and from the intelligence page
+     (native-browsing.js on load, A50); neither registration starts
+     browsing. Periodic sync is registered only by the
+     owner-enabled browsing start on the intelligence page, and
      background browsing remains best-effort: closed-browser browsing
      is NOT guaranteed. */
 "use strict";
 
-var CACHE_VERSION = "a50-v1";
+var CACHE_VERSION = "a52-v1";
 var SHELL_CACHE = "apexvoidx-shell-" + CACHE_VERSION;
 var RUNTIME_CACHE = "apexvoidx-runtime-" + CACHE_VERSION;
 var CACHE_PREFIX = "apexvoidx-";
@@ -69,6 +72,7 @@ var PRECACHE = CORE_PAGES.concat([
   "assets/stewardship-ui.js",
   "assets/stewardship.js",
   "assets/superstructure.js",
+  "assets/sw-register.js",
   "assets/three-role-store.js",
   "assets/three-role.js",
   "assets/unknowns-register.js",

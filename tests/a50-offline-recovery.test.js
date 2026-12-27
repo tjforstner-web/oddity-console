@@ -139,7 +139,7 @@ test("A50 precache list exactly matches root+intelligence referenced assets", ()
     bytes += fs.statSync(full).size;
   }
   assert.ok(bytes < 2_000_000, "shell precache budget <2MB, actual " + bytes);
-  assert.match(w.config.version, /^a50-v\d+$/);
+  assert.match(w.config.version, /^a52-v\d+$/); // bumped in A52 (home registrar precached)
   assert.equal(w.config.shellCache, "apexvoidx-shell-" + w.config.version);
   assert.equal(w.config.runtimeCache, "apexvoidx-runtime-" + w.config.version);
 });
