@@ -6,6 +6,7 @@
 (function (root) {
   var VERSION = "native-store-v1-2026-12-26";
   var KEY = "apexvoidx.native-store.v1";
+  var CORRUPT_KEY = KEY + ".corrupt";
   function text(v) { return String(v == null ? "" : v).trim(); }
   function slug(s) { return text(s).toLowerCase().replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "").slice(0, 64) || "record"; }
@@ -127,18 +128,29 @@
         for (i = 0; i < storage.length; i++) {
           key = storage.key(i);
           if (key === QUARANTINE_KEY || (typeof key === "string" &&
-              key.indexOf(QUARANTINE_KEY + ".") === 0)) keys.push(key);
+              (key.indexOf(QUARANTINE_KEY + ".") === 0 ||
+               key === CORRUPT_KEY || key.indexOf(CORRUPT_KEY + ".") === 0)))
+            keys.push(key);
         }
         return keys.sort();
       }
       // Minimal storage adapters used in tests may not implement key()/length.
-      // Quarantine names are allocated sequentially, so stop at the first gap.
+      // Include the legacy .corrupt preservation key and sequential archives.
+      var corruptRaw = storage.getItem(CORRUPT_KEY);
+      if (corruptRaw !== null && corruptRaw !== undefined) keys.push(CORRUPT_KEY);
       for (i = 0; i < 10000; i++) {
         key = i === 0 ? QUARANTINE_KEY : QUARANTINE_KEY + "." + i;
-        if (storage.getItem(key) === null) break;
+        var archiveRaw = storage.getItem(key);
+        if (archiveRaw === null || archiveRaw === undefined) break;
         keys.push(key);
       }
-      return keys;
+      for (i = 1; i < 10000; i++) {
+        key = CORRUPT_KEY + "." + i;
+        var corruptArchiveRaw = storage.getItem(key);
+        if (corruptArchiveRaw === null || corruptArchiveRaw === undefined) break;
+        keys.push(key);
+      }
+      return keys.sort();
     }
     function captureRecoveryState() {
       var raw, lockRaw, archives = [];
@@ -152,7 +164,9 @@
         throw fail("cannot export recovery data because browser storage could not be read", e);
       }
       return { sourceKey: KEY, originalRaw: raw, lockKey: LOCK_KEY,
-        lockRaw: lockRaw, quarantine: archives };
+        lockRaw: lockRaw, quarantine: archives,
+        corruptMarkerKey: CORRUPT_KEY,
+        corruptMarkerRaw: storage.getItem(CORRUPT_KEY) };
     }
     function recoveryStateFingerprint(state) {
       // Exact serialized state comparison is used as a freshness guard; this
@@ -195,7 +209,10 @@
       catch (e) { throw fail("recovery package is not valid JSON", e); }
       if (!pkg || pkg.format !== "apexvoidx-native-store-recovery-v1" ||
           !pkg.original || pkg.original.key !== KEY ||
-          typeof pkg.original.raw !== "string") {
+          typeof pkg.original.raw !== "string" ||
+          (pkg.corruptMarker !== undefined &&
+           (!pkg.corruptMarker || pkg.corruptMarker.key !== CORRUPT_KEY ||
+            !(pkg.corruptMarker.raw === null || typeof pkg.corruptMarker.raw === "string")))) {
         throw fail("file is not a compatible ApexVoidX Native Store recovery package");
       }
       var records;
@@ -219,6 +236,7 @@
         verifiedCount: records.length - invalid.length,
         invalidRecords: invalid,
         quarantineCount: Array.isArray(pkg.quarantine) ? pkg.quarantine.length : 0,
+        corruptMarkerRaw: pkg.corruptMarker ? pkg.corruptMarker.raw : null,
         originalRaw: pkg.original.raw
       };
     }
@@ -280,8 +298,15 @@
         inspectStored();
         validateRecords(records, "records to save");
         var serialized = JSON.stringify(records);
-        try { storage.setItem(KEY, serialized); }
-        catch (e) { throw fail("native store write failed; existing data was not intentionally replaced", e); }
+        try {
+          storage.setItem(KEY, serialized);
+          if (storage.getItem(KEY) !== serialized)
+            throw new Error("native store write read-back mismatch; persistence not confirmed");
+          var written = JSON.parse(storage.getItem(KEY));
+          validateRecords(written, "records read back after save");
+        } catch (e) {
+          throw fail("native store write failed or could not be verified; persistence not confirmed", e);
+        }
         return records;
       },
       inspectRecoveryPackage: inspectRecoveryPackage,
@@ -325,6 +350,8 @@
           note: "Preservation package. Raw values are exact browser-storage strings. A stored hash beside editable data is not an external authenticity proof.",
           original: { key: state.sourceKey, raw: state.originalRaw },
           quarantine: state.quarantine,
+          corruptMarker: { key: state.corruptMarkerKey,
+            raw: state.corruptMarkerRaw },
           lock: { key: state.lockKey, raw: state.lockRaw }
         };
         var json = JSON.stringify(pkg, null, 2);
@@ -398,7 +425,7 @@
       }
     };
   }
-  var api = { VERSION: VERSION, KEY: KEY, QUARANTINE_KEY: KEY + ".quarantine.v1", createRecord: createRecord,
+  var api = { VERSION: VERSION, KEY: KEY, CORRUPT_KEY: CORRUPT_KEY, QUARANTINE_KEY: KEY + ".quarantine.v1", createRecord: createRecord,
     verifyRecord: verifyRecord, addInvestigationStep: addInvestigationStep,
     recordOutcome: recordOutcome, retrieve: retrieve, storageAdapter: storageAdapter };
   root.ApexNativeStore = api;
