@@ -1389,6 +1389,72 @@
         " (grading and vault unaffected).";
     }
   }
+  /* APEXVOIDX-owned operational index backup. This is intentionally
+     separate from Vault, ACI, Native Browsing and specialist evidence
+     exports; it does not pretend to back up their source records. */
+  function bindLearningKernelTransfer() {
+    var exportButton = document.getElementById("learning-kernel-export");
+    var importInput = document.getElementById("learning-kernel-import");
+    var note = document.getElementById("learning-kernel-transfer-note");
+    if (!exportButton || !importInput || !note ||
+        !window.ApexLearningKernel) {
+      if (note) note.textContent = "APEXVOIDX experience index transfer unavailable.";
+      return;
+    }
+    function createKernel() {
+      return window.ApexLearningKernel.createKernel({
+        storage: localStorage, resilience: window.ApexResilience
+      });
+    }
+    function downloadJson(filename, value) {
+      var blob = new Blob([JSON.stringify(value, null, 2)],
+        { type: "application/json" });
+      var url = URL.createObjectURL(blob);
+      var anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    }
+    exportButton.addEventListener("click", function () {
+      try {
+        var result = createKernel().exportState();
+        if (!result || result.ok !== true || !result.export)
+          throw new Error(result && result.reason || "verification failed");
+        downloadJson("apexvoidx-experience-index-backup.json", result.export);
+        note.textContent = "Verified operational experience index exported (" +
+          result.export.length + " events). Specialist evidence stores are separate.";
+      } catch (error) {
+        note.textContent = "Experience index export refused: " +
+          String(error && error.message || error).slice(0, 180);
+      }
+    });
+    importInput.addEventListener("change", async function () {
+      var file = importInput.files && importInput.files[0];
+      if (!file) return;
+      try {
+        if (file.size > 5242880)
+          throw new Error("Backup exceeds the 5 MB safety limit.");
+        var payload = JSON.parse(await file.text());
+        var result = createKernel().importState(payload);
+        if (!result || result.ok !== true)
+          throw new Error(result && result.reason || "import refused");
+        note.textContent = "Imported " + result.imported +
+          " verified operational experience event(s). Existing history was preserved.";
+        if (window.dispatchEvent && window.CustomEvent)
+          window.dispatchEvent(new window.CustomEvent("apexvoidx-clr-updated"));
+      } catch (error) {
+        note.textContent = "Experience index import refused: " +
+          String(error && error.message || error).slice(0, 180) +
+          ". Existing records were not replaced.";
+      } finally {
+        importInput.value = "";
+      }
+    });
+  }
+
   /* One local operational bridge projects redacted Vault outcomes and
      Native Browsing task summaries into the existing CLR ledger. ACI
      retains claim-learning ownership; Native Browsing retains evidence
@@ -1413,6 +1479,7 @@
     });
   [["vault controls", bindVaultControls],
    ["runtime controls", bindRuntimeControls],
+   ["learning kernel transfer", bindLearningKernelTransfer],
    ["resilience panel", renderResilience],
    ["vault render", renderVault]].forEach(function (step) {
     safeStep(step[0], step[1]);
