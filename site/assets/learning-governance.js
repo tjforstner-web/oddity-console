@@ -149,7 +149,9 @@
             return !cleanText(id, 120) || !eventIndex[id] ||
               eventIndex[id].epistemic !== "operational-observation" ||
               ["failure", "near-failure"].indexOf(eventIndex[id].outcome) < 0 ||
-              eventIndex[id].component !== payload.component;
+              eventIndex[id].component !== payload.component ||
+              !isFinite(Date.parse(eventIndex[id].at)) ||
+              Date.parse(eventIndex[id].at) > Date.parse(record.at);
           }) || new Set(ids).size !== ids.length)
             return refuse("lesson source references invalid at record " + record.seq);
           lessons[record.lessonId] = {
