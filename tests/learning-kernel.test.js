@@ -132,6 +132,10 @@ test("Learning Kernel: corrupted state is quarantined and original bytes remain 
   assert.strictEqual(storage.getItem(kernel.keys.state), damaged);
   assert.strictEqual(storage.getItem(kernel.keys.quarantine), damaged);
   assert.notStrictEqual(original, damaged);
+  const reopened = kernelApi.createKernel({ storage, resilience, hode });
+  assert.strictEqual(reopened.retrieve({ component: "oddity-scanner" }).ok, false);
+  assert.strictEqual(storage.getItem(kernel.keys.quarantine + ".1"), damaged,
+    "a later corruption snapshot must not overwrite the first archive");
 });
 
 test("Learning Kernel: export/import preserves history and rejects rollback or divergent prefixes", () => {
