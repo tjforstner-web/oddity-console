@@ -67,6 +67,7 @@ test("unified backup inventories and restores quarantine archives byte-for-byte"
   const archives = [
     ["oddity-intelligence-vault-v1.quarantine.20261228120000", "{vault bytes}"],
     ["apexvoidx.aci.v1.corrupt-backup", "{aci bytes}"],
+    ["oddity-console-scanner-history-v1.corrupt-backup.20261228120000", "{history bytes}"],
     ["apexvoidx.native-store.v1.corrupt", "{native marker bytes}"],
     ["apexvoidx-learning-kernel-v2-quarantine", "{kernel bytes}"],
     ["apexvoidx-learning-governance-v1-quarantine", "{governance bytes}"],
