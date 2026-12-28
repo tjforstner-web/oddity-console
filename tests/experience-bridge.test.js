@@ -107,10 +107,14 @@ test("experience bridge: corrupted or forked CLR state is quarantined, never ove
   const result = second.handleVaultOutcome({ detail: {
     recordId: "case-2", outcome: "failed", score: 10, aciSync: "synced"
   } });
-  assert.strictEqual(result.ok, false);
+  assert.strictEqual(result.ok, true, "event remains safely queued while CLR is refused");
+  assert.strictEqual(result.drainOk, false);
+  assert.strictEqual(result.remaining, 1);
   assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1"), damaged,
     "tampered original is preserved byte-for-byte");
   assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1-quarantine"), damaged);
+  const queued = JSON.parse(storage.getItem("apexvoidx-experience-bridge-v1"));
+  assert.strictEqual(queued.events.length, 1, "new event remains pending");
   assert.notStrictEqual(original, damaged);
 });
 
@@ -326,4 +330,95 @@ test("experience bridge: component failure event rejects unknown components/clas
     component: "aci", phase: "test", failureClass: "untrusted"
   } }).ok, false);
   assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1"), null);
+});
+
+
+test("experience bridge: bounded queue retains events while CLR is unavailable and drains later", () => {
+  const storage = memoryStorage();
+  const offline = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience: null, CustomEvent: CustomEventMock });
+  const captured = offline.capture({
+    id: "offline-event-1", category: "development",
+    title: "Development operation recorded",
+    detail: "A bounded offline event waits for CLR.",
+    component: "development", tags: ["offline"], outcome: "neutral"
+  });
+  assert.strictEqual(captured.ok, true);
+  assert.strictEqual(captured.drainOk, false);
+  assert.strictEqual(captured.remaining, 1);
+  assert.strictEqual(offline.status().pending, 1);
+
+  const online = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, CustomEvent: CustomEventMock });
+  const drained = online.drain();
+  assert.strictEqual(drained.ok, true);
+  assert.strictEqual(drained.accepted, 1);
+  assert.strictEqual(drained.remaining, 0);
+  assert.strictEqual(online.status().pending, 0);
+  const state = readLedger(storage).exportState().state;
+  assert.ok(state.events.some(e => e.title === "Development operation recorded"));
+});
+
+test("experience bridge: queue retry deduplicates an event already committed to CLR", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, CustomEvent: CustomEventMock });
+  const event = { id: "stable-queue-id", category: "bug",
+    title: "Bounded bug observation", detail: "A test event.",
+    component: "test", tags: ["bug"], outcome: "neutral" };
+  assert.strictEqual(bridge.capture(event).ok, true);
+  assert.strictEqual(bridge.capture(event).ok, true);
+  const events = readLedger(storage).exportState().state.events
+    .filter(e => e.evidenceRef === "experience-bridge:stable-queue-id");
+  assert.strictEqual(events.length, 1);
+});
+
+test("experience bridge: prepareOperation retrieves CLR and ACI without mutating ACI", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, CustomEvent: CustomEventMock });
+  const calls = [];
+  const ledger = { beginOperation: input => {
+    calls.push(input);
+    return { ok: true, lessons: [{ id: "clr-lesson-1" }], recognized: [] };
+  } };
+  const aciState = { quarantined: false, events: [], strategies: [] };
+  const before = JSON.stringify(aciState);
+  const aci = { plan: (context, state) => {
+    assert.strictEqual(state, aciState);
+    return { action: "verify-source-independence", baselineAction: "routine",
+      reason: "structural experience retrieved",
+      lessons: [{ id: "aci-lesson-1", action: "verify-source-independence", similarity: 0.75 }],
+      appliedStrategyIds: [] };
+  } };
+  const result = bridge.prepareOperation({ ledger, aci, aciState,
+    description: "Review evidence provenance", component: "evidence",
+    tags: ["provenance"], context: { evidenceStances: ["unknown"] } });
+  assert.strictEqual(result.ok, true);
+  assert.strictEqual(result.clr.ok, true);
+  assert.strictEqual(result.clr.lessons[0].id, "clr-lesson-1");
+  assert.strictEqual(result.aci.action, "verify-source-independence");
+  assert.strictEqual(result.aci.lessons[0].id, "aci-lesson-1");
+  assert.strictEqual(calls.length, 1);
+  assert.strictEqual(JSON.stringify(aciState), before);
+});
+
+test("experience bridge: prepareOperation isolates CLR failure from ACI and refuses fabricated ACI output", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, CustomEvent: CustomEventMock });
+  const result = bridge.prepareOperation({
+    ledger: { beginOperation: () => { throw new Error("storage failure"); } },
+    aci: { plan: () => ({ action: "verify", baselineAction: "verify" }) },
+    aciState: {}, context: {}
+  });
+  assert.strictEqual(result.ok, true);
+  assert.strictEqual(result.clr.ok, false);
+  assert.strictEqual(result.aci.action, "verify");
+  const missing = bridge.prepareOperation({
+    clr: false, aci: { plan: () => { throw new Error("must not run"); } },
+    context: {}
+  });
+  assert.strictEqual(missing.aci, null);
+  assert.strictEqual(missing.ok, false);
 });
