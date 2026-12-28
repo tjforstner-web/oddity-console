@@ -7,6 +7,7 @@ const path = require("node:path");
 const { chromium } = require("playwright");
 
 const SITE = path.resolve(__dirname, "..", "site");
+const BASELINE_SITE = path.resolve(__dirname, "..", "baseline", "site");
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -21,7 +22,7 @@ const MIME = {
   ".woff2": "font/woff2"
 };
 
-function startStaticServer() {
+function startStaticServer(siteRoot = SITE) {
   const server = http.createServer((req, res) => {
     let pathname;
     try {
@@ -32,8 +33,8 @@ function startStaticServer() {
     }
     if (pathname === "/") pathname = "/index.html";
     if (pathname.endsWith("/")) pathname += "index.html";
-    const file = path.resolve(SITE, "." + pathname);
-    if (file !== SITE && !file.startsWith(SITE + path.sep)) {
+    const file = path.resolve(siteRoot, "." + pathname);
+    if (file !== siteRoot && !file.startsWith(siteRoot + path.sep)) {
       res.writeHead(403).end("Forbidden");
       return;
     }
