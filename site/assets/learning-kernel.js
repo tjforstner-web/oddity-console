@@ -148,21 +148,27 @@
       var title = text(raw.title, MAX_TITLE);
       var detail = text(raw.detail, MAX_DETAIL);
       var component = text(raw.component, 120);
-      var id = raw.id === undefined || raw.id === null
-        ? generatedId() : text(raw.id, 120);
+      var id = raw.id === undefined ? generatedId() : text(raw.id, 120);
       if (!title || !detail || !component || !id) return null;
+      if (raw.tags !== undefined && raw.tags !== null &&
+          !Array.isArray(raw.tags)) return null;
       var tags = Array.isArray(raw.tags) ? raw.tags.slice(0, 12)
         .map(function (tag) { return text(tag, 64); }) : [];
+      if (Array.isArray(raw.tags) && raw.tags.length > 12) return null;
       if (tags.some(function (tag) { return !tag; })) return null;
-      var at = text(raw.at, 40) || now();
-      if (!isFinite(Date.parse(at)) || Date.parse(at) > Date.now() + 86400000)
-        return null;
+      var at = raw.at === undefined || raw.at === null
+        ? now() : text(raw.at, 40);
+      if (!at || !isFinite(Date.parse(at)) ||
+          Date.parse(at) > Date.now() + 86400000) return null;
       var relatedId = raw.relatedId == null ? null : text(raw.relatedId, 120);
       if (raw.relatedId != null && !relatedId) return null;
+      var outcome = raw.outcome === undefined || raw.outcome === null
+        ? "neutral" : raw.outcome;
+      if (OUTCOMES.indexOf(outcome) < 0) return null;
       return { id: id, at: at, category: raw.category, title: title,
         detail: detail, component: component, tags: tags,
-        outcome: OUTCOMES.indexOf(raw.outcome) >= 0 ? raw.outcome : "neutral",
-        relatedId: relatedId, epistemic: "operational-observation" };
+        outcome: outcome, relatedId: relatedId,
+        epistemic: "operational-observation" };
     }
     function sameContent(record, normalized) {
       return record.id === normalized.id &&
