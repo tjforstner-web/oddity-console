@@ -340,6 +340,24 @@
           terminal("Native APEXVOIDX index unavailable; no prior experience is assumed.",
             "KERNEL-WARN");
         }
+        var claimGovernance = coordinated && coordinated.governance &&
+          coordinated.governance.ok &&
+          Array.isArray(coordinated.governance.matches)
+            ? coordinated.governance.matches : [];
+        entry.apexvoidxLessonGuidance = claimGovernance.map(function (match) {
+          return { id: match.lesson.id, stage: match.lesson.stage,
+            component: match.lesson.component, score: match.score };
+        });
+        terminal("APEXVOIDX native governance retrieved " +
+          claimGovernance.length +
+          " validated lesson(s); advice is separate from claim grading.", "APEXVOIDX-GOVERNANCE");
+        claimGovernance.forEach(function (match) {
+          var lesson = match && match.lesson;
+          if (!lesson) return;
+          terminal("APEXVOIDX validated prevention guidance [" + lesson.id + "]: " +
+            String(lesson.prevention || lesson.title || "Review prior lesson")
+              .slice(0, 260), "APEXVOIDX-GUIDANCE");
+        });
         if (coordinated && coordinated.clr && coordinated.clr.ok) {
           var clrLessons = Array.isArray(coordinated.clr.lessons)
             ? coordinated.clr.lessons : [];
@@ -568,18 +586,30 @@
             var operationMemory = memoryPreflight.operation || {};
             var recalledLessons = Array.isArray(operationMemory.lessons)
               ? operationMemory.lessons : [];
-            var recalled = recalledLessons.length;
+            var nativeGuidance = memoryPreflight.governance &&
+              memoryPreflight.governance.ok &&
+              Array.isArray(memoryPreflight.governance.matches)
+                ? memoryPreflight.governance.matches : [];
+            var recalled = recalledLessons.length + nativeGuidance.length;
             var kernelCount = memoryPreflight.kernel &&
               memoryPreflight.kernel.ok &&
               Array.isArray(memoryPreflight.kernel.matches)
                 ? memoryPreflight.kernel.matches.length : 0;
             terminal("APEXVOIDX native memory: " + kernelCount +
-              " related prior experience record(s); recorded observations only. " +
-              recalled + " validated operational lesson(s) retrieved; advisory only.", "MEMORY");
+              " related prior experience record(s); " +
+              nativeGuidance.length + " validated APEXVOIDX prevention lesson(s); " +
+              recalledLessons.length + " legacy CLR lessons. All guidance is advisory.", "MEMORY");
+            nativeGuidance.forEach(function (item) {
+              var lesson = item && item.lesson;
+              if (!lesson) return;
+              terminal("APEXVOIDX validated operational guidance [" + lesson.id + "]: " +
+                String(lesson.prevention || lesson.title || "Review prior lesson")
+                  .slice(0, 260), "APEXVOIDX-GUIDANCE");
+            });
             recalledLessons.forEach(function (item) {
               var lesson = item && item.lesson;
               if (!lesson) return;
-              terminal("Validated operational guidance [" + lesson.id + "]: " +
+              terminal("Legacy CLR validated guidance [" + lesson.id + "]: " +
                 String(lesson.prevention || lesson.title || "Review prior lesson")
                   .slice(0, 260), "MEMORY-GUIDANCE");
             });
