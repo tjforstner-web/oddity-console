@@ -108,6 +108,7 @@ test("A68 deploy prep: current to aee8db7, go/no-go, steps, rollback, scans", ()
   assert.match(doc, /aee8db75eab8cd2ea5ab3afdda12d5f778777772/);
   assert.match(doc, /INTEGRATOR: replace this line with the exact successor/);
   assert.match(doc, /912\/912/);
+  assert.match(doc, /924\/924 is the expected integrated count/);
   assert.match(doc, /185 commits ahead; 203 files changed,\s*\n?\s*\+44,891\/\u2212249/);
   // Zero site delta since e423a40/cffd27b: A64/B30/A65/A66/A68 ship nothing.
   assert.match(doc, /[Zz]ero `site\/` delta since `e423a40`/);
@@ -117,6 +118,11 @@ test("A68 deploy prep: current to aee8db7, go/no-go, steps, rollback, scans", ()
   assert.match(doc, /expiry cannot clear DS-08/);
   assert.match(doc, /owner review\/release net\s*\n?\s*>=11 or an owner expiry-policy change/);
   assert.match(doc, /no sealing performed, no labellers secured or contacted/);
+  // B31 composition correction integrated with A68.
+  assert.match(doc, /58 eligible hash-bound locked predictions/);
+  assert.match(doc, /Jan–Jun 2027 eligible supply is 57, not\s*\n?\s*58/);
+  assert.match(doc, /gate50 buffer is 7 voids/);
+  assert.match(doc, /no backdated transcription/);
   assert.match(doc, /only `site\/` delta since `8e226f1`:\s*\n?\s*3 files, \+148\/\u22122/);
   assert.match(doc, /CACHE_VERSION` bumped to `a57-v1`/);
   assert.match(doc, /no anchoring performed/);
@@ -159,7 +165,7 @@ test("A68 deploy prep: current to aee8db7, go/no-go, steps, rollback, scans", ()
   assert.match(doc, /Barrow: zero references in `site\/` \(grep exit 1, A68\)/);
   assert.match(doc, /543152154773aa67029b1e901f29f9060bccc8deb4514c225a9a77b113defa30/);
   assert.match(doc, /[Ff]rozen grader unchanged \(verified A68\)/);
-  assert.match(doc, /58 eligible locked predictions, resolved N=0/);
+  assert.match(doc, /58 eligible hash-bound locked predictions,\s*\n?\s*resolved N=0/);
   assert.match(doc, /[Cc]ohort 51\/60,\s*\n?\s*queue 60 \u2014 counts only/);
   assert.match(doc, /48-minimum met/);
   assert.match(doc, /[Qq]ueue 60\s*\n?\s*pending is draft count/);

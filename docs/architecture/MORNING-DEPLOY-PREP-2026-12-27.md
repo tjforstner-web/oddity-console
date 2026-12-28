@@ -18,7 +18,7 @@ either gate, publish any signal, or change frozen scoring.
    hash after merging A68; Tyson's go must name that hash. If HEAD has
    moved beyond that, re-run this prep first; a general "deploy" does
    not name a commit).
-2. Full suite re-run green at that commit (912/912 expected, see below).
+2. Full suite re-run green at that commit (924/924 expected with B31 merged, see below).
 3. `node tools/release-audit.js` re-run PASS (0 findings) plus the
    secret/draft/Barrow scan and public-JSON check re-run clean on the
    final diff vs `main`.
@@ -62,9 +62,9 @@ not assume.
   A68's own doc/pin edits — re-measure on the successor).
 - Full suite **912/912** at `aee8db7` (`node --test tests/*.test.js`,
   re-run by A68 before editing, 0 fail). A68 adjusts the existing
-  deploy-prep pin in place (same test count), so **912/912 is also the
-  expected count with A68 merged** — re-run before deploy; any failure
-  is a stop.
+  deploy-prep pin in place (same test count); B31 merged alongside
+  adds 12 tests, so **924/924 is the expected integrated count** —
+  re-run before deploy; any failure is a stop.
 - **Zero `site/` delta since `e423a40`** and since `cffd27b` (A68
   verified: `git diff e423a40..aee8db7 -- site/` and
   `git diff cffd27b..aee8db7 -- site/` are both empty, 0 bytes). The
@@ -95,9 +95,17 @@ not assume.
   browser/a11y/CSP/link/route audits, B13–B19 labelling
   packet/runbook/pre-registration DRAFT. Detail:
   `docs/architecture/MILESTONE-REGISTER.md`.
-- Evidence state: **58 eligible locked predictions, resolved N=0**
-  (B23 void-buffer total, B28/B29; ledger records workspace-only, not
-  in this repo, documented not re-verified by A68). **Cohort 51/60,
+- Evidence state: **58 eligible hash-bound locked predictions,
+  resolved N=0** — composition corrected by B31 ledger inventory:
+  54 chained records in the five prediction-ledger files (verified
+  concatenated, 0 duplicates) + S1/S3/S4 + Mission003 in the prior
+  resolution ledger; the previously counted UK-warmest-2026 record is
+  `brierEligible:false`, so Jan–Jun 2027 eligible supply is 57, not
+  58, gate50 buffer is 7 voids (earliest 50th 2027-06-23), and
+  gate20's earliest 20th (2027-03-18) now allows 0 voids. S1/S3/S4
+  have no comparator/tie/void rules in their schema — owner scoring
+  decision needed before they resolve, no backdated transcription.
+  Ledger records workspace-only, not in this repo. **Cohort 51/60,
   queue 60 — counts only**, latest count supplied 2026-12-27 and now
   recorded in the register (A64/B30/A66 rows at `aee8db7`): 51
   included, 3 excluded, 9 short of the 60 target. 51 exceeds the
@@ -245,7 +253,7 @@ not assumed.
 1. In `~/workspace/oddity-console-repo`: `git status` clean on
    `improve/competitive-engine-2026-12-26`; `git rev-parse HEAD`
    matches the approved commit; re-run `node --test tests/*.test.js`,
-   confirm **912/912** (or the successor's recorded count), 0 fail.
+   confirm **924/924** (or the successor's recorded count), 0 fail.
 2. Re-run `node tools/release-audit.js` (must PASS, 0 findings) and the
    secret/draft/Barrow scan above on the final diff vs main; confirm
    public JSON still sig-001–003 only and the frozen grader SHA-256
@@ -309,13 +317,14 @@ Pre-deploy production: `main c72a207`, `gh-pages 531dd56`.
 - **Gate A CONDITIONAL FAIL:** A6 legacy React #418 / duplicate routes,
   A7 external ledger anchoring, A8 physical-device UAT, and the A59
   browser-download approval remain owner-blocked (below).
-  Integration evidence is strong (912/912,
+  Integration evidence is strong (924/924 integrated,
   release-audit PASS, headless browser passes on the shipping bytes)
   but same-model/headless evidence is not owner acceptance, and
   integration is not intelligence.
 - **Gate B FAIL/BLOCKED:** cohort 51/60 counts-only with no sealed
-  labels and no independent labellers (B6), 58 eligible locked
-  predictions with resolved N=0 (resolutions Jan–Jun 2027, executed
+  labels and no independent labellers (B6), 58 eligible hash-bound
+  locked predictions with resolved N=0 (57 resolving Jan–Jun 2027
+  per B31, executed
   checks only — B27 packet ready, nothing resolved early), B19
   replication pre-registration DRAFT unapproved. Rating stays 3.8/5
   until the cohort beats fixed+sham or ≥20 eligible predictions
