@@ -326,6 +326,15 @@
               aci: window.ApexACI,
               aciState: aciStore.state, context: aciCtx
             }) : null;
+        if (coordinated && coordinated.clr && coordinated.clr.ok) {
+          var clrLessonCount = Array.isArray(coordinated.clr.lessons)
+            ? coordinated.clr.lessons.length : 0;
+          terminal("Claim-check preflight retrieved " + clrLessonCount +
+            " CLR lesson(s); ACI planning remains advisory.", "MEMORY");
+        } else {
+          terminal("CLR retrieval unavailable for this claim-check; no CLR memory " +
+            "is assumed. ACI planning continues independently.", "MEMORY-WARN");
+        }
         var aciPlan = coordinated && coordinated.aci &&
           typeof coordinated.aci.action === "string"
           ? coordinated.aci : window.ApexACI.plan(aciCtx, aciStore.state);
@@ -506,6 +515,9 @@
               ? memoryPreflight.operation.lessons.length : 0;
             terminal("Operational memory checked before scan: " +
               recalled + " relevant lesson(s) retrieved; advisory only.", "MEMORY");
+          } else {
+            terminal("Operational memory unavailable; proceeding without CLR retrieval. " +
+              "No memory result is assumed and scan policy is unchanged.", "MEMORY-WARN");
           }
         }
       } catch (memoryError) { /* retrieval failure never blocks a scan */ }
