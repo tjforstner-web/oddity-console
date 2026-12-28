@@ -1072,6 +1072,69 @@
  *                  in the tree, zero site/ bytes
  *                  changed, and no compiled file
  *                  hand-edited.
+ *   text-semantics A142: inline text-semantics audit
+ *                  over every site HTML page, rules
+ *                  in tools/text-semantics-audit.js
+ *                  (time/ins/del datetime grammar
+ *                  with calendar ranges, time text
+ *                  that is not a date/time string
+ *                  without the attribute, datetime
+ *                  vs visible-date mismatch, empty
+ *                  time; abbr expansion title
+ *                  missing/redundant, empty abbr;
+ *                  empty address and forbidden
+ *                  heading/sectioning/header/
+ *                  footer/address descendants;
+ *                  blockquote/q/ins/del cite URL
+ *                  shape, empty blockquote/q,
+ *                  manual quote marks in q; data
+ *                  value missing, empty data,
+ *                  numeric value/text mismatch;
+ *                  meter numeric attributes and
+ *                  range coherence under spec
+ *                  defaults; progress numeric
+ *                  attributes, non-positive max,
+ *                  value outside [0, max]; empty
+ *                  output; empty/nested dfn and
+ *                  duplicate term definitions;
+ *                  empty mark/sub/sup/kbd/samp/
+ *                  var/code/em/strong/b/i/u/s/
+ *                  small/cite/ins/del outside
+ *                  hidden/aria-hidden subtrees;
+ *                  redundant same-tag emphasis
+ *                  nesting; u/link confusion;
+ *                  cite element holding a raw URL;
+ *                  inline lang well-formedness,
+ *                  redundancy against the nearest
+ *                  ancestor lang, lang/xml:lang
+ *                  mismatch; bdo without a valid
+ *                  dir). A87 owns html lang and
+ *                  control naming, A100 tag
+ *                  balance, A122 output[for] and
+ *                  labelable naming, A124
+ *                  attribute applicability, A126
+ *                  aria, A140 link names; A142
+ *                  owns inline semantics, split so
+ *                  no defect is double-counted.
+ *                  House rules stricter than the
+ *                  HTML minimum are named in the
+ *                  tool header. Custom elements
+ *                  are counted, not judged; SVG/
+ *                  MathML foreign content is
+ *                  skipped. Findings carry page +
+ *                  rule + counts only; text and
+ *                  attribute values are never
+ *                  echoed. Measured ceee14e tree:
+ *                  21 pages, 3199 elements, 82
+ *                  em/strong, 20 b/i/u/s/small,
+ *                  13 code, 1 blockquote, 1 q, 8
+ *                  wbr, no time/abbr/address/data/
+ *                  meter/progress/output/dfn/
+ *                  mark/sub/sup/kbd/samp/var/cite
+ *                  at all, lang only on html;
+ *                  clean, zero known-legacy pins,
+ *                  zero site/ bytes changed, and
+ *                  no compiled file hand-edited.
  *   asset-weight   A92: shipped-asset weight + orphan audit.
  *                  Every file under site/ is inventoried (bytes,
  *                  referenced vs unreferenced, precached vs not;
@@ -1305,6 +1368,17 @@
  * screen-reader link-list announcement, voice-control
  * targeting, and physical-device behaviour (owner item
  * A8) are unproven.
+ * A142 text-semantics is static markup only: no DOM is
+ * built and no CSS cascade is resolved, so JS-created or
+ * JS-filled inline elements (a script-filled output reads
+ * empty), runtime hidden/aria-hidden toggling, class- or
+ * stylesheet-based hiding, shadow DOM, custom-element
+ * internals, whether an abbr expansion or datetime is
+ * correct beyond grammar and text agreement, language
+ * detection against the actual text (simplified BCP 47
+ * shape only, not the IANA registry), screen-reader
+ * announcement of time/abbr/meter/progress, and
+ * physical-device behaviour (owner item A8) are unproven.
  * A104 json-data checks shape, not truth: text content, link
  * liveness (never fetched), claim accuracy, and the seed's
  * deep nested payload below container types are unverified;
@@ -1360,6 +1434,8 @@ const svgSemanticsAudit =
 const landmarkNavAudit =
   require("./landmark-nav-audit.js");
 const linkTextAudit = require("./link-text-audit.js");
+const textSemanticsAudit =
+  require("./text-semantics-audit.js");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -3364,6 +3440,21 @@ function audit(rootDir) {
   for (const finding of linkText.findings)
     add("link-text", finding.path, finding.detail);
 
+  /* ---- text-semantics (A142) ----
+   * Inline text semantics over shipped HTML; datetime
+   * grammar/coherence, abbr expansion, address content
+   * model, cite URL shape, data/meter/progress/output
+   * value coherence, dfn duplication, inline emptiness,
+   * redundant emphasis nesting, u/link confusion, cite
+   * raw URL, inline lang shape/redundancy, and bdo dir
+   * fail closed. Measured clean on the ceee14e tree;
+   * zero known-legacy pins live in the audit tool. */
+  const textSemantics = textSemanticsAudit.auditTree(root);
+  for (const key of Object.keys(textSemantics.summary))
+    summary[key] = textSemantics.summary[key];
+  for (const finding of textSemantics.findings)
+    add("text-semantics", finding.path, finding.detail);
+
   findings.sort((a, b) =>
     a.check < b.check ? -1 : a.check > b.check ? 1
     : a.path < b.path ? -1 : a.path > b.path ? 1
@@ -3911,6 +4002,38 @@ function main(argv) {
       "; custom elements " + s.ltCustomElements +
       "; known-legacy pinned occurrences: " +
       s.ltKnownLegacy);
+    console.log("  text-semantics: " +
+      s.tsPages + " pages; elements " + s.tsElements +
+      "; time " + s.tsTimes +
+      " (datetime " + s.tsTimesWithDatetime + ")" +
+      "; ins/del " + s.tsInsDel +
+      "; abbr " + s.tsAbbrs +
+      " (title " + s.tsAbbrsWithTitle + ")" +
+      "; address " + s.tsAddresses +
+      "; blockquote " + s.tsBlockquotes +
+      "; q " + s.tsQuotes +
+      "; cite attrs " + s.tsCiteAttrs +
+      "; data " + s.tsDatas +
+      "; meter " + s.tsMeters +
+      "; progress " + s.tsProgresses +
+      "; output " + s.tsOutputs +
+      "; dfn " + s.tsDfns +
+      "; em/strong " + s.tsEmphasis +
+      "; b/i/u/s/small " + s.tsPresentational +
+      "; code/kbd/samp/var " + s.tsCodeLike +
+      "; mark/sub/sup " + s.tsMarkSubSup +
+      "; cite elements " + s.tsCiteElements +
+      "; wbr " + s.tsWbrs +
+      "; bdi/bdo " + s.tsBdiBdo +
+      "; inline lang " + s.tsInlineLang +
+      "; html lang " + s.tsHtmlLang +
+      "; hidden inline (emptiness-exempt) " +
+      s.tsHiddenInline +
+      "; foreign elements skipped " +
+      s.tsForeignElements +
+      "; custom elements " + s.tsCustomElements +
+      "; known-legacy pinned occurrences: " +
+      s.tsKnownLegacy);
     console.log("  assets: " + s.assetFiles + " files, " +
       s.assetTotalBytes + " bytes total (budget " +
       ASSET_TOTAL_BUDGET_BYTES + "); largest " +
