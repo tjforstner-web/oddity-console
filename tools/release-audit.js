@@ -1135,6 +1135,59 @@
  *                  clean, zero known-legacy pins,
  *                  zero site/ bytes changed, and
  *                  no compiled file hand-edited.
+ *   heading-sectioning
+ *                  A144: heading/sectioning
+ *                  semantics audit over every site
+ *                  HTML page, rules in
+ *                  tools/heading-sectioning-audit.js
+ *                  (exactly one visible outline h1,
+ *                  h1 first and not scoped inside
+ *                  sectioning content; empty,
+ *                  aria-hidden, duplicate-text, and
+ *                  generic headings; heading inside
+ *                  interactive content; block
+ *                  content inside a heading;
+ *                  aria-level contradicting the
+ *                  native level; heading/sectioning
+ *                  semantics stripped by role;
+ *                  role=heading empty, level-missing,
+ *                  or level above 6; untitled or
+ *                  empty section/article; nested
+ *                  or empty scoped header/footer;
+ *                  hgroup shape; sectioning name
+ *                  pointing at a non-heading or
+ *                  repeating its heading). A87 owns
+ *                  heading-skip, A126 aria grammar
+ *                  and references, A138 landmarks
+ *                  and nav/aside naming, A142 the
+ *                  address content model; A144 owns
+ *                  the outline/sectioning surface,
+ *                  split so no defect is
+ *                  double-counted. House rules are
+ *                  named in the tool header. Custom
+ *                  elements are counted, not judged;
+ *                  SVG/MathML foreign content is
+ *                  skipped. Findings carry page +
+ *                  rule + counts only; heading text
+ *                  and attribute values are never
+ *                  echoed. Measured a8dd84b tree:
+ *                  21 pages, 3199 elements, 213
+ *                  headings (208 visible, 5 hidden,
+ *                  0 aria-hidden, 0 in sectioning
+ *                  roots), 19 h1, 0 role=heading,
+ *                  56 section, 62 article, 1 aside,
+ *                  24 nav, 28 header, 21 footer, 0
+ *                  address/hgroup/search, 20 main,
+ *                  80 named sectioning elements;
+ *                  pinned exactly as known-legacy
+ *                  (marker-scoped): 2 heading-less
+ *                  shells, 3 hero-section-scoped
+ *                  h1, 3 section labels repeating
+ *                  their heading, 1 untitled
+ *                  gallery placeholder article, 1
+ *                  duplicated h2 text; zero site/
+ *                  bytes changed, and no compiled
+ *                  file hand-edited.
  *   asset-weight   A92: shipped-asset weight + orphan audit.
  *                  Every file under site/ is inventoried (bytes,
  *                  referenced vs unreferenced, precached vs not;
@@ -1379,6 +1432,17 @@
  * shape only, not the IANA registry), screen-reader
  * announcement of time/abbr/meter/progress, and
  * physical-device behaviour (owner item A8) are unproven.
+ * A144 heading-sectioning is static markup only: no DOM
+ * is built and no CSS cascade is resolved, so JS-created
+ * headings (the research shell reads heading-less),
+ * runtime hidden/aria-hidden toggling, class- or
+ * stylesheet-based hiding (visually-hidden heading
+ * classes read as visible), shadow DOM, custom-element
+ * internals, whether heading text truly describes its
+ * section beyond generic/duplicate checks, whether levels
+ * match the visual hierarchy, screen-reader heading-list
+ * announcement, and physical-device behaviour (owner item
+ * A8) are unproven.
  * A104 json-data checks shape, not truth: text content, link
  * liveness (never fetched), claim accuracy, and the seed's
  * deep nested payload below container types are unverified;
@@ -1436,6 +1500,8 @@ const landmarkNavAudit =
 const linkTextAudit = require("./link-text-audit.js");
 const textSemanticsAudit =
   require("./text-semantics-audit.js");
+const headingSectioningAudit =
+  require("./heading-sectioning-audit.js");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -3455,6 +3521,27 @@ function audit(rootDir) {
   for (const finding of textSemantics.findings)
     add("text-semantics", finding.path, finding.detail);
 
+  /* ---- heading-sectioning (A144) ----
+   * Heading outline and sectioning coherence over
+   * shipped HTML; exactly one h1, h1 first and at page
+   * level, empty/aria-hidden/duplicate/generic headings,
+   * heading inside interactive content, block content in
+   * a heading, aria-level mismatch, semantics-removing
+   * roles, role=heading coherence, untitled/empty
+   * section/article, header/footer nesting and scoped
+   * emptiness, hgroup shape, and sectioning-name
+   * coherence fail closed. A87 heading-skip, A126 aria,
+   * A138 landmarks, A142 address stay theirs. The 10
+   * pinned known-legacy occurrences live in the audit
+   * tool. */
+  const headingSectioning =
+    headingSectioningAudit.auditTree(root);
+  for (const key of Object.keys(headingSectioning.summary))
+    summary[key] = headingSectioning.summary[key];
+  for (const finding of headingSectioning.findings)
+    add("heading-sectioning", finding.path,
+      finding.detail);
+
   findings.sort((a, b) =>
     a.check < b.check ? -1 : a.check > b.check ? 1
     : a.path < b.path ? -1 : a.path > b.path ? 1
@@ -4034,6 +4121,31 @@ function main(argv) {
       "; custom elements " + s.tsCustomElements +
       "; known-legacy pinned occurrences: " +
       s.tsKnownLegacy);
+    console.log("  heading-sectioning: " +
+      s.hsecPages + " pages; elements " + s.hsecElements +
+      "; headings " + s.hsecHeadings +
+      " (visible " + s.hsecHeadingsVisible +
+      ", hidden " + s.hsecHeadingsHidden +
+      ", aria-hidden " + s.hsecHeadingsAriaHidden +
+      ", in sectioning roots " + s.hsecHeadingsInRoots +
+      "); h1 " + s.hsecH1s +
+      "; role=heading " + s.hsecRoleHeadings +
+      "; section " + s.hsecSections +
+      "; article " + s.hsecArticles +
+      "; aside " + s.hsecAsides +
+      "; nav " + s.hsecNavs +
+      "; header " + s.hsecHeaders +
+      "; footer " + s.hsecFooters +
+      "; address " + s.hsecAddresses +
+      "; hgroup " + s.hsecHgroups +
+      "; main " + s.hsecMains +
+      "; search " + s.hsecSearches +
+      "; sectioning named " + s.hsecSectioningNamed +
+      "; foreign elements skipped " +
+      s.hsecForeignElements +
+      "; custom elements " + s.hsecCustomElements +
+      "; known-legacy pinned occurrences: " +
+      s.hsecKnownLegacy);
     console.log("  assets: " + s.assetFiles + " files, " +
       s.assetTotalBytes + " bytes total (budget " +
       ASSET_TOTAL_BUDGET_BYTES + "); largest " +

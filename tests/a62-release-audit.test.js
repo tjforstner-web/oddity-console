@@ -63,6 +63,9 @@ function buildFixture() {
     fs.writeFileSync(full, content);
   };
   write("site/index.html", page(
+    /* A144: exactly one h1 per page, as the
+     * heading-sectioning gate requires. */
+    "<h1>Home</h1>" +
     "<link rel=\"stylesheet\" href=\"assets/console.css\">" +
     "<a href=\"intelligence/\">Intelligence</a>" +
     /* A140: the _blank name carries its new-tab
@@ -73,10 +76,11 @@ function buildFixture() {
     "<script src=\"assets/grader.js\"></script>" +
     "<script src=\"assets/console.js\"></script>"));
   write("site/intelligence/index.html", page(
+    "<h1>Intel</h1>" +
     "<link rel=\"stylesheet\" href=\"../assets/console.css\">" +
     "<a href=\"../\">Home</a>" +
     "<script src=\"../assets/intelligence.js\"></script>"));
-  write("site/404.html", page("<p>Not found.</p>"));
+  write("site/404.html", page("<h1>Not found.</h1>"));
   write("site/assets/console.css", "body { color: #111; }\n");
   /* A106: one valid media file; JS-referenced below so A92
    * marks it referenced (media inventory anti-vacuity). */
