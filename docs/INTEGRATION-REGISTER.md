@@ -99,6 +99,16 @@ The first proposed low-cost experiment asks whether existing ApexVoidX memory/ev
 
 Evidence motivating this watch includes Gartner's 2026 analysis of AI control, reliability, and agentic cost, and the OECD's December 2026 analysis of AI adoption, infrastructure concentration, security, and governance. These sources support investigating the problem areas; they do not establish ApexVoidX product-market fit.
 
+## Reconciliation of prior branches
+
+A file-path comparison was performed against both previously identified branches after normalizing the `site/` prefix:
+
+- `preview/ui-cleanup-2026-12-23`: all 122 files in the standalone preview snapshot are represented in the integration branch. Eight shared files differ. The integration versions retain the platform-first identity, source-link capture, stricter grader/source handling, stronger import safeguards, accessibility/touch improvements, and the expanded Intelligence workspace. The preview snapshot is not merged as a commit because it has no common ancestor with `main`.
+- `improve/competitive-engine-2026-12-26`: 200 normalized paths are shared; 11 shared files differ; the integration branch has eight additional paths. Four source-only benchmark files were intentionally not copied: `docs/avx-m45-baseline-and-evidence.md`, `scripts/real-record-benchmark.js`, `tests/real-record-benchmark.cases.json`, and `tests/real-record-benchmark.labels.sealed.json`. The benchmark harness/cases/labels are withheld from this integration so sealed evaluation material is not promoted into the release candidate and the frozen 3.8/5 benchmark remains protected.
+- `tjforstner-web/express-js-on-vercel`: the private repository's complete current tree contains only a generic Express/Vercel example (nine files, one branch); no ApexVoidX source or dependency was found in the inspected files. It remains separate rather than being folded into the static ApexVoidX product.
+
+This is a path/content inventory, not proof that every module has been browser-tested or that all independent prototypes should become runtime dependencies.
+
 ## Checks completed in this environment
 
 - Verified the new homepage contains platform-first and domain-independent positioning.
