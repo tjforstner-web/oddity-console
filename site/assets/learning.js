@@ -13,29 +13,71 @@
   var CAP = 12;        /* max adjustment per check key */
   var TOTAL_CAP = 15;  /* max total learned adjustment per verdict */
 
+  function preserveCorrupt(key, raw, reason) {
+    var archive = quarantineRaw(key, raw);
+    throw new Error(key + " is corrupt (" + reason + "); " +
+      (archive ? "original bytes preserved at " + archive : "quarantine copy failed") +
+      "; writes are blocked");
+  }
   function read(key, fallback) {
-    try {
-      var raw = localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : fallback;
-    } catch (error) { return fallback; }
+    var raw;
+    try { raw = localStorage.getItem(key); }
+    catch (error) { throw new Error(key + " could not be read; writes are blocked: " + error.message); }
+    if (raw === null || raw === undefined) return fallback;
+    try { return JSON.parse(raw); }
+    catch (error) { preserveCorrupt(key, String(raw), "unreadable JSON"); }
   }
   function write(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); return true; }
-    catch (error) { return false; }
+    try {
+      var serialized = JSON.stringify(value);
+      localStorage.setItem(key, serialized);
+      return localStorage.getItem(key) === serialized;
+    } catch (error) { return false; }
+  }
+  function writePairVerified(first, second) {
+    var keys = [VAULT_KEY, LEARN_KEY];
+    var snapshot = snapshotKeys(keys);
+    var firstRaw, secondRaw;
+    try {
+      firstRaw = JSON.stringify(first);
+      secondRaw = JSON.stringify(second);
+    } catch (error) { return false; }
+    if (!writeRawVerified(VAULT_KEY, firstRaw) ||
+        !writeRawVerified(LEARN_KEY, secondRaw)) {
+      restoreSnapshot(snapshot);
+      return false;
+    }
+    return true;
   }
   function vault() {
     var v = read(VAULT_KEY, []);
-    return Array.isArray(v) ? v : [];
+    if (!Array.isArray(v)) preserveCorrupt(VAULT_KEY,
+      localStorage.getItem(VAULT_KEY), "stored value is not an array");
+    var seen = new Set();
+    for (var i = 0; i < v.length; i++) {
+      if (!isPlainObject(v[i]) || typeof v[i].id !== "string" ||
+          !v[i].id || seen.has(v[i].id))
+        preserveCorrupt(VAULT_KEY, localStorage.getItem(VAULT_KEY),
+          "malformed entry or duplicate record ID");
+      seen.add(v[i].id);
+    }
+    return v;
   }
   function state() {
     var s = read(LEARN_KEY, null);
-    if (!s || typeof s !== "object" || Array.isArray(s)) {
-      s = { weights: {}, resolved: 0, brierSum: 0, events: 0 };
-    }
-    if (!s.weights || typeof s.weights !== "object" || Array.isArray(s.weights)) s.weights = {};
-    if (!Number.isInteger(s.resolved) || s.resolved < 0) s.resolved = 0;
-    if (!Number.isFinite(s.brierSum) || s.brierSum < 0) s.brierSum = 0;
-    if (!Number.isInteger(s.events) || s.events < 0) s.events = 0;
+    if (s === null) return { weights: {}, resolved: 0, brierSum: 0, events: 0 };
+    if (!isPlainObject(s) || (s.weights !== undefined &&
+        (!isPlainObject(s.weights) ||
+         Object.keys(s.weights).some(function (k) { return !Number.isFinite(s.weights[k]); }))) ||
+        (s.resolved !== undefined && (!Number.isInteger(s.resolved) || s.resolved < 0)) ||
+        (s.brierSum !== undefined && (!Number.isFinite(s.brierSum) || s.brierSum < 0)) ||
+        (s.events !== undefined && (!Number.isInteger(s.events) || s.events < 0)))
+      preserveCorrupt(LEARN_KEY, localStorage.getItem(LEARN_KEY),
+        "invalid learning-state shape or values");
+    if (s.weights === undefined) s.weights = {};
+    if (s.resolved === undefined) s.resolved = 0;
+    if (s.brierSum === undefined) s.brierSum = 0;
+    if (s.events === undefined) s.events = 0;
     return s;
   }
   function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
@@ -131,7 +173,7 @@
     entry.resolvedAt = new Date().toISOString();
     if (outcome === true || outcome === false) apply(entry, outcome, 1);
     s.events += 1;
-    if (!write(VAULT_KEY, entries) || !write(LEARN_KEY, s)) return null;
+    if (!writePairVerified(entries, s)) return null;
     /* Close the claim-learning loop only when this exact record has a
        prior ACI investigation. The scanner's fixed grade remains
        untouched; ACI receives the observed owner-marked outcome only.
@@ -1200,7 +1242,7 @@
         candidate = base + "." + n;
       }
       localStorage.setItem(candidate, raw);
-      return candidate;
+      return localStorage.getItem(candidate) === raw ? candidate : null;
     } catch (error) { return null; }
   }
   /* Atomic-ish multi-key save: snapshot every key first, write with
