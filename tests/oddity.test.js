@@ -273,6 +273,9 @@ test("learning: owner conflict review keeps existing and creates a separate unre
   assert.ok(sourceEvent);
   assert.equal(sourceEvent.from, true,
     "the incoming outcome is retained as history, not active truth");
+  const exportCheck = learning.exportVerified();
+  assert.equal(exportCheck.verified, true,
+    "owner-resolution histories must remain exportable and round-trip valid");
   const repeated = learning.resolveImportConflict(id, fingerprint, "create-alternate-draft");
   assert.equal(repeated.duplicate, true,
     "re-import/re-click cannot create duplicate alternate drafts");
