@@ -3,6 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 const resilience = require("../site/assets/resilience.js");
 const bridgeApi = require("../site/assets/experience-bridge.js");
+const kernelApi = require("../site/assets/learning-kernel.js");
 
 function memoryStorage() {
   const map = new Map();
@@ -40,6 +41,41 @@ function readLedger(storage) {
   assert.strictEqual(ledger.importState(JSON.parse(raw)).ok, true);
   return ledger;
 }
+
+
+test("experience bridge: native kernel commits first and retains experience while CLR is offline", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const kernel = kernelApi.createKernel({ storage, resilience });
+  const offline = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience: {}, learningKernel: kernel, requireKernel: true,
+    CustomEvent: CustomEventMock });
+  const captured = offline.capture({
+    id: "kernel-first-01", category: "development",
+    title: "Development operation captured",
+    detail: "Redacted development metadata only.",
+    component: "development-workflow", tags: ["development"],
+    outcome: "neutral"
+  });
+  assert.strictEqual(captured.ok, true);
+  assert.strictEqual(captured.status, "queued");
+  assert.strictEqual(kernel.status().events, 1,
+    "canonical APEXVOIDX record persists even while CLR is unavailable");
+  assert.strictEqual(offline.status().pending, 1);
+
+  const onlineKernel = kernelApi.createKernel({ storage, resilience });
+  const online = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, learningKernel: onlineKernel, requireKernel: true,
+    CustomEvent: CustomEventMock });
+  const drained = online.drain();
+  assert.strictEqual(drained.ok, true);
+  assert.strictEqual(drained.status, "committed");
+  assert.strictEqual(onlineKernel.status().events, 1,
+    "retry does not duplicate canonical experience");
+  const clr = readLedger(storage).exportState().state;
+  assert.strictEqual(clr.events.filter(e =>
+    e.evidenceRef === "experience-bridge:kernel-first-01").length, 1);
+});
 
 test("experience bridge: redacted Vault outcome persists in CLR and refreshes panel", () => {
   const storage = memoryStorage();
