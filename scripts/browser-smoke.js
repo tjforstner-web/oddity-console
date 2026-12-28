@@ -177,6 +177,20 @@ async function main() {
     await page.keyboard.press("Enter");
     await page.waitForFunction(() =>
       document.querySelector("#mobile-menu-toggle").getAttribute("aria-expanded") === "true");
+    const openMenuState = await page.evaluate(() => ({
+      navDisplay: getComputedStyle(document.querySelector("#primary-nav")).display,
+      navWidth: document.querySelector("#primary-nav").clientWidth,
+      navScrollWidth: document.querySelector("#primary-nav").scrollWidth,
+      navAriaHidden: document.querySelector("#primary-nav").getAttribute("aria-hidden")
+    }));
+    assert.notStrictEqual(openMenuState.navDisplay, "none");
+    assert.ok(openMenuState.navWidth >= openMenuState.navScrollWidth,
+      "expanded mobile menu fits within its own 375px viewport");
+    assert.strictEqual(openMenuState.navAriaHidden, "false");
+    await page.screenshot({
+      path: path.join(responsiveArtifactDir, "console-menu-open-375.png"),
+      animations: "disabled"
+    });
     await page.keyboard.press("Tab");
     assert.strictEqual(await page.evaluate(() => document.activeElement.textContent.trim()), "Scan");
     await page.keyboard.press("Enter");
