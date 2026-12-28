@@ -102,18 +102,23 @@ test("A48 SEO: sitemap/robots cover the four routes, nothing noindex listed", ()
   assert.ok(robots.includes(`Sitemap: ${BASE}/sitemap.xml`));
 });
 
-test("A71 deploy prep: current to 388c1b1, go/no-go, steps, rollback, scans", () => {
+test("A74 deploy prep: current to 45979a4, go/no-go, steps, rollback, scans", () => {
   const doc = read("docs/architecture/MORNING-DEPLOY-PREP-2026-12-27.md");
-  assert.match(doc, /updated A71 @ 388c1b1/);
-  assert.match(doc, /388c1b1c86ac4b4e0d950ed3cde75480fd14ce3b/);
+  assert.match(doc, /updated A74 @ 45979a4/);
+  assert.match(doc, /45979a4ee658df0ba75bd7caf678c19923140212/);
   assert.match(doc, /INTEGRATOR: replace this line with the exact successor/);
-  assert.match(doc, /932\/932/);
-  assert.match(doc, /932\/932 is the\s*\n?\s*expected count on the A71 successor/);
-  assert.match(doc, /195 commits ahead; 208 files changed,\s*\n?\s*\+46,072\/\u2212249/);
-  // Zero site delta since e423a40/4d6a0e5: A64..A71/B30/B31/B32 ship nothing.
+  assert.match(doc, /947\/947/);
+  assert.match(doc, /947\/947 is the\s*\n?\s*expected count on the A74 successor/);
+  assert.match(doc, /200 commits ahead; 211 files changed,\s*\n?\s*\+46,934\/\u2212249/);
+  // Zero site delta since e423a40/388c1b1: A64..A74/B30-B33 ship nothing.
   assert.match(doc, /[Zz]ero `site\/` delta since `e423a40`/);
-  assert.match(doc, /None of\s*\n?\s*A64\/B30\/A65\/A66\/A68\/A69\/B31\/B32\/A70\/A71 ships/);
-  // A70 B31 correction pointers now superseded by B32 buffers (flagged, not re-edited in A71 scope).
+  assert.match(doc, /None of\s*\n?\s*A64\/B30\/A65\/A66\/A68\/A69\/B31\/B32\/A70\/A71\/A72\/B33 ships/);
+  // A70 B31 correction pointers now superseded by B32 buffers (flagged, not re-edited in A74 scope).
+  // B33 seed-scoring decision pack: owner decision, fail-closed default.
+  assert.match(doc, /B33's decision pack/);
+  assert.match(doc, /recommend EXCLUDE from Brier N\/gates/);
+  assert.match(doc, /no decision recorded = exclusion by/);
+  assert.match(doc, /Mission003 same defect flagged separately/);
   assert.match(doc, /dated correction pointers/);
   assert.match(doc, /now superseded\s*\n?\s*by B32 arithmetic/);
   // A66: expiry cannot clear DS-08 queue 60.
@@ -135,8 +140,8 @@ test("A71 deploy prep: current to 388c1b1, go/no-go, steps, rollback, scans", ()
   assert.match(doc, /A59 live run BLOCKED/);
   assert.match(doc, /A61\s+no-browser verification only/);
   assert.match(doc, /NOT deployed/);
-  // Release audit actually run at 388c1b1, pinned with its inventory.
-  assert.match(doc, /Release audit \(A71 actually run at 388c1b1\)/);
+  // Release audit actually run at 45979a4, pinned with its inventory.
+  assert.match(doc, /Release audit \(A74 actually run at 45979a4\)/);
   assert.match(doc, /node tools\/release-audit\.js/);
   assert.match(doc, /PASS, 0 findings/);
   assert.match(doc, /55 precache entries, 21 HTML pages/);
@@ -162,14 +167,14 @@ test("A71 deploy prep: current to 388c1b1, go/no-go, steps, rollback, scans", ()
   assert.match(doc, /531dd56/);
   assert.match(doc, /git revert -m 1 <merge-commit>/);
   assert.match(doc, /git revert <mirror-commit>/);
-  // A71 scan results actually run, pinned so they cannot silently rot.
-  assert.match(doc, /Secret \/ draft \/ Barrow scan \(A71 actually run/);
-  assert.match(doc, /15 hits, all\s*\n?\s*accounted for/);
+  // A74 scan results actually run, pinned so they cannot silently rot.
+  assert.match(doc, /Secret \/ draft \/ Barrow scan \(A74 actually run/);
+  assert.match(doc, /14 hits, all\s*\n?\s*accounted for/);
   assert.match(doc, /sig-001\u2013003 only/);
   assert.match(doc, /zero-byte diff vs `main`/);
-  assert.match(doc, /Barrow: zero references in `site\/` \(grep exit 1, A71\)/);
+  assert.match(doc, /Barrow: zero references in `site\/` \(grep exit 1, A74\)/);
   assert.match(doc, /543152154773aa67029b1e901f29f9060bccc8deb4514c225a9a77b113defa30/);
-  assert.match(doc, /[Ff]rozen grader unchanged \(verified A71\)/);
+  assert.match(doc, /[Ff]rozen grader unchanged \(verified A74\)/);
   assert.match(doc, /66 eligible hash-bound locked predictions,\s*\n?\s*resolved N=0/);
   assert.match(doc, /[Cc]ohort 51\/60,\s*\n?\s*queue 60 \u2014 counts only/);
   assert.match(doc, /48-minimum met/);
@@ -184,11 +189,15 @@ test("A71 deploy prep: current to 388c1b1, go/no-go, steps, rollback, scans", ()
   assert.match(doc, /Still blocked \/ owner decisions/);
   assert.match(doc, /A59 browser download approval/);
   assert.match(doc, /B6 independent labellers/);
+  assert.match(doc, /B33 S1\/S3\/S4 seed-scoring decision/);
+  assert.match(doc, /A6 legacy React #418/);
+  assert.match(doc, /A7 external ledger anchoring/);
+  assert.match(doc, /A8 physical-device UAT/);
   assert.match(doc, /Pages vs Netlify/);
   // Stale snapshots must not reappear as current (e423a40/8e226f1 stay
   // as labelled history only, never as the deploy commit/current diff).
-  assert.doesNotMatch(doc, /updated A48|updated A58|updated A60|updated A63|updated A65|updated A68|updated A70|735\/735|831\/831|870\/870|888\/888|912\/912|924\/924|22 eligible locked|58 eligible hash-bound/);
-  assert.doesNotMatch(doc, /149 commits ahead; 175 files|156 commits ahead; 180 files|170 commits ahead; 189 files|177 commits ahead; 194 files|185 commits ahead; 203 files|190 commits ahead; 206 files/);
-  assert.doesNotMatch(doc, /`e423a40` plus the A60|`8e226f1` plus the A58|`5ca481c` plus the A63|`cffd27b` plus the A65|`aee8db7` plus the A68|`4d6a0e5` plus the A70/);
+  assert.doesNotMatch(doc, /updated A48|updated A58|updated A60|updated A63|updated A65|updated A68|updated A70|updated A71|735\/735|831\/831|870\/870|888\/888|912\/912|924\/924|932\/932|22 eligible locked|58 eligible hash-bound/);
+  assert.doesNotMatch(doc, /149 commits ahead; 175 files|156 commits ahead; 180 files|170 commits ahead; 189 files|177 commits ahead; 194 files|185 commits ahead; 203 files|190 commits ahead; 206 files|195 commits ahead; 208 files/);
+  assert.doesNotMatch(doc, /`e423a40` plus the A60|`8e226f1` plus the A58|`5ca481c` plus the A63|`cffd27b` plus the A65|`aee8db7` plus the A68|`4d6a0e5` plus the A70|`388c1b1` plus the A71/);
   assert.doesNotMatch(doc, /4\.5\/5 (achieved|reached|earned)/i);
 });
