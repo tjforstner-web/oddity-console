@@ -769,6 +769,26 @@ test("experience bridge: development event adapter rejects invalid test counts",
   assert.strictEqual(storage.getItem("apexvoidx-experience-bridge-v1"), null);
 });
 
+test("experience bridge: development references reject URLs and free text identifiers", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, aci: aciApi, requireKernel: true,
+    CustomEvent: CustomEventMock });
+  const base = { taskId: "safe-task", taskType: "bug-scan",
+    status: "success", component: "learning-kernel",
+    testsPassed: 2, testsFailed: 0 };
+  assert.strictEqual(bridge.handleDevelopmentTask({ detail: Object.assign({}, base, {
+    sourceRef: "https://private.example/path"
+  }) }).ok, false);
+  assert.strictEqual(bridge.handleDevelopmentTask({ detail: Object.assign({}, base, {
+    taskId: "paste private claim text"
+  }) }).ok, false);
+  assert.strictEqual(bridge.handleDevelopmentTask({ detail: Object.assign({}, base, {
+    component: "component with private text"
+  }) }).ok, false);
+  assert.strictEqual(storage.getItem("apexvoidx-learning-kernel-v2"), null);
+});
+
 test("experience bridge: development event adapter rejects unknown task types", () => {
   const storage = memoryStorage();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
