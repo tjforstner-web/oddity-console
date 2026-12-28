@@ -1,0 +1,49 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert");
+const fs = require("node:fs");
+const path = require("node:path");
+const root = path.join(__dirname, "..");
+
+function read(p) { return fs.readFileSync(path.join(root, p), "utf8"); }
+function scriptIndex(html, src) { return html.indexOf('src="' + src + '"'); }
+
+test("experience loop wiring: homepage loads resilience and bridge before Scanner", () => {
+  const html = read("site/index.html");
+  assert.ok(scriptIndex(html, "assets/resilience.js") >= 0);
+  assert.ok(scriptIndex(html, "assets/experience-bridge.js") >
+    scriptIndex(html, "assets/resilience.js"));
+  assert.ok(scriptIndex(html, "assets/console.js") >
+    scriptIndex(html, "assets/experience-bridge.js"));
+  const scanner = read("site/assets/console.js");
+  assert.match(scanner, /apexvoidx-scanner-operation-recorded/);
+  assert.match(scanner, /historySaved:\s*true/);
+});
+
+test("experience loop wiring: Intelligence loads verifier before bridge consumers", () => {
+  const html = read("site/intelligence/index.html");
+  assert.ok(scriptIndex(html, "../assets/resilience.js") >= 0);
+  assert.ok(scriptIndex(html, "../assets/experience-bridge.js") >
+    scriptIndex(html, "../assets/resilience.js"));
+  assert.ok(scriptIndex(html, "../assets/native-browsing.js") >
+    scriptIndex(html, "../assets/experience-bridge.js"));
+  assert.ok(scriptIndex(html, "../assets/intelligence.js") >
+    scriptIndex(html, "../assets/native-browsing.js"));
+  assert.ok(scriptIndex(html, "../assets/native-store-ui.js") >
+    scriptIndex(html, "../assets/intelligence.js"));
+});
+
+test("experience loop wiring: Scanner and Native Store event payloads omit claim bodies", () => {
+  const scanner = read("site/assets/console.js");
+  const scanEvent = scanner.slice(
+    scanner.indexOf('"apexvoidx-scanner-operation-recorded"'),
+    scanner.indexOf('"apexvoidx-scanner-operation-recorded"') + 400
+  );
+  assert.doesNotMatch(scanEvent, /query:|summary:|sourceUrl|claim:/);
+  const nativeStore = read("site/assets/native-store-ui.js");
+  const storeEvent = nativeStore.slice(
+    nativeStore.indexOf('"apexvoidx-native-store-recorded"'),
+    nativeStore.indexOf('"apexvoidx-native-store-recorded"') + 350
+  );
+  assert.doesNotMatch(storeEvent, /claim:|evidence:/);
+});
