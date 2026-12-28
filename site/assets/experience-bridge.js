@@ -8,6 +8,8 @@
   var KEY = "apexvoidx-clr-ledger-v1";
   var PIN = "apexvoidx-clr-pin-v1";
   var QUARANTINE = KEY + "-quarantine";
+  var PENDING = KEY + "-pending";
+  var PENDING_QUARANTINE = KEY + "-pending-quarantine";
 
   function isObject(v) { return v !== null && typeof v === "object" && !Array.isArray(v); }
   function boundedText(v, max) {
@@ -33,9 +35,58 @@
       } catch (e) { /* preserve original; never overwrite on failure */ }
     }
 
+    function validState(state, pin) {
+      if (!isObject(state) || !isObject(pin) ||
+          !Number.isInteger(pin.length) || pin.length < 0 ||
+          typeof pin.head !== "string" ||
+          typeof pin.lessonsDigest !== "string" ||
+          state.length !== pin.length || state.head !== pin.head ||
+          state.lessonsDigest !== pin.lessonsDigest) return false;
+      var verifier = resilience.createLedger();
+      var imported = verifier.importState(state);
+      return !!(imported && imported.ok === true &&
+        verifier.verify && verifier.verify().ok === true);
+    }
+
+    function recoverPending() {
+      var pendingRaw;
+      try { pendingRaw = storage.getItem(PENDING); }
+      catch (e) { return { ok: false, reason: "CLR pending-state read failed" }; }
+      if (!pendingRaw) return { ok: true, recovered: false };
+      var pending;
+      try { pending = JSON.parse(pendingRaw); }
+      catch (e) {
+        try {
+          if (!storage.getItem(PENDING_QUARANTINE))
+            storage.setItem(PENDING_QUARANTINE, pendingRaw);
+        } catch (ignored) {}
+        return { ok: false, reason: "pending CLR transaction unreadable; preserved" };
+      }
+      if (!pending || !validState(pending.state, pending.pin)) {
+        try {
+          if (!storage.getItem(PENDING_QUARANTINE))
+            storage.setItem(PENDING_QUARANTINE, pendingRaw);
+        } catch (ignored) {}
+        return { ok: false, reason: "pending CLR transaction invalid; preserved" };
+      }
+      /* Pending is written before either live key. If a previous write
+         stopped halfway, replaying this verified transaction is safe. */
+      try {
+        storage.setItem(KEY, JSON.stringify(pending.state));
+        storage.setItem(PIN, JSON.stringify(pending.pin));
+        storage.removeItem(PENDING);
+        return { ok: true, recovered: true };
+      } catch (e) {
+        return { ok: false, reason: "CLR transaction recovery deferred: " +
+          String(e && e.message || e).slice(0, 100) };
+      }
+    }
+
     function openLedger() {
       if (!storage || !resilience || typeof resilience.createLedger !== "function")
         return { ok: false, reason: "storage or CLR unavailable" };
+      var recovered = recoverPending();
+      if (!recovered.ok) return recovered;
       var ledger = resilience.createLedger();
       var raw;
       try { raw = storage.getItem(KEY); }
@@ -45,7 +96,7 @@
           var parsed = JSON.parse(raw);
           var pin = null;
           try { pin = JSON.parse(storage.getItem(PIN) || "null"); }
-          catch (e) { pin = null; }
+          catch (e) { return { ok: false, reason: "CLR integrity pin read failed" }; }
           if (pin && (!Number.isInteger(pin.length) ||
               typeof pin.head !== "string" ||
               typeof pin.lessonsDigest !== "string" ||
@@ -78,15 +129,19 @@
         if (!verification || verification.ok !== true)
           return { ok: false, reason: "CLR chain verification failed" };
         var exported = ledger.exportState().state;
+        var pin = { length: exported.length, head: exported.head,
+          lessonsDigest: exported.lessonsDigest };
+        var transaction = JSON.stringify({ state: exported, pin: pin });
+        /* The pending envelope is the commit record. It makes interrupted
+           two-key writes recoverable without weakening the integrity pin. */
+        storage.setItem(PENDING, transaction);
         storage.setItem(KEY, JSON.stringify(exported));
-        storage.setItem(PIN, JSON.stringify({
-          length: exported.length, head: exported.head,
-          lessonsDigest: exported.lessonsDigest
-        }));
+        storage.setItem(PIN, JSON.stringify(pin));
+        storage.removeItem(PENDING);
         return { ok: true, length: exported.length, head: exported.head };
       } catch (e) {
-        return { ok: false, reason: "CLR persistence failed: " +
-          String(e && e.message || e).slice(0, 120) };
+        return { ok: false, reason: "CLR persistence deferred; recoverable transaction retained: " +
+          String(e && e.message || e).slice(0, 100) };
       }
     }
 
@@ -190,7 +245,8 @@
     return { attach: attach, capture: capture,
       handleVaultOutcome: handleVaultOutcome,
       handleNativeBrowsing: handleNativeBrowsing,
-      keys: { ledger: KEY, pin: PIN, quarantine: QUARANTINE } };
+      keys: { ledger: KEY, pin: PIN, pending: PENDING,
+        quarantine: QUARANTINE, pendingQuarantine: PENDING_QUARANTINE } };
   }
 
   var api = { createBridge: createBridge };
