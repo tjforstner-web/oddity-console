@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const resilience = require("../site/assets/resilience.js");
+const hode = require("../site/assets/hode.js");
 const bridgeApi = require("../site/assets/experience-bridge.js");
 const kernelApi = require("../site/assets/learning-kernel.js");
 
@@ -582,7 +583,7 @@ test("experience bridge: development event adapter rejects invalid test counts",
     testsPassed: -1, testsFailed: 0
   } });
   assert.strictEqual(result.ok, false);
-  assert.strictEqual(storage.getItem("apexvoidx-learning-kernel-v1"), null);
+  assert.strictEqual(storage.getItem("apexvoidx-learning-kernel-v2"), null);
   assert.strictEqual(storage.getItem("apexvoidx-experience-bridge-v1"), null);
 });
 
