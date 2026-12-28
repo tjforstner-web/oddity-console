@@ -1361,6 +1361,7 @@
     LEARN_KEY + ".quarantine.",
     "apexvoidx.aci.v1.corrupt-backup",
     "apexvoidx.aci.v1.quarantine.",
+    "oddity-console-scanner-history-v1.corrupt-backup.",
     "apexvoidx.native-store.v1.corrupt",
     "apexvoidx.native-store.v1.quarantine.v1",
     "apexvoidx.native-store.v1.quarantine-lock.v1",
