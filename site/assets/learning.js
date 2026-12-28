@@ -136,14 +136,16 @@
   function state() {
     var s = read(LEARN_KEY, null);
     if (s === null) return { weights: {}, resolved: 0, brierSum: 0, events: 0 };
-    if (!isPlainObject(s) || (s.weights !== undefined &&
-        (!isPlainObject(s.weights) ||
-         Object.keys(s.weights).some(function (k) { return !Number.isFinite(s.weights[k]); }))) ||
+    if (!isPlainObject(s) ||
+        (s.schemaVersion !== undefined && s.schemaVersion !== 1) ||
+        (s.weights !== undefined &&
+         (!isPlainObject(s.weights) ||
+          Object.keys(s.weights).some(function (k) { return !Number.isFinite(s.weights[k]); }))) ||
         (s.resolved !== undefined && (!Number.isInteger(s.resolved) || s.resolved < 0)) ||
         (s.brierSum !== undefined && (!Number.isFinite(s.brierSum) || s.brierSum < 0)) ||
         (s.events !== undefined && (!Number.isInteger(s.events) || s.events < 0)))
       preserveCorrupt(LEARN_KEY, localStorage.getItem(LEARN_KEY),
-        "invalid learning-state shape or values");
+        "invalid or unsupported learning-state schema/shape/values");
     if (s.weights === undefined) s.weights = {};
     if (s.resolved === undefined) s.resolved = 0;
     if (s.brierSum === undefined) s.brierSum = 0;
@@ -1220,6 +1222,8 @@
       return { reason: reason, structural: !!structural };
     }
     if (!isPlainObject(entry)) return fail("record is not an object");
+    if (entry.schemaVersion !== undefined && entry.schemaVersion !== 1)
+      return fail("record uses an unsupported schema version");
     if (typeof entry.id !== "string" || !entry.id || entry.id.length > 128 ||
         ["__proto__", "constructor", "prototype"].indexOf(entry.id) !== -1) {
       return fail("record id malformed");
