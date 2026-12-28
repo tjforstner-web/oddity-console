@@ -1343,9 +1343,13 @@
       var backup = sup.verifiedBackup(ledger);
       var st = ledger.status();
       var queueStatus = experienceBridge.status();
-      var queueText = queueStatus.queueValid
-        ? queueStatus.pending + "/" + queueStatus.maxPending + " pending experience events"
-        : "experience queue unavailable or quarantined";
+      var queueText = !queueStatus.queueValid
+        ? "experience queue quarantined or unavailable"
+        : (queueStatus.full
+          ? "experience queue FULL (" + queueStatus.pending + "/" +
+            queueStatus.maxPending + "); new events may be rejected"
+          : queueStatus.pending + "/" + queueStatus.maxPending +
+            " pending experience events");
       el.textContent = "";
       el.appendChild(textElement("p", "signal-observation",
         "Learning ledger " + (restored ? "restored" : "started") +
