@@ -1489,6 +1489,177 @@
     });
   }
 
+  /* Owner-reviewed operational lesson lifecycle. Candidates are grounded
+     in ALK failure IDs; caller-supplied evaluation data remains labelled. */
+  function bindOperationalLessonGovernance() {
+    var proposalForm = document.getElementById("clr-lesson-proposal-form");
+    var validationForm = document.getElementById("clr-lesson-validation-form");
+    var approvalForm = document.getElementById("clr-lesson-approval-form");
+    var sourceSelect = document.getElementById("clr-lesson-source-events");
+    var validationSelect = document.getElementById("clr-lesson-validation-id");
+    var approvalSelect = document.getElementById("clr-lesson-approval-id");
+    var applicationList = document.getElementById("development-validated-lesson-list");
+    var status = document.getElementById("clr-lesson-governance-status");
+    if (!proposalForm || !validationForm || !approvalForm ||
+        !sourceSelect || !validationSelect || !approvalSelect || !status)
+      return;
+
+    function option(select, value, label) {
+      var item = document.createElement("option");
+      item.value = value;
+      item.textContent = label;
+      select.appendChild(item);
+    }
+    function refresh() {
+      if (!experienceBridge ||
+          typeof experienceBridge.lessonInventory !== "function") {
+        status.textContent = "Lesson governance unavailable: shared experience bridge is not loaded.";
+        return;
+      }
+      var inventory = experienceBridge.lessonInventory();
+      if (!inventory || inventory.ok !== true) {
+        status.textContent = "Lesson inventory unavailable: " +
+          String(inventory && inventory.reason || "unknown local storage error").slice(0, 180);
+        return;
+      }
+      [sourceSelect, validationSelect, approvalSelect].forEach(function (select) {
+        select.textContent = "";
+      });
+      option(sourceSelect, "", "Select a recorded failure observation");
+      option(validationSelect, "", "Select a proposed lesson");
+      option(approvalSelect, "", "Select a validated lesson");
+      if (applicationList) applicationList.textContent = "";
+
+      (inventory.sourceEvents || []).forEach(function (event) {
+        var when = event.at ? new Date(event.at).toLocaleString() : "date unknown";
+        var label = when + " · " + event.component + " · " +
+          event.outcome + " · " + event.title;
+        var item = document.createElement("option");
+        item.value = event.id;
+        item.textContent = label;
+        item.dataset.component = event.component;
+        sourceSelect.appendChild(item);
+      });
+      (inventory.lessons || []).forEach(function (lesson) {
+        var label = lesson.title + " [" + lesson.stage + "]";
+        if (lesson.stage === "proposed" || lesson.stage === "recorded")
+          option(validationSelect, lesson.id, label);
+        if (lesson.stage === "validated")
+          option(approvalSelect, lesson.id, label);
+        if (applicationList &&
+            (lesson.stage === "validated" || lesson.stage === "approved")) {
+          var item = document.createElement("option");
+          item.value = lesson.id;
+          item.label = String(lesson.title || lesson.id) +
+            " (" + lesson.stage + ")";
+          applicationList.appendChild(item);
+        }
+      });
+      status.textContent = (inventory.sourceEvents || []).length +
+        " retained failure/near-failure observations available; " +
+        (inventory.lessons || []).length +
+        " local CLR lesson(s). Specialist CLR records remain authoritative.";
+    }
+
+    proposalForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var selected = Array.prototype.slice.call(sourceSelect.selectedOptions || [])
+        .filter(function (item) { return !!item.value; });
+      var components = Array.from(new Set(selected.map(function (item) {
+        return item.dataset.component || "";
+      })));
+      if (selected.length < 1 || selected.length > 3 ||
+          components.length !== 1 || !components[0]) {
+        status.textContent = "Choose 1–3 failure observations from the same component.";
+        return;
+      }
+      var tagsInput = document.getElementById("clr-lesson-proposal-tags");
+      var tags = tagsInput ? tagsInput.value.split(",").map(function (tag) {
+        return tag.trim();
+      }).filter(Boolean) : [];
+      var payload = {
+        id: document.getElementById("clr-lesson-proposal-id").value.trim(),
+        title: document.getElementById("clr-lesson-proposal-title").value.trim(),
+        component: components[0],
+        rootCause: document.getElementById("clr-lesson-proposal-root").value.trim(),
+        correction: document.getElementById("clr-lesson-proposal-correction").value.trim(),
+        prevention: document.getElementById("clr-lesson-proposal-prevention").value.trim(),
+        tags: tags,
+        sourceEventIds: selected.map(function (item) { return item.value; })
+      };
+      try {
+        var result = experienceBridge.proposeOperationalLesson(payload);
+        if (!result || result.ok !== true)
+          throw new Error(result && result.reason || "CLR refused proposal");
+        status.textContent = "Candidate " + payload.id +
+          " saved in CLR as PROPOSED" +
+          (result.indexCommitted
+            ? " and indexed in APEXVOIDX memory."
+            : "; its ALK reference is " + (result.indexStatus || "queued") + ".");
+        proposalForm.reset();
+        refresh();
+      } catch (error) {
+        status.textContent = "Lesson proposal not saved: " +
+          String(error && error.message || error).slice(0, 200);
+      }
+    });
+
+    validationForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var id = validationSelect.value;
+      var payloadText = document.getElementById("clr-lesson-validation-cases").value;
+      try {
+        var evidence = JSON.parse(payloadText);
+        var result = experienceBridge.validateOperationalLesson({
+          id: id, evidence: evidence
+        });
+        if (result && result.persisted && result.validation) {
+          var v = result.validation;
+          status.textContent = "Validation attempt " + v.attempts +
+            (v.validated ? " PASSED the current CLR internal gate: " :
+              " FAILED the current CLR internal gate: ") +
+            v.treatmentWins + "/" + v.treatmentN + " treatment vs " +
+            v.controlWins + "/" + v.controlN + " control (" +
+            (v.improvement * 100).toFixed(1) + " percentage-point difference). " +
+            (v.validated
+              ? "Lesson is internally validated; owner approval remains a separate step."
+              : "Failure was retained. Lesson remains proposed; use fresh case IDs for a new attempt.");
+          validationForm.reset();
+          refresh();
+        } else {
+          status.textContent = "Validation was not recorded: " +
+            String(result && result.reason || "invalid raw case evidence").slice(0, 220);
+        }
+      } catch (error) {
+        status.textContent = "Validation input refused: " +
+          String(error && error.message || error).slice(0, 220) +
+          ". Use JSON with treatment/control arrays and raw boolean outcomes.";
+      }
+    });
+
+    approvalForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var confirmation = document.getElementById("clr-lesson-owner-confirmation");
+      var result = experienceBridge.approveOperationalLesson({
+        id: approvalSelect.value,
+        ownerConfirmed: !!(confirmation && confirmation.checked)
+      });
+      if (!result || result.ok !== true) {
+        status.textContent = "Owner approval not recorded: " +
+          String(result && result.reason || "approval refused").slice(0, 200);
+        return;
+      }
+      status.textContent = "Lesson " + result.lesson.id +
+        " is now OWNER-APPROVED for operational guidance. This does not authorize production changes, deployment, or publication.";
+      approvalForm.reset();
+      refresh();
+    });
+
+    if (window.addEventListener)
+      window.addEventListener("apexvoidx-clr-updated", refresh);
+    refresh();
+  }
+
   /* APEXVOIDX-owned operational index backup. This is intentionally
      separate from Vault, ACI, Native Browsing and specialist evidence
      exports; it does not pretend to back up their source records. */
@@ -1582,6 +1753,7 @@
    ["runtime controls", bindRuntimeControls],
    ["learning kernel transfer", bindLearningKernelTransfer],
    ["development event capture", bindDevelopmentTaskCapture],
+   ["operational lesson governance", bindOperationalLessonGovernance],
    ["resilience panel", renderResilience],
    ["vault render", renderVault]].forEach(function (step) {
     safeStep(step[0], step[1]);
