@@ -16,6 +16,8 @@ test("experience loop wiring: homepage loads resilience and bridge before Scanne
   assert.ok(scriptIndex(html, "assets/resilience.js") >= 0);
   assert.ok(scriptIndex(html, "assets/learning-kernel.js") >
     scriptIndex(html, "assets/resilience.js"));
+  assert.ok(scriptIndex(html, "assets/learning-governance.js") >
+    scriptIndex(html, "assets/learning-kernel.js"));
   assert.ok(scriptIndex(html, "assets/experience-bridge.js") >
     scriptIndex(html, "assets/learning-kernel.js"));
   assert.ok(scriptIndex(html, "assets/console.js") >
@@ -45,6 +47,8 @@ test("experience loop wiring: Intelligence loads verifier before bridge consumer
   assert.ok(scriptIndex(html, "../assets/resilience.js") >= 0);
   assert.ok(scriptIndex(html, "../assets/learning-kernel.js") >
     scriptIndex(html, "../assets/resilience.js"));
+  assert.ok(scriptIndex(html, "../assets/learning-governance.js") >
+    scriptIndex(html, "../assets/learning-kernel.js"));
   assert.ok(scriptIndex(html, "../assets/experience-bridge.js") >
     scriptIndex(html, "../assets/learning-kernel.js"));
   assert.ok(scriptIndex(html, "../assets/native-browsing.js") >
@@ -201,6 +205,7 @@ test("experience loop wiring: owner-reviewed lesson lifecycle is grounded in ALK
   const html = read("site/intelligence/index.html");
   const intelligence = read("site/assets/intelligence.js");
   const bridge = read("site/assets/experience-bridge.js");
+  const governance = read("site/assets/learning-governance.js");
   assert.match(html, /id="clr-lesson-proposal-form"/);
   assert.match(html, /id="clr-lesson-source-events"/);
   assert.match(html, /id="clr-lesson-validation-form"/);
@@ -214,11 +219,13 @@ test("experience loop wiring: owner-reviewed lesson lifecycle is grounded in ALK
   assert.match(intelligence, /experienceBridge\.validateOperationalLesson/);
   assert.match(intelligence, /experienceBridge\.approveOperationalLesson/);
   assert.match(bridge, /function lessonInventory\(\)/);
-  assert.match(bridge, /function proposeOperationalLesson\(input\)/);
-  assert.match(bridge, /function validateOperationalLesson\(input\)/);
-  assert.match(bridge, /function approveOperationalLesson\(input\)/);
-  assert.match(bridge, /every source ID must resolve to a retained ALK failure\/near-failure observation/);
-  assert.match(bridge, /caseProvenance/);
-  assert.match(bridge, /ownerConfirmed !== true/);
-  assert.match(bridge, /does not establish independent case provenance or real-world transfer/);
+  assert.match(bridge, /learningGovernance\.propose/);
+  assert.match(bridge, /learningGovernance\.validate/);
+  assert.match(bridge, /learningGovernance\.approve/);
+  assert.match(bridge, /ownerConfirmed: wantsApplication/);
+  assert.match(governance, /function createGovernance/);
+  assert.match(governance, /every source ID must resolve to a retained ALK failure\/near-failure observation/);
+  assert.match(governance, /caseProvenance: "caller-supplied cases"/);
+  assert.match(governance, /ownerConfirmed !== true/);
+  assert.match(governance, /does not exist/);
 });
