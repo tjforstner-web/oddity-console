@@ -86,7 +86,7 @@
       a.href = URL.createObjectURL(blob);
       a.download = packageData.fileName;
       document.body.appendChild(a); a.click(); a.remove();
-      URL.revokeObjectURL(a.href);
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
       adapter.noteRecoveryExportStarted(packageData.id);
       recoveryExportId = packageData.id;
       recoveryConfirmationId = null;
