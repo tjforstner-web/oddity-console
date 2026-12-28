@@ -34,3 +34,40 @@ test("AVX-EXEC-01 offline-native: store restart retrieve provenance investigatio
   assert.throws(() => restarted.importJson(JSON.stringify([tampered])), /tampered/);
   assert.strictEqual(restarted.importJson(restarted.exportJson([final])).length, 1);
 });
+
+test("damaged native-store records are quarantined and cannot be erased by a later save", () => {
+  const backing = {};
+  const storage = {
+    getItem: k => Object.prototype.hasOwnProperty.call(backing, k) ? backing[k] : null,
+    setItem: (k, v) => { backing[k] = String(v); }
+  };
+  const adapter = ns.storageAdapter(storage);
+  const first = ns.createRecord({
+    title: "First preservation check",
+    claim: "First independent record remains present"
+  }, { now: "2026-12-27T10:00:00Z" });
+  const second = ns.createRecord({
+    title: "Second preservation check",
+    claim: "Second independent record remains present"
+  }, { now: "2026-12-27T10:01:00Z" });
+
+  adapter.save([first, second]);
+  const stored = JSON.parse(backing[ns.KEY]);
+  stored[1].claim = "Altered record should not be silently discarded";
+  backing[ns.KEY] = JSON.stringify(stored);
+  const damagedBytes = backing[ns.KEY];
+
+  assert.throws(() => adapter.load(), /quarantin|corrupt|integrity/i,
+    "load must report corruption instead of returning a filtered subset");
+  assert.strictEqual(backing[ns.KEY], damagedBytes,
+    "the authoritative damaged bytes must remain untouched");
+  assert.ok(backing[ns.QUARANTINE_KEY],
+    "the original damaged bytes must also be retained in quarantine");
+  assert.strictEqual(JSON.parse(backing[ns.QUARANTINE_KEY]).raw, damagedBytes,
+    "quarantine must preserve the exact original bytes");
+
+  assert.throws(() => adapter.save([first]), /quarantin|corrupt|integrity/i,
+    "a subsequent save must be blocked until recovery");
+  assert.strictEqual(backing[ns.KEY], damagedBytes,
+    "a save must not erase the damaged record");
+});
