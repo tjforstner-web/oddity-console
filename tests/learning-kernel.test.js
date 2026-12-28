@@ -177,6 +177,9 @@ test("Learning Kernel: provider gateway requires both AI-call and memory-read pe
   permissions = runtime.grant(permissions, {
     kind: "memoryRead", store: "learning-kernel"
   }).state;
+  assert.strictEqual(access.read({ component: "oddity-scanner" }).ok, false,
+    "remote provider memory reads also require explicit data egress");
+  permissions = runtime.grant(permissions, { kind: "dataEgress" }).state;
   const result = access.read({ component: "oddity-scanner",
     tags: ["failure"], text: "scanner fault" });
   assert.strictEqual(result.ok, true);
@@ -197,6 +200,27 @@ test("Learning Kernel: provider gateway requires both AI-call and memory-read pe
     e.id === "evt-001" && e.hash));
 });
 
+test("Learning Kernel: explicitly declared local providers need no network egress", () => {
+  const kernel = kernelApi.createKernel({ storage: memoryStorage(), hode });
+  assert.strictEqual(kernel.capture(event()).ok, true);
+  let permissions = runtime.defaultPermissions();
+  permissions = runtime.setMode(permissions, "assisted").state;
+  permissions = runtime.grant(permissions, {
+    kind: "provider", provider: "local-model"
+  }).state;
+  permissions = runtime.grant(permissions, {
+    kind: "memoryRead", store: "learning-kernel"
+  }).state;
+  const localAccess = kernel.createProviderAccess({
+    runtime, provider: "local-model", local: true,
+    getPermissions: () => permissions
+  });
+  const result = localAccess.read({ component: "oddity-scanner" });
+  assert.strictEqual(result.ok, true);
+  assert.strictEqual(result.localProvider, true);
+  assert.strictEqual(permissions.dataEgress, false);
+});
+
 test("Learning Kernel: per-agent memory access is isolated and provider identity is checked", () => {
   const kernel = kernelApi.createKernel({ storage: memoryStorage(), hode });
   assert.strictEqual(kernel.capture(event()).ok, true);
@@ -205,9 +229,11 @@ test("Learning Kernel: per-agent memory access is isolated and provider identity
   permissions = runtime.grant(permissions, {
     kind: "provider", provider: "model-a"
   }).state;
+  permissions = runtime.grant(permissions, { kind: "dataEgress" }).state;
   permissions = runtime.grant(permissions, {
     kind: "agent", agent: "agent-1", provider: "model-a",
-    permissions: { aiCall: true, memoryRead: ["learning-kernel"] }
+    permissions: { aiCall: true, egress: true,
+      memoryRead: ["learning-kernel"] }
   }).state;
   const agentAccess = kernel.createProviderAccess({
     runtime, provider: "model-a", agent: "agent-1",
