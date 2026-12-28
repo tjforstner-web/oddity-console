@@ -135,6 +135,36 @@
     if (outcome === true || outcome === false) apply(entry, outcome, 1);
     s.events += 1;
     if (!write(VAULT_KEY, entries) || !write(LEARN_KEY, s)) return null;
+    /* Close the claim-learning loop only when this exact record has a
+       prior ACI investigation. The scanner's fixed grade remains
+       untouched; ACI receives the observed owner-marked outcome only.
+       Re-marking replaces the prior outcome; clearing it retracts it. */
+    try {
+      var aciApi = typeof window !== "undefined" ? window.ApexACI
+        : (typeof globalThis !== "undefined" ? globalThis.ApexACI : null);
+      if (aciApi && typeof aciApi.createStore === "function") {
+        var aciStore = aciApi.createStore(localStorage);
+        aciStore.load();
+        var hasInvestigation = aciStore.state.events.some(function (ev) {
+          return ev.kind === "investigation" && ev.id === entry.id;
+        });
+        if (hasInvestigation) {
+          if (outcome === null) aciStore.retractOutcome(entry.id);
+          else {
+            var aciOutcome = aciStore.captureOutcome({
+              id: entry.id, outcome: outcome,
+              score: Number.isInteger(entry.originalScore) ? entry.originalScore : entry.score
+            });
+            if (aciOutcome && aciOutcome.persisted === false &&
+                typeof console !== "undefined" && console.warn)
+              console.warn("ACI outcome was not persisted for " + entry.id);
+          }
+        }
+      }
+    } catch (aciError) {
+      if (typeof console !== "undefined" && console.warn)
+        console.warn("ACI outcome sync failed; vault outcome remains saved.", aciError);
+    }
     return entry;
   }
 
