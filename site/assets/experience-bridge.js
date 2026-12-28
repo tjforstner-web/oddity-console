@@ -121,7 +121,8 @@
         }
       }
       ledger.seedHistorical();
-      return { ok: true, ledger: ledger };
+      return { ok: true, ledger: ledger, restored: !!raw,
+        recovered: recovered.recovered === true };
     }
 
     function persist(ledger) {
@@ -161,6 +162,33 @@
           target.dispatchEvent(new EventCtor("apexvoidx-clr-updated"));
       } catch (e) {}
       return { ok: true, operation: operation, saved: saved };
+    }
+
+    function initializeSession() {
+      var opened = openLedger();
+      if (!opened.ok) return opened;
+      var today = new Date().toISOString().slice(0, 10);
+      var alreadyToday = opened.ledger._events().some(function (ev) {
+        return ev.title === "Intelligence page session" &&
+          String(ev.at).slice(0, 10) === today;
+      });
+      if (!alreadyToday) {
+        var result = opened.ledger.capture({
+          category: "operation",
+          title: "Intelligence page session",
+          detail: "Session captured by the shared experience ledger; " +
+            "historical lessons retrieved and chain verified.",
+          component: "intelligence-page",
+          tags: ["session"],
+          outcome: "neutral"
+        });
+        if (!result || result.ok === false)
+          return { ok: false, reason: "CLR refused session event" };
+        var saved = persist(opened.ledger);
+        if (!saved.ok) return saved;
+      }
+      return { ok: true, ledger: opened.ledger,
+        restored: opened.restored, recovered: opened.recovered };
     }
 
     function capture(event) {
@@ -315,7 +343,8 @@
       return { attached: true };
     }
 
-    return { attach: attach, beginOperation: beginOperation, capture: capture,
+    return { attach: attach, beginOperation: beginOperation,
+      initializeSession: initializeSession, capture: capture,
       handleNativeStoreRecord: handleNativeStoreRecord,
       handleScannerOperation: handleScannerOperation,
       handleVaultOutcome: handleVaultOutcome,
