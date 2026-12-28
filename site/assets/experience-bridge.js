@@ -485,13 +485,7 @@
     }
 
     function initializeSession() {
-      var opened = openLedger();
-      if (!opened.ok) return opened;
       var today = new Date().toISOString().slice(0, 10);
-      var priorSession = opened.ledger._events().filter(function (ev) {
-        return ev.title === "Intelligence page session" &&
-          String(ev.at).slice(0, 10) === today;
-      })[0] || null;
       var sessionEvent = {
         id: "intelligence-session:" + today,
         category: "operation",
@@ -502,33 +496,48 @@
         tags: ["session"],
         outcome: "neutral"
       };
-      if (priorSession) {
-        /* Back-index an existing same-day CLR session without writing a
-           duplicate CLR event. The original event timestamp is retained. */
-        if (learningKernel && typeof learningKernel.capture === "function") {
-          var indexed = learningKernel.capture(Object.assign({}, sessionEvent,
-            { at: priorSession.at }));
-          if (!indexed || indexed.ok !== true)
-            return { ok: false, reason: indexed && indexed.reason ||
-              "APEXVOIDX session index refused" };
-        } else if (requireKernel) {
-          return { ok: false, reason: "APEXVOIDX Learning Kernel unavailable" };
-        }
-      } else {
-        var recorded = capture(sessionEvent);
-        if (!recorded || recorded.ok !== true)
-          return { ok: false, reason: recorded && recorded.reason ||
-            "APEXVOIDX session event could not be queued" };
-      }
-      if (requireKernel && (!learningKernel ||
-          typeof learningKernel.status !== "function" ||
-          learningKernel.status().available !== true))
+
+      /* The canonical APEXVOIDX store is first. A broken CLR projection
+         must never prevent native experience from being retained. */
+      if (learningKernel && typeof learningKernel.capture === "function") {
+        var canonical = learningKernel.capture(sessionEvent);
+        if (!canonical || canonical.ok !== true)
+          return { ok: false, reason: canonical && canonical.reason ||
+            "APEXVOIDX session index refused" };
+      } else if (requireKernel) {
         return { ok: false, reason: "APEXVOIDX Learning Kernel unavailable" };
+      }
+      var kernelStatus = learningKernel && learningKernel.status
+        ? learningKernel.status() : { available: false };
+      if (requireKernel && kernelStatus.available !== true)
+        return { ok: false, reason: kernelStatus.error ||
+          "APEXVOIDX Learning Kernel unavailable" };
+
+      /* CLR is a specialist operational projection. If it is available,
+         reuse a same-day entry or queue this session once. If it is not,
+         preserve the canonical APEXVOIDX event and report CLR separately. */
+      var opened = openLedger();
+      if (!opened.ok) return { ok: false,
+        reason: opened.reason || "CLR unavailable",
+        learningKernel: kernelStatus, canonicalCommitted: !!(canonical && canonical.ok) };
+      var priorSession = opened.ledger._events().some(function (ev) {
+        return ev.title === "Intelligence page session" &&
+          String(ev.at).slice(0, 10) === today;
+      });
+      if (!priorSession) {
+        var queued = enqueue(sessionEvent);
+        if (!queued || queued.ok !== true)
+          return { ok: false, reason: queued && queued.reason ||
+            "Intelligence session could not be queued",
+            learningKernel: kernelStatus };
+      }
       var drained = drainQueue(false);
       var latest = openLedger();
-      if (!latest.ok) return latest;
+      if (!latest.ok) return { ok: false,
+        reason: latest.reason || "CLR unavailable after session capture",
+        learningKernel: kernelStatus };
       return { ok: true, ledger: latest.ledger,
-        restored: opened.restored, recovered: opened.recovered,
+        restored: latest.restored, recovered: latest.recovered,
         pendingEvents: drained.remaining || 0,
         learningKernel: learningKernel && learningKernel.status
           ? learningKernel.status() : { available: false } };
