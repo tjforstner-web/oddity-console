@@ -278,6 +278,35 @@
       },
       inspectRecoveryPackage: inspectRecoveryPackage,
       prepareRecoveryRecords: prepareRecoveryRecords,
+      recoveryRequired: function () {
+        return recoveryNeeded(captureRecoveryState());
+      },
+      startEmpty: function (opts) {
+        opts = opts || {};
+        var exportId = opts.exportConfirmationId;
+        var confirmedFingerprint = exportId && confirmedRecoveryExports[exportId];
+        if (!confirmedFingerprint)
+          throw fail("start empty blocked: first download and explicitly confirm the recovery export");
+        if (opts.ownerConfirmedEmpty !== true)
+          throw fail("start empty blocked: explicit owner confirmation is required");
+        var state = captureRecoveryState();
+        if (recoveryStateFingerprint(state) !== confirmedFingerprint)
+          throw fail("start empty blocked: stored data changed after export confirmation; export and confirm a fresh copy");
+        if (!recoveryNeeded(state))
+          throw fail("start empty is available only while the Native Store is damaged or quarantined");
+        if (state.lockRaw && typeof storage.removeItem !== "function")
+          throw fail("start empty blocked: storage adapter cannot clear the quarantine lock");
+        try {
+          storage.setItem(KEY, "[]");
+          if (storage.getItem(KEY) !== "[]")
+            throw new Error("empty store could not be verified after writing");
+          if (state.lockRaw) storage.removeItem(LOCK_KEY);
+        } catch (e) {
+          throw fail("start empty failed; keep the confirmed external recovery package and quarantine archive", e);
+        }
+        delete confirmedRecoveryExports[exportId];
+        return { records: [], count: 0, startedEmpty: true };
+      },
       exportRecoveryPackage: function () {
         var state = captureRecoveryState();
         var id = "native-recovery-" + hash(recoveryStateFingerprint(state)) +
