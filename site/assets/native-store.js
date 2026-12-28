@@ -184,7 +184,8 @@
       importJson: function (json) {
         var parsed = JSON.parse(json);
         var records = Array.isArray(parsed) ? parsed : parsed.records;
-        validateRecords(records, "import");
+        try { validateRecords(records, "import"); }
+        catch (e) { throw fail("import refused: invalid or tampered native records: " + e.message, e); }
         return records;
       }
     };
