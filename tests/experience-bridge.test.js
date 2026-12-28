@@ -3,6 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 const resilience = require("../site/assets/resilience.js");
 const hode = require("../site/assets/hode.js");
+const aciApi = require("../site/assets/aci.js");
 const bridgeApi = require("../site/assets/experience-bridge.js");
 const kernelApi = require("../site/assets/learning-kernel.js");
 
@@ -104,12 +105,26 @@ test("experience bridge: explicit malformed IDs, tags and outcomes are refused",
 
 test("experience bridge: persisted ACI investigation is indexed by reference only", () => {
   const storage = memoryStorage();
+  const aciStore = aciApi.createStore(storage);
+  aciStore.load();
+  const investigation = aciStore.captureInvestigation({
+    id: "claim-record-aci-1",
+    context: { claim: "private claim text", subject: "test subject",
+      sourceTier: "unknown", corroboration: 0, extraordinary: "ordinary",
+      flags: [], rawSources: null, independentSources: null,
+      counterSourceStatus: "absent-unrecorded",
+      evidenceStances: ["unknown"], contested: null },
+    action: "verify-source-independence", score: 61,
+    appliedStrategyIds: ["strategy-a", "strategy-b"]
+  });
+  assert.strictEqual(investigation.persisted, true);
   const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
-    resilience, hode, requireKernel: true, CustomEvent: CustomEventMock });
+    resilience, hode, aci: aciApi, requireKernel: true, CustomEvent: CustomEventMock });
   const result = bridge.handleAciInvestigation({ detail: {
     recordId: "claim-record-aci-1",
-    action: "verify-source-independence",
-    appliedStrategyCount: 2, persisted: true, origin: "native-core",
+    action: investigation.action,
+    appliedStrategyCount: investigation.appliedStrategyIds.length,
+    persisted: true, origin: "native-core",
     claim: "private claim text", sourceUrl: "https://private.example"
   } });
   assert.strictEqual(result.ok, true);
@@ -155,6 +170,9 @@ test("experience bridge: HODE reference requires verified SHA-256 trace and inde
       provenance: "private source URL https://private.example" }]
   });
   assert.strictEqual(hode.verifyDecisionRecord(decision).ok, true);
+  storage.setItem("oddity-intelligence-vault-v1", JSON.stringify([{
+    id: "claim-record-hode-1", decision: decision
+  }]));
   const result = bridge.handleHodeDecision({ detail: {
     recordId: "claim-record-hode-1", decisionId: decision.id,
     traceSha256: decision.traceSha256, evidenceStatus: decision.evidenceStatus,
@@ -177,21 +195,51 @@ test("experience bridge: HODE reference requires verified SHA-256 trace and inde
 
 test("experience bridge: ACI owner-labelled outcomes and corrections remain separate neutral references", () => {
   const storage = memoryStorage();
+  const aciStore = aciApi.createStore(storage);
+  aciStore.load();
+  aciStore.captureInvestigation({
+    id: "claim-record-outcome-1",
+    context: { claim: "secret claim text", subject: "outcome test",
+      sourceTier: "unknown", corroboration: 0, extraordinary: "ordinary",
+      flags: [], rawSources: null, independentSources: null,
+      counterSourceStatus: "absent-unrecorded",
+      evidenceStances: ["unknown"], contested: null },
+    action: "verify-source-independence", score: 65,
+    appliedStrategyIds: ["strategy-a"]
+  });
   const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
-    resilience, hode, requireKernel: true, CustomEvent: CustomEventMock });
-  const base = { recordId: "claim-record-outcome-1",
-    neededAction: "require-counter-evidence",
-    actionTaken: "verify-source-independence",
-    signalCount: 2, appliedStrategyCount: 1,
-    persisted: true, origin: "native-core",
-    labelSource: "owner-entered-vault",
-    claim: "secret claim text", evidence: "secret evidence" };
-  assert.strictEqual(bridge.handleAciOutcome({ detail:
-    Object.assign({}, base, { outcomeState: "held" }) }).ok, true);
-  assert.strictEqual(bridge.handleAciOutcome({ detail:
-    Object.assign({}, base, { outcomeState: "failed" }) }).ok, true);
-  assert.strictEqual(bridge.handleAciOutcome({ detail:
-    Object.assign({}, base, { outcomeState: "retracted" }) }).ok, true);
+    resilience, hode, aci: aciApi, requireKernel: true,
+    CustomEvent: CustomEventMock });
+  function projectOutcome(state, record) {
+    return bridge.handleAciOutcome({ detail: {
+      recordId: "claim-record-outcome-1", outcomeState: state,
+      neededAction: record.neededAction || null,
+      actionTaken: record.actionTaken || null,
+      signalCount: Array.isArray(record.signals) ? record.signals.length : 0,
+      appliedStrategyCount: Array.isArray(record.appliedStrategyIds)
+        ? record.appliedStrategyIds.length : 0,
+      persisted: true, origin: "native-core",
+      labelSource: "owner-entered-vault",
+      claim: "secret claim text", evidence: "secret evidence"
+    } });
+  }
+  const held = aciStore.captureOutcome({
+    id: "claim-record-outcome-1", outcome: true, score: 65
+  });
+  assert.strictEqual(held.persisted, true);
+  assert.strictEqual(projectOutcome("held", held).ok, true);
+  const failed = aciStore.captureOutcome({
+    id: "claim-record-outcome-1", outcome: false, score: 65
+  });
+  assert.strictEqual(failed.persisted, true);
+  assert.strictEqual(projectOutcome("failed", failed).ok, true);
+  const retracted = aciStore.retractOutcome("claim-record-outcome-1");
+  assert.strictEqual(retracted.retracted, true);
+  assert.strictEqual(retracted.persisted, true);
+  assert.strictEqual(projectOutcome("retracted", {
+    neededAction: null, actionTaken: null, signals: [],
+    appliedStrategyIds: retracted.reverted || []
+  }).ok, true);
   const state = JSON.parse(storage.getItem("apexvoidx-learning-kernel-v2"));
   const records = state.events.filter(e =>
     e.component === "aci" && e.relatedId === "claim-record-outcome-1");
@@ -209,7 +257,7 @@ test("experience bridge: ACI owner-labelled outcomes and corrections remain sepa
 test("experience bridge: ACI outcome projection rejects non-owner and unpersisted labels", () => {
   const storage = memoryStorage();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
-    resilience, hode, requireKernel: true, CustomEvent: CustomEventMock });
+    resilience, hode, aci: aciApi, requireKernel: true, CustomEvent: CustomEventMock });
   const base = { recordId: "untrusted-outcome", outcomeState: "held",
     neededAction: "routine", actionTaken: "routine",
     signalCount: 0, appliedStrategyCount: 0, persisted: true,
