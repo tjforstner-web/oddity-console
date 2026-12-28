@@ -131,6 +131,22 @@ test("experience loop wiring: owner can export and restore the operational index
   assert.match(intelligence, /learning kernel transfer/);
 });
 
+test("experience loop wiring: persisted ACI and verified HODE records feed only redacted references into ALK", () => {
+  const scanner = read("site/assets/console.js");
+  const bridge = read("site/assets/experience-bridge.js");
+  assert.match(scanner, /aciSpecialistRecord = aciStore\.captureInvestigation/);
+  assert.match(scanner, /aciSpecialistRecord\.persisted === true/);
+  assert.match(scanner, /apexvoidx-aci-investigation-recorded/);
+  assert.match(scanner, /verifyDecisionRecord\(entry\.decision\)/);
+  assert.match(scanner, /vaultPersisted && hodeTraceVerified/);
+  assert.match(scanner, /apexvoidx-hode-decision-recorded/);
+  assert.match(bridge, /function handleAciInvestigation\(event\)/);
+  assert.match(bridge, /function handleHodeDecision\(event\)/);
+  assert.match(bridge, /apexvoidx-aci-investigation-recorded/);
+  assert.match(bridge, /apexvoidx-hode-decision-recorded/);
+  assert.match(bridge, /traceVerified !== true/);
+});
+ 
 test("experience loop wiring: manual development and audit capture uses sanitized local metadata", () => {
   const html = read("site/intelligence/index.html");
   const intelligence = read("site/assets/intelligence.js");
