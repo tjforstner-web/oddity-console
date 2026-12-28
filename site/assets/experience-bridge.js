@@ -25,6 +25,7 @@
     var storage = options.storage || (root && root.localStorage);
     var target = options.eventTarget || root;
     var resilience = options.resilience || (root && root.ApexResilience);
+    var nativeBrowsing = options.nativeBrowsing || (root && root.ApexNativeBrowsing);
     var EventCtor = options.CustomEvent || (root && root.CustomEvent);
     var attached = false;
 
@@ -188,29 +189,42 @@
       var ledgerLength = boundedCount(d.ledgerLength);
       var taskId = boundedText(d.taskId, 120);
       var taskSummary = null;
-      /* The pinned Native Browsing event intentionally exposes only a
-         minimal status/count signal. Recover its exact task id and
-         bounded summary from the same-browser ledger, matching the
-         event's ledger length; never modify the pinned source module. */
-      if (!taskId && storage) {
-        try {
-          var nativeState = JSON.parse(storage.getItem(
-            "apexvoidx-native-browsing-v2") || "null");
-          var entries = nativeState && Array.isArray(nativeState.ledger)
-            ? nativeState.ledger : [];
-          if (entries.length === ledgerLength) {
-            for (var i = entries.length - 1; i >= 0; i--) {
-              if (entries[i] && entries[i].kind === "task-summary") {
-                taskId = boundedText(entries[i].taskId, 120);
-                taskSummary = isObject(entries[i].taskSummary)
-                  ? entries[i].taskSummary : null;
-                break;
-              }
-            }
+      /* Never trust a task summary merely because it is present in local
+         storage. Require the Native Browsing module's own migration and
+         hash-chain verification before projecting any operational data. */
+      if (!storage || !nativeBrowsing ||
+          typeof nativeBrowsing.migrateState !== "function" ||
+          typeof nativeBrowsing.chainValid !== "function")
+        return { ok: false, reason: "Native Browsing verifier unavailable" };
+      try {
+        var rawNative = JSON.parse(storage.getItem(
+          "apexvoidx-native-browsing-v2") || "null");
+        if (!rawNative) return { ok: false, reason: "Native Browsing state missing" };
+        var migrated = nativeBrowsing.migrateState(rawNative);
+        if (!migrated || migrated.ok !== true || !migrated.state ||
+            !Array.isArray(migrated.state.ledger) ||
+            !nativeBrowsing.chainValid(migrated.state.ledger))
+          return { ok: false, reason: "Native Browsing chain invalid; summary refused" };
+        var entries = migrated.state.ledger;
+        if (entries.length !== ledgerLength)
+          return { ok: false, reason: "Native Browsing ledger length mismatch" };
+        for (var i = entries.length - 1; i >= 0; i--) {
+          if (entries[i] && entries[i].kind === "task-summary") {
+            var candidateId = boundedText(entries[i].taskId, 120);
+            var candidateSummary = isObject(entries[i].taskSummary)
+              ? entries[i].taskSummary : null;
+            if (taskId && candidateId !== taskId)
+              return { ok: false, reason: "Native Browsing task id mismatch" };
+            taskId = candidateId;
+            taskSummary = candidateSummary;
+            break;
           }
-        } catch (e) { /* no summary available; fail closed below */ }
-      }
-      if (!taskId) return { ok: false, reason: "matching native task summary unavailable" };
+        }
+      } catch (e) { return { ok: false, reason: "Native Browsing state unreadable" }; }
+      if (!taskId || !taskSummary)
+        return { ok: false, reason: "matching verified Native Browsing task summary unavailable" };
+      if (boundedText(taskSummary.status, 40) !== eventStatus)
+        return { ok: false, reason: "Native Browsing task status mismatch" };
       var status = eventStatus ||
         boundedText(taskSummary && taskSummary.status, 40) || "unknown";
       var actions = Number.isSafeInteger(d.actionsRun)
