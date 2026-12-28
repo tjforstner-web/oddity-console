@@ -296,7 +296,7 @@
       var provider = text(config.provider, 120);
       var agent = config.agent === undefined || config.agent === null
         ? null : text(config.agent, 120);
-      var localProvider = config.local === true;
+      var registry = config.registry || null;
       var getPermissions = typeof config.getPermissions === "function"
         ? config.getPermissions : null;
 
@@ -305,9 +305,21 @@
           provider: provider || null, agent: agent });
       }
       function read(query) {
-        if (!provider || !getPermissions ||
-            !runtimeApi || typeof runtimeApi.authorize !== "function")
-          return denied("provider memory access requires a provider identity, live permission getter and APEXVOIDX runtime");
+        if (!provider || !registry || typeof registry.list !== "function" ||
+            !getPermissions || !runtimeApi ||
+            typeof runtimeApi.authorize !== "function")
+          return denied("provider memory access requires a registered provider, live permission getter and APEXVOIDX runtime");
+        var registered;
+        try { registered = registry.list(); }
+        catch (e) { return denied("provider registry unavailable; access refused"); }
+        if (!Array.isArray(registered))
+          return denied("provider registry invalid; access refused");
+        var descriptor = registered.filter(function (item) {
+          return isObject(item) && item.id === provider && item.kind === "ai";
+        })[0];
+        if (!descriptor)
+          return denied("provider is not currently registered as an AI provider");
+        var localProvider = descriptor.local === true;
         var permissions;
         try { permissions = getPermissions(); }
         catch (e) { return denied("current permissions unavailable; access refused"); }
