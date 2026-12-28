@@ -1,5 +1,15 @@
 # ApexVoidX Integration Register
 
+## Follow-up learning-kernel work (2026-12-28)
+
+PR #1 was squash-merged into `main` at `39d5c614a5a0030549c1746f4fc9e4e4b5ae07aa`. A follow-up development branch `integration/learning-kernel-completion-2026-12-28` was created from that main commit. `gh-pages` remains unchanged at `dc01353a5c617ae98ab4ba8ed78247e050fd2539`.
+
+- The shared ALK version is now being advanced from v1 to v2 on the follow-up branch. V2 uses the already-loaded native HODE SHA-256 implementation rather than the initial FNV-1a digest. It fails closed when HODE hashing is unavailable and does not quarantine stored data merely because the hashing dependency is missing.
+- V2 uses a new versioned local-storage key and leaves any old v1 data untouched; no automatic downgrade or reinterpretation occurs.
+- Latest automated baseline from the merge candidate: 229/229 Node tests and the specialist hash/production-copy job passed. V2 changes on the follow-up branch require their own current-head CI before further conclusions.
+- Browser acceptance, real provider-adapter switch/removal, complete specialist adapters and the full evidence-to-validated-reuse loop remain open work. No publication/deployment authorization is implied.
+
+
 ## Latest integration state (2026-12-28)
 
 This section supersedes older snapshot statements below where they differ. Current inspected integration head at the time of this update: `integration/recovery-2026-12-28`; PR #1 remains a draft against `main`. The integration branch does not touch `main` or `gh-pages`.
