@@ -184,3 +184,40 @@ test("experience bridge: tampered Native Browsing chain is refused", () => {
   assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1"), null,
     "unverified task summary never enters CLR");
 });
+
+
+test("experience bridge: Scanner operation records only redacted metadata", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, CustomEvent: CustomEventMock });
+  const result = bridge.handleScannerOperation({ detail: {
+    scanId: "scan-42", scannedAt: "2026-12-28T15:00:00.000Z",
+    mode: "claim_check", resultCount: 1, historySaved: true,
+    query: "private claim text", sourceUrl: "https://private.example"
+  } });
+  assert.strictEqual(result.ok, true);
+  const state = readLedger(storage).exportState().state;
+  const ev = state.events.find(e => e.component === "oddity-scanner");
+  assert.ok(ev);
+  assert.strictEqual(ev.category, "scan");
+  assert.strictEqual(ev.outcome, "neutral");
+  assert.match(ev.detail, /claim_check/);
+  assert.doesNotMatch(JSON.stringify(ev), /private claim text|private\.example|https:\/\//);
+});
+
+test("experience bridge: unsaved or unknown Scanner events are refused", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, CustomEvent: CustomEventMock });
+  assert.strictEqual(bridge.handleScannerOperation({ detail: {
+    scanId: "scan-43", mode: "claim_check", resultCount: 1,
+    historySaved: false
+  } }).ok, false);
+  assert.strictEqual(bridge.handleScannerOperation({ detail: {
+    scanId: "scan-44", mode: "unrecognized", resultCount: 1,
+    historySaved: true
+  } }).ok, false);
+  assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1"), null);
+});
