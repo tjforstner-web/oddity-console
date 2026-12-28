@@ -30,7 +30,9 @@ test("AVX-NIC-01 A-L actual functionality", () => {
   const learn = ni.assessSelfImprovement({ stages: ni.LOOP_STAGES,
     benchmark: { id: "b", hash: HASH, frozen: true, preregistered: true, heldOut: true,
       n: 30, fixed: 15, sham: 14, candidate: 20, requiredMargin: 2 } });
-  assert.strictEqual(learn.verifiedImprovement, true);
+  assert.strictEqual(learn.thresholdMet, true);
+  assert.strictEqual(learn.verifiedImprovement, false);
+  assert.strictEqual(learn.verdict, "threshold-met-unverified");
   assert.strictEqual(ni.assessSelfImprovement({ stages: ["experience"] }).loopComplete, false);
   // E autonomy requires grant; native denies AI
   const p = rt.defaultPermissions();
