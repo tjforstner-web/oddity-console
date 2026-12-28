@@ -327,14 +327,18 @@
               aci: window.ApexACI,
               aciState: aciStore.state, context: aciCtx
             }) : null;
+        if (coordinated && coordinated.kernel && coordinated.kernel.ok) {
+          var kernelObservations = Array.isArray(coordinated.kernel.matches)
+            ? coordinated.kernel.matches.length : 0;
+          terminal("Native APEXVOIDX index: " + kernelObservations +
+            " related operational observation(s); these are not validated guidance.", "KERNEL");
+        } else {
+          terminal("Native APEXVOIDX index unavailable; no prior experience is assumed.",
+            "KERNEL-WARN");
+        }
         if (coordinated && coordinated.clr && coordinated.clr.ok) {
           var clrLessons = Array.isArray(coordinated.clr.lessons)
             ? coordinated.clr.lessons : [];
-          var kernelObservations = coordinated.kernel &&
-            coordinated.kernel.ok && Array.isArray(coordinated.kernel.matches)
-              ? coordinated.kernel.matches.length : 0;
-          terminal("Native APEXVOIDX index: " + kernelObservations +
-            " related operational observation(s); these are not validated guidance.", "KERNEL");
           terminal("Claim-check preflight retrieved " + clrLessons.length +
             " validated CLR lesson(s); ACI planning remains advisory.", "MEMORY");
           clrLessons.forEach(function (item) {
