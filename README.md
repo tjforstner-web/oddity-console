@@ -28,7 +28,7 @@ The Intelligence page supports separate JSON export/restore for native lesson hi
 
 The kernel includes a permission-gated, read-only provider context gateway. It checks the registered runtime provider identity and current APEXVOIDX permissions on every read. Remote providers require explicit data-egress permission in addition to AI-call and kernel-memory-read permission; only providers registered as local can read without network egress. Every successful read is audited in the kernel. Provider writes, deletes, relabels, promotions, publication and export are unavailable. This gateway is a native policy interface, not yet a connected model adapter or a hardened isolation boundary against compromised same-origin page code.
 
-This is the first operational layer, **not yet the complete learning system**. ACI, CLR, HODE, Vault/calibration, and Native Browsing retain their specialist records and scoring semantics. Not every specialist store, external development task, code review, or CI event is yet connected through a common lifecycle. The Intelligence page offers an export/import control for the operational index; specialist source records must be backed up separately. The index is browser-profile-local. ALK v2 uses HODE's native offline SHA-256 hash chain for tamper evidence; it is not a digital signature or proof of truth. Legacy v1 data is left untouched under its old key. No provider owns or stores APEXVOIDX canonical learning.
+This is the first operational layer, **not yet the complete learning system**. ACI, CLR, HODE, Vault/calibration, and Native Browsing retain their specialist records and scoring semantics. Not every specialist store, external development task, code review, or CI event is yet connected through a common lifecycle. The Intelligence page has separate export/import controls for ALK operational experience and the native lesson-governance ledger; specialist source records must still be backed up separately. When restoring on a new browser profile, restore the matching ALK Experience Index first, then import native lesson history so its source-event references can be re-verified. Both histories are browser-profile-local until explicitly exported. The index is browser-profile-local. ALK v2 uses HODE's native offline SHA-256 hash chain for tamper evidence; it is not a digital signature or proof of truth. Legacy v1 data is left untouched under its old key. No provider owns or stores APEXVOIDX canonical learning.
 
 ## Site files
 
@@ -38,6 +38,7 @@ This is the first operational layer, **not yet the complete learning system**. A
 | `site/assets/console.css` | Homepage and scanner styles |
 | `site/assets/console.js` | Navigation, scanner modes, telemetry, and history |
 | `site/assets/learning-kernel.js` | Provider-independent APEXVOIDX operational experience index (ALK v2) |
+| `site/assets/learning-governance.js` | Append-only APEXVOIDX native operational lesson proposals, validation, owner approval, and applications |
 | `site/assets/experience-bridge.js`, `site/assets/resilience.js` | Redacted event capture, local queue/recovery, and specialist CLR projection |
 | `site/data/status-log.json` | Searchable public status-log records |
 | `site/intelligence/` | Oddity Intelligence (Beta) research workspace |
