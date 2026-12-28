@@ -498,3 +498,22 @@ test("legacy corruption marker requires reviewed recovery and clears only after 
   assert.equal(Object.prototype.hasOwnProperty.call(backing, ns.CORRUPT_KEY), false,
     "marker is cleared only after the exact external recovery snapshot was confirmed");
 });
+
+test("native-store refuses stale second-tab save after another adapter commits", () => {
+  const backing = {};
+  const storage = {
+    getItem(k) { return Object.prototype.hasOwnProperty.call(backing, k) ? backing[k] : null; },
+    setItem(k, v) { backing[k] = String(v); },
+    removeItem(k) { delete backing[k]; }
+  };
+  const first = ns.storageAdapter(storage), second = ns.storageAdapter(storage);
+  assert.deepEqual(first.load(), []);
+  assert.deepEqual(second.load(), []);
+  const a = ns.createRecord({ title: "First writer", claim: "First tab record." },
+    { now: "2026-12-28T12:00:00Z" });
+  const b = ns.createRecord({ title: "Second writer", claim: "Second tab record." },
+    { now: "2026-12-28T12:00:01Z" });
+  first.save([a]);
+  assert.throws(() => second.save([b]), /changed since last load|concurrent write conflict/i);
+  assert.deepEqual(ns.storageAdapter(storage).load().map(x => x.id), [a.id]);
+});
