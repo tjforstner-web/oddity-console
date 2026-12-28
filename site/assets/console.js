@@ -9,6 +9,20 @@
   var history = [];
   var elements = {};
 
+  /* Scanner and Intelligence share the same local CLR operational ledger.
+     Only redacted operation metadata crosses this boundary. */
+  try {
+    if (window.ApexExperienceBridge) {
+      var scannerExperienceBridge = window.ApexExperienceBridge.createBridge({
+        storage: localStorage, eventTarget: window,
+        resilience: window.ApexResilience
+      });
+      scannerExperienceBridge.attach();
+    }
+  } catch (bridgeError) {
+    /* The Scanner remains usable if the optional operational ledger fails. */
+  }
+
   function byId(id) {
     return document.getElementById(id);
   }
@@ -389,16 +403,26 @@
   }
 
   function recordScan(mode, query, summary, results) {
-    history.unshift({
+    var item = {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
       scannedAt: new Date().toISOString(),
       mode: mode,
       query: query,
       summary: summary,
       resultCount: results.length
-    });
+    };
+    history.unshift(item);
     history = history.slice(0, HISTORY_LIMIT);
-    saveHistory();
+    var saved = saveHistory();
+    if (saved && window.dispatchEvent && window.CustomEvent) {
+      try {
+        window.dispatchEvent(new window.CustomEvent(
+          "apexvoidx-scanner-operation-recorded", { detail: {
+            scanId: item.id, scannedAt: item.scannedAt, mode: item.mode,
+            resultCount: item.resultCount, historySaved: true
+          } }));
+      } catch (e) { /* local Scanner history remains authoritative */ }
+    }
   }
 
   function showFieldError(field, errorEl, message) {
