@@ -31,16 +31,17 @@
 - Redacted Scanner completion and sanitized component failures, Native Store intake, Vault outcomes, and verified Native Browsing summaries are projected into the existing CLR ledger; Scanner retrieves related lessons before each valid operation. Scanner validation failures are recorded neutrally; component exceptions and storage-write failures are recorded as failures without raw error text. The pinned Native Browsing source remains byte-identical to its production counterpart.
 - Intelligence session initialization and all bridge writes use the same recoverable CLR transaction owner; interrupted two-key writes replay from a verified pending envelope.
 - CLR persistence verifies its chain and pinned head before appending; corrupt/forked state is preserved in quarantine rather than overwritten. A pending transaction envelope makes interrupted two-key local-storage writes recoverable on the next operation.
-- Regression coverage exercises ACI capture/correction/retraction, redacted Scanner and Native Store event capture, sanitized component failures, retrieval-before-operation, Native Browsing chain verification, CLR tamper quarantine, interrupted-write recovery, and single-writer session initialization.
-- GitHub Actions on the latest verified source/test commit reports 203/203 Node tests passing and the ACI hash-manifest check passing.
+- Regression coverage exercises ACI capture/correction/retraction, redacted Scanner and Native Store event capture, sanitized component failures, retrieval-before-operation, Native Browsing chain verification, CLR tamper quarantine, interrupted-write recovery, and single-writer session initialization. Repository-wide JavaScript module syntax and JSON parsing checks also pass.
+- GitHub Actions on the latest verified source/test commit reports 205/205 Node tests passing and the ACI hash-manifest check passing.
 
 ## Remaining work before claiming a fully unified platform
 
 1. **Browser verification:** test real desktop/mobile interactions, the Vault and Native Browsing event wiring, storage quota failures, reload/restart persistence, import/export, and reset/flip behavior. Node tests do not establish browser correctness.
-2. **Native Store relationship:** decide whether it is a user-facing case notebook, a separate evidence store, or a migration source. Do not silently merge its records into ACI or CLR.
-3. **Experience retrieval:** determine whether validated operational CLR lessons should influence pre-operation checks, without duplicating ACI claim-policy learning or treating operational metrics as claim truth.
-4. **Real-world validation:** measure learning transfer, evidence coverage, error reduction, and resource savings on properly held-out real tasks. Synthetic tests are mechanism checks only.
-5. **Release review:** resolve remaining architecture/security issues and obtain owner approval before marking the PR ready, merging to `main`, or deploying to `gh-pages`.
+2. **External development/audit events:** GitHub development tasks, code reviews, bug scans, and CI outcomes occur outside the browser-local runtime and are not yet automatically imported into CLR. Define a private, owner-controlled event source before claiming every development operation is learned.
+3. **Native Store relationship:** decide whether it is a user-facing case notebook, a separate evidence store, or a migration source. Do not silently merge its records into ACI or CLR.
+4. **Experience retrieval:** determine whether validated operational CLR lessons should influence pre-operation checks, without duplicating ACI claim-policy learning or treating operational metrics as claim truth.
+5. **Real-world validation:** measure learning transfer, evidence coverage, error reduction, and resource savings on properly held-out real tasks. Synthetic tests are mechanism checks only.
+6. **Release review:** resolve remaining architecture/security issues and obtain owner approval before marking the PR ready, merging to `main`, or deploying to `gh-pages`.
 
 ## Invariants
 
