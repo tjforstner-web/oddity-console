@@ -256,6 +256,38 @@ test("native governance: import preserves matching history prefixes and refuses 
   assert.strictEqual(second.governance.importState(divergent).ok, false);
 });
 
+
+test("native governance: a failure observation recorded after the lesson proposal cannot be backdated as its source", () => {
+  const { kernel, governance } = setup();
+  captureFailures(kernel, "scanner");
+  const payload = {
+    title: "Verify Scanner persistence before retry",
+    component: "scanner",
+    rootCause: "Persistence state was not verified.",
+    correction: "Verify the durable record before retrying.",
+    prevention: "Run a persistence integrity precheck before retry.",
+    tags: ["storage", "retry", "scanner"],
+    sourceEventIds: ["scanner-failure-1", "scanner-failure-2"]
+  };
+  const record = {
+    seq: 1, id: "retroactive-lesson-proposal",
+    at: new Date(Date.now() - 60000).toISOString(),
+    action: "proposed", lessonId: "lesson-retroactive-source",
+    payload, prev: "genesis"
+  };
+  record.hash = hode.sha256Hex(hode.stableStringify([
+    record.seq, record.id, record.at, record.action,
+    record.lessonId, record.payload, record.prev
+  ]));
+  const imported = governance.importState({
+    version: governance.VERSION,
+    records: [record], length: 1, head: record.hash
+  });
+  assert.strictEqual(imported.ok, false);
+  assert.match(imported.reason, /source references invalid/);
+  assert.strictEqual(governance.inventory().lessons.length, 0);
+});
+
 test("native governance: corrupted records are quarantined without overwriting the original", () => {
   const { kernel, governance, storage } = setup();
   captureFailures(kernel, "audio-runtime");
