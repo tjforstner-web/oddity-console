@@ -120,7 +120,7 @@ async function main() {
     });
     console.log("Main-branch responsive baseline at 375px:", JSON.stringify(responsiveBaseline));
     const baselineKeyboard = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 3; i++) {
       await baselinePage.keyboard.press("Tab");
       baselineKeyboard.push(await baselinePage.evaluate(() => ({
         id: document.activeElement && document.activeElement.id,
@@ -199,16 +199,45 @@ async function main() {
       menuItemBeforeEscape,
       focusAfterEscape
     }));
-    // Public front door and Scanner workflow: this mode creates a search link
-    // but does not call X or send the query to a third party.
-    await page.locator("#hero-scanner-button").click({ force: true });
-    await page.locator("#oddity-scanner-drawer").waitFor({ state: "visible" });
-    await page.locator("#scanner-mode").selectOption("x_trending_phrase");
-    await page.locator("#scanner-query").fill("APEXVOIDX browser smoke");
-    await page.locator('#scanner-form button[type="submit"]').click();
+    // Keyboard-only Scanner workflow: open the responsive menu, use the Scan
+    // disclosure to choose X trending phrase, then submit without pointer input.
+    await page.keyboard.press("ArrowDown");
+    for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");
+    const scannerModeMenuItem = await page.evaluate(() => ({
+      text: document.activeElement.textContent.trim(),
+      visible: !!document.activeElement.getClientRects().length
+    }));
+    assert.match(scannerModeMenuItem.text, /X trending phrase/i);
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() =>
+      document.querySelector("#oddity-scanner-drawer") &&
+      !document.querySelector("#oddity-scanner-drawer").hidden);
+    await page.waitForFunction(() => document.activeElement &&
+      document.activeElement.id === "scanner-query");
+    const scannerLabels = await page.evaluate(() => ({
+      mode: document.querySelector("#scanner-mode").labels.length,
+      query: document.querySelector("#scanner-query").labels.length,
+      queryLabel: document.querySelector("#scanner-query-label").textContent.trim()
+    }));
+    assert.ok(scannerLabels.mode > 0 && scannerLabels.query > 0,
+      "scanner mode and query controls expose associated visible labels");
+    await page.keyboard.type("APEXVOIDX browser smoke");
+    await page.keyboard.press("Tab");
+    assert.strictEqual(await page.evaluate(() => document.activeElement.id),
+      "scanner-run-button", "Run scan is the next keyboard stop after the query");
+    await page.keyboard.press("Enter");
     await page.waitForFunction(() =>
       document.querySelector("#scanner-results") &&
       document.querySelector("#scanner-results").children.length > 0);
+    await page.screenshot({
+      path: path.join(responsiveArtifactDir, "console-scanner-375.png"),
+      animations: "disabled"
+    });
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() =>
+      document.querySelector("#oddity-scanner-drawer").hidden);
+    assert.strictEqual(await page.evaluate(() => document.activeElement.textContent.trim()),
+      "Scan", "closing the scanner returns focus to its visible menu trigger");
     const homeKernel = await page.evaluate(() => ({
       learning: !!window.ApexLearningKernel,
       bridge: !!window.ApexExperienceBridge,
