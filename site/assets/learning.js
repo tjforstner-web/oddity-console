@@ -1331,6 +1331,7 @@
   }
   var PRESERVATION_PREFIXES = [
     VAULT_KEY + ".quarantine.",
+    VAULT_KEY + ".corrupt-backup.",
     LEARN_KEY + ".quarantine.",
     "apexvoidx.aci.v1.corrupt-backup",
     "apexvoidx.aci.v1.quarantine.",
