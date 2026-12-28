@@ -158,20 +158,29 @@
     function normalizeQueueEvent(raw) {
       if (!isObject(raw) || CATEGORIES.indexOf(raw.category) < 0)
         return null;
-      var title = boundedText(raw.title, 240);
-      var detail = boundedText(raw.detail, MAX_QUEUE_DETAIL);
-      var component = boundedText(raw.component, 120);
-      if (!title || !detail || !component) return null;
-      var tags = Array.isArray(raw.tags) ? raw.tags.slice(0, 12)
-        .map(function (tag) { return boundedText(tag, 64); })
-        .filter(Boolean) : [];
+      function clean(value, max) {
+        return typeof value === "string" && value.trim().length > 0 &&
+          value.trim().length <= max ? value.trim() : null;
+      }
+      var title = clean(raw.title, 240);
+      var detail = clean(raw.detail, MAX_QUEUE_DETAIL);
+      var component = clean(raw.component, 120);
+      var id = raw.id === undefined ? queueEventId() : clean(raw.id, 120);
+      if (!title || !detail || !component || !id) return null;
+      if (raw.tags !== undefined && raw.tags !== null &&
+          !Array.isArray(raw.tags)) return null;
+      var tags = Array.isArray(raw.tags) ? raw.tags.slice() : [];
+      if (tags.length > 12) return null;
+      tags = tags.map(function (tag) { return clean(tag, 64); });
+      if (tags.some(function (tag) { return !tag; })) return null;
+      var outcome = raw.outcome === undefined ? "neutral" : raw.outcome;
+      if (OUTCOMES.indexOf(outcome) < 0) return null;
+      var relatedId = raw.relatedId == null ? null : clean(raw.relatedId, 120);
+      if (raw.relatedId != null && !relatedId) return null;
       return {
-        id: boundedText(raw.id, 120) || queueEventId(),
-        category: raw.category, title: title, detail: detail,
-        component: component, tags: tags,
-        outcome: OUTCOMES.indexOf(raw.outcome) >= 0 ? raw.outcome : "neutral",
-        relatedId: boundedText(raw.relatedId, 120) || null,
-        at: new Date().toISOString()
+        id: id, category: raw.category, title: title, detail: detail,
+        component: component, tags: tags, outcome: outcome,
+        relatedId: relatedId, at: new Date().toISOString()
       };
     }
 
@@ -439,18 +448,28 @@
         result.aci = { ok: false, error: "ACI preflight unavailable; fixed policy remains authoritative" };
       }
       result.ok = !!((result.clr && result.clr.ok) ||
-        (result.aci && result.aci.action));
+        (result.aci && result.aci.action) ||
+        (result.kernel && result.kernel.ok));
       return result;
     }
 
     function beginOperation(input) {
       var prepared = prepareOperation(Object.assign({}, isObject(input) ? input : {},
         { clr: true }));
-      if (!prepared.clr || prepared.clr.ok !== true)
+      var clrReady = !!(prepared.clr && prepared.clr.ok === true);
+      var kernelReady = !!(prepared.kernel && prepared.kernel.ok === true);
+      if (!clrReady && !kernelReady)
         return { ok: false, reason: prepared.clr && prepared.clr.error ||
-          "CLR preflight unavailable" };
-      return { ok: true, operation: prepared.clr,
-        kernel: prepared.kernel || null, saved: prepared.clr.saved };
+          prepared.kernel && prepared.kernel.reason ||
+          "Native experience preflight unavailable" };
+      return { ok: true,
+        operation: clrReady ? prepared.clr : {
+          ok: false, lessons: [], candidateLessons: [],
+          error: prepared.clr && prepared.clr.error || "CLR unavailable"
+        },
+        clrAvailable: clrReady,
+        kernel: prepared.kernel || null,
+        saved: clrReady ? prepared.clr.saved : null };
     }
 
     function initializeSession() {
