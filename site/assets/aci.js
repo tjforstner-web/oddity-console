@@ -68,6 +68,7 @@
     weaknessMarginOverBase: 0.15,
     lessonMinSupport: 3,       /* error cases before a lesson may apply */
     lessonMinNetRate: 0.5,     /* errors / matching resolved, after dilution */
+    lessonMaxCommonFeatureRate: 0.9, /* near-universal features do not discriminate */
     testMinCases: 8,           /* held-out labelled cases to apply */
     testMinMarginCases: 2,     /* beat fixed AND sham by >= this (+multiplicity) */
     harmfulRevertMin: 2,       /* harmful > helpful and >= this: revert */
@@ -592,6 +593,12 @@
     });
     var outcomes = (events || []).filter(function (e) { return e.kind === "outcome" &&
       (!onlyIds || onlyIds.has(e.id)); });
+    var prevalence = Object.create(null);
+    outcomes.forEach(function (e) {
+      uniq(e.signature || []).forEach(function (feature) {
+        prevalence[feature] = (prevalence[feature] || 0) + 1;
+      });
+    });
     return Object.values(by).map(function (L) {
       var support = L.supportIds.size;
       /* Lesson structure = features present in >=60% of its cases:
@@ -601,9 +608,16 @@
          lessons must transfer across subjects (the generalisation
          root cause). Subject-specific weakness is handled by
          identifyWeaknesses, not retrieval. */
+      var universalFeaturesExcluded = Object.keys(L.featureCounts)
+        .filter(function (f) {
+          return outcomes.length > 0 &&
+            prevalence[f] / outcomes.length > SPEC.lessonMaxCommonFeatureRate;
+        }).sort();
       var features = Object.keys(L.featureCounts)
         .filter(function (f) { return L.featureCounts[f] >= Math.ceil(support * 0.6) &&
-          f !== "extraordinariness:ordinary" && !f.startsWith("subject:"); }).sort();
+          f !== "extraordinariness:ordinary" && !f.startsWith("subject:") &&
+          !(outcomes.length > 0 &&
+            prevalence[f] / outcomes.length > SPEC.lessonMaxCommonFeatureRate); }).sort();
       /* Dilution/reversal: structurally matching resolved cases that
          were NOT errors (correct grade, not under-acted) count against
          the lesson. Enough correct outcomes suspend it. */
@@ -625,8 +639,10 @@
       return { id: L.id, signal: L.signal, action: L.action, support: support,
         diluting: diluting, netRate: Math.round(netRate * 1000) / 1000,
         supportThresholdMet: supportThresholdMet,
+        universalFeaturesExcluded: universalFeaturesExcluded,
         verified: false,
-        verificationStatus: "support-only-unverified",
+        verificationStatus: features.length
+          ? "support-only-unverified" : "no-discriminating-features",
         supportIds: Array.from(L.supportIds), features: features };
     }).filter(function (L) { return L.features.length >= 1; });
   }
