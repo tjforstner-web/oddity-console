@@ -324,5 +324,5 @@ test("legacy Vault refuses an explicitly newer record schema", () => {
   assert.throws(() => learning.vault(), /unsupported record schema/i);
   assert.equal(store.get(key), raw);
   assert.ok(Array.from(store.keys()).some(k =>
-    k.startsWith(key + ".corrupt-backup.") && store.get(k) === raw));
+    k.startsWith(key + ".quarantine.") && store.get(k) === raw));
 });
