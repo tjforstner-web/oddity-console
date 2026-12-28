@@ -80,7 +80,7 @@ The following work has been committed to `integration/recovery-2026-12-28`, not 
 - Added eight associated Node test files and five architecture/governance documents from the development branch.
 - Connected owner-marked Vault outcomes to the matching ACI investigation through the shared learning API. Outcome corrections replace prior ACI labels; reset retracts them. The Intelligence UI now delegates synchronization to that shared path and runs the advisory ACI validation cycle only after a successfully saved non-null outcome.
 - Added `docs/EXPERIENCE-LOOP.md` to document the verified claim path, data-store boundaries, and remaining integration work.
-- Added `experience-bridge.js` on the Intelligence page. It projects redacted Vault outcomes and Native Browsing task summaries into the existing CLR ledger, preserving the separation between claim learning, task metrics, and operational resilience. The bridge verifies the Native Browsing chain before reading its task summary; the pinned `native-browsing.js` source remains unchanged. Scanner completion, sanitized component failures, and Native Store intake metadata are also projected without claim/evidence content. Scanner retrieves related CLR lessons before each valid scan. The Intelligence UI and bridge now share one CLR writer; a pending transaction envelope recovers interrupted two-key writes.
+- Added `experience-bridge.js` on the Intelligence page. It projects redacted Vault outcomes and Native Browsing task summaries into the existing CLR ledger, preserving the separation between claim learning, task metrics, and operational resilience. The bridge verifies the Native Browsing chain before reading its task summary; the pinned `native-browsing.js` source remains unchanged. Scanner completion, sanitized component failures, and Native Store intake metadata are also projected without claim/evidence content. Scanner retrieves related CLR lessons before each valid scan and routes ACI's read-only structural plan through the shared `prepareOperation()` coordinator. The coordinator returns bounded metadata, does not mutate ACI, and preserves the direct ACI fallback. The Intelligence UI and bridge now share one CLR writer; a pending transaction envelope recovers interrupted two-key writes.
 - Kept the separate `express-js-on-vercel` repository out of this integration.
 
 ## Post-surge opportunity watch
@@ -122,7 +122,7 @@ This is a path/content inventory, not proof that every module has been browser-t
 
 ## Verification status and limitations
 
-This register is based on repository metadata, branch comparisons, selected file inspections, and GitHub Actions runs on the integration branch. The latest verified test commit `bf7d4904322b0d7d0d8b2750b5b55e6a74af4eaf` completed 205/205 Node tests; the ACI hash-manifest and production byte-identity checks also passed. These automated checks do **not** establish browser end-to-end correctness, live deployment equivalence, a complete security audit, or real-world learning improvement. Those require separate, recorded checks; the PR remains draft.
+This register is based on repository metadata, branch comparisons, selected file inspections, and GitHub Actions runs on the integration branch. The latest verified test commit `4803f7dbafbdda51433a22f95913850cb2b6a209` completed 209/209 Node tests; the ACI hash-manifest and production byte-identity checks also passed. These automated checks do **not** establish browser end-to-end correctness, live deployment equivalence, a complete security audit, or real-world learning improvement. Those require separate, recorded checks; the PR remains draft.
 
 ## Change log
 
@@ -133,10 +133,12 @@ This register is based on repository metadata, branch comparisons, selected file
 
 - 2026-12-28: Added a redacted CLR event bridge for owner-marked Vault outcomes and Native Browsing task summaries. Verified Native Browsing's hash chain before CLR projection; added recoverable CLR pending transactions. Preserved the pinned Native Browsing source unchanged; hash-manifest and byte-identity checks passed. Regression suite passed 205/205; repository-wide JavaScript module syntax and JSON parsing checks passed. Browser verification remains open.
 
-- 2026-12-28: Connected Scanner pre-operation retrieval and redacted completion events, plus Native Store intake metadata, to the shared CLR operational ledger. Removed the Intelligence page's independent direct CLR writer. Latest automated verification: 205/205 Node tests; ACI hash-manifest check passed. Browser verification remains open.
+- 2026-12-28: Connected Scanner pre-operation retrieval and redacted completion events, plus Native Store intake metadata, to the shared CLR operational ledger. Removed the Intelligence page's independent direct CLR writer. Added a bounded 300-event local pending queue with retry and CLR event-ID deduplication; pending queue health is visible in the Intelligence panel. Latest automated verification: 209/209 Node tests; ACI hash-manifest check passed. Browser verification remains open.
 
 - 2026-12-28: Added sanitized component failure capture for Scanner, Vault, Evidence Foundation, ACI, HODE, and Native Store. Input validation is recorded neutrally; execution/module/storage failures are recorded as failures without raw error or claim text. Latest verified suite: 203/203 passing.
 
 - Remaining experience-loop gap: development work, GitHub code reviews, bug scans and CI outcomes are external to the browser-local CLR runtime. Do not claim universal capture until a private, owner-controlled event source and contract are defined.
 
 - Native Store create failures now emit sanitized component-failure events (input validation is neutral; storage-write failures are failures). Latest verification on `bf7d4904322b0d7d0d8b2750b5b55e6a74af4eaf`: 205/205 tests; ACI hash-manifest passed.
+
+- 2026-12-28: Integrated the private seb-v2 shared retrieval coordinator behavior into the GitHub branch: CLR preflight plus bounded ACI plan metadata, with independent failure isolation and direct ACI fallback. Added the bounded local event queue, retry, event-ID deduplication, and Intelligence queue-health display. Latest CI: 209/209 Node tests and ACI hash-manifest passed.
