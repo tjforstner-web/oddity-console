@@ -8,6 +8,8 @@ const assert = require("node:assert");
 // Minimal localStorage shim before loading the learning engine.
 const store = new Map();
 global.localStorage = {
+  get length() { return store.size; },
+  key: (index) => Array.from(store.keys())[index] || null,
   getItem: (k) => (store.has(k) ? store.get(k) : null),
   setItem: (k, v) => store.set(k, String(v)),
   removeItem: (k) => store.delete(k),
