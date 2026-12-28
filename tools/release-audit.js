@@ -339,6 +339,41 @@
  *                  the seven compiled legacy pages is
  *                  pinned exactly in the tool as
  *                  known-legacy, never hand-edited.
+ *   js-syntax      A112: JavaScript syntax + module-graph
+ *                  audit over every shipped JS file and
+ *                  inline executable script, rules in
+ *                  tools/js-syntax-audit.js (parseability
+ *                  under the goal each file is actually
+ *                  loaded as — classic script vs module,
+ *                  derived from page script types,
+ *                  modulepreload hints, extension, SW
+ *                  basename and the import graph;
+ *                  module-only syntax in a classic load;
+ *                  static/re-export/dynamic literal
+ *                  specifier resolution against the
+ *                  CSP 'self' + no-importmap policy —
+ *                  missing/escaping/root-absolute/bare/
+ *                  external/non-file/empty/non-JS
+ *                  targets; duplicate exported names;
+ *                  non-literal dynamic import counted
+ *                  unknown, never assumed safe). A110
+ *                  owns how pages load scripts from
+ *                  markup; none of the earlier audits
+ *                  parse the shipped JS itself. Code is
+ *                  compiled (vm.Script; vm.SourceTextModule
+ *                  when the Node flag provides it, else a
+ *                  documented transform), never executed.
+ *                  Findings carry path + rule + counts
+ *                  only; source, specifiers and parser
+ *                  messages are never echoed. Measured
+ *                  700d1ca tree: 63 JS files (53 classic-
+ *                  expected, 10 module-expected compiled
+ *                  hashed bundles, 0 both, 0 unknown),
+ *                  all parseable under their expected
+ *                  goal; 12 static imports, 8 literal
+ *                  dynamic imports, all 20 specifiers
+ *                  local and resolved; 14 inline classic
+ *                  scripts parseable; no pins needed.
  *   asset-weight   A92: shipped-asset weight + orphan audit.
  *                  Every file under site/ is inventoried (bytes,
  *                  referenced vs unreferenced, precached vs not;
@@ -422,6 +457,18 @@
  * order/timing/cache reuse and physical-device behaviour
  * (owner item A8) are unproven; external targets are
  * never fetched.
+ * A112 js-syntax is static parse/graph only: shipped
+ * code is never executed, so runtime behaviour and
+ * whether paths run are unproven; without
+ * --experimental-vm-modules the module goal is a
+ * documented transform approximation (export of an
+ * undeclared name, star-re-export duplicate ambiguity,
+ * and ASI-reliant export-default expressions are its
+ * named blind spots), the hand-rolled lexer's
+ * regex-vs-division heuristic can in principle hide a
+ * specifier, classic-script dynamic imports resolve
+ * against the file rather than the document base, and
+ * worker/SW registration string paths are not followed.
  * A104 json-data checks shape, not truth: text content, link
  * liveness (never fetched), claim accuracy, and the seed's
  * deep nested payload below container types are unverified;
@@ -454,6 +501,7 @@ const jsonDataAudit = require("./json-data-audit.js");
 const mediaAssetAudit = require("./media-asset-audit.js");
 const textEncodingAudit = require("./text-encoding-audit.js");
 const scriptLoadingAudit = require("./script-loading-audit.js");
+const jsSyntaxAudit = require("./js-syntax-audit.js");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -2233,6 +2281,16 @@ function audit(rootDir) {
   for (const finding of scriptLoading.findings)
     add("script-loading", finding.path, finding.detail);
 
+  /* ---- js-syntax (A112) ----
+   * Parseability + import-graph resolution of the
+   * shipped JS itself; load-kind derivation reuses
+   * A110's page scanner inside the tool. */
+  const jsSyntax = jsSyntaxAudit.auditTree(root);
+  for (const key of Object.keys(jsSyntax.summary))
+    summary[key] = jsSyntax.summary[key];
+  for (const finding of jsSyntax.findings)
+    add("js-syntax", finding.path, finding.detail);
+
   findings.sort((a, b) =>
     a.check < b.check ? -1 : a.check > b.check ? 1
     : a.path < b.path ? -1 : a.path > b.path ? 1
@@ -2348,6 +2406,29 @@ function main(argv) {
       ", inline hashed " + s.slInlineHashed +
       "; known-legacy pinned occurrences: " +
       s.slKnownLegacy);
+    console.log("  js-syntax: " + s.jsFiles + " files, " +
+      s.jsBytes + " bytes; expected classic " +
+      s.jsClassicExpected + ", module " +
+      s.jsModuleExpected + ", both " + s.jsBothExpected +
+      ", unknown-kind " + s.jsUnknownKind +
+      "; parseable both goals " + s.jsBothParseable +
+      ", module-only " + s.jsModuleOnlySyntax +
+      ", classic-only " + s.jsClassicOnlySyntax +
+      "; imports static " + s.jsStaticImports +
+      ", re-exports " + s.jsReexports + ", dynamic " +
+      s.jsDynamicImports + " (literal " +
+      s.jsDynamicLiteral + ", unknown " +
+      s.jsDynamicUnknown + "); local specifiers " +
+      s.jsLocalSpecifiers + ", resolved " +
+      s.jsResolvedSpecifiers + "; import.meta " +
+      s.jsImportMeta + "; exported names " +
+      s.jsExportedNames + "; require() calls " +
+      s.jsRequireCalls + "; inline scripts " +
+      s.jsInlineScripts + " (classic " +
+      s.jsInlineClassic + ", module " + s.jsInlineModule +
+      "), data blocks " + s.jsInlineData +
+      "; known-legacy pinned occurrences: " +
+      s.jsKnownLegacy);
     console.log("  assets: " + s.assetFiles + " files, " +
       s.assetTotalBytes + " bytes total (budget " +
       ASSET_TOTAL_BUDGET_BYTES + "); largest " +
