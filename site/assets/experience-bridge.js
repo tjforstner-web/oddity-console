@@ -353,7 +353,7 @@
     function prepareOperation(input) {
       var raw = isObject(input) ? input : {};
       var result = { ok: false, clr: null, aci: null, kernel: null,
-        queue: null,
+        governance: null, queue: null,
         note: "Learning preflight is advisory; core operation remains authoritative." };
       /* Drain durable pending events before querying the kernel so the
          current operation can retrieve the newest committed experience. */
@@ -376,6 +376,22 @@
         }
       } else if (requireKernel) {
         result.kernel = { ok: false, reason: "APEXVOIDX Learning Kernel unavailable" };
+      }
+      if (learningGovernance &&
+          typeof learningGovernance.retrieve === "function") {
+        try {
+          result.governance = learningGovernance.retrieve({
+            component: boundedText(raw.component, 120),
+            tags: Array.isArray(raw.tags) ? raw.tags.slice(0, 12) : [],
+            text: boundedText(raw.description, 500)
+          });
+        } catch (e) {
+          result.governance = { ok: false,
+            reason: "APEXVOIDX lesson retrieval unavailable" };
+        }
+      } else if (requireKernel) {
+        result.governance = { ok: false,
+          reason: "APEXVOIDX native lesson governance unavailable" };
       }
       if (raw.clr !== false) {
         try {
@@ -812,7 +828,8 @@
       if (!recorded || recorded.ok !== true || !wantsApplication)
         return recorded;
       var application = recordValidatedLessonApplication({
-        lessonId: lessonId, taskId: taskId, outcome: status
+        lessonId: lessonId, taskId: taskId, outcome: status,
+        ownerConfirmed: wantsApplication
       });
       return Object.assign({}, recorded, {
         lessonApplication: application
