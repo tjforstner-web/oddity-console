@@ -580,8 +580,22 @@
       try { renderOic([], null); } catch (error) { /* advisory */ }
       return;
     }
-    var entries = window.OddityLearning.vault();
-    var cal = window.OddityLearning.calibration();
+    var entries, cal;
+    try {
+      entries = window.OddityLearning.vault();
+      cal = window.OddityLearning.calibration();
+    } catch (error) {
+      if (countEl) countEl.textContent =
+        "Vault unavailable — stored data is not being treated as empty.";
+      if (calEl) calEl.textContent =
+        "Learning calibration unavailable until the preserved local state is reviewed.";
+      container.textContent = "";
+      container.appendChild(textElement("p", "risk-notice",
+        "Vault read refused: " + String(error && error.message || error) +
+        ". Existing bytes were not intentionally overwritten. Export or restore from preserved recovery data before retrying."));
+      try { renderOic([], null); } catch (ignored) {}
+      return;
+    }
     countEl.textContent = entries.length + (entries.length === 1 ? " verdict" : " verdicts")
       + " · unresolved first, by investigation priority (not a grade)"
       + (window.OddityLearning.vaultCapacity && window.OddityLearning.vaultCapacity().warning
@@ -1330,8 +1344,8 @@
          is a copy and never deletes/truncates the vault. */
       var exp = window.OddityLearning.exportVerified();
       if (!exp.verified) {
-        note.textContent = "Verified export failed its re-read check (" + exp.count
-          + " verdicts); nothing was downloaded and the vault is unchanged. Try again.";
+        note.textContent = (exp.reason || "Verified export could not be completed") +
+          " (" + exp.count + " verdicts); nothing was downloaded and the Vault was not intentionally changed.";
         return;
       }
       var blob = new Blob([exp.text], { type: "application/json" });
