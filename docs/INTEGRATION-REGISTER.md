@@ -66,10 +66,34 @@ These are **integration candidates**, not yet accepted components. Before adopti
 - A single coherent navigation and product experience while preserving distinct specialist workspaces where separation is useful.
 - Updated documentation and a tested release candidate.
 
+## Integration work saved on the recovery branch
+
+The following work has been committed to `integration/recovery-2026-12-28`, not to `main` or `gh-pages`:
+
+- Added `ROADMAP.md` and this integration register.
+- Reframed the homepage hero and metadata around the domain-independent ApexVoidX platform; added navigation to `/domains/`, Intelligence, and research.
+- Added a static `site/domains/` overview with an explicit maturity caveat and optional crypto research domain.
+- Added an illustrative worked example and displayed the frozen 3.8/5 internal baseline with caveats. No grader or scoring formula was changed.
+- Preserved the historical $STILLCOMP disclosure in the research scanner and historical record; it no longer defines the homepage hero.
+- Recovered `site/cover-gem.jpg` from the development branch because the main homepage referenced that file but the main tree did not contain it.
+- Selectively copied the competitive engine, unknowns register, native intelligence/store, prediction ledger, and stewardship modules, their UI adapters, and the associated Intelligence page markup/styles.
+- Added eight associated Node test files and five architecture/governance documents from the development branch.
+- Kept the separate `express-js-on-vercel` repository out of this integration.
+
+### Checks completed in this environment
+
+- Verified the new homepage contains platform-first and domain-independent positioning.
+- Verified the homepage hero no longer opens with the legacy STILL COMPILING status.
+- Verified the worked example and frozen 3.8/5 caveat are present.
+- Verified the new domains page includes an explicit scope/maturity caveat and labels crypto as optional.
+- Resolved all local `src` and `href` references in the homepage, domains page, and Intelligence page against the integration branch tree; no missing local references were found.
+- Verified the Intelligence page's new script references all resolve to files present on the branch.
+- Performed a targeted source scan of newly imported JavaScript for direct HTML injection sinks (`innerHTML`, `outerHTML`, `insertAdjacentHTML`), dynamic code execution (`eval`, `new Function`), and unrequested network APIs (`fetch`, `XMLHttpRequest`). No occurrences were found in the scanned files. This is a narrow static check, not a full security audit.
+
 ## Verification status and limitations
 
 This register is based on repository metadata, branch comparisons, and selected file inspections through the connected GitHub integration. It does **not** claim a complete source audit, successful local test run of remote branch contents, browser end-to-end verification, live deployment equivalence, or proof of real-world learning performance. Those require separate, recorded checks.
 
 ## Change log
 
-- 2026-12-28: Created the protected integration recovery branch from `main`; recorded branch divergence and initial repository inventory. No production branch or live deployment changed.
+- 2026-12-28: Created the protected integration recovery branch from `main`; recorded branch divergence and initial repository inventory. Added the platform-first front door, domains page, roadmap, selected intelligence modules, associated tests, and documentation. No production branch or live deployment changed.
