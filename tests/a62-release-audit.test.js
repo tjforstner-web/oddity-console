@@ -14,7 +14,14 @@
  * Limits: synthetic fixture proves each check can fire; it does not
  * prove the regex inventories are complete against runtime-assembled
  * sinks/URLs (see tool header). Same-model tests, not independent
- * verification. */
+ * verification.
+ *
+ * A86 extends this file with external-link mutation tests (the
+ * fixture carries one clean target=_blank external anchor so every
+ * mutation baseline exercises the pass path): both rel tokens,
+ * token-exactness, duplicate-attribute first-wins, entity-encoded
+ * target/scheme, dangerous href schemes, protocol-relative
+ * classification, and findings never echoing the href value. */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
@@ -50,6 +57,8 @@ function buildFixture() {
   write("site/index.html", page(
     "<link rel=\"stylesheet\" href=\"assets/console.css\">" +
     "<a href=\"intelligence/\">Intelligence</a>" +
+    "<a href=\"https://example.com/\" target=\"_blank\" " +
+    "rel=\"noopener noreferrer\">External</a>" +
     "<script src=\"assets/grader.js\"></script>" +
     "<script src=\"assets/console.js\"></script>"));
   write("site/intelligence/index.html", page(
@@ -129,6 +138,11 @@ test("A62 real tree audits clean with frozen grader pin", () => {
   assert.ok(result.summary.sourceJsFiles >= 50, "source JS counted");
   assert.ok(result.summary.sitemapUrls >= 11, "sitemap urls counted");
   assert.ok(result.summary.internalRefs >= 400, "internal refs counted");
+  assert.ok(result.summary.blankTargetAnchors >= 100,
+    "_blank anchors counted (anti-vacuity for A86 rel rule)");
+  assert.ok(result.summary.externalRefs >= 100, "external refs counted");
+  assert.equal(result.summary.protocolRelativeRefs, 0,
+    "no protocol-relative refs in the real tree");
 });
 
 test("A62 synthetic clean fixture passes (mutation baseline)", () => {
@@ -233,6 +247,140 @@ test("A62 mutation: broken internal href is caught", () => {
     edit(dir, "site/index.html", (t) =>
       t.replace("</body>", "<a href=\"nowhere/\">Broken</a></body>")));
   expectFinding(result, "internal-link", /nowhere/);
+});
+
+/* ---- A86 external-link ---- */
+function inject(html) {
+  return (dir) => edit(dir, "site/404.html", (t) =>
+    t.replace("</body>", html + "</body>"));
+}
+
+test("A86 clean fixture: _blank anchor counted, no protocol-relative", () => {
+  const result = withFixture(null);
+  assert.deepEqual(result.findings, []);
+  assert.equal(result.summary.blankTargetAnchors, 1);
+  assert.equal(result.summary.externalRefs, 1);
+  assert.equal(result.summary.protocolRelativeRefs, 0);
+});
+
+test("A86 mutation: _blank anchor without rel is caught", () => {
+  const result = withFixture(inject(
+    "<a href=\"https://example.com/\" target=\"_blank\">x</a>"));
+  expectFinding(result, "external-link",
+    /missing rel token\(s\): noopener, noreferrer/);
+});
+
+test("A86 mutation: _blank with noopener only misses noreferrer", () => {
+  const result = withFixture(inject(
+    "<a href=\"https://example.com/\" target=\"_blank\" " +
+    "rel=\"noopener\">x</a>"));
+  expectFinding(result, "external-link",
+    /missing rel token\(s\): noreferrer$/);
+});
+
+test("A86 mutation: _blank with noreferrer only misses noopener", () => {
+  const result = withFixture(inject(
+    "<a href=\"https://example.com/\" target=\"_blank\" " +
+    "rel=\"noreferrer\">x</a>"));
+  expectFinding(result, "external-link",
+    /missing rel token\(s\): noopener$/);
+});
+
+test("A86 mutation: rel substring is not a token (noopenerx)", () => {
+  const result = withFixture(inject(
+    "<a href=\"https://example.com/\" target=\"_blank\" " +
+    "rel=\"noopenerx noreferrer\">x</a>"));
+  expectFinding(result, "external-link",
+    /missing rel token\(s\): noopener$/);
+});
+
+test("A86 mutation: duplicate rel attribute, first wins as in browsers", () => {
+  const result = withFixture(inject(
+    "<a href=\"https://example.com/\" target=\"_blank\" " +
+    "rel=\"noopener\" rel=\"noreferrer\">x</a>"));
+  expectFinding(result, "external-link",
+    /missing rel token\(s\): noreferrer$/);
+});
+
+test("A86 mutation: entity-encoded target=_blank without rel is caught", () => {
+  const result = withFixture(inject(
+    "<a href=\"https://example.com/\" target=\"&#95;blank\">x</a>"));
+  expectFinding(result, "external-link", /missing rel token/);
+});
+
+test("A86 clean variant: uppercase/unquoted/single-quoted _blank passes", () => {
+  const result = withFixture(inject(
+    "<A HREF='https://example.com/' TARGET=_BLANK " +
+    "REL='NoOpener NoReferrer'>x</A>"));
+  assert.deepEqual(result.findings, []);
+  assert.equal(result.summary.blankTargetAnchors, 2);
+});
+
+test("A86 mutation: javascript:/data:/vbscript: hrefs are caught", () => {
+  for (const scheme of ["javascript", "data", "vbscript"]) {
+    const result = withFixture(inject(
+      "<a href=\"" + scheme + ":payload\">x</a>"));
+    expectFinding(result, "external-link",
+      new RegExp("dangerous URL scheme in href: " + scheme + ":"));
+  }
+});
+
+test("A86 mutation: obfuscated javascript: hrefs are caught", () => {
+  const variants = [
+    "  JaVaScRiPt:payload",          /* leading space + case */
+    "&#106;avascript:payload",       /* entity-encoded first letter */
+    "java\tscript:payload",          /* tab inside scheme */
+    "javascript&#58;payload",        /* entity-encoded colon */
+  ];
+  for (const href of variants) {
+    const result = withFixture(inject(
+      "<a href=\"" + href + "\">x</a>"));
+    expectFinding(result, "external-link",
+      /dangerous URL scheme in href: javascript:/);
+  }
+});
+
+test("A86 mutation: javascript: in src is still caught", () => {
+  const result = withFixture(inject(
+    "<img src=\"javascript:payload\" alt=\"\">"));
+  expectFinding(result, "external-link",
+    /dangerous URL scheme in src: javascript:/);
+});
+
+test("A86 scope pin: data: in img src is not an external-link finding", () => {
+  const result = withFixture(inject(
+    "<img src=\"data:image/png;base64,iVBORw0KGgo=\" alt=\"\">"));
+  assert.deepEqual(result.findings, []);
+});
+
+test("A86 protocol-relative href is classified external, counted, not a finding", () => {
+  for (const href of ["//example.com/x", "\\\\example.com/x"]) {
+    const result = withFixture(inject(
+      "<a href=\"" + href + "\">x</a>"));
+    assert.deepEqual(result.findings, [],
+      "protocol-relative must not fail or resolve internally: " + href);
+    assert.equal(result.summary.protocolRelativeRefs, 1);
+    assert.equal(result.summary.externalRefs, 2);
+  }
+});
+
+test("A86 mutation: protocol-relative _blank without rel is caught", () => {
+  const result = withFixture(inject(
+    "<a href=\"//example.com/x\" target=\"_blank\">x</a>"));
+  expectFinding(result, "external-link", /missing rel token/);
+  assert.equal(result.summary.protocolRelativeRefs, 1);
+});
+
+test("A86 findings never echo the href value", () => {
+  const marker = "SECRET-MARKER-" + "Z".repeat(24);
+  const result = withFixture(inject(
+    "<a href=\"https://example.com/?k=" + marker + "\" " +
+    "target=\"_blank\">x</a>" +
+    "<a href=\"data:text/html," + marker + "\">y</a>"));
+  expectFinding(result, "external-link", /missing rel token/);
+  expectFinding(result, "external-link", /dangerous URL scheme/);
+  assert.ok(!JSON.stringify(result.findings).includes(marker),
+    "finding must never echo the href value");
 });
 
 test("A62 CLI: exit 0 clean, exit 1 on findings, deterministic JSON", () => {

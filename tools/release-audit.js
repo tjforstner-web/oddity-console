@@ -12,8 +12,25 @@
  *   csp            every site HTML page carries exactly one
  *                  Content-Security-Policy meta, with no
  *                  'unsafe-inline' / 'unsafe-eval'.
- *   inline-handler no on* event-handler attributes and no
- *                  javascript: href/src in site HTML markup.
+ *   inline-handler no on* event-handler attributes in site HTML
+ *                  markup.
+ *   external-link  A86: every target=_blank anchor carries rel
+ *                  tokens noopener AND noreferrer (token-exact,
+ *                  first attribute wins as in browsers, entity-
+ *                  decoded); hrefs with javascript:/data:/
+ *                  vbscript: schemes are findings (scheme check
+ *                  normalizes entities, leading C0/space, and
+ *                  tab/newline inside the scheme, as URL parsers
+ *                  do; javascript:/vbscript: in src too, data:
+ *                  in src stays out of scope — A49 pins stricter).
+ *                  Protocol-relative href/src (//host, incl.
+ *                  backslash forms) are classified external,
+ *                  counted in the summary, and never resolved
+ *                  internally or fetched; they are not findings
+ *                  (the deployed page is https, so they inherit
+ *                  https — see docs/external-link-audit-a86.md).
+ *                  Findings name the class only, never the href
+ *                  value (a query string could carry a secret).
  *   eval-sink      no eval / Function constructor / string-timer /
  *                  document.write / innerHTML-style sinks in
  *                  hand-written (source) site JS. Compiled hashed
@@ -54,7 +71,9 @@
  * runtime can evade it; CSP is the runtime backstop). Fragment (#id)
  * targets, srcset, CSS url() refs, and JS-constructed URLs are
  * covered by A38/css-assets/A41 respectively, not re-checked here.
- * External link liveness is never fetched. Same-model tooling is
+ * External link liveness is never fetched. The _blank rel rule
+ * covers anchors only (<area>/<form> targets are out of scope; A49
+ * pins no <base> and inventories forms). Same-model tooling is
  * not independent verification; integration is not intelligence.
  *
  * Usage:
@@ -115,6 +134,62 @@ function markup(html) {
     .replace(/(<style\b[^>]*>)[\s\S]*?(<\/style>)/gi, "$1$2");
 }
 
+/* A86: decode the character references a browser decodes in an
+ * attribute value before URL/target/rel interpretation: numeric
+ * (decimal/hex, semicolon optional as browsers tolerate) plus the
+ * named references that can spell scheme punctuation or whitespace.
+ * Unknown named references are left as-is (fail-closed downstream:
+ * an undecoded scheme simply fails internal resolution). */
+const NAMED_ENTITIES = {
+  amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'",
+  colon: ":", Tab: "\t", NewLine: "\n",
+};
+function decodeEntities(value) {
+  return value
+    .replace(/&#(?:x([0-9a-fA-F]+)|([0-9]+));?/g, (m, hex, dec) => {
+      const cp = parseInt(hex ?? dec, hex ? 16 : 10);
+      if (!cp || cp > 0x10ffff) return "\ufffd";
+      try { return String.fromCodePoint(cp); } catch { return "\ufffd"; }
+    })
+    .replace(/&([A-Za-z]+);/g, (m, name) =>
+      Object.prototype.hasOwnProperty.call(NAMED_ENTITIES, name)
+        ? NAMED_ENTITIES[name] : m);
+}
+/* Normalize an href/src value the way a URL parser does before
+ * scheme detection: character references already decoded by the
+ * caller, ASCII tab/newline removed anywhere, leading C0 controls
+ * and space stripped. Returns the lowercased scheme or null. */
+function urlScheme(decodedValue) {
+  const normalized = decodedValue
+    .replace(/[\t\n\r]/g, "")
+    .replace(/^[\u0000-\u0020]+/, "");
+  const m = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(normalized);
+  return m ? m[1].toLowerCase() : null;
+}
+function isProtocolRelative(decodedValue) {
+  const normalized = decodedValue
+    .replace(/[\t\n\r]/g, "")
+    .replace(/^[\u0000-\u0020]+/, "");
+  /* Browsers treat backslashes as slashes for special schemes, so
+   * \\host, /\host and \/host are protocol-relative too. */
+  return /^[/\\][/\\]/.test(normalized);
+}
+/* Parse one tag's attributes: lowercased names, entity-decoded
+ * values, first occurrence wins (browser semantics — a second rel
+ * attribute is ignored by browsers, so it must not satisfy the
+ * _blank rule here either). */
+function parseAttrs(tag) {
+  const inner = tag.replace(/^<[a-z][^\s/>]*/i, "").replace(/\/?>$/, "");
+  const attrs = new Map();
+  const re = /([^\s"'`=<>\\/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+)))?/g;
+  for (const m of inner.matchAll(re)) {
+    const name = m[1].toLowerCase();
+    if (!attrs.has(name))
+      attrs.set(name, decodeEntities(m[2] ?? m[3] ?? m[4] ?? ""));
+  }
+  return attrs;
+}
+
 /* Resolve a local path part (no query/fragment) against site/.
  * fromDirRel is the site-relative directory of the referring page
  * ("" for root). Returns { rel } site-relative file, or { error }. */
@@ -153,6 +228,7 @@ function audit(rootDir) {
   const summary = {
     sha256Entries: 0, precacheEntries: 0, htmlPages: 0,
     sourceJsFiles: 0, sitemapUrls: 0, internalRefs: 0,
+    blankTargetAnchors: 0, externalRefs: 0, protocolRelativeRefs: 0,
     graderSha256: null, graderPinnedSha256: GRADER_SHA256,
   };
 
@@ -339,22 +415,59 @@ function audit(rootDir) {
         add("inline-handler", "site/" + rel,
           "inline event handler attribute: " + handler[1].toLowerCase());
     }
+    /* A86 external-link: target=_blank anchors must carry both rel
+     * tokens. Anchor tag match tolerates quoted ">" in attribute
+     * values so an earlier attribute cannot truncate the tag and
+     * hide a later target. Detail names missing tokens only. */
+    for (const tag of body.match(
+        /<a\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi) || []) {
+      const attrs = parseAttrs(tag);
+      const target = (attrs.get("target") ?? "").trim().toLowerCase();
+      if (target !== "_blank") continue;
+      summary.blankTargetAnchors += 1;
+      const relTokens = new Set((attrs.get("rel") ?? "")
+        .toLowerCase().split(/\s+/).filter(Boolean));
+      const missing = ["noopener", "noreferrer"]
+        .filter((token) => !relTokens.has(token));
+      if (missing.length > 0)
+        add("external-link", "site/" + rel,
+          "target=_blank anchor missing rel token(s): " +
+          missing.join(", "));
+    }
     const pageDir = path.posix.dirname(rel) === "."
       ? "" : path.posix.dirname(rel);
     for (const m of body.matchAll(
         /(?<![-\w])(href|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
       const raw = (m[2] ?? m[3] ?? m[4] ?? "").replace(/&amp;/g, "&").trim();
-      if (/^javascript:/i.test(raw)) {
-        add("inline-handler", "site/" + rel,
-          "javascript: URL in " + m[1].toLowerCase());
+      const attr = m[1].toLowerCase();
+      /* A86 external-link: dangerous schemes are findings. The
+       * scheme is read from the entity-decoded, parser-normalized
+       * value so &#106;avascript:, leading-space and tab-in-scheme
+       * forms cannot evade it. data: is a finding in href only;
+       * data: in src stays skipped (A49 pins stricter). The href
+       * value itself is never echoed. */
+      const decodedRef = decodeEntities(m[2] ?? m[3] ?? m[4] ?? "");
+      const scheme = urlScheme(decodedRef);
+      if (scheme === "javascript" || scheme === "vbscript" ||
+          (scheme === "data" && attr === "href")) {
+        add("external-link", "site/" + rel,
+          "dangerous URL scheme in " + attr + ": " + scheme + ":");
         continue;
       }
       if (!raw || raw.startsWith("#") ||
           /^(?:data|mailto|tel|blob):/i.test(raw)) continue;
       if (/^https?:\/\//i.test(raw) &&
-          raw !== SELF_ORIGIN && !raw.startsWith(SELF_ORIGIN + "/"))
+          raw !== SELF_ORIGIN && !raw.startsWith(SELF_ORIGIN + "/")) {
+        summary.externalRefs += 1;
         continue; /* external: never fetched */
-      if (/^\/\//.test(raw)) continue; /* protocol-relative external */
+      }
+      if (isProtocolRelative(decodedRef)) {
+        /* Classified external, counted, documented — not a finding
+         * and never resolved against site/ (see header). */
+        summary.protocolRelativeRefs += 1;
+        summary.externalRefs += 1;
+        continue;
+      }
       const pathPart = raw.split("#")[0].split("?")[0];
       if (!pathPart) continue;
       summary.internalRefs += 1;
@@ -531,7 +644,10 @@ function main(argv) {
       "; html pages: " + s.htmlPages +
       "; source JS: " + s.sourceJsFiles +
       "; sitemap urls: " + s.sitemapUrls +
-      "; internal refs: " + s.internalRefs);
+      "; internal refs: " + s.internalRefs +
+      "; _blank anchors: " + s.blankTargetAnchors +
+      "; external refs: " + s.externalRefs +
+      "; protocol-relative refs: " + s.protocolRelativeRefs);
     console.log("  grader " + GRADER_PATH + " sha256: " +
       (s.graderSha256 || "(missing)") +
       (s.graderSha256 === s.graderPinnedSha256 ? " (matches frozen pin)"
