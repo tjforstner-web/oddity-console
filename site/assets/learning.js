@@ -37,7 +37,7 @@
     try { return JSON.parse(raw); }
     catch (error) { preserveCorrupt(key, String(raw), "unreadable JSON"); }
   }
-  function write(key, value) {
+  function write(key, value, expectedRaw) {
     if (!writerLease) {
       lastPersistenceFailure = "learning writer lease unavailable; write refused";
       return false;
@@ -55,7 +55,8 @@
       return false;
     }
     var committed = writerLease.withLease(function () {
-      if (localStorage.getItem(key) !== snapshot.raw)
+      var expected = expectedRaw === undefined ? snapshot.raw : expectedRaw;
+      if (localStorage.getItem(key) !== expected)
         throw new Error("learning state changed since read; concurrent write conflict");
       localStorage.setItem(key, serialized);
       if (localStorage.getItem(key) !== serialized)
@@ -70,7 +71,7 @@
     lastPersistenceFailure = null;
     return true;
   }
-  function writePairVerified(first, second) {
+  function writePairVerified(first, second, expectedRevisions) {
     if (!writerLease) {
       lastPersistenceFailure = "learning writer lease unavailable; paired write refused";
       return false;
@@ -92,8 +93,12 @@
     }
     var committed = writerLease.withLease(function () {
       for (var i = 0; i < snapshot.length; i++) {
-        var current = localStorage.getItem(snapshot[i].key);
-        if (current !== snapshot[i].raw)
+        var key = snapshot[i].key;
+        var current = localStorage.getItem(key);
+        var expected = expectedRevisions &&
+          Object.prototype.hasOwnProperty.call(expectedRevisions, key)
+          ? expectedRevisions[key] : snapshot[i].raw;
+        if (current !== expected)
           throw new Error("learning state changed since read; concurrent write conflict");
       }
       if (!writeRawVerified(VAULT_KEY, firstRaw) ||
@@ -207,6 +212,17 @@
      entry: re-marking first reverses the previous lesson. */
   function recordOutcome(entryId, outcome) {
     lastPersistenceFailure = null;
+    var expectedRevisions;
+    try {
+      expectedRevisions = {
+        [VAULT_KEY]: localStorage.getItem(VAULT_KEY),
+        [LEARN_KEY]: localStorage.getItem(LEARN_KEY)
+      };
+    } catch (error) {
+      lastPersistenceFailure = "Could not snapshot learning state before outcome update: " +
+        String(error && error.message || error);
+      return null;
+    }
     var entries;
     try { entries = vault(); }
     catch (error) {
@@ -260,7 +276,7 @@
     entry.resolvedAt = new Date().toISOString();
     if (outcome === true || outcome === false) apply(entry, outcome, 1);
     s.events += 1;
-    if (!writePairVerified(entries, s)) return null;
+    if (!writePairVerified(entries, s, expectedRevisions)) return null;
     /* Close the claim-learning loop only when this exact record has a
        prior ACI investigation. The scanner's fixed grade remains
        untouched; ACI receives the observed owner-marked outcome only.
@@ -1425,7 +1441,20 @@
     recomputeClickCalibration: recomputeClickCalibration,
     /* Regrade appends a revision; original score/claim preserved. */
     recordRegrade: function (entryId, revision) {
-      var entries = vault();
+      lastPersistenceFailure = null;
+      var expectedVaultRaw;
+      try { expectedVaultRaw = localStorage.getItem(VAULT_KEY); }
+      catch (error) {
+        lastPersistenceFailure = "Could not snapshot Vault before regrade: " +
+          String(error && error.message || error);
+        return null;
+      }
+      var entries;
+      try { entries = vault(); }
+      catch (error) {
+        lastPersistenceFailure = String(error && error.message || error);
+        return null;
+      }
       var entry = entries.find(function (e) { return e && e.id === entryId; });
       if (!entry || !revision || !Number.isInteger(revision.score) ||
           revision.score < 2 || revision.score > 98) return null;
@@ -1447,7 +1476,7 @@
          revision is current view only. */
       entry.currentScore = revision.score;
       entry.currentBand = revision.band || null;
-      if (!write(VAULT_KEY, entries)) return null;
+      if (!write(VAULT_KEY, entries, expectedVaultRaw)) return null;
       return entry;
     },
     /* Unified cross-device transfer (OIC 2026-12-22): vault +
