@@ -313,3 +313,16 @@ test("learning: owner can append a keep-existing resolution without changing the
     h.fingerprint === fingerprint &&
     h.decision === "owner-kept-existing"));
 });
+
+test("legacy Vault refuses an explicitly newer record schema", () => {
+  store.clear();
+  const key = "oddity-intelligence-vault-v1";
+  const raw = JSON.stringify([{
+    id: "future-record", schemaVersion: 2, claim: "Future schema record"
+  }]);
+  store.set(key, raw);
+  assert.throws(() => learning.vault(), /unsupported record schema/i);
+  assert.equal(store.get(key), raw);
+  assert.ok(Array.from(store.keys()).some(k =>
+    k.startsWith(key + ".corrupt-backup.") && store.get(k) === raw));
+});
