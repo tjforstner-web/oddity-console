@@ -1,0 +1,16 @@
+{
+  "name": "apexvoidx-oddity-console",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Development and browser acceptance tooling for ApexVoidX Oddity Console.",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "test:browser": "node scripts/browser-smoke.js"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1"
+  }
+}
