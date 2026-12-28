@@ -15,8 +15,8 @@
  * custom-element attributes are counted, not judged;
  * SVG/MathML foreign content is skipped.
  *
- * Real tree (b5af5f3): 21 pages, 3199 elements, 4182
- * attributes (67 distinct, 2122 applicability-checked,
+ * Real tree (b5af5f3): 21 pages, 3200 elements, 4184
+ * attributes (67 distinct, 2124 applicability-checked,
  * 1721 global, 77 data-*, 262 aria-*, 0 on*, 0
  * custom-element), 151 foreign elements skipped, 6
  * inapplicable attributes — exactly the pinned
@@ -98,10 +98,10 @@ test("A124 real tree: attribute surface pinned, clean", () => {
     JSON.stringify(result.findings));
   const s = result.summary;
   assert.equal(s.aaPages, 21);
-  assert.equal(s.aaElements, 3199);
-  assert.equal(s.aaAttributes, 4182);
+  assert.equal(s.aaElements, 3200); // RSI Step 1: +1 script element on home
+  assert.equal(s.aaAttributes, 4184); // + defer + src
   assert.equal(s.aaDistinctAttributes, 67);
-  assert.equal(s.aaCheckedAttributes, 2122);
+  assert.equal(s.aaCheckedAttributes, 2124);
   assert.equal(s.aaGlobalAttributes, 1721);
   assert.equal(s.aaDataAttributes, 77);
   assert.equal(s.aaAriaAttributes, 262);

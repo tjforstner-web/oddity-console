@@ -73,27 +73,34 @@
  * (their keys are third-party router state); any
  * growth in their pinned surface is a finding.
  *
- * Measured on the f4ff545 tree: 63 JS files (53
- * hand-written, 10 compiled), 14 inline scripts, 27
+ * Measured on the f4ff545 tree, re-measured 2026-12-28
+ * after RSI Step 1 (storage hardening: corrupt!=empty,
+ * CAS writers, quarantine, backup closure): 63 JS files
+ * (53 hand-written, 10 compiled), 14 inline scripts, 27
  * modules with a storage surface (26 hand-written, 1
- * compiled). Local sites 94 (get 44, set 17, remove 4,
- * ref 29), session sites 6 (get 2, set 2, ref 2, half
+ * compiled). Local sites 101 (get 44, set 17, remove 4,
+ * ref 33), session sites 6 (get 2, set 2, ref 2, half
  * of them the compiled router bundle), injected-storage
- * sites 65 (get 36, set 24, remove 5), Cache Storage
+ * sites 77 (get 45, set 23, remove 5), Cache Storage
  * sites 10 in sw.js only (open 4, delete 1, keys 1,
  * match 2, put 1, add 1), IndexedDB 0, cookie/OPFS 0,
- * enumeration 0, obfuscated 0. Distinct keys: 32 local
- * (21 base + 11 derived), 1 session (the legacy tab
- * key), 2 cache names plus the deletion prefix, 1
- * compiled literal key plus its dynamic router-reload
- * pattern. 227 key references (13 derivation-pattern),
- * 76 dynamic-key access sites, 23 direct-write sites,
- * 29 injected-write sites, 27 governed-helper calls,
- * 12 quarantine regexes (the same six in atomic-store
- * and stewardship, hash-pinned). Clean under all rules
- * with the legacy session key as the only known-legacy
- * shape pin; zero site/ bytes changed, so no
- * CACHE_VERSION bump (A90) was required.
+ * enumeration 7 (pinned per module: atomic-store 4 and
+ * learning 3, both governed quarantine-key discovery;
+ * any other module enumerating is a finding, growth
+ * beyond the pin is a finding, exact total pinned in
+ * the A118 tests), obfuscated 0. Distinct keys: 33
+ * local, 1 session (the legacy tab key), 2 cache names
+ * plus the deletion prefix, 1 compiled literal key plus
+ * its dynamic router-reload pattern. 240 key references
+ * (18 derivation-pattern), 85 dynamic-key access sites,
+ * 23 direct-write sites, 28 injected-write sites, 34
+ * governed-helper calls, 14 quarantine regexes (eight
+ * in atomic-store including the dotted native-store
+ * .corrupt pattern and the timestamped learning-
+ * quarantine pattern, six mirrored in stewardship for
+ * preview warnings; hash-pinned per module). Clean
+ * under all rules with the legacy session key as the
+ * only known-legacy shape pin.
  *
  * Rules (count = defects of that class in the file):
  *   unpinned-storage-key resolved literal storage key
@@ -137,8 +144,11 @@
  *                        pinned anywhere).
  *   storage-enumeration-unpinned
  *                        clear()/key()/length/bracket
- *                        enumeration access (none
- *                        pinned anywhere).
+ *                        enumeration access beyond the
+ *                        module's pinned enumeration
+ *                        count (only atomic-store and
+ *                        learning pin any: governed
+ *                        quarantine-key discovery).
  *   obfuscated-storage-access
  *                        storage global named by a
  *                        string literal (bracket
@@ -243,30 +253,34 @@ function isCandidateKey(key) {
     CACHE_NAME_RE.test(key) || LEGACY_SHAPE_KEYS.has(key);
 }
 
-/* Per-module pins, measured on the f4ff545 tree.
+/* Per-module pins, measured on the f4ff545 tree;
+ * aci/atomic-store/console/learning/native-store
+ * re-measured 2026-12-28 after RSI Step 1.
  * surface: type -> op -> access-site ceiling.
  * keys: exact key -> reference-count ceiling.
  * dynamic: dynamic access signature -> site ceiling.
+ * enumeration: enumeration-site ceiling (default 0).
  * keyRefs: total key-reference ceiling (exact +
  * pattern binding references). Shrinkage is not a gate
  * failure; exact totals are pinned in the A118 tests. */
 const PINNED_MODULES = {
   "assets/aci.js": {
-    surface: { injected: { setItem: 3, getItem: 1 } },
+    surface: { injected: { getItem: 7, setItem: 2 } },
     keys: {
-      "apexvoidx.aci.v1": 3, "apexvoidx.aci.v1.corrupt-backup": 2,
+      "apexvoidx.aci.v1": 6, "apexvoidx.aci.v1.corrupt": 5,
     },
-    keyRefs: 5,
+    dynamic: { "apexvoidx.aci.v1.corrupt|apexvoidx.aci.v1.corrupt.*": 4 },
+    keyRefs: 12,
   },
   "assets/atomic-store.js": {
-    surface: { injected: { getItem: 6, removeItem: 3, setItem: 4 } },
+    surface: { injected: { getItem: 6, removeItem: 3, setItem: 4, key: 2, length: 2 } },
     keys: {
       "apexvoidx-ce-assessments-v1": 2, "apexvoidx-unknowns-register-v1": 2,
       "apexvoidx-prediction-ledger-v1": 2, "apexvoidx-prediction-resolutions-v1": 2,
       "apexvoidx-platform-v1": 2, "apexvoidx-learning-experiment-store-v1": 2,
       "apexvoidx-three-role-pipeline-v1": 2, "oddity-intelligence-signals-v1": 1,
       "oddity-intelligence-vault-v1": 1, "oddity-learning-v1": 1,
-      "apexvoidx.aci.v1": 1, "apexvoidx.native-store.v1": 1,
+      "apexvoidx.aci.v1": 1, "apexvoidx.native-store.v1": 2,
       "apexvoidx-native-browsing-v2": 1, "apexvoidx.odi.v1": 1,
       "apexvoidx-pel-memory-v1": 1, "apexvoidx-ime-memory-v1": 1,
       "apexvoidx-acs-memory-v1": 1, "apexvoidx-clr-ledger-v1": 1,
@@ -276,9 +290,11 @@ const PINNED_MODULES = {
       "apexvoidx-native-browsing-v2-lease": 1, "apexvoidx-ce-assessments-v1.corrupt": 1,
       "apexvoidx-unknowns-register-v1.corrupt": 1, "apexvoidx-platform-v1.corrupt": 1,
       "apexvoidx-learning-experiment-store-v1.corrupt": 1, "apexvoidx-three-role-pipeline-v1.corrupt": 1,
+      "apexvoidx.native-store.v1.corrupt": 1,
     },
     dynamic: { "*": 13 },
-    keyRefs: 37,
+    enumeration: 4,
+    keyRefs: 39,
   },
   "assets/beyond-frontier.js": {
     surface: { injected: { setItem: 1, getItem: 1 } },
@@ -301,11 +317,12 @@ const PINNED_MODULES = {
     keyRefs: 0,
   },
   "assets/console.js": {
-    surface: { local: { getItem: 2, setItem: 2, ref: 1, removeItem: 1 } },
+    surface: { local: { getItem: 7, setItem: 3, ref: 2, removeItem: 1 } },
     keys: {
-      "oddity-console-scanner-history-v1": 4, "oddity-intelligence-vault-v1": 3,
+      "oddity-console-scanner-history-v1": 4, "oddity-intelligence-vault-v1": 6,
     },
-    keyRefs: 7,
+    dynamic: { "oddity-intelligence-vault-v1.quarantine.*|oddity-intelligence-vault-v1.quarantine.*.*": 3 },
+    keyRefs: 13,
   },
   "assets/evaluation-ui.js": {
     surface: { local: { getItem: 8, ref: 5, setItem: 2 } },
@@ -335,13 +352,14 @@ const PINNED_MODULES = {
     keyRefs: 11,
   },
   "assets/learning.js": {
-    surface: { local: { getItem: 10, setItem: 4, removeItem: 1 } },
+    surface: { local: { getItem: 5, ref: 3, removeItem: 1, setItem: 3, length: 2, key: 1 } },
     keys: {
-      "oddity-intelligence-vault-v1": 4, "oddity-learning-v1": 4,
-      "apexvoidx.aci.v1": 5,
+      "oddity-intelligence-vault-v1": 1, "oddity-learning-v1": 1,
+      "apexvoidx.aci.v1": 4,
     },
-    dynamic: { "*": 8, "*.quarantine.*|*.quarantine.*.*": 3 },
-    keyRefs: 16,
+    dynamic: { "*": 6, "*.quarantine.*|*.quarantine.*.*": 3 },
+    enumeration: 3,
+    keyRefs: 9,
   },
   "assets/multiplication.js": {
     surface: { injected: { setItem: 1, getItem: 1 } },
@@ -375,11 +393,12 @@ const PINNED_MODULES = {
     keyRefs: 0,
   },
   "assets/native-store.js": {
-    surface: { injected: { getItem: 1, setItem: 2 } },
+    surface: { injected: { getItem: 4, setItem: 2 } },
     keys: {
-      "apexvoidx.native-store.v1": 3, "apexvoidx.native-store.v1.corrupt": 1,
+      "apexvoidx.native-store.v1": 3, "apexvoidx.native-store.v1.corrupt": 5,
     },
-    keyRefs: 4,
+    dynamic: { "*|apexvoidx.native-store.v1.corrupt|apexvoidx.native-store.v1.corrupt.*": 4 },
+    keyRefs: 9,
   },
   "assets/platform-flow.js": {
     surface: { injected: { getItem: 4, setItem: 4, removeItem: 1 } },
@@ -477,7 +496,7 @@ const PINNED_MODULES = {
 };
 
 const PINNED_QUARANTINE_REGEX_HASH = {
-  "assets/atomic-store.js": "97882ff44b862baa239f6f8437db1124f49da89b381d1f85465b4eae1019b7da",
+  "assets/atomic-store.js": "ebe48c7cbbfe1a9fe41f27bd80bd96d408ff3db9b805a4a86709b03ea333191f",
   "assets/stewardship.js": "97882ff44b862baa239f6f8437db1124f49da89b381d1f85465b4eae1019b7da",
 };
 
@@ -799,8 +818,13 @@ const HELPER_METHODS = new Set([
   "releaseLease", "inspectLease",
 ]);
 const EXCLUDED_BINDING_RE = /SCHEMA|VERSION|KIND/;
+/* Quarantine-pattern regex literals: .corrupt slot patterns
+ * (hyphenated and dotted base keys, e.g. native-store) plus
+ * the timestamped learning-quarantine pattern in
+ * atomic-store. Widened 2026-12-28 (RSI Step 1): the dotted
+ * native-store pattern previously escaped the hash pin. */
 const QUARANTINE_REGEX_RE =
-  /\/\^apexvoidx-[^/\n]*\.corrupt[^/\n]*\/[a-z]*/g;
+  /\/\^(?:apexvoidx(?:-|\\.)|oddity-)[^/\n]*\.corrupt[^/\n]*\/[a-z]*|\/\^\(\?:oddity-[^/\n]*\.quarantine[^/\n]*\/[a-z]*/g;
 
 /* Audit one JS source unit. Returns the measured
  * inventory for the unit; rule verdicts are derived in
@@ -1299,7 +1323,7 @@ function auditTree(rootDir) {
     }
     if (sites > 0) summary.storageModulesWithStorage += 1;
     checker.bump("storage-enumeration-unpinned",
-      inv.enumeration);
+      Math.max(0, inv.enumeration - (pin.enumeration || 0)));
     checker.bump("obfuscated-storage-access",
       inv.obfuscated);
     summary.storageEnumerationSites += inv.enumeration;

@@ -15,7 +15,7 @@
  * raw URL, inline lang shape/redundancy, bdo dir —
  * split so no defect is double-counted.
  *
- * Real tree (ceee14e): 21 pages, 3199 elements, 82
+ * Real tree (ceee14e): 21 pages, 3200 elements, 82
  * em/strong, 20 b/i/u/s/small, 13 code, 1 blockquote,
  * 1 q, 8 wbr, no time/abbr/address/data/meter/
  * progress/output/dfn/mark/sub/sup/kbd/samp/var/cite
@@ -112,7 +112,7 @@ test("A142 real tree: inline surface pinned, clean", () => {
     JSON.stringify(result.findings));
   const s = result.summary;
   assert.equal(s.tsPages, 21);
-  assert.equal(s.tsElements, 3199);
+  assert.equal(s.tsElements, 3200);
   assert.equal(s.tsTimes, 0);
   assert.equal(s.tsTimesWithDatetime, 0);
   assert.equal(s.tsInsDel, 0);

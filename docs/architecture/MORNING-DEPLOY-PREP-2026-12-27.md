@@ -3553,3 +3553,24 @@ Pre-deploy production: `main c72a207`, `gh-pages 531dd56`.
     0/2, and B68 cannot move Gate B or the rating.
 Gate B evidence remains time-bound (cohort 51/60 → 60, prediction
 resolutions Jan–Jun 2027, N=0 until executed checks run).
+
+## RSI Step 1 addendum (2026-12-28, NOT deployed)
+
+RSI Step 1 (honesty/reliability) landed on branch
+`rsi/step1-honesty-reliability-2026-12-28` after the A143 prep
+above: supplied-label verdict demotion and storage hardening
+(corrupt!=empty, CAS writers, quarantine, backup closure) in
+aci/learning/console/native-store/atomic-store/intelligence/
+learning-experiment/native-intelligence, `atomic-store.js` now
+loaded on home, and `site/sw.js` `CACHE_VERSION` is now
+`rsi1-v1` (the historical A90 entry above, `a57-v1` -> `a90-v1`,
+stands as written). Asset total re-pinned 7,368,351 ->
+7,452,278 bytes (156 files, zero headroom); storage-key,
+KNOWN_STORES (30 -> 31) and A45 page-weight pins re-measured
+with the reasons recorded in their docs/tests. Nothing here is
+deployed or published; production `main`/`gh-pages` are
+untouched, the successor-commit placeholder above is still
+unfilled, and the go/no-go gate above still governs: a go must
+name the exact successor commit after re-prep, silence is not a
+go, rating stays 3.8/5, Gate A CONDITIONAL FAIL and Gate B
+FAIL/BLOCKED are unchanged by this addendum.

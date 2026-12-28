@@ -140,7 +140,7 @@ test("A134 real tree: disclosure surface pinned, clean",
       JSON.stringify(result.findings));
     const s = result.summary;
     assert.equal(s.dcPages, 21);
-    assert.equal(s.dcElements, 3199);
+    assert.equal(s.dcElements, 3200);
     assert.equal(s.dcDetails, 12);
     assert.equal(s.dcSummaries, 12);
     assert.equal(s.dcDialogs, 1);

@@ -20,7 +20,7 @@
  * landmarks sharing one name. Custom-element aria and
  * SVG/MathML foreign content are counted, not judged.
  *
- * Real tree (aecc76c): 21 pages, 3199 elements, 262
+ * Real tree (aecc76c): 21 pages, 3200 elements, 262
  * aria attributes (11 distinct), 35 role attributes
  * (6 distinct roles), 70 references (8 dangling), 12
  * aria-hidden elements, 26 live regions, 135
@@ -115,7 +115,7 @@ test("A126 real tree: aria surface pinned, clean", () => {
     JSON.stringify(result.findings));
   const s = result.summary;
   assert.equal(s.arPages, 21);
-  assert.equal(s.arElements, 3199);
+  assert.equal(s.arElements, 3200);
   assert.equal(s.arAriaAttributes, 262);
   assert.equal(s.arDistinctAriaAttributes, 11);
   assert.equal(s.arRoleAttributes, 35);

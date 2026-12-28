@@ -20,7 +20,7 @@
  * and top-level landmark order — split so no defect
  * is double-counted against A126/A130.
  *
- * Real tree (39251db): 21 pages, 3199 elements, 135
+ * Real tree (39251db): 21 pages, 3200 elements, 135
  * visible landmarks (banner 20, contentinfo 20, main
  * 20, navigation 23, complementary 1, region 51,
  * search 0, form 0), 75 named / 60 unnamed (the
@@ -138,7 +138,7 @@ test("A138 real tree: landmark surface pinned, clean", () => {
     JSON.stringify(result.findings));
   const s = result.summary;
   assert.equal(s.lmPages, 21);
-  assert.equal(s.lmElements, 3199);
+  assert.equal(s.lmElements, 3200);
   assert.equal(s.lmLandmarks, 135);
   assert.equal(s.lmBanner, 20);
   assert.equal(s.lmContentinfo, 20);

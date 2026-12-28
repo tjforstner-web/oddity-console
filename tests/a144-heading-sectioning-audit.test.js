@@ -18,7 +18,7 @@
  * sectioning-name coherence) — split so no defect is
  * double-counted.
  *
- * Real tree (a8dd84b): 21 pages, 3199 elements, 213
+ * Real tree (a8dd84b): 21 pages, 3200 elements, 213
  * headings (208 visible, 5 hidden, 0 aria-hidden, 0
  * in sectioning roots), 19 h1, 0 role=heading, 56
  * section, 62 article, 1 aside, 24 nav, 28 header,
@@ -121,7 +121,7 @@ test("A144 real tree: heading surface pinned, clean", () => {
     JSON.stringify(result.findings));
   const s = result.summary;
   assert.equal(s.hsecPages, 21);
-  assert.equal(s.hsecElements, 3199);
+  assert.equal(s.hsecElements, 3200);
   assert.equal(s.hsecHeadings, 213);
   assert.equal(s.hsecHeadingsVisible, 208);
   assert.equal(s.hsecHeadingsHidden, 5);

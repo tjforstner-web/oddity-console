@@ -14,7 +14,7 @@
  * form target, iframe title, second head/body, malformed and
  * unterminated markup.
  *
- * Real tree: exact measured state pinned (21 pages, 3350
+ * Real tree: exact measured state pinned (21 pages, 3351
  * elements, 2 forms, 0 iframes, 685 interactive elements, empty
  * known-legacy pin set, zero violations on the seven compiled
  * legacy pages). No defect was found at A100, so no site/ bytes
@@ -199,7 +199,7 @@ test("A100 real tree: exact html-structure state pinned", () => {
   assert.equal(result.ok, true);
   const s = result.summary;
   assert.equal(s.htmlPages, 21);
-  assert.equal(s.hsElements, 3350);
+  assert.equal(s.hsElements, 3351);
   assert.equal(s.hsForms, 2);
   assert.equal(s.hsIframes, 0);
   assert.equal(s.hsInteractive, 685);
@@ -429,16 +429,16 @@ test("A100 CLI: summary lines carry the structure counts", () => {
     { cwd: ROOT, encoding: "utf8" });
   assert.match(human, /release-audit: PASS/);
   assert.match(human,
-    /html-structure: 3350 elements; forms 2; iframes 0; interactive elements 685; known-legacy pinned occurrences: 0/);
+    /html-structure: 3351 elements; forms 2; iframes 0; interactive elements 685; known-legacy pinned occurrences: 0/);
   const json = JSON.parse(execFileSync(process.execPath,
     [TOOL, "--json"], { cwd: ROOT, encoding: "utf8" }));
   assert.equal(json.ok, true);
-  assert.equal(json.summary.hsElements, 3350);
+  assert.equal(json.summary.hsElements, 3351);
   assert.equal(json.summary.hsForms, 2);
 
   const standalone = execFileSync(process.execPath,
     [STRUCTURE_TOOL], { cwd: ROOT, encoding: "utf8" });
   assert.match(standalone, /html-structure-audit: PASS/);
   assert.match(standalone,
-    /html pages: 21; elements: 3350; forms: 2; iframes: 0/);
+    /html pages: 21; elements: 3351; forms: 2; iframes: 0/);
 });

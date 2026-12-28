@@ -18,7 +18,7 @@
  * javascript: hrefs/external loads), SVG link
  * naming, and no empty svg shell.
  *
- * Real tree (a6a8155): 21 pages, 3199 HTML elements,
+ * Real tree (a6a8155): 21 pages, 3200 HTML elements,
  * 49 svg roots, 0 nested, 151 svg elements, all 49
  * roots decorative via aria-hidden="true", 49 valid
  * viewBox, 96 width/height attributes, 8 text
@@ -144,7 +144,7 @@ test("A136 real tree: svg surface pinned, clean", () => {
     JSON.stringify(result.findings));
   const s = result.summary;
   assert.equal(s.svPages, 21);
-  assert.equal(s.svHtmlElements, 3199);
+  assert.equal(s.svHtmlElements, 3200);
   assert.equal(s.svRoots, 49);
   assert.equal(s.svNested, 0);
   assert.equal(s.svElements, 151);

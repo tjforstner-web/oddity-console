@@ -1516,12 +1516,17 @@ const GRADER_SHA256 =
   "543152154773aa67029b1e901f29f9060bccc8deb4514c225a9a77b113defa30";
 const EXPECTED_SIGNAL_IDS = ["sig-001", "sig-002", "sig-003"];
 const SHELL_PAGES = ["index.html", "intelligence/index.html"];
-/* A92 asset pins, measured on the 200bbeb tree (156 files).
+/* A92 asset pins, measured on the 200bbeb tree (156 files);
+ * total re-pinned 2026-12-28 for RSI Step 1 (honesty/reliability
+ * storage + verdict hardening in aci/learning/console/native-store/
+ * atomic-store/intelligence/learning-experiment/native-intelligence,
+ * +83,927 bytes, still 156 files; reason recorded in
+ * docs/asset-weight-audit-a92.md).
  * Ceilings, zero headroom: any growth in total shipped bytes or
  * in the largest single file fails the gate until a deliberate
  * re-pin lands with its reason in docs/asset-weight-audit-a92.md.
  * Never raise a ceiling just to make the audit pass. */
-const ASSET_TOTAL_BUDGET_BYTES = 7368351;
+const ASSET_TOTAL_BUDGET_BYTES = 7452278;
 const ASSET_LARGEST_BUDGET_BYTES = 444179;
 /* Known-unreferenced shipped files at A92, classified honestly.
  * Kept, not deleted (owner no-delete rule); relinking or removal

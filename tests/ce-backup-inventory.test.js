@@ -54,7 +54,7 @@ test("A11 inventory: CE main + first quarantine key in KNOWN_STORES, shape table
   assert.ok(A.KNOWN_STORES.includes(Q1));
   assert.equal(new Set(A.KNOWN_STORES).size, A.KNOWN_STORES.length,
     "no duplicate inventory entries");
-  assert.equal(A.KNOWN_STORES.length, 30); // A24: + three-role key + .corrupt (A23 learning-experiment, A17 platform)
+  assert.equal(A.KNOWN_STORES.length, 31); // RSI Step 1: + native-store .corrupt (main already inventoried); A24/A23/A17 before that
   assert.equal(A.CE_ASSESSMENTS_KEY, KEY);
   assert.equal(CE.KEY, KEY, "inventory key matches the CE store's own key");
   assert.equal(CE.CORRUPT_KEY, Q1);
@@ -88,7 +88,7 @@ test("A11 quarantine key pattern: exactly the keys the CE store can create", () 
   for (const k of [KEY + ".corrupt.1", KEY + ".corrupt.101"])
     assert.ok(!ALLOWED.includes(k), k + " never created, stays refused");
   assert.equal(new Set(ALLOWED).size, ALLOWED.length);
-  assert.equal(ALLOWED.length, A.KNOWN_STORES.length + 693); // CE + unknowns + prediction + platform + learning-experiment + three-role numbered quarantine (A12/A14/A17/A23/A24)
+  assert.equal(ALLOWED.length, A.KNOWN_STORES.length + 792); // CE + unknowns + prediction + platform + learning-experiment + three-role + native-store numbered quarantine (A12/A14/A17/A23/A24/RSI Step 1: +99 native .corrupt.2-.100)
   // UI must restore against the full allowlist, not the static list.
   const ui = fs.readFileSync(
     path.join(__dirname, "../site/assets/stewardship-ui.js"), "utf8");

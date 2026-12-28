@@ -250,3 +250,22 @@ Undo: revert the milestone commit; it touches only
 `tools/storage-key-audit.js`, `tools/release-audit.js`,
 `tests/a118-storage-key-audit.test.js`, and this doc.
 No `site/` bytes, no deploy, no publication.
+
+## Re-measure 2026-12-28 (RSI Step 1, not deployed)
+
+Storage hardening (corrupt!=empty, CAS writers, quarantine,
+backup closure) re-measured: local sites 101 (get 44, set 17,
+remove 4, ref 33), injected 77 (get 45, set 23, remove 5),
+distinct local keys 33, key refs 240 (pattern 18), dynamic-key
+sites 85, direct-write 23, injected-write 28, governed-helper
+calls 34, quarantine regexes 14. Enumeration is no longer zero:
+7 sites, pinned per module (atomic-store 4, learning 3 — both
+governed quarantine-key discovery; growth beyond the pin or
+enumeration in any other module is a finding, exact total
+pinned in the A118 tests). The quarantine-regex capture was
+widened so the dotted native-store `.corrupt` pattern and the
+timestamped learning-quarantine pattern are hash-pinned too
+(they previously escaped the pin). Per-module pins for
+aci/atomic-store/console/learning/native-store updated to exact
+measured values; no rule was removed or loosened. The snapshot
+above is kept as history.

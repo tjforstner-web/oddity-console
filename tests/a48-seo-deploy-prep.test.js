@@ -829,7 +829,11 @@ test("A143 deploy prep: current to a8dd84b, checklist, go/no-go, steps, rollback
   // 7 files, +33/-33; the A85 zero-delta claim must not return.
   assert.match(doc, /`site\/` delta since `e423a40` has resumed \(A87, plus A90's/);
   assert.match(doc, /7 files, \+33\/\u221233/);
-  assert.match(doc, /CACHE_VERSION`\s*\n?\s*`a57-v1` \u2192 `rsi1-v1`/);
+  assert.match(doc, /CACHE_VERSION`\s*\n?\s*`a57-v1` \u2192 `a90-v1`/);
+  // RSI Step 1 addendum: current cache version is rsi1-v1; the
+  // historical A90 a57-v1 -> a90-v1 entry above stays as written.
+  assert.match(doc, /RSI Step 1 addendum \(2026-12-28, NOT deployed\)/);
+  assert.match(doc, /CACHE_VERSION` is now\s*\n?\s*`rsi1-v1`/);
   assert.match(doc, /site\/css\/styles\.css/);
   assert.match(doc, /site\/domains\/crypto\/index\.html/);
   assert.match(doc, /site\/updates\.html/);

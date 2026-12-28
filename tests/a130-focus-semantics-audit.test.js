@@ -17,7 +17,7 @@
  * contenteditable/hidden/inert value traps — split so
  * no defect is double-counted against A122/A126.
  *
- * Real tree (f4a810a): 21 pages, 3199 elements, 7
+ * Real tree (f4a810a): 21 pages, 3200 elements, 7
  * tabindex attributes (all -1), 556 tabbable, 7
  * programmatic-focusable, 582 natively interactive, 12
  * skip links, 12 hidden attributes, 0 accesskey/
@@ -119,7 +119,7 @@ test("A130 real tree: focus surface pinned, clean", () => {
     JSON.stringify(result.findings));
   const s = result.summary;
   assert.equal(s.fcPages, 21);
-  assert.equal(s.fcElements, 3199);
+  assert.equal(s.fcElements, 3200);
   assert.equal(s.fcTabindexAttributes, 7);
   assert.equal(s.fcTabbable, 556);
   assert.equal(s.fcProgrammaticFocusable, 7);

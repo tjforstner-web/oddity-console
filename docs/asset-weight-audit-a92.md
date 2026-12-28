@@ -93,7 +93,7 @@ is not taken here.
 
 | Case | Verdict |
 |---|---|
-| Total `site/` bytes > 7,368,351 (pinned budget) | `asset-weight` finding: total, budget, overage |
+| Total `site/` bytes > 7,452,278 (pinned budget, re-pinned 2026-12-28 RSI Step 1) | `asset-weight` finding: total, budget, overage |
 | Largest single file > 444,179 B (pinned budget) | `asset-weight` finding naming the file + bytes |
 | Unreferenced file outside the pinned set | `asset-orphan` finding naming path + bytes |
 | Pinned unreferenced file becomes referenced | `asset-orphan` stale-pin finding (update the pin in the same change) |
@@ -108,7 +108,7 @@ not a gate failure — removing weight is good — but the exact
 totals, counts, and unreferenced set are pinned in
 `tests/a92-asset-audit.test.js`, so silently deleting even a
 pinned orphan fails the suite and forces a deliberate pin
-update. Precached count/bytes (55 files, 1,889,891 B) are
+update. Precached count/bytes (55 files, 1,973,816 B after RSI Step 1) are
 reported and exact-pinned in the test; the precache list itself
 stays exact-checked by the existing `sw-precache` check.
 
@@ -154,3 +154,16 @@ node --test tests/a92-asset-audit.test.js
 Undo: revert the A92 commit on `milestone/a92-asset-audit`
 (tool, tests, and this doc); no site bytes, grader, cache
 version, or production state are involved.
+
+## Re-pin 2026-12-28 (RSI Step 1, not deployed)
+
+RSI Step 1 (honesty/reliability: supplied-label verdict demotion,
+storage corrupt!=empty/CAS/quarantine/backup closure) changed
+shipped JS/HTML/SW bytes with no file added or removed: still
+156 files, total 7,368,351 -> **7,452,278 bytes** (+83,927),
+precached 55 files 1,889,891 -> 1,973,816 bytes, largest file
+unchanged (444,179). `ASSET_TOTAL_BUDGET_BYTES` in
+tools/release-audit.js and the exact pins in
+tests/a92-asset-audit.test.js were re-pinned to the new exact
+measured total (zero headroom kept). The measured table above is
+the original A92 snapshot and is kept as history.

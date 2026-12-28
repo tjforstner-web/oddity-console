@@ -15,14 +15,17 @@
  * on a new storage surface/key in a module. A118 owns
  * that.
  *
- * Real tree (f4ff545): 63 JS files (53 hand-written,
- * 10 compiled), 14 inline scripts, 27 modules with
- * storage, local sites 94, session 6, injected 65,
- * cache 10, IndexedDB/adjacent 0, distinct keys 32
- * local / 1 session / 2 cache / 1 compiled, 227 key
- * references, 76 dynamic-key sites, 23 direct-write
- * sites; clean, legacy session key the only
- * known-legacy shape pin, zero site/ bytes changed.
+ * Real tree (f4ff545; re-measured 2026-12-28 after RSI
+ * Step 1 storage hardening): 63 JS files (53
+ * hand-written, 10 compiled), 14 inline scripts, 27
+ * modules with storage, local sites 101, session 6,
+ * injected 77, cache 10, IndexedDB/adjacent 0,
+ * enumeration 7 (atomic-store 4 + learning 3, governed
+ * quarantine-key discovery, pinned per module),
+ * distinct keys 33 local / 1 session / 2 cache / 1
+ * compiled, 240 key references, 85 dynamic-key sites,
+ * 23 direct-write sites; clean, legacy session key the
+ * only known-legacy shape pin.
  *
  * Mutations run on temp fixture trees only; the real
  * site/ is never mutated. Findings must carry path +
@@ -110,19 +113,19 @@ test("A118 real tree: storage surface pinned, clean", () => {
   assert.equal(s.storageCompiledFiles, 10);
   assert.equal(s.storageInlineScripts, 14);
   assert.equal(s.storageModulesWithStorage, 27);
-  assert.equal(s.storageLocalSites, 94);
+  assert.equal(s.storageLocalSites, 101);
   assert.equal(s.storageLocalGet, 44);
   assert.equal(s.storageLocalSet, 17);
   assert.equal(s.storageLocalRemove, 4);
-  assert.equal(s.storageLocalRef, 29);
+  assert.equal(s.storageLocalRef, 33);
   assert.equal(s.storageSessionSites, 6);
   assert.equal(s.storageSessionGet, 2);
   assert.equal(s.storageSessionSet, 2);
   assert.equal(s.storageSessionRemove, 0);
   assert.equal(s.storageSessionRef, 2);
-  assert.equal(s.storageInjectedSites, 65);
-  assert.equal(s.storageInjectedGet, 36);
-  assert.equal(s.storageInjectedSet, 24);
+  assert.equal(s.storageInjectedSites, 77);
+  assert.equal(s.storageInjectedGet, 45);
+  assert.equal(s.storageInjectedSet, 23);
   assert.equal(s.storageInjectedRemove, 5);
   assert.equal(s.storageCacheSites, 10);
   assert.equal(s.storageCacheOpen, 4);
@@ -130,19 +133,19 @@ test("A118 real tree: storage surface pinned, clean", () => {
   assert.equal(s.storageCacheKeys, 1);
   assert.equal(s.storageIndexedDbSites, 0);
   assert.equal(s.storageAdjacentSites, 0);
-  assert.equal(s.storageEnumerationSites, 0);
+  assert.equal(s.storageEnumerationSites, 7); // atomic-store 4 + learning 3, governed discovery
   assert.equal(s.storageObfuscatedSites, 0);
-  assert.equal(s.storageDistinctLocalKeys, 32);
+  assert.equal(s.storageDistinctLocalKeys, 33);
   assert.equal(s.storageDistinctSessionKeys, 1);
   assert.equal(s.storageDistinctCacheNames, 2);
   assert.equal(s.storageDistinctCompiledKeys, 1);
-  assert.equal(s.storageKeyRefs, 227);
-  assert.equal(s.storagePatternRefs, 13);
-  assert.equal(s.storageDynamicSites, 76);
+  assert.equal(s.storageKeyRefs, 240);
+  assert.equal(s.storagePatternRefs, 18);
+  assert.equal(s.storageDynamicSites, 85);
   assert.equal(s.storageDirectWriteSites, 23);
-  assert.equal(s.storageInjectedWriteSites, 29);
-  assert.equal(s.storageHelperCalls, 27);
-  assert.equal(s.storageQuarantineRegexes, 12);
+  assert.equal(s.storageInjectedWriteSites, 28);
+  assert.equal(s.storageHelperCalls, 34);
+  assert.equal(s.storageQuarantineRegexes, 14);
   assert.equal(s.storageKnownLegacy, 2);
   assert.equal(Object.keys(storage.PINNED_MODULES).length, 27);
   assert.equal(storage.COMPILED_BUNDLES.size, 10);
@@ -285,15 +288,15 @@ test("A118 new surface, access growth, direct writes", () => {
     "site/assets/console.js": CONSOLE_EXACT +
       "caches.open(\"apexvoidx-shell-rsi1-v1\");\n",
   }), "new-storage-surface", 1, "site/assets/console.js");
-  /* Read growth beyond the pinned count, isolated:
-   * key references stay at the pin. */
+  /* Read/reference growth beyond the pinned count,
+   * isolated: key references stay at the pin. Console
+   * pins local ref 2 (RSI Step 1); three bare refs of
+   * the global exceed it by one. */
   const growth = auditFixture({
     "site/assets/console.js":
-      "var HISTORY_KEY = " +
-      "\"oddity-console-scanner-history-v1\";\n" +
-      "localStorage.getItem(HISTORY_KEY);\n" +
-      "localStorage.getItem(HISTORY_KEY);\n" +
-      "localStorage.getItem(HISTORY_KEY);\n",
+      "window.ApexACI.createStore(localStorage);\n" +
+      "window.ApexACI.createStore(localStorage);\n" +
+      "window.ApexACI.createStore(localStorage);\n",
   });
   expectRule(growth, "storage-access-growth", 1,
     "site/assets/console.js");
@@ -307,7 +310,8 @@ test("A118 new surface, access growth, direct writes", () => {
       "\"oddity-console-scanner-history-v1\";\n" +
       "localStorage.setItem(HISTORY_KEY, \"a\");\n" +
       "localStorage.setItem(HISTORY_KEY, \"b\");\n" +
-      "localStorage.setItem(HISTORY_KEY, \"c\");\n",
+      "localStorage.setItem(HISTORY_KEY, \"c\");\n" +
+      "localStorage.setItem(HISTORY_KEY, \"d\");\n",
   });
   expectRule(write, "direct-write-unpinned", 1,
     "site/assets/console.js");
@@ -315,7 +319,6 @@ test("A118 new surface, access growth, direct writes", () => {
   expectRule(auditFixture({
     "site/assets/aci.js":
       "function f(storage, k, v) {\n" +
-      "  storage.setItem(k, v);\n" +
       "  storage.setItem(k, v);\n" +
       "  storage.setItem(k, v);\n" +
       "  storage.setItem(k, v);\n" +
@@ -398,6 +401,19 @@ test("A118 indexeddb, adjacent, enumeration, obfuscated", () => {
       "var v = localStorage[\"oddity-learning-v1\"];\n",
   }), "storage-enumeration-unpinned", 1,
     "site/assets/console.js");
+  /* Pinned enumeration (RSI Step 1 governed discovery):
+   * atomic-store pins 4, learning pins 3; one site beyond
+   * either pin is a finding with count = excess only. */
+  expectRule(auditFixture({
+    "site/assets/atomic-store.js":
+      "var a = localStorage.length;\n".repeat(5),
+  }), "storage-enumeration-unpinned", 1,
+    "site/assets/atomic-store.js");
+  expectRule(auditFixture({
+    "site/assets/learning.js":
+      "var a = localStorage.length;\n".repeat(4),
+  }), "storage-enumeration-unpinned", 1,
+    "site/assets/learning.js");
   expectRule(auditFixture({
     "site/app.js":
       "window[\"localStorage\"].getItem(\"apexvoidx.aci.v1\");\n",
@@ -411,8 +427,9 @@ test("A118 quarantine pattern drift and key-ref growth", () => {
   const real = fs.readFileSync(path.join(
     ROOT, "site/assets/atomic-store.js"), "utf8");
   const regexLines = real.split("\n")
-    .filter((line) => line.includes(".corrupt(?:"));
-  assert.equal(regexLines.length, 6);
+    .filter((line) => line.includes(".corrupt(?:") ||
+      line.includes("\\.quarantine\\.[0-9]"));
+  assert.equal(regexLines.length, 8); // 7 .corrupt slot patterns (incl. dotted native-store) + learning timestamped quarantine
   const fixture = (lines) =>
     lines.map((line, i) =>
       "var RE" + i + " =\n" + line + "\n").join("");
@@ -501,7 +518,7 @@ test("A118 standalone CLI", () => {
     { encoding: "utf8" });
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
   assert.match(ok.stdout, /storage-key-audit: PASS/);
-  assert.match(ok.stdout, /distinct keys: local 32/);
+  assert.match(ok.stdout, /distinct keys: local 33/);
   const json = spawnSync(process.execPath, [tool, "--json"],
     { encoding: "utf8" });
   assert.equal(json.status, 0, json.stdout + json.stderr);

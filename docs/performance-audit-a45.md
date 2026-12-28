@@ -120,3 +120,15 @@ counts 7/36/0/0, zero eager, no external scripts. Brand derivative
 ≤8,192 B and exactly 144×144; original `mark.svg` still present.
 Home preloads exactly `cover-gem.jpg` + `word-only.png`. Raising any
 budget is a deliberate, reviewed edit.
+
+## Re-measure 2026-12-28 (RSI Step 1, not deployed)
+
+Storage/verdict hardening plus `atomic-store.js` now loaded
+(deferred) on home: home total 682,838 (JS 376,475, 9 scripts,
+largest aci.js 124,348); intelligence total 1,627,062 (JS
+1,540,055, 38 scripts, largest aci.js 124,348); domains 45,653;
+crypto 44,561. Budgets in tests/a45-performance.test.js raised
+only to measured + ~2-3% headroom: home total ≤700,000, home JS
+≤390,000, intelligence total ≤1,660,000, intelligence JS
+≤1,580,000, largest ≤130,000 on home/intelligence. Domains/crypto
+budgets unchanged. The A45 snapshot above is kept as history.

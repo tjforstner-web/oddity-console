@@ -121,7 +121,7 @@ test("A128 real tree: table surface pinned, clean", () => {
     JSON.stringify(result.findings));
   const s = result.summary;
   assert.equal(s.tbPages, 21);
-  assert.equal(s.tbElements, 3199);
+  assert.equal(s.tbElements, 3200);
   assert.equal(s.tbTables, 2);
   assert.equal(s.tbDataTables, 2);
   assert.equal(s.tbLayoutTables, 0);

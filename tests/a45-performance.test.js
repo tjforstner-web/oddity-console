@@ -63,27 +63,32 @@ test("A45 budgets: page totals (HTML + unique local assets, uncompressed)", () =
   // Measured A45: home 577,082; intelligence 1,521,061;
   // domains 45,457; crypto ~44,384 (was 170,360 / 1,645,964 /
   // ~169k before the mark derivative on domains/intelligence/crypto).
-  assert.ok(home.total <= 610_000, `home ${home.total}`);
-  assert.ok(intelligence.total <= 1_600_000, `intelligence ${intelligence.total}`);
+  // Re-measured 2026-12-28 after RSI Step 1 (storage/verdict
+  // hardening + atomic-store.js now loaded on home): home
+  // 682,838; intelligence 1,627,062; domains 45,653; crypto
+  // 44,561. Budgets below = measured + ~2-3% headroom only.
+  assert.ok(home.total <= 700_000, `home ${home.total}`);
+  assert.ok(intelligence.total <= 1_660_000, `intelligence ${intelligence.total}`);
   assert.ok(domains.total <= 52_000, `domains ${domains.total}`);
   assert.ok(crypto.total <= 52_000, `crypto ${crypto.total}`);
 });
 
 test("A45 budgets: JS/CSS subtotals and largest single asset per page", () => {
-  assert.ok(home.js <= 290_000, `home js ${home.js}`); // measured 270,988
+  assert.ok(home.js <= 390_000, `home js ${home.js}`); // measured 376,475 (RSI Step 1; was 270,988 at A45)
   assert.ok(home.css <= 34_000, `home css ${home.css}`); // measured 30,495
-  assert.ok(intelligence.js <= 1_520_000, `intelligence js ${intelligence.js}`); // 1,435,316
+  assert.ok(intelligence.js <= 1_580_000, `intelligence js ${intelligence.js}`); // 1,540,055 (RSI Step 1; was 1,435,316)
   assert.ok(intelligence.css <= 34_000, `intelligence css ${intelligence.css}`); // 30,503
   assert.ok(domains.css <= 36_000, `domains css ${domains.css}`); // 32,868
-  // Largest asset: home word-only.png 117,761 (hero wordmark);
-  // intelligence native-browsing.js 112,735; domains merged-preview.css.
-  assert.ok(home.largest <= 125_000, `home largest ${home.largest}`);
-  assert.ok(intelligence.largest <= 120_000, `intelligence largest ${intelligence.largest}`);
+  // Largest asset: home/intelligence aci.js 124,348 after RSI
+  // Step 1 (was home word-only.png 117,761, intelligence
+  // native-browsing.js 112,735); domains merged-preview.css.
+  assert.ok(home.largest <= 130_000, `home largest ${home.largest}`);
+  assert.ok(intelligence.largest <= 130_000, `intelligence largest ${intelligence.largest}`);
   assert.ok(domains.largest <= 16_000, `domains largest ${domains.largest}`);
 });
 
 test("A45 inventory: script counts pinned, zero eager scripts on audited pages", () => {
-  assert.strictEqual(home.scripts.length, 8); // + sw-register.js (A52, ~1.6 KB)
+  assert.strictEqual(home.scripts.length, 9); // + sw-register.js (A52), + atomic-store.js (RSI Step 1, governed storage on home)
   assert.strictEqual(intelligence.scripts.length, 38); // + resolution-due-queue.js (B24), + its UI (A57)
   assert.strictEqual(domains.scripts.length, 0);
   assert.strictEqual(crypto.scripts.length, 0);

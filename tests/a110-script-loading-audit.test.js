@@ -19,7 +19,7 @@
  * expectation from each page's own markup and CSP.
  *
  * Real tree: exact measured state pinned below (21 pages,
- * 98 scripts, 0 external, 14 inline executable all
+ * 99 scripts, 0 external (RSI Step 1: + atomic-store.js deferred on home; was 98), 14 inline executable all
  * hash-matched, 45 hints, 7 render-blocking head scripts
  * pinned known-legacy on the compiled legacy pages).
  * No site/ bytes changed, no CACHE_VERSION bump required.
@@ -103,8 +103,8 @@ test("A110 real tree: exact script/hint inventory pinned", () => {
   const s = result.summary;
   assert.equal(s.slPages, 21);
   assert.equal(s.slPages, s.htmlPages);
-  assert.equal(s.slScripts, 98);
-  assert.equal(s.slScriptSrcLocal, 83);
+  assert.equal(s.slScripts, 99); // RSI Step 1: + atomic-store.js on home
+  assert.equal(s.slScriptSrcLocal, 84);
   assert.equal(s.slScriptSrcExternal, 0);
   assert.equal(s.slInlineExecutable, 14);
   assert.equal(s.slInlineData, 1);
@@ -112,10 +112,10 @@ test("A110 real tree: exact script/hint inventory pinned", () => {
     s.slScriptSrcExternal + s.slInlineExecutable +
     s.slInlineData);
   assert.equal(s.slModuleScripts, 7);
-  assert.equal(s.slDeferScripts, 48);
+  assert.equal(s.slDeferScripts, 49);
   assert.equal(s.slAsyncScripts, 7);
   assert.equal(s.slNomoduleScripts, 0);
-  assert.equal(s.slHeadScripts, 54);
+  assert.equal(s.slHeadScripts, 55);
   assert.equal(s.slRenderBlockingHead, 7);
   assert.equal(s.slBodyClassicScripts, 35);
   assert.equal(s.slHints, 45);
@@ -143,7 +143,7 @@ test("A110 standalone CLI passes; usage error exits 2", () => {
     [path.join(ROOT, "tools/script-loading-audit.js")],
     { encoding: "utf8" });
   assert.match(out, /script-loading-audit: PASS/);
-  assert.match(out, /pages: 21; scripts: 98 \(83 local src, 0 external/);
+  assert.match(out, /pages: 21; scripts: 99 \(84 local src, 0 external/);
   assert.match(out, /known-legacy pinned occurrences: 7/);
   assert.throws(() => execFileSync(process.execPath,
     [path.join(ROOT, "tools/script-loading-audit.js"), "--bogus"],

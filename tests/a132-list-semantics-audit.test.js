@@ -118,7 +118,7 @@ test("A132 real tree: list surface pinned, clean", () => {
     JSON.stringify(result.findings));
   const s = result.summary;
   assert.equal(s.lsPages, 21);
-  assert.equal(s.lsElements, 3199);
+  assert.equal(s.lsElements, 3200);
   assert.equal(s.lsLists, 23);
   assert.equal(s.lsUnorderedLists, 16);
   assert.equal(s.lsOrderedLists, 2);

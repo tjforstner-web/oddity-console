@@ -23,7 +23,7 @@
  * redundant title names, mailto/tel name coherence —
  * split so no defect is double-counted.
  *
- * Real tree (9237c01): 21 pages, 3199 elements, 379
+ * Real tree (9237c01): 21 pages, 3200 elements, 379
  * anchors, 0 areas, 379 links, all judged and named,
  * 21 aria-label, 0 aria-labelledby, 0 title, 0
  * image-only, 10 images in links, 17 svg in links,
@@ -129,7 +129,7 @@ test("A140 real tree: link surface pinned, clean", () => {
     JSON.stringify(result.findings));
   const s = result.summary;
   assert.equal(s.ltPages, 21);
-  assert.equal(s.ltElements, 3199);
+  assert.equal(s.ltElements, 3200);
   assert.equal(s.ltAnchors, 379);
   assert.equal(s.ltAreas, 0);
   assert.equal(s.ltLinks, 379);
