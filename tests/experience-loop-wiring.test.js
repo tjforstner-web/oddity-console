@@ -142,9 +142,14 @@ test("experience loop wiring: persisted ACI and verified HODE records feed only 
   assert.match(scanner, /apexvoidx-hode-decision-recorded/);
   assert.match(bridge, /function handleAciInvestigation\(event\)/);
   assert.match(bridge, /function handleHodeDecision\(event\)/);
+  assert.match(bridge, /function verifyAciInvestigation\(/);
+  assert.match(bridge, /function verifyAciOutcome\(/);
+  assert.match(bridge, /function verifyStoredHodeDecision\(/);
   assert.match(bridge, /apexvoidx-aci-investigation-recorded/);
   assert.match(bridge, /apexvoidx-hode-decision-recorded/);
   assert.match(bridge, /traceVerified !== true/);
+  assert.match(bridge, /oddity-intelligence-vault-v1/);
+  assert.match(bridge, /aci\.createStore\(storage\)/);
 });
  
 test("experience loop wiring: ACI outcome corrections and retractions feed ALK as owner-labelled observations", () => {
@@ -175,4 +180,5 @@ test("experience loop wiring: manual development and audit capture uses sanitize
   assert.match(intelligence, /experienceBridge\.handleDevelopmentTask/);
   assert.match(intelligence, /local-task-/);
   assert.match(bridge, /test counts must be whole numbers/);
+  assert.match(bridge, /URLs and free text are refused/);
 });
