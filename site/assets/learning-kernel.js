@@ -111,11 +111,11 @@
     }
     function load() {
       if (!storage) return refusal("learning-kernel storage unavailable");
+      if (typeof hashFn !== "function")
+        return refusal("native HODE SHA-256 unavailable; Learning Kernel fails closed without quarantining stored data");
       var raw;
       try { raw = storage.getItem(KEY); }
       catch (e) { return refusal("learning-kernel storage read failed"); }
-      if (typeof hashFn !== "function")
-        return refusal("native HODE SHA-256 unavailable; Learning Kernel fails closed");
       if (!raw) return { ok: true, state: initial(), restored: false };
       var parsed;
       try { parsed = JSON.parse(raw); }
