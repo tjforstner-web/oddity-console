@@ -110,8 +110,9 @@ test("round-trip: registered-only store reloads, then decides once", () => {
   assert.strictEqual(le.verifyRegistration(view.registration), true);
 
   const d = h2.recordResults("exp-1", { dataKind: "real", cases: rows(9, 5, 5) });
-  assert.strictEqual(d.decision, "retain");
-  assert.strictEqual(d.status, "verified-improvement");
+  assert.strictEqual(d.decision, "retain-unverified-supplied-labels");
+  assert.strictEqual(d.status, "caller-asserted-bar-met-unverified");
+  assert.strictEqual(d.verifiedImprovement, false);
   const h3 = reload(h2.serialize());
   assert.strictEqual(h3.serialize(), h2.serialize());
   assert.deepStrictEqual(h3.getExperiment("exp-1").decision, d);
@@ -435,7 +436,7 @@ test("clock regression is still refused after reload, without consuming", () => 
   assert.throws(() => h2.recordResults("exp-1",
     { dataKind: "real", cases: rows(9, 5, 5) }), /clock regression/);
   const d = h2.recordResults("exp-1", { dataKind: "real", cases: rows(9, 5, 5) });
-  assert.strictEqual(d.decision, "retain");
+  assert.strictEqual(d.decision, "retain-unverified-supplied-labels");
 });
 
 test("documented limit: rollback to an earlier snapshot needs an anchor", () => {

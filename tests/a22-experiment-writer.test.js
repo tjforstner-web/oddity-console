@@ -290,7 +290,7 @@ test("real results meeting the bar: decision stored, still no learning claim", (
   assertHonest(out.message);
   assert.match(out.message, /not by itself evidence of improved learning/);
   assert.strictEqual(storedExperiments(storage)[0].decision.status,
-    "verified-improvement");
+    "caller-asserted-bar-met-unverified");
 });
 
 test("CAS rival tab: retry-merge preserves both registrations", () => {

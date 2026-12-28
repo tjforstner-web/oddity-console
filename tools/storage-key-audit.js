@@ -468,7 +468,7 @@ const PINNED_MODULES = {
   "sw.js": {
     surface: { cache: { open: 4, add: 1, keys: 1, delete: 1, match: 2, put: 1 } },
     keys: {
-      "apexvoidx-shell-a90-v1": 5, "apexvoidx-runtime-a90-v1": 4,
+      "apexvoidx-shell-rsi1-v1": 5, "apexvoidx-runtime-rsi1-v1": 4,
       "apexvoidx-": 1,
     },
     dynamic: { "*": 1 },

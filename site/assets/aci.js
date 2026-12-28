@@ -1757,7 +1757,7 @@
         ? "ineligible-feature"
       : n < SPEC.testMinCases ? "insufficient-held-out-cases"
       : (withS >= fixed + requiredMargin && withS >= sham + requiredMargin)
-        ? "verified-improvement" : "not-verified";
+        ? "supplied-labels-bar-met-unverified" : "not-verified";
     return { n: n, suppliedCases: supplied.length,
       excludedMintingCases: splitFresh.excludedMinting,
       excludedTestedCases: splitFresh.excludedTested,
@@ -1841,7 +1841,7 @@
     var result = evaluateStrategy(s, holdoutCases, state, opts);
     result.retest = wasRejected;
     s.test = result;
-    if (result.verdict === "verified-improvement" ||
+    if (result.verdict === "supplied-labels-bar-met-unverified" ||
         result.verdict === "not-verified") {
       /* Consume exactly the fresh cases this verdict rested on. */
       s.testedOnIds = uniq(s.testedOnIds.concat(result.freshCaseIds));
@@ -1860,7 +1860,7 @@
           .concat(s.testedClaimHashes));
       });
     }
-    if (result.verdict === "verified-improvement") { s.status = "applied";
+    if (result.verdict === "supplied-labels-bar-met-unverified") { s.status = "applied";
       store.audit("strategy-applied", s.id + (wasRejected ? " retest" : "") +
         " fresh-holdout " + result.withStrategy + "/" + result.n +
         " fixed " + result.fixed + " sham " + result.sham +

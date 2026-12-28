@@ -252,7 +252,7 @@ test("a18: duplicate hypothesis already in state folds accounting; develop canno
   // and the consumed accounting propagates back to the original.
   const marginal = aci.testAndApply(store, "strategy-copy",
     cases(10, 6, 10, "foldmarginal"));
-  assert.strictEqual(marginal.test.verdict, "verified-improvement");
+  assert.strictEqual(marginal.test.verdict, "supplied-labels-bar-met-unverified");
   assert.strictEqual(strat(store.state).attempts, 2);
   assert.ok(strat(store.state).testedOnIds.includes("foldmarginala0"));
 
