@@ -128,6 +128,42 @@
  *                  not an SEO prescription. Findings carry page
  *                  + rule + counts/lengths only, never meta
  *                  content values.
+ *   structured-data
+ *                  A98: JSON-LD + hreflang + robots-meta
+ *                  consistency over every site HTML page.
+ *                  JSON-LD script blocks (type application/
+ *                  ld+json, parameters tolerated) must be closed,
+ *                  non-empty, parse as JSON, and hold an object
+ *                  or non-empty array of objects; the top level
+ *                  carries a non-empty @context, and every node
+ *                  (top-level, array item, or @graph item)
+ *                  carries a non-empty @type string or array of
+ *                  strings (a @graph container may omit @type
+ *                  only when its @graph is a non-empty array of
+ *                  typed nodes). Exact-duplicate blocks on one
+ *                  page are findings. JSON-LD on a noindex page
+ *                  is a finding unless pinned below (no page is
+ *                  pinned at A98: the measured tree has one
+ *                  block, on the indexable home page, and the
+ *                  seven compiled legacy pages carry none, so
+ *                  any block appearing there is a new-class
+ *                  finding, never hand-edited around). Where
+ *                  hreflang links exist (none at A98), each must
+ *                  be rel=alternate with a well-formed BCP 47-
+ *                  shaped value or x-default, unique per page,
+ *                  with a fully-qualified https href; the set
+ *                  must include a self-referential entry, must
+ *                  not sit on a noindex page, and an alternate
+ *                  resolving inside site/ must exist and link
+ *                  back (reciprocity). Robots meta content
+ *                  (generic and known bot-specific names) must
+ *                  be non-empty, duplicate-free, contradiction-
+ *                  free (index+noindex etc.), and drawn only
+ *                  from the controlled vocabulary below
+ *                  (parameterized max-* and unavailable_after forms
+ *                  shape-checked). Findings carry page + rule +
+ *                  counts only; JSON-LD, hreflang, href and
+ *                  robots values are never echoed.
  *   internal-link  every local href/src in site HTML resolves to a
  *                  file in site/ (directory -> index.html,
  *                  extensionless -> <name>.html or <name>/index.html,
@@ -198,6 +234,13 @@
  * served via response headers are invisible, duplicate detection
  * is exact-after-normalization (near-duplicates pass), and no
  * search/social crawler treatment is verified.
+ * A98 structured-data is static markup only: JSON-LD injected
+ * by JS (the compiled bundle contains an ld+json string; it is
+ * not markup and is out of scope), @context/@type semantics
+ * beyond presence/shape, nested node typing below @graph, and
+ * crawler/rich-result treatment are not verified. Hreflang
+ * reciprocity is checked only for alternates resolving inside
+ * site/; external alternates are shape-checked, never fetched.
  * A94 classification is static markup only: a robots/canonical
  * tag injected by JS, an X-Robots-Tag response header, or host
  * redirect rules are invisible here, and the compiled-legacy page
@@ -364,6 +407,39 @@ const PINNED_META_LEGACY = {
     "projects/index.html", "story/index.html",
   ],
 };
+/* A98 structured-data pins, measured on the 3f641cd tree
+ * (21 HTML pages, 1 JSON-LD block on index.html, 0 hreflang
+ * links, 6 robots metas: 4 index,follow + 2 noindex,nofollow,
+ * 0 bot-specific metas). No hand-written or compiled-legacy
+ * defect was found, so no site/ bytes change and no
+ * CACHE_VERSION bump is required. No noindex page carries
+ * JSON-LD, so the pin set is empty; adding a page here is an
+ * owner decision, and a pinned page that becomes indexable or
+ * loses its block is a stale-pin finding. A pinned page absent
+ * from the tree does not trip its pin (synthetic fixtures). */
+const PINNED_JSONLD_NOINDEX = {};
+/* Controlled robots-meta vocabulary (Google-documented
+ * directives; obsolete noodp/noydir deliberately excluded so
+ * they fail closed). Parameterized forms are shape-checked in
+ * the audit: max-snippet/max-video-preview (-1 or a
+ * non-negative integer), max-image-preview
+ * (none|standard|large), unavailable_after (YYYY-MM-DD, no
+ * space after the colon). */
+const ROBOTS_META_TOKENS = new Set([
+  "index", "noindex", "follow", "nofollow", "all", "none",
+  "noarchive", "nosnippet", "noimageindex", "notranslate",
+  "nocache",
+]);
+const ROBOTS_BOT_NAMES = new Set([
+  "googlebot", "googlebot-news", "googlebot-image",
+  "googlebot-video", "bingbot", "slurp", "duckduckbot",
+  "baiduspider", "yandexbot", "applebot",
+]);
+/* BCP 47 shape (language[-script][-region][-variant...]);
+ * x-default is handled separately. Shape only: registry
+ * validity of a well-shaped tag is not verified. */
+const HREFLANG_RE =
+  /^[a-z]{2,3}(?:-[a-z]{4})?(?:-(?:[a-z]{2}|\d{3}))?(?:-(?:[a-z0-9]{5,8}|\d[a-z0-9]{3}))*$/i;
 const TEXT_EXTS = new Set([".html", ".js", ".css", ".json", ".xml",
   ".txt", ".svg", ".md", ""]);
 
@@ -513,6 +589,10 @@ function audit(rootDir) {
     metaPinnedDuplicateTitlePages: 0,
     metaPinnedDuplicateDescriptionPages: 0,
     metaPinnedNoDescriptionPages: 0,
+    sdJsonLdBlocks: 0, sdJsonLdPages: 0, sdJsonLdTypedNodes: 0,
+    sdPinnedNoindexJsonLdPages: 0,
+    sdHreflangLinks: 0, sdHreflangPages: 0,
+    sdRobotsMetas: 0, sdBotRobotsMetas: 0,
     graderSha256: null, graderPinnedSha256: GRADER_SHA256,
   };
 
@@ -1347,6 +1427,299 @@ function audit(rootDir) {
       "metaPinnedDuplicateDescriptionPages");
   }
 
+  /* ---- structured-data (A98): JSON-LD + hreflang + robots-meta ---- */
+  {
+    const isPlainObject = (v) =>
+      v !== null && typeof v === "object" && !Array.isArray(v);
+    const scriptType = (tag) =>
+      (parseAttrs(tag).get("type") ?? "").split(";")[0]
+        .trim().toLowerCase();
+    const validateNode = (rel, node, requireContext) => {
+      if (!isPlainObject(node)) {
+        add("structured-data", "site/" + rel,
+          "sd/jsonld-node-shape: JSON-LD node is not an object " +
+          "(value withheld)");
+        return;
+      }
+      if (requireContext) {
+        const ctx = node["@context"];
+        const ctxOk = (typeof ctx === "string" && ctx.trim() !== "") ||
+          (isPlainObject(ctx) && Object.keys(ctx).length > 0) ||
+          (Array.isArray(ctx) && ctx.length > 0);
+        if (!ctxOk)
+          add("structured-data", "site/" + rel,
+            "sd/jsonld-context: top-level JSON-LD node has no " +
+            "non-empty @context (value withheld)");
+      }
+      const hasGraph = Object.prototype.hasOwnProperty.call(
+        node, "@graph");
+      if (Object.prototype.hasOwnProperty.call(node, "@type")) {
+        const type = node["@type"];
+        const typeOk = (typeof type === "string" &&
+            type.trim() !== "") ||
+          (Array.isArray(type) && type.length > 0 &&
+            type.every((t) => typeof t === "string" &&
+              t.trim() !== ""));
+        if (typeOk) summary.sdJsonLdTypedNodes += 1;
+        else
+          add("structured-data", "site/" + rel,
+            "sd/jsonld-type-shape: @type is not a non-empty " +
+            "string or array of non-empty strings " +
+            "(value withheld)");
+      } else if (!hasGraph) {
+        add("structured-data", "site/" + rel,
+          "sd/jsonld-type-missing: JSON-LD node carries no " +
+          "@type (value withheld)");
+      }
+      if (hasGraph) {
+        const graph = node["@graph"];
+        if (!Array.isArray(graph) || graph.length === 0)
+          add("structured-data", "site/" + rel,
+            "sd/jsonld-graph-shape: @graph is not a non-empty " +
+            "array (value withheld)");
+        else
+          for (const item of graph) validateNode(rel, item, false);
+      }
+    };
+    const CONTRADICTIONS = [
+      ["index", "noindex"], ["follow", "nofollow"],
+      ["all", "none"], ["all", "noindex"], ["all", "nofollow"],
+      ["none", "index"], ["none", "follow"],
+    ];
+    const validateRobotsContent = (rel, content) => {
+      const tokens = String(content).toLowerCase()
+        .split(/[\s,]+/).filter(Boolean);
+      if (tokens.length === 0) {
+        add("structured-data", "site/" + rel,
+          "sd/robots-empty: robots meta content is empty");
+        return;
+      }
+      const seen = new Set(tokens);
+      if (seen.size !== tokens.length)
+        add("structured-data", "site/" + rel,
+          "sd/robots-duplicate: robots meta carries " +
+          tokens.length + " directive(s), " + seen.size +
+          " unique (values withheld)");
+      let unknown = 0;
+      let badParam = 0;
+      for (const token of seen) {
+        if (ROBOTS_META_TOKENS.has(token)) continue;
+        if (/^max-(?:snippet|video-preview):(?:-1|\d+)$/.test(token) ||
+            /^max-image-preview:(?:none|standard|large)$/.test(token) ||
+            /^unavailable_after:\d{4}-\d{2}-\d{2}$/.test(token))
+          continue;
+        if (/^(?:max-snippet|max-video-preview|max-image-preview|unavailable_after):/
+              .test(token))
+          badParam += 1;
+        else
+          unknown += 1;
+      }
+      if (unknown > 0)
+        add("structured-data", "site/" + rel,
+          "sd/robots-vocab: " + unknown + " robots directive(s) " +
+          "outside the controlled vocabulary (values withheld)");
+      if (badParam > 0)
+        add("structured-data", "site/" + rel,
+          "sd/robots-param: " + badParam + " parameterized " +
+          "robots directive(s) with a malformed value " +
+          "(values withheld)");
+      const clashes = CONTRADICTIONS.filter(
+        ([a, b]) => seen.has(a) && seen.has(b));
+      if (clashes.length > 0)
+        add("structured-data", "site/" + rel,
+          "sd/robots-contradiction: contradictory directive " +
+          "pair(s): " +
+          clashes.map(([a, b]) => a + "+" + b).join(", "));
+    };
+    const hreflangByPage = new Map(); /* rel -> [{href, targetRel}] */
+    for (const file of htmlFiles) {
+      const rel = siteRel(file);
+      const html = readText(file);
+      if (html === null) continue; /* inventory already named it */
+      const noindex = pageNoindex.get(rel) === true;
+      /* JSON-LD lives in script bodies, which markup() strips;
+       * read the raw page with comments removed so a commented-
+       * out block cannot count (or hide). */
+      const uncommented = html.replace(/<!--[\s\S]*?-->/g, "");
+      const openings = (uncommented.match(
+          /<script\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi) || [])
+        .filter((tag) => scriptType(tag) === "application/ld+json");
+      const blocks = [...uncommented.matchAll(
+          /<script\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/script\s*>/gi)]
+        .filter((m) =>
+          scriptType("<script" + m[1] + ">") ===
+            "application/ld+json")
+        .map((m) => m[2]);
+      summary.sdJsonLdBlocks += blocks.length;
+      if (blocks.length > 0) summary.sdJsonLdPages += 1;
+      if (openings.length !== blocks.length)
+        add("structured-data", "site/" + rel,
+          "sd/jsonld-unclosed: " + openings.length +
+          " JSON-LD script opening(s) but " + blocks.length +
+          " closed block(s)");
+      const jsonLdPin = Object.prototype.hasOwnProperty.call(
+        PINNED_JSONLD_NOINDEX, rel)
+        ? PINNED_JSONLD_NOINDEX[rel] : null;
+      if (jsonLdPin !== null) {
+        if (noindex && blocks.length > 0)
+          summary.sdPinnedNoindexJsonLdPages += 1;
+        else
+          add("structured-data", "site/" + rel,
+            "sd/jsonld-pin-stale: pinned noindex JSON-LD page " +
+            "is now " + (noindex ? "noindex" : "indexable") +
+            " with " + blocks.length + " block(s); update " +
+            "PINNED_JSONLD_NOINDEX (pinned reason: " +
+            jsonLdPin + ")");
+      } else if (noindex && blocks.length > 0) {
+        add("structured-data", "site/" + rel,
+          "sd/jsonld-noindex: noindex page carries " +
+          blocks.length + " JSON-LD block(s) and no pinned " +
+          "exception");
+      }
+      const normalizedBlocks = blocks.map((b) =>
+        b.replace(/\s+/g, " ").trim());
+      if (new Set(normalizedBlocks).size !== normalizedBlocks.length)
+        add("structured-data", "site/" + rel,
+          "sd/jsonld-duplicate: " + blocks.length +
+          " JSON-LD block(s), " +
+          new Set(normalizedBlocks).size +
+          " unique (values withheld)");
+      for (const block of blocks) {
+        if (block.trim() === "") {
+          add("structured-data", "site/" + rel,
+            "sd/jsonld-empty: JSON-LD block is empty");
+          continue;
+        }
+        let data = null;
+        let parsed = true;
+        try { data = JSON.parse(block); } catch { parsed = false; }
+        if (!parsed) {
+          add("structured-data", "site/" + rel,
+            "sd/jsonld-parse: JSON-LD block (" +
+            Buffer.byteLength(block, "utf8") +
+            " bytes) does not parse as JSON (value withheld)");
+          continue;
+        }
+        if (Array.isArray(data)) {
+          if (data.length === 0)
+            add("structured-data", "site/" + rel,
+              "sd/jsonld-shape: top-level JSON-LD array is empty");
+          for (const item of data) validateNode(rel, item, true);
+        } else if (isPlainObject(data)) {
+          validateNode(rel, data, true);
+        } else {
+          add("structured-data", "site/" + rel,
+            "sd/jsonld-shape: top-level JSON-LD is not an object " +
+            "or array of objects (value withheld)");
+        }
+      }
+
+      const body = markup(html);
+      /* Hreflang alternates. */
+      const entries = [];
+      const seenLangs = new Set();
+      let duplicateLangs = 0;
+      for (const tag of body.match(
+          /<link\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi) || []) {
+        const attrs = parseAttrs(tag);
+        if (!attrs.has("hreflang")) continue;
+        summary.sdHreflangLinks += 1;
+        const lang = (attrs.get("hreflang") ?? "").trim();
+        const href = (attrs.get("href") ?? "").trim();
+        const relTokens = (attrs.get("rel") ?? "").toLowerCase()
+          .split(/\s+/).filter(Boolean);
+        if (!relTokens.includes("alternate"))
+          add("structured-data", "site/" + rel,
+            "sd/hreflang-rel: hreflang link without " +
+            "rel=alternate (values withheld)");
+        if (lang.toLowerCase() !== "x-default" &&
+            !HREFLANG_RE.test(lang))
+          add("structured-data", "site/" + rel,
+            "sd/hreflang-value: hreflang value is not " +
+            "well-formed (normalized length " + lang.length +
+            "; value withheld)");
+        if (seenLangs.has(lang.toLowerCase())) duplicateLangs += 1;
+        seenLangs.add(lang.toLowerCase());
+        let targetRel = null;
+        if (!href) {
+          add("structured-data", "site/" + rel,
+            "sd/hreflang-href: hreflang link has no href");
+        } else if (!/^https:\/\//i.test(href)) {
+          add("structured-data", "site/" + rel,
+            "sd/hreflang-href: hreflang href is not a " +
+            "fully-qualified https URL (value withheld)");
+        } else if (href === SELF_ORIGIN ||
+            href.startsWith(SELF_ORIGIN + "/")) {
+          const resolved = resolveLocal(siteDir, "",
+            href.split("#")[0].split("?")[0]);
+          if (resolved.error)
+            add("structured-data", "site/" + rel,
+              "sd/hreflang-target: hreflang alternate inside " +
+              "the canonical base resolves to no file in site/ " +
+              "(value withheld)");
+          else
+            targetRel = resolved.rel;
+        }
+        entries.push({ href, targetRel });
+      }
+      if (duplicateLangs > 0)
+        add("structured-data", "site/" + rel,
+          "sd/hreflang-duplicate: " + duplicateLangs +
+          " duplicate hreflang value(s) on one page " +
+          "(values withheld)");
+      if (entries.length > 0) {
+        summary.sdHreflangPages += 1;
+        if (noindex)
+          add("structured-data", "site/" + rel,
+            "sd/hreflang-noindex: noindex page carries " +
+            entries.length + " hreflang alternate(s)");
+        if (!entries.some((e) => e.href === selfUrl(rel)))
+          add("structured-data", "site/" + rel,
+            "sd/hreflang-self: " + entries.length +
+            " hreflang alternate(s) but none is " +
+            "self-referential (values withheld)");
+      }
+      hreflangByPage.set(rel, entries);
+
+      /* Robots-meta vocabulary (A94 owns the at-most-one
+       * generic robots meta count and noindex classification;
+       * bot-specific counts are owned here). */
+      const botCounts = new Map();
+      for (const tag of body.match(
+          /<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi) || []) {
+        const attrs = parseAttrs(tag);
+        const name = (attrs.get("name") ?? "").trim().toLowerCase();
+        if (name === "robots") {
+          summary.sdRobotsMetas += 1;
+          validateRobotsContent(rel, attrs.get("content") ?? "");
+        } else if (ROBOTS_BOT_NAMES.has(name)) {
+          summary.sdBotRobotsMetas += 1;
+          botCounts.set(name, (botCounts.get(name) ?? 0) + 1);
+          validateRobotsContent(rel, attrs.get("content") ?? "");
+        }
+      }
+      for (const count of botCounts.values())
+        if (count > 1)
+          add("structured-data", "site/" + rel,
+            "sd/robots-bot-count: expected at most 1 " +
+            "bot-specific robots meta per bot name, found " +
+            count);
+    }
+    /* Hreflang reciprocity for alternates inside site/: the
+     * target page must carry an alternate back to this page. */
+    for (const [rel, entries] of hreflangByPage)
+      for (const entry of entries) {
+        if (entry.targetRel === null || entry.targetRel === rel)
+          continue;
+        const back = hreflangByPage.get(entry.targetRel) ?? [];
+        if (!back.some((e) => e.href === selfUrl(rel)))
+          add("structured-data", "site/" + rel,
+            "sd/hreflang-reciprocity: alternate site/" +
+            entry.targetRel + " carries no hreflang link back " +
+            "to this page (values withheld)");
+      }
+  }
+
   /* ---- asset-weight + asset-orphan (A92) ---- */
   const assetRows = [];
   {
@@ -1632,6 +2005,13 @@ function main(argv) {
       s.metaPinnedDuplicateDescriptionPages +
       ", pinned no-description pages " +
       s.metaPinnedNoDescriptionPages);
+    console.log("  structured-data: " + s.sdJsonLdBlocks +
+      " JSON-LD block(s) on " + s.sdJsonLdPages + " page(s), " +
+      s.sdJsonLdTypedNodes + " typed node(s), pinned noindex " +
+      s.sdPinnedNoindexJsonLdPages + "; hreflang links " +
+      s.sdHreflangLinks + " on " + s.sdHreflangPages +
+      " page(s); robots metas " + s.sdRobotsMetas +
+      ", bot-specific " + s.sdBotRobotsMetas);
     console.log("  grader " + GRADER_PATH + " sha256: " +
       (s.graderSha256 || "(missing)") +
       (s.graderSha256 === s.graderPinnedSha256 ? " (matches frozen pin)"
@@ -1651,4 +2031,5 @@ module.exports = { audit, GRADER_PATH, GRADER_SHA256,
   PINNED_CANONICAL_CONSOLIDATIONS, PINNED_NO_DESCRIPTION,
   PINNED_META_LEGACY, META_TITLE_MIN, META_TITLE_MAX,
   META_DESCRIPTION_MIN, META_DESCRIPTION_MAX,
-  TWITTER_CARD_VALUES };
+  TWITTER_CARD_VALUES, PINNED_JSONLD_NOINDEX,
+  ROBOTS_META_TOKENS, ROBOTS_BOT_NAMES };
