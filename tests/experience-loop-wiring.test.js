@@ -147,6 +147,19 @@ test("experience loop wiring: persisted ACI and verified HODE records feed only 
   assert.match(bridge, /traceVerified !== true/);
 });
  
+test("experience loop wiring: ACI outcome corrections and retractions feed ALK as owner-labelled observations", () => {
+  const learning = read("site/assets/learning.js");
+  const bridge = read("site/assets/experience-bridge.js");
+  assert.match(learning, /aciProjection = \{ state: "retracted"/);
+  assert.match(learning, /aciProjection = \{/);
+  assert.match(learning, /aciOutcome\.persisted === true/);
+  assert.match(learning, /apexvoidx-aci-outcome-recorded/);
+  assert.match(learning, /labelSource: "owner-entered-vault"/);
+  assert.match(bridge, /function handleAciOutcome\(event\)/);
+  assert.match(bridge, /label-source:owner-entered/);
+  assert.match(bridge, /outcome: "neutral"/);
+});
+ 
 test("experience loop wiring: manual development and audit capture uses sanitized local metadata", () => {
   const html = read("site/intelligence/index.html");
   const intelligence = read("site/assets/intelligence.js");
