@@ -70,6 +70,7 @@ function kernelEvents(raw) {
 async function main() {
   const { server, origin } = await startStaticServer();
   let browser;
+  let baselineServer;
   const pageErrors = [];
   const externalRequests = [];
   try {
@@ -87,60 +88,117 @@ async function main() {
         externalRequests.push(request.url());
     });
 
-    // Capture the pre-fix mobile state for the review record.
     const responsiveArtifactDir = path.join(process.cwd(), "artifacts");
     fs.mkdirSync(responsiveArtifactDir, { recursive: true });
-    await page.goto(origin + "/", { waitUntil: "networkidle" });
-    await page.screenshot({
+    assert.ok(fs.existsSync(path.join(BASELINE_SITE, "index.html")),
+      "the main-branch baseline checkout must be present for a genuine before screenshot");
+    const baseline = await startStaticServer(BASELINE_SITE);
+    baselineServer = baseline.server;
+    const baselinePage = await context.newPage();
+    await baselinePage.setViewportSize({ width: 375, height: 812 });
+    await baselinePage.goto(baseline.origin + "/", { waitUntil: "networkidle" });
+    await baselinePage.screenshot({
       path: path.join(responsiveArtifactDir, "console-before-375.png"),
       animations: "disabled"
     });
-    const responsiveBaseline = await page.evaluate(() => {
+    const responsiveBaseline = await baselinePage.evaluate(() => {
       const toggle = document.querySelector("#mobile-menu-toggle");
       const nav = document.querySelector("#primary-nav");
-      const hero = document.querySelector(".design-hero");
       return {
-        viewport: { width: innerWidth, height: innerHeight },
+        viewportWidth: innerWidth,
         menuToggleDisplay: toggle && getComputedStyle(toggle).display,
+        navDisplay: nav && getComputedStyle(nav).display,
         navClientWidth: nav && nav.clientWidth,
         navScrollWidth: nav && nav.scrollWidth,
         documentScrollWidth: document.documentElement.scrollWidth,
-        heroClientWidth: hero && hero.clientWidth,
         dropdownButtons: Array.from(document.querySelectorAll(".dd > button")).map(b => ({
-          label: b.textContent.trim(), expanded: b.getAttribute("aria-expanded"),
+          label: b.textContent.trim(),
+          expanded: b.getAttribute("aria-expanded"),
           controls: b.getAttribute("aria-controls")
         }))
       };
     });
-    console.log("Responsive 375px baseline:", JSON.stringify(responsiveBaseline));
-    // Keyboard-only baseline: Escape should close the Scan disclosure and put
-    // focus back on its trigger. Record the current behavior before fixes.
-    const keyboardBaseline = [];
-    for (let i = 0; i < 3; i++) {
-      await page.keyboard.press("Tab");
-      keyboardBaseline.push(await page.evaluate(() => ({
+    console.log("Main-branch responsive baseline at 375px:", JSON.stringify(responsiveBaseline));
+    const baselineKeyboard = [];
+    for (let i = 0; i < 4; i++) {
+      await baselinePage.keyboard.press("Tab");
+      baselineKeyboard.push(await baselinePage.evaluate(() => ({
         id: document.activeElement && document.activeElement.id,
         text: (document.activeElement && document.activeElement.textContent || "").trim().slice(0, 45)
       })));
     }
-    await page.keyboard.press("ArrowDown");
-    const menuFocusBeforeEscape = await page.evaluate(() => ({
+    await baselinePage.keyboard.press("ArrowDown");
+    const baselineMenuItem = await baselinePage.evaluate(() => ({
       text: (document.activeElement && document.activeElement.textContent || "").trim(),
       visible: !!(document.activeElement && document.activeElement.getClientRects().length)
     }));
-    await page.keyboard.press("Escape");
-    const menuFocusAfterEscape = await page.evaluate(() => ({
+    await baselinePage.keyboard.press("Escape");
+    const baselineEscapeFocus = await baselinePage.evaluate(() => ({
       text: (document.activeElement && document.activeElement.textContent || "").trim(),
-      visible: !!(document.activeElement && document.activeElement.getClientRects().length),
-      expanded: document.querySelector(".dd > button") &&
-        document.querySelector(".dd > button").getAttribute("aria-expanded")
+      expanded: document.activeElement && document.activeElement.getAttribute("aria-expanded")
     }));
-    console.log("Keyboard-only 375px baseline:", JSON.stringify({
-      tabSequence: keyboardBaseline,
-      menuFocusBeforeEscape,
-      menuFocusAfterEscape
+    console.log("Main-branch keyboard baseline:", JSON.stringify({
+      tabSequence: baselineKeyboard,
+      menuItemAfterArrowDown: baselineMenuItem,
+      focusAfterEscape: baselineEscapeFocus
     }));
+    await baselinePage.close();
 
+    await page.goto(origin + "/", { waitUntil: "networkidle" });
+    await page.screenshot({
+      path: path.join(responsiveArtifactDir, "console-after-375.png"),
+      animations: "disabled"
+    });
+    const responsiveAfter = await page.evaluate(() => ({
+      viewportWidth: innerWidth,
+      menuToggleDisplay: getComputedStyle(document.querySelector("#mobile-menu-toggle")).display,
+      navDisplay: getComputedStyle(document.querySelector("#primary-nav")).display,
+      navClientWidth: document.querySelector("#primary-nav").clientWidth,
+      navScrollWidth: document.querySelector("#primary-nav").scrollWidth,
+      documentScrollWidth: document.documentElement.scrollWidth
+    }));
+    assert.strictEqual(responsiveAfter.viewportWidth, 375);
+    assert.ok(responsiveAfter.menuToggleDisplay !== "none",
+      "mobile menu toggle is visible at 375px");
+    assert.ok(responsiveAfter.documentScrollWidth <= 375,
+      "candidate page has no horizontal overflow at 375px");
+    console.log("Candidate responsive state at 375px:", JSON.stringify(responsiveAfter));
+
+    // Keyboard-only navigation: no pointer clicks are used in this sequence.
+    const candidateTabSequence = [];
+    var menuToggleFocused = false;
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press("Tab");
+      const activeId = await page.evaluate(() => document.activeElement && document.activeElement.id);
+      candidateTabSequence.push(activeId);
+      if (activeId === "mobile-menu-toggle") { menuToggleFocused = true; break; }
+    }
+    assert.ok(menuToggleFocused, "mobile menu button is reachable using Tab");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() =>
+      document.querySelector("#mobile-menu-toggle").getAttribute("aria-expanded") === "true");
+    await page.keyboard.press("Tab");
+    assert.strictEqual(await page.evaluate(() => document.activeElement.textContent.trim()), "Scan");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("ArrowDown");
+    const menuItemBeforeEscape = await page.evaluate(() => ({
+      text: document.activeElement.textContent.trim(),
+      visible: !!document.activeElement.getClientRects().length
+    }));
+    assert.ok(menuItemBeforeEscape.visible, "keyboard arrow opens the Scan disclosure and focuses a visible item");
+    await page.keyboard.press("Escape");
+    const focusAfterEscape = await page.evaluate(() => ({
+      text: document.activeElement.textContent.trim(),
+      expanded: document.activeElement.getAttribute("aria-expanded")
+    }));
+    assert.strictEqual(focusAfterEscape.text, "Scan",
+      "Escape closes the disclosure and restores focus to its trigger");
+    assert.strictEqual(focusAfterEscape.expanded, "false");
+    console.log("Candidate keyboard-only navigation:", JSON.stringify({
+      tabSequence: candidateTabSequence,
+      menuItemBeforeEscape,
+      focusAfterEscape
+    }));
     // Public front door and Scanner workflow: this mode creates a search link
     // but does not call X or send the query to a third party.
     await page.locator("#hero-scanner-button").click({ force: true });
@@ -513,6 +571,7 @@ async function main() {
     console.log("Browser smoke passed: homepage, Scanner, Intelligence, learning reload, CLR-outage isolation, and Native Store export-confirm-recovery.");
   } finally {
     if (browser) await browser.close();
+    if (baselineServer) await new Promise(resolve => baselineServer.close(resolve));
     await new Promise(resolve => server.close(resolve));
   }
 }
