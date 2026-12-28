@@ -448,6 +448,7 @@ test("legacy native-store corruption marker is included in every recovery export
   };
   const adapter = ns.storageAdapter(storage);
   const marker = "{legacy corruption bytes}";
+  backing[ns.KEY] = "[]";
   backing[ns.CORRUPT_KEY] = marker;
   const exported = adapter.exportRecoveryPackage();
   const pkg = JSON.parse(exported.json);
