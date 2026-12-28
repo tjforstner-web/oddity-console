@@ -15,7 +15,8 @@
     if (window.ApexExperienceBridge) {
       var scannerExperienceBridge = window.ApexExperienceBridge.createBridge({
         storage: localStorage, eventTarget: window,
-        resilience: window.ApexResilience
+        resilience: window.ApexResilience,
+        requireKernel: true
       });
       scannerExperienceBridge.attach();
     }
@@ -530,8 +531,13 @@
             var recalled = memoryPreflight.operation &&
               Array.isArray(memoryPreflight.operation.lessons)
               ? memoryPreflight.operation.lessons.length : 0;
-            terminal("Operational memory checked before scan: " +
-              recalled + " relevant lesson(s) retrieved; advisory only.", "MEMORY");
+            var kernelCount = memoryPreflight.kernel &&
+              memoryPreflight.kernel.ok &&
+              Array.isArray(memoryPreflight.kernel.matches)
+                ? memoryPreflight.kernel.matches.length : 0;
+            terminal("APEXVOIDX native memory: " + kernelCount +
+              " related prior experience record(s); recorded observations only. " +
+              recalled + " validated operational lesson(s) retrieved; advisory only.", "MEMORY");
           } else {
             terminal("Operational memory unavailable; proceeding without CLR retrieval. " +
               "No memory result is assumed and scan policy is unchanged.", "MEMORY-WARN");
