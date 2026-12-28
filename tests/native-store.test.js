@@ -258,7 +258,11 @@ test("Native Store recovery controls are present and wired to export, confirmati
   assert.match(ui, /noteRecoveryExportStarted/);
   assert.match(ui, /confirmRecoveryExport/);
   assert.match(ui, /window\.confirm/);
-  assert.match(ui, /adapter\.recover\(records, \{ exportConfirmationId:/);
+  assert.match(html, /native-store-recovery-records/);
+  assert.match(html, /native-store-recovery-reviewed/);
+  assert.match(ui, /inspectRecoveryPackage/);
+  assert.match(ui, /prepareRecoveryRecords/);
+  assert.match(ui, /adapter\.recover\(preparedRecoveryRecords, \{ exportConfirmationId:/);
 });
 
 test("a preservation package can be used to repair and restore without an earlier healthy backup", () => {
