@@ -1345,7 +1345,8 @@
       var exp = window.OddityLearning.exportVerified();
       if (!exp.verified) {
         note.textContent = (exp.reason || "Verified export could not be completed") +
-          " (" + exp.count + " verdicts); nothing was downloaded and the Vault was not intentionally changed.";
+          (Number.isInteger(exp.count) ? " (" + exp.count + " verdicts)" : "") +
+          "; nothing was downloaded and the Vault was not intentionally changed.";
         return;
       }
       var blob = new Blob([exp.text], { type: "application/json" });
