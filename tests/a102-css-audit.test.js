@@ -119,11 +119,16 @@ function buildFixture() {
   write("site/assets/aci.js", "\"use strict\";\n/* fixture engine */\n");
   fs.copyFileSync(path.join(ROOT, "site/assets/grader.js"),
     path.join(dir, "site/assets/grader.js"));
-  write("site/data/status-log.json", "{\"entries\": []}\n");
+  write("site/data/status-log.json",
+    "{\"schemaVersion\": 1, \"entries\": []}\n");
   write("site/data/intelligence-signals.json", JSON.stringify({
     schemaVersion: 2,
     signals: ["sig-001", "sig-002", "sig-003"].map((id) =>
-      ({ id, published: true })),
+      ({ id, date: "2026-12-12", category: "signals",
+        topic: "Fixture topic", observation: "Fixture observation.",
+        signalStrength: 50, evidenceGrade: null,
+        status: "Observed", published: true,
+        verdict: "Fixture verdict." })),
   }, null, 2) + "\n");
   write("site/sw.js",
     "\"use strict\";\n" +

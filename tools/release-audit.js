@@ -226,6 +226,32 @@
  *                  known-legacy pin set is empty and any
  *                  defect in a compiled bundle is a new-class
  *                  finding, never hand-edited around.
+ *   json-data      A104: public JSON/data audit over every
+ *                  .json file under site/, rules in
+ *                  tools/json-data-audit.js (strict RFC 8259
+ *                  parse detecting duplicate keys, which
+ *                  JSON.parse silently collapses;
+ *                  non-finite numbers; lone surrogates;
+ *                  unknown/new JSON files fail closed until
+ *                  classified and pinned there; the three
+ *                  known files' top-level shape and
+ *                  schemaVersion/seed_version pins;
+ *                  per-record field/type/shape checks
+ *                  mirroring the shipped consumers; unique
+ *                  ids in id-bearing arrays; the generated
+ *                  research/data/seed.js twin carrying
+ *                  exactly the seed.json payload). Findings
+ *                  carry path + rule + counts only, values
+ *                  never echoed. The `signals` check above
+ *                  stays unweakened and overlaps on
+ *                  published shape deliberately. A known
+ *                  file absent from the tree is not a
+ *                  json-data finding (fixtures; fetched-file
+ *                  absence is named by signals/sw-precache,
+ *                  and exact real-tree inventory/counts are
+ *                  pinned in the A104 tests). Measured
+ *                  9780eac tree: 3 JSON files, all known and
+ *                  clean, empty known-legacy pin set.
  *   asset-weight   A92: shipped-asset weight + orphan audit.
  *                  Every file under site/ is inventoried (bytes,
  *                  referenced vs unreferenced, precached vs not;
@@ -294,6 +320,10 @@
  * list is a pin, not provenance proof (a new page is treated as
  * hand-written and must be listed or pinned, fail-closed).
  * Search-engine treatment of any of this is never verified.
+ * A104 json-data checks shape, not truth: text content, link
+ * liveness (never fetched), claim accuracy, and the seed's
+ * deep nested payload below container types are unverified;
+ * JSON-LD in HTML is A98's scope.
  * A102 css is a hand-rolled static tokenizer, not a spec-
  * complete CSS parser: selectors/declaration values are not
  * validated, and cascade/computed style/browser rendering are
@@ -318,6 +348,7 @@ const crypto = require("node:crypto");
 const staticA11y = require("./static-a11y-audit.js");
 const htmlStructure = require("./html-structure-audit.js");
 const cssAudit = require("./css-audit.js");
+const jsonDataAudit = require("./json-data-audit.js");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -639,6 +670,14 @@ function audit(rootDir) {
     cssFiles: 0, cssInlineBlocks: 0, cssBlocks: 0,
     cssUrlRefs: 0, cssLocalUrls: 0, cssFragmentUrls: 0,
     cssImports: 0, cssCharsets: 0, cssKnownLegacy: 0,
+    jsonFiles: 0, jsonBytes: 0, jsonKnownFiles: 0,
+    jsonUnknownFiles: 0, jsonSignals: 0, jsonStatusEntries: 0,
+    jsonSeedMilestones: 0, jsonSeedChecklists: 0,
+    jsonSeedChecklistItems: 0, jsonSeedListItems: 0,
+    jsonSeedConflicts: 0, jsonSeedDifferences: 0,
+    jsonSeedCompareMetrics: 0, jsonSeedCompareWindows: 0,
+    jsonSeedCompareHorizons: 0, jsonSeedCompareCoverage: 0,
+    jsonSeedJsTwin: 0, jsonKnownLegacy: 0,
     assetFiles: 0, assetTotalBytes: 0, assetLargestBytes: 0,
     assetLargestPath: null, assetReferencedFiles: 0,
     assetUnreferencedFiles: 0, assetUnreferencedBytes: 0,
@@ -948,6 +987,13 @@ function audit(rootDir) {
   summary.cssKnownLegacy = css.summary.knownLegacy;
   for (const finding of css.findings)
     add("css", finding.path, finding.detail);
+
+  /* ---- json-data (A104) ---- */
+  const jsonData = jsonDataAudit.auditTree(root);
+  for (const key of Object.keys(jsonData.summary))
+    summary[key] = jsonData.summary[key];
+  for (const finding of jsonData.findings)
+    add("json-data", finding.path, finding.detail);
 
   /* ---- eval-sink (hand-written source JS only) ---- */
   const sourceJs = siteFiles.filter((p) => p.endsWith(".js") &&
@@ -2079,6 +2125,19 @@ function main(argv) {
       s.cssFragmentUrls + "); @imports " + s.cssImports +
       "; @charsets " + s.cssCharsets +
       "; known-legacy pinned occurrences: " + s.cssKnownLegacy);
+    console.log("  json-data: " + s.jsonFiles + " files (" +
+      s.jsonKnownFiles + " known, " + s.jsonUnknownFiles +
+      " unknown), " + s.jsonBytes + " bytes; signals " +
+      s.jsonSignals + "; status entries " +
+      s.jsonStatusEntries + "; seed milestones " +
+      s.jsonSeedMilestones + ", checklists " +
+      s.jsonSeedChecklists + " (" + s.jsonSeedChecklistItems +
+      " items), list items " + s.jsonSeedListItems +
+      ", conflicts " + s.jsonSeedConflicts +
+      ", differences " + s.jsonSeedDifferences +
+      "; seed.js twin checked " + s.jsonSeedJsTwin +
+      "; known-legacy pinned occurrences: " +
+      s.jsonKnownLegacy);
     console.log("  assets: " + s.assetFiles + " files, " +
       s.assetTotalBytes + " bytes total (budget " +
       ASSET_TOTAL_BUDGET_BYTES + "); largest " +
