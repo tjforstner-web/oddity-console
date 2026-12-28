@@ -252,7 +252,7 @@ test("Native Store recovery controls are present and wired to export, confirmati
     "../site/assets/native-store-ui.js"), "utf8");
   [
     "native-store-recovery-export", "native-store-recovery-confirm",
-    "native-store-recovery-import", "native-store-recovery-run"
+    "native-store-recovery-import", "native-store-recovery-pick", "native-store-recovery-run", "native-store-recovery-start-empty", "native-store-backup-reminder"
   ].forEach(id => assert.match(html, new RegExp('id="' + id + '"')));
   assert.match(ui, /exportRecoveryPackage/);
   assert.match(ui, /noteRecoveryExportStarted/);
@@ -350,3 +350,85 @@ test("Native Store refuses an empty recovery payload, including a valid JSON [] 
   assert.strictEqual(backing[ns.KEY], "{damaged original",
     "an empty restore cannot replace the original damaged value");
 });
+
+
+test("start-empty is available only after recovery export download and explicit confirmation", () => {
+  const backing = {};
+  const storage = {
+    get length() { return Object.keys(backing).length; },
+    key(i) { return Object.keys(backing)[i] || null; },
+    getItem(k) { return Object.prototype.hasOwnProperty.call(backing, k) ? backing[k] : null; },
+    setItem(k, v) { backing[k] = String(v); },
+    removeItem(k) { delete backing[k]; }
+  };
+  const adapter = ns.storageAdapter(storage);
+  backing[ns.KEY] = "{original damaged bytes";
+  const original = backing[ns.KEY];
+
+  assert.strictEqual(adapter.recoveryRequired(), true);
+  assert.throws(() => adapter.startEmpty({ ownerConfirmedEmpty: true }),
+    /download and explicitly confirm/i);
+  assert.strictEqual(backing[ns.KEY], original,
+    "empty start without export must leave damaged bytes untouched");
+
+  const recoveryExport = adapter.exportRecoveryPackage();
+  adapter.noteRecoveryExportStarted(recoveryExport.id);
+  assert.throws(() => adapter.startEmpty({
+    exportConfirmationId: recoveryExport.id, ownerConfirmedEmpty: true
+  }), /download and explicitly confirm/i);
+  adapter.confirmRecoveryExport(recoveryExport.id);
+
+  assert.throws(() => adapter.startEmpty({
+    exportConfirmationId: recoveryExport.id, ownerConfirmedEmpty: false
+  }), /explicit owner confirmation/i);
+  assert.strictEqual(backing[ns.KEY], original,
+    "missing owner confirmation must not overwrite original bytes");
+
+  const packageData = JSON.parse(recoveryExport.json);
+  assert.strictEqual(packageData.original.raw, original,
+    "the confirmed external recovery package carries the exact damaged value");
+  const started = adapter.startEmpty({
+    exportConfirmationId: recoveryExport.id,
+    ownerConfirmedEmpty: true
+  });
+  assert.deepStrictEqual(started, { records: [], count: 0, startedEmpty: true });
+  assert.strictEqual(backing[ns.KEY], "[]");
+  assert.deepStrictEqual(adapter.load(), []);
+  assert.strictEqual(adapter.recoveryRequired(), false);
+});
+
+test("start-empty preserves any existing quarantine archive and refuses healthy stores", () => {
+  const backing = {};
+  const storage = {
+    getItem(k) { return Object.prototype.hasOwnProperty.call(backing, k) ? backing[k] : null; },
+    setItem(k, v) { backing[k] = String(v); },
+    removeItem(k) { delete backing[k]; }
+  };
+  const adapter = ns.storageAdapter(storage);
+  const validRecord = ns.createRecord({
+    title: "Healthy store entry",
+    claim: "This record must remain when the store is healthy"
+  }, { now: "2026-12-27T16:00:00Z" });
+  adapter.save([validRecord]);
+  const healthyExport = adapter.exportRecoveryPackage();
+  adapter.noteRecoveryExportStarted(healthyExport.id);
+  adapter.confirmRecoveryExport(healthyExport.id);
+  assert.throws(() => adapter.startEmpty({
+    exportConfirmationId: healthyExport.id, ownerConfirmedEmpty: true
+  }), /only while the Native Store is damaged or quarantined/i);
+  assert.strictEqual(adapter.load().length, 1,
+    "start-empty cannot be used as an ordinary clear-store control");
+
+  backing[ns.KEY] = "{damaged";
+  assert.throws(() => adapter.load(), /corrupt/i);
+  const damagedExport = adapter.exportRecoveryPackage();
+  adapter.noteRecoveryExportStarted(damagedExport.id);
+  adapter.confirmRecoveryExport(damagedExport.id);
+  const result = adapter.startEmpty({
+    exportConfirmationId: damagedExport.id, ownerConfirmedEmpty: true
+  });
+  assert.strictEqual(result.count, 0);
+  assert.strictEqual(backing[ns.QUARANTINE_KEY] !== undefined, true,
+    "existing quarantine is retained when starting empty");
+});
+
