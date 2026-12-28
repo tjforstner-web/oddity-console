@@ -51,6 +51,8 @@ test("experience loop wiring: Intelligence uses the shared CLR persistence owner
   assert.match(bridge, /function recoverPending\(\)/);
   assert.match(bridge, /function prepareOperation\(input\)/);
   assert.match(bridge, /function drainQueue\(notify\)/);
+  assert.match(bridge, /function handleDevelopmentTask\(event\)/);
+  assert.match(bridge, /apexvoidx-development-task-recorded/);
   assert.match(intelligence, /experienceBridge\.status\(\)/);
   assert.match(intelligence, /pending experience events/);
 });
