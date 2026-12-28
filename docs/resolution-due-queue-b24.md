@@ -6,6 +6,16 @@ resolves, scores a new outcome, publishes, deploys, or changes
 frozen scoring. Same-model work is unverified until independently
 checked.
 
+> **Correction (2026-12-28, A70):** B31
+> (`docs/ledger-inventory-b31.md`) corrected the "58 eligible"
+> composition (UK-warmest-2026 `brierEligible:false`; eligible
+> `Mission003` due 2028 omitted). Jan–Jun 2027 eligible supply is
+> **57, not 58**, so the gate50 void buffer across the full set is
+> **7, not 8** (4 within the 54 files, unchanged), earliest 50th
+> **2027-06-23**, and gate20's earliest 20th (2027-03-18) allows
+> **0 voids** among the first 20. Historical text below is
+> unchanged — rely on the B31 numbers today.
+
 ## What was built
 
 `site/assets/resolution-due-queue.js` — a pure, deterministic

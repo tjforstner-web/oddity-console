@@ -11,6 +11,16 @@ Rating remains **3.8/5**, frozen scoring unchanged. Anchoring, if
 chosen, changes none of those numbers — it only makes the existing
 record harder to rewrite undetectably.
 
+> **Correction (2026-12-28, A70):** B31
+> (`docs/ledger-inventory-b31.md`) corrected the composition behind
+> "58 eligible locked": 54 chained records + S1/S3/S4 + `Mission003`
+> (due 2028); the previously counted UK-warmest-2026 record is
+> `brierEligible:false`. Jan–Jun 2027 eligible supply is **57, not
+> 58** (gate50 buffer 7, earliest 50th 2027-06-23). The anchoring
+> decision itself is unchanged, but any anchor manifest should
+> cover both ledger schemas, not only the 54 chained records.
+> Historical text below is unchanged.
+
 ## The problem anchoring solves (and its hard limit)
 
 The prediction ledger is a hash chain: each record binds the

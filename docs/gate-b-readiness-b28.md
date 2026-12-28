@@ -13,6 +13,16 @@ checked. This refresh supersedes the counts in
 `docs/gate-b-readiness-b26.md` and carries forward its resolution
 calendar and gate20/gate50 arithmetic unchanged.
 
+> **Correction (2026-12-28, A70):** the gate arithmetic carried
+> forward here was corrected by B31 (`docs/ledger-inventory-b31.md`).
+> "58 eligible" mis-composes the set (the UK-warmest-2026 record is
+> `brierEligible:false`; eligible `Mission003` due 2028 was omitted),
+> so Jan–Jun 2027 eligible supply is **57, not 58**; gate20/gate50
+> buffers are **37 and 7** (not 38 and 8); earliest 50th eligible
+> resolution is **2027-06-23** (not 2027-06-22); earliest 20th stays
+> 2027-03-18 but allows **0 voids** among the first 20. Historical
+> text below is unchanged — rely on the B31 numbers today.
+
 ## 1. New counts (2026-12-27 scheduled jobs, counts only)
 
 Source: the 2026-12-27 morning scan and cohort logger reports.
