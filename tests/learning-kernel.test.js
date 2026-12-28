@@ -162,8 +162,13 @@ test("Learning Kernel: provider gateway requires both AI-call and memory-read pe
   const kernel = kernelApi.createKernel({ storage: memoryStorage(), hode });
   assert.strictEqual(kernel.capture(event()).ok, true);
   let permissions = runtime.defaultPermissions();
+  const registry = runtime.createRegistry();
+  assert.strictEqual(registry.register({
+    id: "model-a", kind: "ai", capabilities: ["reasoning"]
+  }).ok, true);
   const access = kernel.createProviderAccess({
-    runtime, provider: "model-a", getPermissions: () => permissions
+    runtime, registry, provider: "model-a",
+    getPermissions: () => permissions
   });
   assert.strictEqual(access.read({ component: "oddity-scanner" }).ok, false,
     "native mode denies AI access even when native memory exists");
@@ -211,8 +216,13 @@ test("Learning Kernel: explicitly declared local providers need no network egres
   permissions = runtime.grant(permissions, {
     kind: "memoryRead", store: "learning-kernel"
   }).state;
+  const registry = runtime.createRegistry();
+  assert.strictEqual(registry.register({
+    id: "local-model", kind: "ai", local: true,
+    capabilities: ["reasoning"]
+  }).ok, true);
   const localAccess = kernel.createProviderAccess({
-    runtime, provider: "local-model", local: true,
+    runtime, registry, provider: "local-model",
     getPermissions: () => permissions
   });
   const result = localAccess.read({ component: "oddity-scanner" });
@@ -230,23 +240,27 @@ test("Learning Kernel: per-agent memory access is isolated and provider identity
     kind: "provider", provider: "model-a"
   }).state;
   permissions = runtime.grant(permissions, { kind: "dataEgress" }).state;
+  const registry = runtime.createRegistry();
+  assert.strictEqual(registry.register({
+    id: "model-a", kind: "ai", capabilities: ["reasoning"]
+  }).ok, true);
   permissions = runtime.grant(permissions, {
     kind: "agent", agent: "agent-1", provider: "model-a",
     permissions: { aiCall: true, egress: true,
       memoryRead: ["learning-kernel"] }
   }).state;
   const agentAccess = kernel.createProviderAccess({
-    runtime, provider: "model-a", agent: "agent-1",
+    runtime, registry, provider: "model-a", agent: "agent-1",
     getPermissions: () => permissions
   });
   assert.strictEqual(agentAccess.read({ component: "oddity-scanner" }).ok, true);
   const ghostAccess = kernel.createProviderAccess({
-    runtime, provider: "model-a", agent: "agent-ghost",
+    runtime, registry, provider: "model-a", agent: "agent-ghost",
     getPermissions: () => permissions
   });
   assert.strictEqual(ghostAccess.read({ component: "oddity-scanner" }).ok, false);
   const mismatchedProvider = kernel.createProviderAccess({
-    runtime, provider: "model-b", agent: "agent-1",
+    runtime, registry, provider: "model-b", agent: "agent-1",
     getPermissions: () => permissions
   });
   assert.strictEqual(mismatchedProvider.read({ component: "oddity-scanner" }).ok, false);
@@ -270,7 +284,7 @@ test("Learning Kernel: provider replacement and removal do not alter canonical n
   }).state;
   permissions = runtime.grant(permissions, { kind: "dataEgress" }).state;
   const oldAccess = kernel.createProviderAccess({
-    runtime, provider: "model-a", getPermissions: () => permissions
+    runtime, registry, provider: "model-a", getPermissions: () => permissions
   });
   assert.strictEqual(oldAccess.read({ component: "oddity-scanner" }).ok, true);
 
@@ -287,7 +301,7 @@ test("Learning Kernel: provider replacement and removal do not alter canonical n
   assert.strictEqual(oldAccess.read({ component: "oddity-scanner" }).ok, false,
     "replaced provider loses access immediately");
   const newAccess = kernel.createProviderAccess({
-    runtime, provider: "model-b", getPermissions: () => permissions
+    runtime, registry, provider: "model-b", getPermissions: () => permissions
   });
   assert.strictEqual(newAccess.read({ component: "oddity-scanner" }).ok, true);
   permissions = runtime.revoke(permissions, {
