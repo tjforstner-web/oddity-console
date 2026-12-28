@@ -852,6 +852,60 @@
     }
     return result;
   }
+  /* Run work() while holding the cooperative writer lease for a
+     store key (Step 1 recon-C: ported property of the remote
+     storage-lease.js withLease, on this module's stronger lease
+     semantics — token identity, corrupt lease fails closed and
+     is never overwritten, read-back-confirmed acquire/release).
+     The lease serialises cooperating writers around the caller's
+     revision check + CAS + read-back; it does not make that
+     sequence atomic (see header). Acquisition failure returns
+     the acquire result unwritten (work never runs). The lease
+     is released even when work throws; the throw then propagates
+     with leaseReleased attached. A release failure is reported
+     in the result, never hidden: the lease then blocks other
+     writers until it expires (ttlMs, default 5000) or is taken
+     over after expiry. Lease keys ("<key>.lease") are transient
+     coordination state, deliberately absent from KNOWN_STORES /
+     backupAllowlist: restoring a stale lease would resurrect a
+     dead holder. A corrupt lease therefore blocks that store's
+     writers until the owner removes the lease key after
+     confirming no tab is mid-write — fail-closed by design. */
+  function withWriteLease(storage, spec, work) {
+    requireStorage(storage);
+    if (typeof work !== "function")
+      throw new Error("withWriteLease needs a work function");
+    spec = spec || {};
+    var acquired = acquireLease(storage, {
+      key: spec.key, leaseKey: spec.leaseKey,
+      owner: spec.owner,
+      ttlMs: spec.ttlMs === undefined ? 5000 : spec.ttlMs,
+      now: spec.now });
+    if (!acquired.ok) {
+      acquired.leaseReleased = false;
+      return acquired;
+    }
+    var value, failure = null;
+    try {
+      value = work({ token: acquired.lease.token,
+        owner: acquired.lease.owner, leaseKey: acquired.leaseKey,
+        expiresAt: acquired.lease.expiresAt });
+    } catch (err) { failure = err; }
+    var release = releaseLease(storage, {
+      leaseKey: acquired.leaseKey, owner: spec.owner,
+      token: acquired.lease.token, now: spec.now });
+    var released = release.ok && release.released === true;
+    if (failure) {
+      if (failure && typeof failure === "object") {
+        failure.leaseReleased = released;
+        failure.leaseKey = acquired.leaseKey;
+      }
+      throw failure;
+    }
+    return { ok: true, conflict: false, value: value,
+      leaseKey: acquired.leaseKey, leaseReleased: released,
+      release: release };
+  }
   var api = { VERSION: "atomic-store-v4-2026-12-27", KNOWN_STORES: KNOWN_STORES.slice(),
     CE_ASSESSMENTS_KEY: CE_ASSESSMENTS_KEY, UNKNOWNS_KEY: UNKNOWNS_KEY,
     isCeQuarantineKey: isCeQuarantineKey, ceQuarantineKeys: ceQuarantineKeys,
@@ -881,7 +935,8 @@
     compareAndSwap: compareAndSwap, compareAndSwapAll: compareAndSwapAll,
     leaseKeyFor: leaseKeyFor, inspectLease: inspectLease,
     acquireLease: acquireLease, renewLease: renewLease,
-    releaseLease: releaseLease, writeUnderLease: writeUnderLease };
+    releaseLease: releaseLease, writeUnderLease: writeUnderLease,
+    withWriteLease: withWriteLease };
   root.ApexAtomicStore = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
