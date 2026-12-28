@@ -190,17 +190,15 @@ test("learning: owner-marked vault outcomes close and retract the ACI loop", () 
 
 test("learning: owner outcome refuses a Vault revision changed after the initial read", () => {
   const id = "stale-revision-case";
+  const input = { claim: "A sufficiently detailed test claim about a product release.",
+    subject: "technology", source: "reporting", corroboration: 1,
+    extraordinary: "ordinary", flags: ["dated"] };
+  const graded = grader.grade(input, null);
   seedVault([{
-    id, claim: "A sufficiently detailed test claim about a product release.",
-    subject: "technology", sourceUrl: "https://example.test/report",
-    score: 60, originalScore: 60, band: "Unresolved", outcome: null,
-    filedAt: "2026-12-28T10:00:00.000Z",
-    checks: [
-      { key: "base:technology", label: "Base rate", points: 52, base: true },
-      { key: "source:reporting", label: "Reporting source", points: 8 },
-      { key: "corr:0", label: "No independent corroboration", points: -8 }
-    ],
-    history: [{ type: "filed", at: "2026-12-28T10:00:00.000Z", score: 60 }]
+    id, claim: input.claim, subject: input.subject, score: graded.score,
+    originalScore: graded.score, band: graded.band, outcome: null,
+    filedAt: "2026-12-28T10:00:00.000Z", checks: graded.checks,
+    history: [{ type: "filed", at: "2026-12-28T10:00:00.000Z", score: graded.score }]
   }]);
   const key = "oddity-intelligence-vault-v1";
   let concurrentRaw = null;
