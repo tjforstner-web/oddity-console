@@ -31,7 +31,7 @@
 - Redacted Vault and Native Browsing summaries are projected into the existing CLR ledger; the pinned Native Browsing source remains byte-identical to its production counterpart.
 - CLR persistence verifies its chain and pinned head before appending; corrupt/forked state is preserved in quarantine rather than overwritten.
 - Regression coverage exercises ACI capture/correction/retraction, redacted CLR event capture, Native Browsing summary recovery, and CLR tamper quarantine.
-- GitHub Actions on the latest verified source/test commit reports 188/188 Node tests passing and the ACI hash-manifest check passing.
+- GitHub Actions on the latest verified source/test commit reports 189/189 Node tests passing and the ACI hash-manifest check passing.
 
 ## Remaining work before claiming a fully unified platform
 
