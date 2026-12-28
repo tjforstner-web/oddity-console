@@ -57,7 +57,7 @@ test("DS-09 intelligence import can never arrive published (source gate)", () =>
   // `published !== false`); import still forces Draft.
   assert.match(src, /var published = !imported && signal\.published === true/);
   assert.doesNotMatch(src, /published !== false/);
-  assert.match(src, /if \(prior && prior\.published\) return;/);
+  assert.match(src, /if \\(publishedIds\\.has\\(raw\\.id\\)\\) \\{ skippedPublished\\+\\+; return; \\}/);
 });
 test("DS-11 CSP meta on safe pages", () => {
   for (const f of ["404.html", "disclosure.html", "faq.html", "gallery.html",
@@ -67,7 +67,7 @@ test("DS-11 CSP meta on safe pages", () => {
     assert.match(html, /Content-Security-Policy" content="default-src 'self'/, f);
   }
 });
-test("DS-11 CSP meta site-wide: all 19 HTML pages, inline scripts hash-pinned", () => {
+test("DS-11 CSP meta site-wide: all 21 HTML pages, inline scripts hash-pinned", () => {
   // Agent E 2026-12-17: the 7 SSR directory pages carry the same CSP pattern
   // adapted for their inline hydration scripts (sha256 hash-pin, never
   // unsafe-inline) and the Google Fonts origins they already load. This test
@@ -82,7 +82,7 @@ test("DS-11 CSP meta site-wide: all 19 HTML pages, inline scripts hash-pinned", 
       else if (e.name.endsWith(".html")) pages.push(rel + e.name);
     }
   })(siteDir, "");
-  assert.strictEqual(pages.length, 19, pages.join(","));
+  assert.strictEqual(pages.length, 21, pages.join(","));
   for (const f of pages) {
     const html = fs.readFileSync(path.join(siteDir, f), "utf8");
     const csp = html.match(/Content-Security-Policy" content="([^"]+)"/);
