@@ -213,9 +213,28 @@ async function main() {
       "native lesson approval is indexed in APEXVOIDX operational memory");
 
     await page.reload({ waitUntil: "networkidle" });
-    await page.waitForFunction(id =>
-      !!document.querySelector('#development-validated-lesson-list option[value="' + id + '"]'),
-      nativeLessonId);
+    await page.waitForTimeout(400);
+    const pickerDiagnostic = await page.evaluate(id => {
+      const kernel = window.ApexLearningKernel.createKernel({
+        storage: window.localStorage, hode: window.ApexHODE
+      });
+      const governance = window.ApexLearningGovernance.createGovernance({
+        storage: window.localStorage, hode: window.ApexHODE,
+        learningKernel: kernel
+      });
+      return {
+        picker: Array.from(document.querySelector("#development-validated-lesson-list").options)
+          .map(option => ({ value: option.value, label: option.label })),
+        nativeStatus: governance.status(),
+        nativeLesson: governance.getLesson(id),
+        panelStatus: document.querySelector("#clr-lesson-governance-status").textContent,
+        initErrors: window.OdditySignalsGate && window.OdditySignalsGate.initErrors
+      };
+    }, nativeLessonId);
+    console.log("Native lesson picker diagnostics:", JSON.stringify(pickerDiagnostic));
+    assert.ok(pickerDiagnostic.picker.some(option => option.value === nativeLessonId),
+      "approved native lesson must be available for owner-confirmed task application: " +
+      JSON.stringify(pickerDiagnostic));
     await page.locator("#development-task-type").selectOption("bug-fix");
     await page.locator("#development-task-status").selectOption("success");
     await page.locator("#development-task-id").fill("browser-native-task-01");
