@@ -240,7 +240,12 @@ test("A100 passing shapes: optional closes, SVG, raw text", () => {
     "<ul><li>one<li>two</ul>" +
     "<p>para<div>block</div>" +
     "<dl><dt>term<dd>def<dt>term2<dd>def2</dl>" +
-    "<table><thead><tr><th>h<tbody><tr><td>a<td>b<tr><td>c</table>" +
+    /* Caption/scope/second column keep the fixture
+     * clean under the A128 table-semantics check; the
+     * optional closes are the shape under test here. */
+    "<table><caption>c</caption><thead><tr>" +
+    "<th scope=\"col\">h<th scope=\"col\">i" +
+    "<tbody><tr><td>a<td>b<tr><td>c<td>d</table>" +
     "<label>Pick <select name=\"pick\">" +
     "<optgroup label=\"g\"><option>a<option>b" +
     "<optgroup label=\"h\"><option>c</select></label>" +
