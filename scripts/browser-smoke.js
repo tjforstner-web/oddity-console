@@ -1,0 +1,217 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const http = require("node:http");
+const path = require("node:path");
+const { chromium } = require("playwright");
+
+const SITE = path.resolve(__dirname, "..", "site");
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2"
+};
+
+function startStaticServer() {
+  const server = http.createServer((req, res) => {
+    let pathname;
+    try {
+      pathname = decodeURIComponent(new URL(req.url, "http://127.0.0.1").pathname);
+    } catch (_) {
+      res.writeHead(400).end("Bad request");
+      return;
+    }
+    if (pathname === "/") pathname = "/index.html";
+    if (pathname.endsWith("/")) pathname += "index.html";
+    const file = path.resolve(SITE, "." + pathname);
+    if (file !== SITE && !file.startsWith(SITE + path.sep)) {
+      res.writeHead(403).end("Forbidden");
+      return;
+    }
+    fs.readFile(file, (err, data) => {
+      if (err) {
+        res.writeHead(err.code === "ENOENT" ? 404 : 500).end("Not found");
+        return;
+      }
+      res.writeHead(200, {
+        "content-type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream",
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff"
+      });
+      res.end(data);
+    });
+  });
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      resolve({ server, origin: "http://127.0.0.1:" + address.port });
+    });
+  });
+}
+
+function kernelEvents(raw) {
+  assert.ok(raw, "APEXVOIDX Learning Kernel state exists");
+  const state = JSON.parse(raw);
+  assert.ok(Array.isArray(state.events), "kernel event array exists");
+  return state.events;
+}
+
+async function main() {
+  const { server, origin } = await startStaticServer();
+  let browser;
+  const pageErrors = [];
+  const externalRequests = [];
+  try {
+    browser = await chromium.launch({ headless: true });
+    const context = await browser.newContext({ acceptDownloads: true });
+    const page = await context.newPage();
+    page.on("pageerror", error => pageErrors.push(String(error.message || error)));
+    page.on("request", request => {
+      const url = new URL(request.url());
+      if (url.origin !== origin && !["data:", "blob:"].includes(url.protocol))
+        externalRequests.push(request.url());
+    });
+
+    // Public front door and Scanner workflow: this mode creates a search link
+    // but does not call X or send the query to a third party.
+    await page.goto(origin + "/", { waitUntil: "networkidle" });
+    await page.locator("#hero-scanner-button").click();
+    await page.locator("#oddity-scanner-drawer").waitFor({ state: "visible" });
+    await page.locator("#scanner-mode").selectOption("x_trending_phrase");
+    await page.locator("#scanner-query").fill("APEXVOIDX browser smoke");
+    await page.locator('#scanner-form button[type="submit"]').click();
+    await page.waitForFunction(() =>
+      document.querySelector("#scanner-results") &&
+      document.querySelector("#scanner-results").children.length > 0);
+    const homeKernel = await page.evaluate(() => ({
+      learning: !!window.ApexLearningKernel,
+      bridge: !!window.ApexExperienceBridge,
+      grader: !!window.OddityGrader,
+      state: localStorage.getItem("apexvoidx-learning-kernel-v2")
+    }));
+    assert.ok(homeKernel.learning && homeKernel.bridge && homeKernel.grader,
+      "native modules and frozen grader load together");
+    assert.ok(kernelEvents(homeKernel.state).some(event =>
+      event.component === "oddity-scanner"),
+      "Scanner completion is captured by APEXVOIDX memory");
+
+    // Intelligence workflow: session persistence, validated lesson discovery,
+    // owner-confirmed lesson application, and reload persistence.
+    await page.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    await page.locator("#clr-panel").waitFor({ state: "visible" });
+    await page.waitForFunction(() =>
+      (document.querySelector("#clr-panel") || {}).textContent.includes("APEXVOIDX Learning Kernel"));
+    const lessonId = "lesson-stale-hash-2026-12-21";
+    await page.waitForFunction(id =>
+      !!document.querySelector('#development-validated-lesson-list option[value="' + id + '"]'),
+      lessonId);
+    const sessionId = "intelligence-session:" +
+      new Date().toISOString().slice(0, 10);
+    const firstIndex = await page.evaluate(() =>
+      localStorage.getItem("apexvoidx-learning-kernel-v2"));
+    assert.ok(kernelEvents(firstIndex).some(event => event.id === sessionId),
+      "Intelligence session is committed to canonical APEXVOIDX memory");
+
+    const taskId = "browser-smoke-task-01";
+    await page.locator("#development-task-type").selectOption("bug-fix");
+    await page.locator("#development-task-status").selectOption("success");
+    await page.locator("#development-task-id").fill(taskId);
+    await page.locator("#development-tests-passed").fill("3");
+    await page.locator("#development-tests-failed").fill("0");
+    await page.locator("#development-component").fill("browser-smoke");
+    await page.locator("#development-source-ref").fill("pr:2");
+    await page.locator("#development-applied-lesson-id").fill(lessonId);
+    await page.locator("#development-apply-validated-lesson").check();
+    await page.locator('#development-operation-form button[type="submit"]').click();
+    await page.waitForFunction(() =>
+      (document.querySelector("#development-operation-status") || {})
+        .textContent.includes("Validated lesson application saved in CLR"));
+    const applicationState = await page.evaluate(() => ({
+      kernel: localStorage.getItem("apexvoidx-learning-kernel-v2"),
+      clr: localStorage.getItem("apexvoidx-clr-ledger-v1")
+    }));
+    const indexedEvents = kernelEvents(applicationState.kernel);
+    assert.ok(indexedEvents.some(event =>
+      event.id === "development-task:" + taskId));
+    assert.ok(indexedEvents.some(event =>
+      event.id === "lesson-application:" + lessonId + ":" + taskId));
+    const clrState = JSON.parse(applicationState.clr);
+    assert.strictEqual(clrState.lessons[lessonId].applications.filter(app =>
+      app.context === "owner-confirmed task:" + taskId + "; reported outcome:success").length, 1,
+      "CLR holds exactly one owner-confirmed validated lesson application");
+
+    await page.reload({ waitUntil: "networkidle" });
+    const persisted = await page.evaluate(() => ({
+      kernel: localStorage.getItem("apexvoidx-learning-kernel-v2"),
+      clr: localStorage.getItem("apexvoidx-clr-ledger-v1")
+    }));
+    assert.ok(kernelEvents(persisted.kernel).some(event =>
+      event.id === "lesson-application:" + lessonId + ":" + taskId),
+      "kernel application reference survives reload");
+    assert.strictEqual(JSON.parse(persisted.clr).lessons[lessonId].applications.length, 1,
+      "CLR application survives reload without duplication");
+
+    // Failure isolation: a deliberately damaged CLR copy in a fresh test
+    // context must not stop canonical ALK capture. This context is ephemeral;
+    // no user browser data or deployed site is touched.
+    const isolated = await browser.newPage();
+    isolated.on("pageerror", error => pageErrors.push(String(error.message || error)));
+    isolated.on("request", request => {
+      const url = new URL(request.url());
+      if (url.origin !== origin && !["data:", "blob:"].includes(url.protocol))
+        externalRequests.push(request.url());
+    });
+    await isolated.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    await isolated.evaluate(() =>
+      localStorage.setItem("apexvoidx-clr-ledger-v1", "{intentionally-corrupt"));
+    await isolated.reload({ waitUntil: "networkidle" });
+    await isolated.waitForFunction(() =>
+      (document.querySelector("#clr-panel") || {}).textContent.includes("CLR operational ledger unavailable"));
+    assert.match(await isolated.locator("#clr-panel").innerText(),
+      /APEXVOIDX Learning Kernel:.*integrity valid/s,
+      "native kernel remains healthy while CLR is quarantined");
+
+    const outageTask = "browser-clr-outage-01";
+    await isolated.locator("#development-task-status").selectOption("success");
+    await isolated.locator("#development-task-id").fill(outageTask);
+    await isolated.locator("#development-component").fill("browser-smoke");
+    await isolated.locator("#development-operation-form button[type=" + '"submit"' + "]").click();
+    await isolated.waitForFunction(id =>
+      (document.querySelector("#development-operation-status") || {})
+        .textContent.includes("CLR projection is queued"),
+      outageTask);
+    const outageState = await isolated.evaluate(() => ({
+      kernel: localStorage.getItem("apexvoidx-learning-kernel-v2"),
+      queue: localStorage.getItem("apexvoidx-experience-bridge-v1")
+    }));
+    assert.ok(kernelEvents(outageState.kernel).some(event =>
+      event.id === "development-task:" + outageTask),
+      "canonical event is retained despite CLR corruption");
+    assert.ok(JSON.parse(outageState.queue).events.some(event =>
+      event.id === "development-task:" + outageTask),
+      "secondary CLR projection remains queued for recovery");
+
+    assert.deepStrictEqual(pageErrors, [], "no uncaught browser runtime errors");
+    assert.deepStrictEqual(externalRequests, [],
+      "smoke tests must not cause external data egress");
+    console.log("Browser smoke passed: homepage, Scanner, Intelligence, validated lesson application, reload, and CLR-outage isolation.");
+  } finally {
+    if (browser) await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+}
+
+main().catch(error => {
+  console.error(error && error.stack || error);
+  process.exitCode = 1;
+});
