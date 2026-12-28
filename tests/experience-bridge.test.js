@@ -62,6 +62,15 @@ test("experience bridge: native kernel commits first and retains experience whil
   assert.strictEqual(kernel.status().events, 1,
     "canonical APEXVOIDX record persists even while CLR is unavailable");
   assert.strictEqual(offline.status().pending, 1);
+  const preflight = offline.beginOperation({
+    description: "Continue a development workflow using prior experience",
+    component: "development-workflow", tags: ["development"]
+  });
+  assert.strictEqual(preflight.ok, true,
+    "native kernel retrieval remains available when CLR is offline");
+  assert.strictEqual(preflight.clrAvailable, false);
+  assert.ok(preflight.kernel.matches.some(x =>
+    x.event.id === "kernel-first-01"));
 
   const onlineKernel = kernelApi.createKernel({ storage, resilience });
   const online = bridgeApi.createBridge({ storage, eventTarget: target,
@@ -75,6 +84,21 @@ test("experience bridge: native kernel commits first and retains experience whil
   const clr = readLedger(storage).exportState().state;
   assert.strictEqual(clr.events.filter(e =>
     e.evidenceRef === "experience-bridge:kernel-first-01").length, 1);
+});
+
+test("experience bridge: explicit malformed IDs, tags and outcomes are refused", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, CustomEvent: CustomEventMock });
+  const base = { category: "operation", title: "A bounded event",
+    detail: "Only a minimal test observation.", component: "test" };
+  assert.strictEqual(bridge.capture(Object.assign({}, base, { id: "" })).ok, false);
+  assert.strictEqual(bridge.capture(Object.assign({}, base, { id: 7 })).ok, false);
+  assert.strictEqual(bridge.capture(Object.assign({}, base, { outcome: "made-up" })).ok, false);
+  assert.strictEqual(bridge.capture(Object.assign({}, base, { tags: "bad" })).ok, false);
+  assert.strictEqual(bridge.capture(Object.assign({}, base,
+    { tags: Array(13).fill("tag") })).ok, false);
+  assert.strictEqual(storage.getItem("apexvoidx-experience-bridge-v1"), null);
 });
 
 test("experience bridge: redacted Vault outcome persists in CLR and refreshes panel", () => {
