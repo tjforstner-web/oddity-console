@@ -205,7 +205,9 @@ function addCompiledLegacy(dir) {
       "</head><body><h1>Legacy</h1>" +
       /* A87 known-legacy pin: one empty-alt img per page. */
       "<img src=\"../assets/console.css\" alt=\"\">" +
-      "<a href=\"../\">Home</a></body></html>\n");
+      /* A108 known-legacy pin: the real compiled pages
+       * carry no final newline. */
+      "<a href=\"../\">Home</a></body></html>");
   }
   edit(dir, "site/sitemap.xml", (t) => t.replace("</urlset>",
     PINNED_META_LEGACY.ogIncompletePages.map((rel) =>

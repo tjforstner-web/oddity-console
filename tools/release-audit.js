@@ -278,6 +278,31 @@
  *                  space padding after EOI, pinned exactly
  *                  in the tool as known-legacy (owner media
  *                  assets, not hand-edited here).
+ *   text-encoding  A108: byte-level encoding audit over
+ *                  every shipped text file under site/
+ *                  (html/css/js/json/txt/xml/svg/md/
+ *                  webmanifest plus the .nojekyll marker),
+ *                  rules in tools/text-encoding-audit.js
+ *                  (strict UTF-8 validity, BOM presence,
+ *                  mixed CRLF/LF line endings within a
+ *                  file, bare CR, missing final newline,
+ *                  NUL/control bytes except tab/LF/CR;
+ *                  binary media/fonts excluded by
+ *                  extension, binary magic under a text
+ *                  extension and unknown extensions fail
+ *                  closed). Other audits decode text as
+ *                  utf8 strings, which silently replaces
+ *                  invalid bytes and strips a BOM, so this
+ *                  defect class was invisible to the gate.
+ *                  Findings carry path + rule + counts
+ *                  only, content never echoed. Measured
+ *                  966fdf9 tree: 112 text files, 44 binary
+ *                  excluded, all valid UTF-8, LF-only;
+ *                  18 missing-final-newline files (seven
+ *                  compiled legacy pages, ten compiled
+ *                  hashed JS bundles, seed.json) pinned
+ *                  exactly in the tool as known-legacy,
+ *                  never hand-edited.
  *   asset-weight   A92: shipped-asset weight + orphan audit.
  *                  Every file under site/ is inventoried (bytes,
  *                  referenced vs unreferenced, precached vs not;
@@ -350,6 +375,10 @@
  * data is never decoded and rendering/physical display is
  * owner item A8; SVG checks are tag-scoped regex, not an
  * XML parser.
+ * A108 text-encoding is byte-level only: valid UTF-8 that
+ * is semantically wrong (mojibake, wrong declared charset,
+ * C1 controls encoded as valid UTF-8) passes, and binary
+ * exclusion trusts its extension/magic tables.
  * A104 json-data checks shape, not truth: text content, link
  * liveness (never fetched), claim accuracy, and the seed's
  * deep nested payload below container types are unverified;
@@ -380,6 +409,7 @@ const htmlStructure = require("./html-structure-audit.js");
 const cssAudit = require("./css-audit.js");
 const jsonDataAudit = require("./json-data-audit.js");
 const mediaAssetAudit = require("./media-asset-audit.js");
+const textEncodingAudit = require("./text-encoding-audit.js");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -717,6 +747,13 @@ function audit(rootDir) {
     mediaClassificationKnown: 0, mediaReferenced: 0,
     mediaUnreferenced: 0, mediaPinnedUnreferenced: 0,
     mediaKnownLegacy: 0,
+    textFiles: 0, textBytes: 0,
+    textHtml: 0, textCss: 0, textJs: 0, textJson: 0,
+    textTxt: 0, textXml: 0, textSvg: 0, textMd: 0,
+    textWebmanifest: 0, textMarkerFiles: 0,
+    textEmptyFiles: 0, textBinaryExcluded: 0,
+    textLfFiles: 0, textCrlfFiles: 0, textNoLineEndingFiles: 0,
+    textKnownLegacy: 0,
     assetFiles: 0, assetTotalBytes: 0, assetLargestBytes: 0,
     assetLargestPath: null, assetReferencedFiles: 0,
     assetUnreferencedFiles: 0, assetUnreferencedBytes: 0,
@@ -2123,6 +2160,16 @@ function audit(rootDir) {
   for (const finding of mediaAsset.findings)
     add("media-asset", finding.path, finding.detail);
 
+  /* ---- text-encoding (A108) ----
+   * Byte-level encoding of shipped text; independent of
+   * A92/A106 classification (binary exclusion is by its
+   * own extension/magic tables). */
+  const textEncoding = textEncodingAudit.auditTree(root);
+  for (const key of Object.keys(textEncoding.summary))
+    summary[key] = textEncoding.summary[key];
+  for (const finding of textEncoding.findings)
+    add("text-encoding", finding.path, finding.detail);
+
   findings.sort((a, b) =>
     a.check < b.check ? -1 : a.check > b.check ? 1
     : a.path < b.path ? -1 : a.path > b.path ? 1
@@ -2205,6 +2252,20 @@ function main(argv) {
       ", unreferenced " + s.mediaUnreferenced + " (" +
       s.mediaPinnedUnreferenced + " pinned); " +
       "known-legacy pinned occurrences: " + s.mediaKnownLegacy);
+    console.log("  text-encoding: " + s.textFiles + " files (" +
+      s.textHtml + " html, " + s.textJs + " js, " +
+      s.textCss + " css, " + s.textSvg + " svg, " +
+      s.textJson + " json, " + s.textTxt + " txt, " +
+      s.textXml + " xml, " + s.textMd + " md, " +
+      s.textWebmanifest + " webmanifest, " +
+      s.textMarkerFiles + " marker), " + s.textBytes +
+      " bytes; empty " + s.textEmptyFiles +
+      "; binary excluded " + s.textBinaryExcluded +
+      "; line endings lf-only " + s.textLfFiles +
+      ", crlf-only " + s.textCrlfFiles +
+      ", none " + s.textNoLineEndingFiles +
+      "; known-legacy pinned occurrences: " +
+      s.textKnownLegacy);
     console.log("  assets: " + s.assetFiles + " files, " +
       s.assetTotalBytes + " bytes total (budget " +
       ASSET_TOTAL_BUDGET_BYTES + "); largest " +
