@@ -162,9 +162,19 @@ async function main() {
     await page.locator("#clr-lesson-proposal-tags").fill(
       "browser-smoke,storage,retry");
     await page.locator('#clr-lesson-proposal-form button[type="submit"]').click();
-    await page.waitForFunction(() =>
-      document.querySelector("#clr-lesson-governance-status").textContent
-        .includes("saved in APEXVOIDX native governance as PROPOSED"));
+    await page.waitForTimeout(300);
+    const proposalDiagnostic = await page.evaluate(() => ({
+      status: document.querySelector("#clr-lesson-governance-status").textContent,
+      selected: Array.from(document.querySelector("#clr-lesson-source-events").selectedOptions)
+        .map(option => ({ value: option.value, component: option.dataset.component })),
+      initErrors: window.OdditySignalsGate && window.OdditySignalsGate.initErrors,
+      bridgePresent: !!window.ApexExperienceBridge,
+      governancePresent: !!window.ApexLearningGovernance
+    }));
+    console.log("Native lesson proposal diagnostics:", JSON.stringify(proposalDiagnostic));
+    assert.ok(proposalDiagnostic.status.includes(
+      "saved in APEXVOIDX native governance as PROPOSED"),
+      "native lesson proposal must save: " + JSON.stringify(proposalDiagnostic));
 
     const treatment = Array.from({ length: 8 }, (_, i) => ({
       caseId: "browser-treatment-" + (i + 1), success: true
