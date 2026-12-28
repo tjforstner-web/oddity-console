@@ -197,17 +197,21 @@ test("experience bridge: Scanner operation records only redacted metadata", () =
   const target = eventTarget();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
     resilience, CustomEvent: CustomEventMock });
-  const result = bridge.handleScannerOperation({ detail: {
+  const detail = {
     scanId: "scan-42", scannedAt: "2026-12-28T15:00:00.000Z",
     mode: "claim_check", resultCount: 1, historySaved: true,
     query: "private claim text", sourceUrl: "https://private.example"
-  } });
+  };
+  const result = bridge.handleScannerOperation({ detail });
   assert.strictEqual(result.ok, true);
+  bridge.handleScannerOperation({ detail });
   const state = readLedger(storage).exportState().state;
   const ev = state.events.find(e => e.component === "oddity-scanner");
   assert.ok(ev);
   assert.strictEqual(ev.category, "scan");
   assert.strictEqual(ev.outcome, "neutral");
+  assert.strictEqual(state.events.filter(e =>
+    e.evidenceRef === "experience-bridge:scanner:scan-42").length, 1);
   assert.match(ev.detail, /claim_check/);
   assert.doesNotMatch(JSON.stringify(ev), /private claim text|private\.example|https:\/\//);
 });
