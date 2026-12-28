@@ -189,6 +189,79 @@
             " (" + (r && r.id || "unknown") + ")");
       });
     }
+    function inspectRecoveryPackage(json) {
+      var pkg;
+      try { pkg = typeof json === "string" ? JSON.parse(json) : json; }
+      catch (e) { throw fail("recovery package is not valid JSON", e); }
+      if (!pkg || pkg.format !== "apexvoidx-native-store-recovery-v1" ||
+          !pkg.original || pkg.original.key !== KEY ||
+          typeof pkg.original.raw !== "string") {
+        throw fail("file is not a compatible ApexVoidX Native Store recovery package");
+      }
+      var records;
+      try { records = JSON.parse(pkg.original.raw); }
+      catch (e) {
+        throw fail("the preserved original value is not parseable JSON; reconstruct records manually from the exported raw value or use a healthy backup", e);
+      }
+      if (!Array.isArray(records))
+        throw fail("the preserved original value is not a Native Store record array");
+      var invalid = [];
+      records.forEach(function (record, index) {
+        if (!verifyRecord(record)) invalid.push({
+          index: index, id: record && record.id || null,
+          title: record && record.title || null
+        });
+      });
+      return {
+        exportedAt: pkg.exportedAt || null,
+        records: records,
+        count: records.length,
+        verifiedCount: records.length - invalid.length,
+        invalidRecords: invalid,
+        quarantineCount: Array.isArray(pkg.quarantine) ? pkg.quarantine.length : 0,
+        originalRaw: pkg.original.raw
+      };
+    }
+    function prepareRecoveryRecords(records, opts) {
+      opts = opts || {};
+      if (opts.ownerReviewed !== true)
+        throw fail("damaged records require explicit owner review before legacy integrity can be repaired");
+      var reviewNote = text(opts.reviewNote);
+      if (reviewNote.length < 12)
+        throw fail("owner review requires a substantive note describing the independent verification");
+      if (!Array.isArray(records) || records.length === 0)
+        throw fail("empty recovery is blocked; a damaged or absent store must not silently restore as []");
+      var reviewedAt = opts.now || new Date().toISOString();
+      if (isNaN(Date.parse(reviewedAt))) throw fail("owner review timestamp is invalid");
+      var repairedCount = 0;
+      var prepared = records.map(function (record, index) {
+        if (verifyRecord(record)) return JSON.parse(JSON.stringify(record));
+        if (!record || typeof record !== "object" || record.origin !== "native-core" ||
+            record.aiUsed !== false || !text(record.id) || text(record.title).length < 4 ||
+            text(record.claim).length < 12 || !record.provenance ||
+            typeof record.provenance !== "object" ||
+            !text(record.provenance.source) || !text(record.provenance.locator) ||
+            !isFinite(Date.parse(record.createdAt)) ||
+            !isFinite(Date.parse(record.provenance.capturedAt))) {
+          throw fail("record " + index + " is incomplete and cannot be safely reconstituted; keep it in the recovery package and repair its fields first");
+        }
+        var copy = JSON.parse(JSON.stringify(record));
+        // This deliberately retains the v1 FNV-1a format. It is a legacy
+        // integrity re-stamp after owner review, not cryptographic proof.
+        copy.integrity = hash(canonical(copy));
+        copy.recoveryReview = {
+          method: "owner-reviewed-native-store-v1-repair",
+          reviewedAt: reviewedAt,
+          reviewNote: reviewNote
+        };
+        if (!verifyRecord(copy))
+          throw fail("record " + index + " failed post-repair v1 verification");
+        repairedCount++;
+        return copy;
+      });
+      validateRecords(prepared, "prepared recovery records");
+      return { records: prepared, repairedCount: repairedCount, count: prepared.length };
+    }
     return {
       load: function () {
         return inspectStored();
@@ -203,6 +276,8 @@
         catch (e) { throw fail("native store write failed; existing data was not intentionally replaced", e); }
         return records;
       },
+      inspectRecoveryPackage: inspectRecoveryPackage,
+      prepareRecoveryRecords: prepareRecoveryRecords,
       exportRecoveryPackage: function () {
         var state = captureRecoveryState();
         var id = "native-recovery-" + hash(recoveryStateFingerprint(state)) +
@@ -252,6 +327,8 @@
           throw fail("recovery blocked: stored data changed after export confirmation; export and confirm a fresh copy");
         if (!recoveryNeeded(state))
           throw fail("native store does not currently require recovery");
+        if (!Array.isArray(records) || records.length === 0)
+          throw fail("empty recovery is blocked; select a non-empty trusted backup or repair the preserved records");
         validateRecords(records, "recovery records");
         if (state.lockRaw && typeof storage.removeItem !== "function")
           throw fail("recovery blocked: storage adapter cannot clear the quarantine lock");
