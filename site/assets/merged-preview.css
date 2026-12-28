@@ -85,3 +85,5 @@ code{color:#f2d38a;overflow-wrap:anywhere}
 /* ApexVoidX platform-first front door (integration branch only). */
 .design-value{max-width:650px;margin:0;color:#e0ddd5;font-size:clamp(16px,1.7vw,19px);line-height:1.65;text-shadow:0 4px 18px rgba(0,0,0,.9)}
 .design-identity{margin:0;color:#d9b56a;font-size:11px;letter-spacing:2.2px;line-height:1.7;text-shadow:0 4px 18px rgba(0,0,0,.9)}
+
+.platform-note{margin-top:18px}
