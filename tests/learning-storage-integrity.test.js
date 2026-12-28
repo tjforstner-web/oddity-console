@@ -56,7 +56,7 @@ test("Scanner vault append path blocks malformed state and verifies successful w
   assert.match(source, /historyCorrupt/);
   assert.match(source, /concurrent write conflict/);
   assert.match(source, /historyBaseRaw/);
-  assert.match(source, /function saveVaultVerified\(entries\)/);
+  assert.match(source, /function saveVaultVerified\(entries, expectedRaw\)/);
   assert.match(source, /Vault append was blocked/);
   assert.match(source, /Vault write read-back mismatch/);
   assert.doesNotMatch(source, /if\s*\(!Array\.isArray\(vault\)\)\s*vault\s*=\s*\[\]/);
