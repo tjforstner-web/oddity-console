@@ -5,7 +5,15 @@
   var adapter = window.ApexNativeStore.storageAdapter(localStorage);
   function render(message) {
     var q = document.getElementById("native-search-input").value;
-    var records = window.ApexNativeStore.retrieve(adapter.load(), q);
+    var records;
+    try { records = window.ApexNativeStore.retrieve(adapter.load(), q); }
+    catch (e) {
+      out.textContent = (message ? message + "\n" : "") +
+        "Native Store unavailable: " + e.message +
+        "\nNo stored records were discarded. Writes are blocked until recovery. " +
+        "Preserve the quarantine archive and recover from a trusted backup.";
+      return;
+    }
     out.textContent = (message ? message + "\n" : "") + (records.length ?
       records.map(function (r) {
         return "- " + r.title + " [" + r.investigation.status + "] " + r.claim +
@@ -48,11 +56,16 @@
   });
   document.getElementById("native-search-input").addEventListener("input", function () { render(); });
   document.getElementById("native-store-export").addEventListener("click", function () {
-    var blob = new Blob([adapter.exportJson(adapter.load())], { type: "application/json" });
-    var a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = "apexvoidx-native-store.json";
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    try {
+      var blob = new Blob([adapter.exportJson(adapter.load())], { type: "application/json" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = "apexvoidx-native-store.json";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    } catch (e) {
+      out.textContent = "Export refused: " + e.message +
+        "\nThe underlying store was not changed; recover from the preserved quarantine archive.";
+    }
   });
   render();
 })();
