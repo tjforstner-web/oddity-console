@@ -10,3 +10,5 @@ Append-only record of release-direction and release-candidate changes. Applicati
 
 - 2026-12-28 | VERIFY | Candidate `d77cb0562af4eb8b521e0822189981e88683e77a`: Node 22, 24 and 26 each completed with 274 passed / 0 failed; Chromium browser acceptance and the candidate/source plus unchanged production `gh-pages` specialist integrity checks all completed successfully. Browser acceptance reported no page runtime errors or unexpected external requests and uploaded the 375px review screenshots.
 - 2026-12-28 | REVIEW | Updated PR #6 to the ApexVoidX v1.0 release-candidate review with the frozen contract, current verification evidence, known limitations and explicit Netlify production-branch hold. PR remains open and unmerged.
+
+- 2026-12-28 | SCOPE AUDIT | Inspected `tjforstner-web/express-js-on-vercel`: one initial commit and a generic Vercel Express demo only; no ApexVoidX business logic or backend dependency found. Explicitly excluded this sample repo from v1.0 and preserved it untouched rather than introducing an unneeded second deployment surface.

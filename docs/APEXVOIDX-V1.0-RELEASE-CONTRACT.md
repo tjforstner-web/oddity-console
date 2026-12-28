@@ -41,6 +41,7 @@ A green test suite proves only the tested behavior. It does not prove real-world
 - Connected AI-provider adapters, provider switching/removal acceptance or hardened same-origin isolation.
 - New authentication/security product modules or claims that ApexVoidX solves all AI failure modes.
 - New research missions, modules, product redesign, cosmetic polish or commercial/monetization experiments.
+- Importing the separate `tjforstner-web/express-js-on-vercel` repository into v1.0. Its inspected contents are a generic Express/Vercel starter, not an ApexVoidX service implementation; preserve it separately unless a verified product dependency is established.
 - Any Native Store hash migration, scoring/grader changes or frozen benchmark changes.
 - Changes to `gh-pages`, production deployment, or transfer of publication/production authority.
 
