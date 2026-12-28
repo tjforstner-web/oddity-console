@@ -2,6 +2,11 @@
 
 ## Follow-up learning-kernel work (2026-12-28)
 
+- The specialist capture seam now indexes ACI investigation references only after its own local persistence returns true, and HODE decision references only after HODE SHA-256 trace verification. Both projections are metadata-only and neutral; claim text, URLs, evidence passages and claim digests are not copied.
+- ALK's provider memory gateway requires a registered native runtime provider identity, live permission state, AI-call and memory-read grants, plus explicit egress for remote providers. It returns read-only observations and audits each read; it does not expose canonical write/delete/promote/export methods. No live provider adapter is connected yet; this is a policy boundary, not a hard isolation layer for compromised same-origin JS.
+- Latest follow-up CI before the ACI/HODE reference adapter work: commit `376d615ad4a6c84bfaece0d7830019c1d6c55057` passed 236/236 Node tests and both CI jobs. A fresh current-head run is required after the specialist adapters and tests land.
+
+
 PR #1 was squash-merged into `main` at `39d5c614a5a0030549c1746f4fc9e4e4b5ae07aa`. A follow-up development branch `integration/learning-kernel-completion-2026-12-28` was created from that main commit. `gh-pages` remains unchanged at `dc01353a5c617ae98ab4ba8ed78247e050fd2539`.
 
 - The shared ALK version is now being advanced from v1 to v2 on the follow-up branch. V2 uses the already-loaded native HODE SHA-256 implementation rather than the initial FNV-1a digest. It fails closed when HODE hashing is unavailable and does not quarantine stored data merely because the hashing dependency is missing.
