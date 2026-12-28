@@ -274,6 +274,12 @@
       </div>
       <p class="field-help">Continuous Learning &amp; Self-Preservation (clr-v1): every scan, investigation, development task, bug, failure, correction, audit, audio and offline operation can be captured as a persistent hash-chained learning event; lessons move recorded → proposed → validated (recomputed against a control, never asserted) → approved (owner only). Historical defects — signal demotion, asserted-field promotion bypasses, stale deliverable hashes, memory rollback — are seeded with root cause, correction and prevention, retrieved before related operations, and recognized when the same weakness class reappears. The Resilience Engine isolates module failures so the core continues, monitors near-failure trends, checkpoints state, detects corruption and regressions, and verifies backup restore before trusting it. No automatic promotion, publication or production self-modification; advisory only, never a score or confidence change, and not AGI/ASI.</p>
       <div id="clr-panel"><p class="field-help">Loading learning ledger…</p></div>
+      <div class="ce-actions" aria-label="APEXVOIDX experience index backup">
+        <button type="button" class="button button-secondary" id="learning-kernel-export">Export experience index</button>
+        <label class="button button-secondary" for="learning-kernel-import">Import experience index</label>
+        <input id="learning-kernel-import" type="file" accept="application/json,.json" hidden>
+      </div>
+      <p id="learning-kernel-transfer-note" class="signal-observation" role="status" aria-live="polite">This backup contains the APEXVOIDX operational experience index only. Specialist records and their evidence remain in their own stores; export those separately.</p>
     </section>
 
     <section class="signal-group" aria-labelledby="nb-title">
