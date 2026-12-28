@@ -18,6 +18,8 @@ test("experience loop wiring: homepage loads resilience and bridge before Scanne
   const scanner = read("site/assets/console.js");
   assert.match(scanner, /apexvoidx-scanner-operation-recorded/);
   assert.match(scanner, /historySaved:\s*true/);
+  assert.match(scanner, /scannerExperienceBridge\.beginOperation/);
+  assert.match(scanner, /Operational memory checked before scan/);
 });
 
 test("experience loop wiring: Intelligence loads verifier before bridge consumers", () => {
