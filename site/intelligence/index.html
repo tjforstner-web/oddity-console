@@ -323,6 +323,52 @@
         </div>
       </form>
       <p id="development-operation-status" class="signal-storage-note" role="status" aria-live="polite">No development operation recorded from this form yet.</p>
+      <div class="signal-form" id="clr-lesson-governance">
+        <h4>Operational lesson lifecycle</h4>
+        <p class="field-help">This is the controlled learning loop for operational lessons. Proposals must reference retained ALK failure observations. Validation recomputes outcomes from caller-supplied treatment/control cases; it does not authenticate case provenance or prove real-world transfer. Owner approval is a separate explicit step and never authorizes production changes.</p>
+
+        <form id="clr-lesson-proposal-form">
+          <h5>1. Propose a lesson from recorded failures</h5>
+          <label for="clr-lesson-source-events">Retained ALK failure observations <span class="signal-label-note">(select 1–3 from one component)</span></label>
+          <select id="clr-lesson-source-events" name="sourceEventIds" multiple size="5" required aria-describedby="clr-lesson-source-help"></select>
+          <p id="clr-lesson-source-help" class="field-help">Only failure/near-failure observations already saved in APEXVOIDX memory are eligible. The event content stays in ALK; the CLR candidate stores their IDs as provenance.</p>
+          <label for="clr-lesson-proposal-id">Candidate lesson ID</label>
+          <input id="clr-lesson-proposal-id" name="id" type="text" maxlength="120" required placeholder="e.g. lesson-scanner-retry-check">
+          <label for="clr-lesson-proposal-title">Lesson title</label>
+          <input id="clr-lesson-proposal-title" name="title" type="text" maxlength="300" required>
+          <label for="clr-lesson-proposal-root">Observed root cause</label>
+          <textarea id="clr-lesson-proposal-root" name="rootCause" rows="2" maxlength="1000" required></textarea>
+          <label for="clr-lesson-proposal-correction">Correction applied</label>
+          <textarea id="clr-lesson-proposal-correction" name="correction" rows="2" maxlength="1000" required></textarea>
+          <label for="clr-lesson-proposal-prevention">Proposed prevention</label>
+          <textarea id="clr-lesson-proposal-prevention" name="prevention" rows="2" maxlength="1000" required></textarea>
+          <label for="clr-lesson-proposal-tags">Short tags <span class="signal-label-note">(comma-separated; e.g. scanner,storage)</span></label>
+          <input id="clr-lesson-proposal-tags" name="tags" type="text" maxlength="500" required>
+          <button class="button button-secondary" type="submit">Save as proposed lesson</button>
+        </form>
+
+        <form id="clr-lesson-validation-form">
+          <h5>2. Run the internal treatment/control gate</h5>
+          <label for="clr-lesson-validation-id">Proposed lesson</label>
+          <select id="clr-lesson-validation-id" name="lessonId" required></select>
+          <label for="clr-lesson-validation-cases">Raw case outcomes (JSON)</label>
+          <textarea id="clr-lesson-validation-cases" name="evidence" rows="9" maxlength="524288" required spellcheck="false" placeholder='{"treatment":[{"caseId":"treatment-01","success":true}],"control":[{"caseId":"control-01","success":false}]}'></textarea>
+          <p class="field-help">Each arm requires at least 8 cases with unique IDs; treatment/control IDs must be disjoint, and IDs cannot be reused across attempts. The current CLR internal threshold is a 0.15 improvement over control. Use anonymous case IDs only. A pass is a caller-supplied internal gate, not an independent or statistically conclusive evaluation. Failed attempts are retained.</p>
+          <button class="button button-secondary" type="submit">Record validation attempt</button>
+        </form>
+
+        <form id="clr-lesson-approval-form">
+          <h5>3. Explicit owner approval</h5>
+          <label for="clr-lesson-approval-id">Internally validated lesson</label>
+          <select id="clr-lesson-approval-id" name="lessonId" required></select>
+          <label class="field-help" for="clr-lesson-owner-confirmation">
+            <input id="clr-lesson-owner-confirmation" name="ownerConfirmed" type="checkbox">
+            I have reviewed this lesson and explicitly approve it for operational guidance.
+          </label>
+          <button class="button button-secondary" type="submit">Record owner approval</button>
+        </form>
+        <p id="clr-lesson-governance-status" class="signal-storage-note" role="status" aria-live="polite">Lesson governance is loading from local ALK and CLR records.</p>
+      </div>
       <div class="ce-actions" aria-label="APEXVOIDX experience index backup">
         <button type="button" class="button button-secondary" id="learning-kernel-export">Export experience index</button>
         <label class="button button-secondary" for="learning-kernel-import">Import experience index</label>
