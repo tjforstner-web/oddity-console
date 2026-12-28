@@ -125,7 +125,10 @@
 
   function saveHistory() {
     try {
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+      var serialized = JSON.stringify(history);
+      localStorage.setItem(HISTORY_KEY, serialized);
+      if (localStorage.getItem(HISTORY_KEY) !== serialized)
+        throw new Error("history write read-back mismatch; persistence not confirmed");
       renderHistory();
       updateTelemetry();
       return true;
@@ -246,6 +249,69 @@
 
 
   var VAULT_KEY = "oddity-intelligence-vault-v1";
+
+  function quarantineVaultBytes(raw) {
+    var base = VAULT_KEY + ".quarantine." +
+      new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14);
+    var key = base, suffix = 1;
+    try {
+      while (localStorage.getItem(key) !== null &&
+             localStorage.getItem(key) !== undefined) {
+        key = base + "." + suffix++;
+      }
+      localStorage.setItem(key, raw);
+      return localStorage.getItem(key) === raw ? key : null;
+    } catch (error) { return null; }
+  }
+
+  function readVaultForAppend() {
+    var raw;
+    try { raw = localStorage.getItem(VAULT_KEY); }
+    catch (error) {
+      return { ok: false, reason: "Vault storage could not be read: " + error.message };
+    }
+    if (raw === null || raw === undefined) return { ok: true, entries: [] };
+    var parsed;
+    try { parsed = JSON.parse(raw); }
+    catch (error) {
+      var archive = quarantineVaultBytes(raw);
+      return { ok: false, reason: "Vault contains unreadable JSON" +
+        (archive ? "; original bytes preserved at " + archive : "; quarantine copy failed") };
+    }
+    if (!Array.isArray(parsed)) {
+      var archiveInvalid = quarantineVaultBytes(raw);
+      return { ok: false, reason: "Vault value is not a record array" +
+        (archiveInvalid ? "; original bytes preserved at " + archiveInvalid : "; quarantine copy failed") };
+    }
+    var seen = new Set();
+    for (var i = 0; i < parsed.length; i++) {
+      var item = parsed[i];
+      if (!item || typeof item !== "object" || Array.isArray(item) ||
+          typeof item.id !== "string" || !item.id || seen.has(item.id)) {
+        var archiveMalformed = quarantineVaultBytes(raw);
+        return { ok: false, reason: "Vault contains malformed or duplicate records" +
+          (archiveMalformed ? "; original bytes preserved at " + archiveMalformed : "; quarantine copy failed") };
+      }
+      seen.add(item.id);
+    }
+    return { ok: true, entries: parsed };
+  }
+
+  function saveVaultVerified(entries) {
+    var serialized;
+    try {
+      serialized = JSON.stringify(entries);
+      localStorage.setItem(VAULT_KEY, serialized);
+      if (localStorage.getItem(VAULT_KEY) !== serialized)
+        return { ok: false, reason: "Vault write read-back mismatch; persistence not confirmed" };
+      var verified = JSON.parse(localStorage.getItem(VAULT_KEY));
+      if (!Array.isArray(verified) || verified.length !== entries.length)
+        return { ok: false, reason: "Vault read-back shape/count mismatch; persistence not confirmed" };
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, reason: "Vault write/read-back failed: " + error.message };
+    }
+  }
 
   function gradeClaim(claim) {
     var subject = elements.claimSubject.value;
@@ -397,6 +463,12 @@
           id: entry.id, context: aciCtx, action: aciPlan.action,
           score: graded.score,
           appliedStrategyIds: aciPlan.appliedStrategyIds });
+        if (aciSpecialistRecord && aciSpecialistRecord.persisted === false) {
+          recordComponentFailure("aci", "investigation-persist", "storage-write");
+          terminal("Grade completed, but the ACI investigation record was not saved. " +
+            "The fixed policy remains available; export a recovery copy before repairing storage.",
+            "WARN");
+        }
         if (aciSpecialistRecord && aciSpecialistRecord.persisted === true &&
             window.dispatchEvent && window.CustomEvent) {
           window.dispatchEvent(new window.CustomEvent(
@@ -443,9 +515,14 @@
       recordComponentFailure("hode", "decision-record", "module-exception");
       /* Trace failure never blocks grading; absence is visible in Vault. */
     }
-    try {
-      var vault = JSON.parse(localStorage.getItem(VAULT_KEY) || "[]");
-      if (!Array.isArray(vault)) vault = [];
+    var openedVault = readVaultForAppend();
+    if (!openedVault.ok) {
+      recordComponentFailure("oddity-vault", "read-before-append", "storage-corrupt");
+      terminal("Verdict graded but Vault append was blocked: " + openedVault.reason +
+        ". Existing bytes were not overwritten; export or recover the Vault before retrying.",
+        "WARN");
+    } else {
+      var vault = openedVault.entries;
       vault.unshift(entry);
       /* AVX-003: never silently truncate the historical record.
          Warn at 450; at/over 500 keep everything and demand export. */
@@ -454,11 +531,13 @@
       } else if (vault.length >= 450) {
         terminal("Vault at " + vault.length + "/500 verdicts: export soon; no verdict will be silently deleted.", "WARN");
       }
-      localStorage.setItem(VAULT_KEY, JSON.stringify(vault));
-      vaultPersisted = true;
-    } catch (error) {
-      recordComponentFailure("oddity-vault", "persist", "storage-write");
-      terminal("Verdict graded but vault save failed: " + error.message, "WARN");
+      var vaultSave = saveVaultVerified(vault);
+      vaultPersisted = vaultSave.ok === true;
+      if (!vaultPersisted) {
+        recordComponentFailure("oddity-vault", "persist", "storage-write");
+        terminal("Verdict graded but Vault save was not confirmed: " + vaultSave.reason,
+          "WARN");
+      }
     }
     if (vaultPersisted && hodeTraceVerified && entry.decision &&
         window.dispatchEvent && window.CustomEvent) {
