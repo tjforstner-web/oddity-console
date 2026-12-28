@@ -161,6 +161,24 @@
       return { ok: true, saved: saved, event: result.event || null };
     }
 
+    function handleNativeStoreRecord(event) {
+      var d = isObject(event && event.detail) ? event.detail : {};
+      var id = boundedText(d.recordId, 120);
+      var source = boundedText(d.source, 80) || "owner-entry";
+      if (!id || d.origin !== "native-core" || d.aiUsed !== false)
+        return { ok: false, reason: "invalid Native Store record event" };
+      return capture({
+        category: "investigation",
+        title: "Native Store investigation created",
+        detail: "Record " + id + "; source " + source +
+          "; created " + (boundedText(d.createdAt, 40) || "unknown") +
+          "; origin native-core; AI used false. Claim text and evidence content remain in Native Store.",
+        component: "native-store",
+        tags: ["native-store", "record-created", "ai-free"],
+        outcome: "neutral"
+      });
+    }
+
     function handleScannerOperation(event) {
       var d = isObject(event && event.detail) ? event.detail : {};
       var id = boundedText(d.scanId, 120);
@@ -272,6 +290,7 @@
     function attach() {
       if (attached || !target || typeof target.addEventListener !== "function")
         return { attached: attached };
+      target.addEventListener("apexvoidx-native-store-recorded", handleNativeStoreRecord);
       target.addEventListener("apexvoidx-scanner-operation-recorded", handleScannerOperation);
       target.addEventListener("apexvoidx-vault-outcome-recorded", handleVaultOutcome);
       target.addEventListener("apexvoidx-native-browsing-finalized", handleNativeBrowsing);
@@ -280,6 +299,7 @@
     }
 
     return { attach: attach, capture: capture,
+      handleNativeStoreRecord: handleNativeStoreRecord,
       handleScannerOperation: handleScannerOperation,
       handleVaultOutcome: handleVaultOutcome,
       handleNativeBrowsing: handleNativeBrowsing,
