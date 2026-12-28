@@ -268,6 +268,7 @@ test("Learning Kernel: provider replacement and removal do not alter canonical n
   permissions = runtime.grant(permissions, {
     kind: "memoryRead", store: "learning-kernel"
   }).state;
+  permissions = runtime.grant(permissions, { kind: "dataEgress" }).state;
   const oldAccess = kernel.createProviderAccess({
     runtime, provider: "model-a", getPermissions: () => permissions
   });
