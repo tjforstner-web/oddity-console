@@ -257,7 +257,8 @@
 
   /* ---- Store: retain every investigation + outcome, audit-chained ---- */
   function emptyState() { return { version: SPEC.version, events: [],
-    strategies: [], audit: [], quarantined: false, corrupt: false }; }
+    strategies: [], audit: [], quarantined: false, corrupt: false,
+    writeConflict: false }; }
   function verifyAudit(state) { var prev = "0";
     for (var i = 0; i < (state.audit || []).length; i++) { var a = state.audit[i];
       if (a.prev !== prev) return false;
@@ -294,16 +295,40 @@
     });
     return changed;
   }
+  var StorageLease = (typeof window !== "undefined" && window.ApexStorageLease) ||
+    (typeof globalThis !== "undefined" && globalThis.ApexStorageLease) || null;
+  if (!StorageLease && typeof require === "function") {
+    try { StorageLease = require("./storage-lease.js"); } catch (ignore) {}
+  }
   function createStore(storage, nowFn) {
     var now = nowFn || function () { return new Date().toISOString(); };
     var state = emptyState();
+    var baseRaw;
+    var writerLease = StorageLease && typeof StorageLease.createLease === "function"
+      ? StorageLease.createLease(storage, ACI_KEY + ".write-lease.v1") : null;
     function persist() {
-      if (state.corrupt) return false;
-      try {
+      if (state.corrupt || state.writeConflict || baseRaw === undefined ||
+          !writerLease) return false;
+      var committed = writerLease.withLease(function () {
+        var currentRaw = storage.getItem(ACI_KEY);
+        if (currentRaw !== baseRaw) {
+          state.writeConflict = true;
+          return false;
+        }
         var serialized = JSON.stringify(state);
         storage.setItem(ACI_KEY, serialized);
-        return storage.getItem(ACI_KEY) === serialized;
-      } catch (e) { return false; }
+        if (storage.getItem(ACI_KEY) !== serialized) {
+          state.writeConflict = true;
+          return false;
+        }
+        baseRaw = serialized;
+        return true;
+      });
+      if (!committed || committed.ok !== true || committed.value !== true) {
+        state.writeConflict = true;
+        return false;
+      }
+      return true;
     }
     function archiveCorruptRaw(raw) {
       var key = ACI_KEY + ".corrupt-backup", suffix = 0;
@@ -316,11 +341,12 @@
         return storage.getItem(key) === raw;
       } catch (e) { return false; }
     }
-    function refuseCorrupt(reason) {
+    function refuseCorrupt(reason, raw) {
       state = emptyState();
       state.quarantined = true;
       state.corrupt = true;
       state.corruptReason = reason;
+      baseRaw = raw;
       return state;
     }
     function audit(action, detail) { var prev = state.audit.length ?
@@ -342,12 +368,18 @@
       var raw;
       try { raw = storage.getItem(ACI_KEY); }
       catch (e) { return refuseCorrupt("storage-read-failed"); }
-      if (raw === null || raw === undefined) return state;
+      baseRaw = raw === undefined ? null : raw;
+      state.writeConflict = false;
+      if (raw === null || raw === undefined) {
+        state = emptyState();
+        baseRaw = null;
+        return state;
+      }
       var p;
       try { p = JSON.parse(raw); }
       catch (e) {
         var archivedUnreadable = archiveCorruptRaw(raw);
-        refuseCorrupt(archivedUnreadable ? "unreadable-json" : "unreadable-json-backup-failed");
+        refuseCorrupt(archivedUnreadable ? "unreadable-json" : "unreadable-json-backup-failed", raw);
         return state;
       }
       if (!p || p.version !== SPEC.version ||
@@ -355,11 +387,12 @@
           !Array.isArray(p.audit) || !p.events.every(validEvent) ||
           !p.strategies.every(validStrategy)) {
         var archivedInvalid = archiveCorruptRaw(raw);
-        refuseCorrupt(archivedInvalid ? "invalid-or-unknown-schema" : "invalid-schema-backup-failed");
+        refuseCorrupt(archivedInvalid ? "invalid-or-unknown-schema" : "invalid-schema-backup-failed", raw);
         return state;
       }
       state = p;
       state.corrupt = false;
+      state.writeConflict = false;
       var stampedLegacy = stampLegacyStrategies(state);
       if (state.audit.length && !verifyAudit(state)) {
         if (!archiveCorruptRaw(raw)) {
