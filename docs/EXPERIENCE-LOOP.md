@@ -2,7 +2,16 @@
 
 **Status snapshot:** 2026-12-28  
 **Branch:** `integration/recovery-2026-12-28`  
-**Purpose:** describe the verified claim-learning loop, distinguish specialist ledgers, and prevent documentation from overstating integration. This adapter is not the canonical Learning Kernel required by the [APEXVOIDX Learning Ownership Contract](APEXVOIDX-LEARNING-OWNERSHIP.md).
+**Purpose:** describe the verified claim-learning loop, distinguish specialist ledgers, and prevent documentation from overstating integration. ALK v1 now provides the first APEXVOIDX-owned event-index layer; it is not yet the complete Learning Kernel lifecycle required by the [APEXVOIDX Learning Ownership Contract](APEXVOIDX-LEARNING-OWNERSHIP.md).
+
+## APEXVOIDX-owned event index (ALK v1)
+
+- `site/assets/learning-kernel.js` owns the shared local index of bounded operational experience envelopes. It has no AI-provider or network dependency. Specialist source records and policy remain in their domain-owned stores.
+- The experience bridge commits a normalized event to ALK before attempting CLR projection. If CLR is unavailable, the ALK record is retained and the bounded bridge queue remains available for later CLR projection; retry is idempotent.
+- Before Scanner operations, the shared coordinator retrieves ALK observations separately from CLR validated/approved operational lessons and ACI claim-investigation policy. ALK matches are labelled recorded observations and are never treated as validated guidance. Only eligible CLR lessons can be surfaced as prevention guidance.
+- The Intelligence resilience panel shows ALK event count, local chain health, and provider-independent / AI-not-required status. Browser-local storage is scoped to the browser profile; it is not multi-device backup.
+- ALK uses an FNV-1a chain for tamper-evidence, not cryptographic authenticity. It has bounded capacity and refuses overflow/corruption rather than silently deleting records.
+
 
 ## Canonical claim path
 
@@ -33,14 +42,14 @@
 - Intelligence session initialization and all bridge writes use the same recoverable CLR transaction owner; interrupted two-key writes replay from a verified pending envelope.
 - CLR persistence verifies its chain and pinned head before appending; corrupt/forked state is preserved in quarantine rather than overwritten. A pending transaction envelope makes interrupted two-key local-storage writes recoverable on the next operation.
 - Regression coverage exercises ACI capture/correction/retraction, shared CLR/ACI preflight and failure isolation, redacted Scanner and Native Store event capture, sanitized component failures, bounded queue retention/retry/deduplication/full rejection/quarantine, development/bug-audit event validation, Native Browsing chain verification, CLR tamper quarantine, interrupted-write recovery, and single-writer session initialization. Repository-wide JavaScript module syntax and JSON parsing checks also pass.
-- GitHub Actions on the latest verified source/test commit reports 214/214 Node tests passing and the ACI hash-manifest check passing.
+- GitHub Actions on integration commit `6b546a473d26ce97d34dca03ab7c35a3741332cc` reported 223/223 Node tests passing and the ACI hash-manifest job passing. Later ALK schema validation changes require a fresh CI run before treating that count as the current head result.
 
 ## Remaining work before claiming a fully unified platform
 
 1. **Browser verification:** test real desktop/mobile interactions, the Vault and Native Browsing event wiring, storage quota failures, reload/restart persistence, import/export, and reset/flip behavior. Node tests do not establish browser correctness.
 2. **External development/audit events:** the bridge now accepts a bounded development/bug-audit event, but GitHub development tasks, code reviews, bug scans, and CI outcomes are not yet automatically emitted into the browser-local CLR queue. Define and test a private, owner-controlled emitter before claiming every development operation is learned.
 3. **Native Store relationship:** decide whether it is a user-facing case notebook, a separate evidence store, or a migration source. Do not silently merge its records into ACI or CLR.
-4. **Experience retrieval:** determine whether and how validated operational CLR lessons should be applied beyond retrieval-before-operation, with measurable safeguards and without duplicating ACI claim-policy learning or treating operational metrics as claim truth.
+4. **Experience retrieval/application:** ALK observations now retrieve before related Scanner work but remain contextual observations only. Determine how validated specialist lessons can be applied across relevant modules with inspectable provenance and reversible influence; do not duplicate ACI claim-policy learning or treat operational metrics as claim truth.
 5. **Real-world validation:** measure learning transfer, evidence coverage, error reduction, and resource savings on properly held-out real tasks. Synthetic tests are mechanism checks only.
 6. **Release review:** resolve remaining architecture/security issues and obtain owner approval before marking the PR ready, merging to `main`, or deploying to `gh-pages`.
 
