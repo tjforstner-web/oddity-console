@@ -331,11 +331,14 @@ test("aci: features above 90% prevalence cannot define a lesson; exactly 90% may
       actionTaken: "routine" });
   }
   const lessons = aci.deriveLessons(events);
-  assert.equal(lessons.length, 1);
-  assert.ok(lessons[0].universalFeaturesExcluded.includes("structure:common-to-all"));
-  assert.ok(!lessons[0].features.includes("structure:common-to-all"));
-  assert.ok(lessons[0].features.includes("flag:dated"),
+  assert.equal(lessons.length, 2,
+    "two independent failure signals can yield two separate candidate lessons");
+  assert.ok(lessons.every(lesson =>
+    lesson.universalFeaturesExcluded.includes("structure:common-to-all")));
+  assert.ok(lessons.every(lesson =>
+    !lesson.features.includes("structure:common-to-all")));
+  assert.ok(lessons.every(lesson => lesson.features.includes("flag:dated")),
     "a feature at exactly 90% prevalence remains available for scrutiny");
-  assert.equal(lessons[0].supportThresholdMet, true);
-  assert.equal(lessons[0].verified, false);
+  assert.ok(lessons.every(lesson => lesson.supportThresholdMet === true));
+  assert.ok(lessons.every(lesson => lesson.verified === false));
 });
