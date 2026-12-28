@@ -844,6 +844,114 @@ test("experience bridge: development and bug-audit events are redacted and local
   assert.doesNotMatch(JSON.stringify(event), /private source code|secret stack trace/);
 });
 
+test("experience bridge: validated lesson application records owner-reported outcome in CLR and ALK once", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, requireKernel: true, CustomEvent: CustomEventMock });
+  const input = {
+    lessonId: "lesson-stale-hash-2026-12-21",
+    taskId: "release-check-001", outcome: "success"
+  };
+  const result = bridge.recordValidatedLessonApplication(input);
+  assert.strictEqual(result.ok, true);
+  assert.strictEqual(result.persisted, true);
+  assert.strictEqual(result.indexCommitted, true);
+  const state = readLedger(storage).exportState().state;
+  const lesson = state.lessons[input.lessonId];
+  assert.strictEqual(lesson.stage, "validated");
+  assert.strictEqual(lesson.applications.length, 1);
+  assert.strictEqual(lesson.applications[0].success, true);
+  assert.match(lesson.applications[0].context, /owner-confirmed task:release-check-001/);
+  const kernel = kernelApi.createKernel({ storage, resilience, hode });
+  const indexed = kernel.exportState().export.events.filter(e =>
+    e.id === "lesson-application:" + input.lessonId + ":" + input.taskId);
+  assert.strictEqual(indexed.length, 1);
+  assert.strictEqual(indexed[0].outcome, "success");
+  assert.match(indexed[0].detail, /owner-reported operational outcome success/);
+
+  const duplicate = bridge.recordValidatedLessonApplication(input);
+  assert.strictEqual(duplicate.ok, true);
+  assert.strictEqual(duplicate.duplicate, true);
+  assert.strictEqual(readLedger(storage).exportState().state.lessons[
+    input.lessonId].applications.length, 1,
+    "same task and outcome cannot create a second application");
+});
+
+test("experience bridge: lesson application refuses unvalidated candidates and reused task IDs with changed outcomes", () => {
+  const storage = memoryStorage();
+  const candidateLedger = resilience.createLedger();
+  candidateLedger.seedHistorical();
+  const proposed = candidateLedger.proposeLesson({
+    id: "lesson-candidate-only",
+    title: "Candidate lesson",
+    component: "test",
+    tags: ["candidate"],
+    prevention: "Candidate guidance must not be applied."
+  });
+  assert.strictEqual(proposed.ok, true);
+  const exported = candidateLedger.exportState().state;
+  storage.setItem("apexvoidx-clr-ledger-v1", JSON.stringify(exported));
+  storage.setItem("apexvoidx-clr-pin-v1", JSON.stringify({
+    length: exported.length, head: exported.head,
+    lessonsDigest: exported.lessonsDigest
+  }));
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, requireKernel: true, CustomEvent: CustomEventMock });
+  const refused = bridge.recordValidatedLessonApplication({
+    lessonId: "lesson-candidate-only", taskId: "task-candidate-01",
+    outcome: "success"
+  });
+  assert.strictEqual(refused.ok, false);
+  assert.match(refused.reason, /validated\/approved/);
+  assert.strictEqual(readLedger(storage).exportState().state.lessons[
+    "lesson-candidate-only"].applications.length, 0);
+
+  const seeded = bridgeApi.createBridge({ storage: memoryStorage(),
+    eventTarget: eventTarget(), resilience, hode,
+    requireKernel: true, CustomEvent: CustomEventMock });
+  const first = seeded.recordValidatedLessonApplication({
+    lessonId: "lesson-stale-hash-2026-12-21",
+    taskId: "task-fixed-outcome-01", outcome: "success"
+  });
+  assert.strictEqual(first.ok, true);
+  const changed = seeded.recordValidatedLessonApplication({
+    lessonId: "lesson-stale-hash-2026-12-21",
+    taskId: "task-fixed-outcome-01", outcome: "failure"
+  });
+  assert.strictEqual(changed.ok, false);
+  assert.match(changed.reason, /different recorded application outcome/);
+  assert.strictEqual(readLedger(seeded.keys ? (function () {
+    const store = memoryStorage();
+    return store;
+  })() : memoryStorage()), undefined, "sanity guard");
+});
+
+test("experience bridge: development handler records a lesson application only after explicit owner confirmation", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, requireKernel: true, CustomEvent: CustomEventMock });
+  const missing = bridge.handleDevelopmentTask({ detail: {
+    taskId: "task-apply-01", taskType: "bug-fix", status: "near-failure",
+    applyValidatedLesson: true,
+    appliedLessonId: "lesson-stale-hash-2026-12-21"
+  } });
+  assert.strictEqual(missing.ok, false,
+    "near-failure must not be converted into a boolean application outcome");
+  assert.strictEqual(storage.getItem("apexvoidx-experience-bridge-v1"), null);
+
+  const recorded = bridge.handleDevelopmentTask({ detail: {
+    taskId: "task-apply-02", taskType: "bug-fix", status: "success",
+    testsPassed: 10, testsFailed: 0,
+    applyValidatedLesson: true,
+    appliedLessonId: "lesson-stale-hash-2026-12-21"
+  } });
+  assert.strictEqual(recorded.ok, true);
+  assert.strictEqual(recorded.lessonApplication.ok, true);
+  const state = readLedger(storage).exportState().state;
+  assert.strictEqual(state.lessons["lesson-stale-hash-2026-12-21"]
+    .applications.length, 1);
+});
+
 test("experience bridge: development event adapter rejects invalid test counts", () => {
   const storage = memoryStorage();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
