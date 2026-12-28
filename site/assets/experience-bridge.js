@@ -61,6 +61,9 @@
     }
     var queueWriterLease = leaseApi && typeof leaseApi.createLease === "function"
       ? leaseApi.createLease(storage, QUEUE_KEY + ".write-lease.v1") : null;
+    var clrWriterLease = leaseApi && typeof leaseApi.createLease === "function"
+      ? leaseApi.createLease(storage, KEY + ".write-lease.v1") : null;
+    var lastReadClrRaw = null, lastReadPinRaw = null;
 
     function archiveRaw(base, raw) {
       try {
@@ -109,17 +112,33 @@
         return { ok: false, reason: "pending CLR transaction invalid; " +
           (invalidPendingArchive ? "preserved at " + invalidPendingArchive : "archive failed") };
       }
-      /* Pending is written before either live key. If a previous write
-         stopped halfway, replaying this verified transaction is safe. */
-      try {
-        storage.setItem(KEY, JSON.stringify(pending.state));
-        storage.setItem(PIN, JSON.stringify(pending.pin));
+      /* Pending is written before either live key. Replay only while
+         holding the CLR writer lease and only if this exact pending
+         transaction is still current. */
+      if (!clrWriterLease)
+        return { ok: false, reason: "CLR recovery writer lease unavailable" };
+      var recovered = clrWriterLease.withLease(function () {
+        if (storage.getItem(PENDING) !== pendingRaw)
+          throw new Error("pending CLR transaction changed before recovery");
+        var stateRaw = JSON.stringify(pending.state);
+        var pinRaw = JSON.stringify(pending.pin);
+        storage.setItem(KEY, stateRaw);
+        if (storage.getItem(KEY) !== stateRaw)
+          throw new Error("recovered CLR state failed read-back verification");
+        storage.setItem(PIN, pinRaw);
+        if (storage.getItem(PIN) !== pinRaw)
+          throw new Error("recovered CLR pin failed read-back verification");
         storage.removeItem(PENDING);
-        return { ok: true, recovered: true };
-      } catch (e) {
+        if (storage.getItem(PENDING) !== null)
+          throw new Error("recovered CLR pending record could not be cleared");
+        lastReadClrRaw = stateRaw;
+        lastReadPinRaw = pinRaw;
+        return true;
+      });
+      if (!recovered || recovered.ok !== true || recovered.value !== true)
         return { ok: false, reason: "CLR transaction recovery deferred: " +
-          String(e && e.message || e).slice(0, 100) };
-      }
+          String(recovered && recovered.reason || "writer lease unavailable").slice(0, 140) };
+      return { ok: true, recovered: true };
     }
 
     function queueEventId() {
@@ -244,14 +263,18 @@
       var recovered = recoverPending();
       if (!recovered.ok) return recovered;
       var ledger = resilience.createLedger();
-      var raw;
-      try { raw = storage.getItem(KEY); }
-      catch (e) { return { ok: false, reason: "CLR storage read failed" }; }
+      var raw, pinRaw;
+      try {
+        raw = storage.getItem(KEY);
+        pinRaw = storage.getItem(PIN);
+      } catch (e) { return { ok: false, reason: "CLR storage read failed" }; }
+      lastReadClrRaw = raw === undefined ? null : raw;
+      lastReadPinRaw = pinRaw === undefined ? null : pinRaw;
       if (raw) {
         try {
           var parsed = JSON.parse(raw);
           var pin = null;
-          try { pin = JSON.parse(storage.getItem(PIN) || "null"); }
+          try { pin = JSON.parse(pinRaw || "null"); }
           catch (e) { return { ok: false, reason: "CLR integrity pin read failed" }; }
           if (pin && (!Number.isInteger(pin.length) ||
               typeof pin.head !== "string" ||
@@ -278,6 +301,7 @@
       }
       ledger.seedHistorical();
       return { ok: true, ledger: ledger, restored: !!raw,
+        raw: lastReadClrRaw, pinRaw: lastReadPinRaw,
         recovered: recovered.recovered === true };
     }
 
@@ -286,20 +310,43 @@
         var verification = ledger.verify();
         if (!verification || verification.ok !== true)
           return { ok: false, reason: "CLR chain verification failed" };
+        if (!clrWriterLease)
+          return { ok: false, reason: "CLR writer lease unavailable; persistence refused" };
         var exported = ledger.exportState().state;
         var pin = { length: exported.length, head: exported.head,
           lessonsDigest: exported.lessonsDigest };
+        var stateRaw = JSON.stringify(exported);
+        var pinRaw = JSON.stringify(pin);
         var transaction = JSON.stringify({ state: exported, pin: pin });
-        /* The pending envelope is the commit record. It makes interrupted
-           two-key writes recoverable without weakening the integrity pin. */
-        storage.setItem(PENDING, transaction);
-        storage.setItem(KEY, JSON.stringify(exported));
-        storage.setItem(PIN, JSON.stringify(pin));
-        storage.removeItem(PENDING);
+        /* Pending is the recoverable commit record. A stale tab may not
+           replace a newer CLR head or pin. */
+        var committed = clrWriterLease.withLease(function () {
+          if (storage.getItem(KEY) !== lastReadClrRaw ||
+              storage.getItem(PIN) !== lastReadPinRaw)
+            throw new Error("CLR state changed since read; concurrent write conflict");
+          storage.setItem(PENDING, transaction);
+          if (storage.getItem(PENDING) !== transaction)
+            throw new Error("CLR pending transaction failed read-back verification");
+          storage.setItem(KEY, stateRaw);
+          if (storage.getItem(KEY) !== stateRaw)
+            throw new Error("CLR state failed read-back verification");
+          storage.setItem(PIN, pinRaw);
+          if (storage.getItem(PIN) !== pinRaw)
+            throw new Error("CLR pin failed read-back verification");
+          storage.removeItem(PENDING);
+          if (storage.getItem(PENDING) !== null)
+            throw new Error("CLR pending transaction could not be cleared");
+          lastReadClrRaw = stateRaw;
+          lastReadPinRaw = pinRaw;
+          return true;
+        });
+        if (!committed || committed.ok !== true || committed.value !== true)
+          throw new Error(committed && committed.reason ||
+            "CLR writer lease could not be acquired");
         return { ok: true, length: exported.length, head: exported.head };
       } catch (e) {
-        return { ok: false, reason: "CLR persistence deferred; recoverable transaction retained: " +
-          String(e && e.message || e).slice(0, 100) };
+        return { ok: false, reason: "CLR persistence deferred; " +
+          String(e && e.message || e).slice(0, 140) };
       }
     }
 
