@@ -55,12 +55,28 @@
           }) : null);
     var requireKernel = options.requireKernel === true;
     var attached = false;
+    var leaseApi = options.storageLease || (root && root.ApexStorageLease);
+    if (!leaseApi && typeof require === "function") {
+      try { leaseApi = require("./storage-lease.js"); } catch (ignore) {}
+    }
+    var queueWriterLease = leaseApi && typeof leaseApi.createLease === "function"
+      ? leaseApi.createLease(storage, QUEUE_KEY + ".write-lease.v1") : null;
 
-    function quarantine(raw) {
+    function archiveRaw(base, raw) {
       try {
-        if (storage && !storage.getItem(QUARANTINE))
-          storage.setItem(QUARANTINE, raw);
-      } catch (e) { /* preserve original; never overwrite on failure */ }
+        if (!storage) return null;
+        var key = base, suffix = 0;
+        while (storage.getItem(key) !== null &&
+               storage.getItem(key) !== undefined) {
+          suffix++;
+          key = base + "." + suffix;
+        }
+        storage.setItem(key, raw);
+        return storage.getItem(key) === raw ? key : null;
+      } catch (e) { return null; }
+    }
+    function quarantine(raw) {
+      return archiveRaw(QUARANTINE, raw);
     }
 
     function validState(state, pin) {
@@ -84,18 +100,14 @@
       var pending;
       try { pending = JSON.parse(pendingRaw); }
       catch (e) {
-        try {
-          if (!storage.getItem(PENDING_QUARANTINE))
-            storage.setItem(PENDING_QUARANTINE, pendingRaw);
-        } catch (ignored) {}
-        return { ok: false, reason: "pending CLR transaction unreadable; preserved" };
+        var pendingArchive = archiveRaw(PENDING_QUARANTINE, pendingRaw);
+        return { ok: false, reason: "pending CLR transaction unreadable; " +
+          (pendingArchive ? "preserved at " + pendingArchive : "archive failed") };
       }
       if (!pending || !validState(pending.state, pending.pin)) {
-        try {
-          if (!storage.getItem(PENDING_QUARANTINE))
-            storage.setItem(PENDING_QUARANTINE, pendingRaw);
-        } catch (ignored) {}
-        return { ok: false, reason: "pending CLR transaction invalid; preserved" };
+        var invalidPendingArchive = archiveRaw(PENDING_QUARANTINE, pendingRaw);
+        return { ok: false, reason: "pending CLR transaction invalid; " +
+          (invalidPendingArchive ? "preserved at " + invalidPendingArchive : "archive failed") };
       }
       /* Pending is written before either live key. If a previous write
          stopped halfway, replaying this verified transaction is safe. */
@@ -135,7 +147,8 @@
       var raw;
       try { raw = storage.getItem(QUEUE_KEY); }
       catch (e) { return { ok: false, reason: "experience queue read failed", events: [] }; }
-      if (!raw) return { ok: true, events: [] };
+      if (raw === null || raw === undefined)
+        return { ok: true, events: [], raw: null };
       try {
         var parsed = JSON.parse(raw);
         if (!isObject(parsed) || parsed.version !== QUEUE_VERSION ||
@@ -143,26 +156,35 @@
             parsed.events.length > MAX_QUEUE_EVENTS ||
             !parsed.events.every(validQueuedEvent))
           throw new Error("invalid queue envelope");
-        return { ok: true, events: parsed.events };
+        return { ok: true, events: parsed.events, raw: raw };
       } catch (e) {
-        try {
-          if (!storage.getItem(QUEUE_QUARANTINE))
-            storage.setItem(QUEUE_QUARANTINE, raw);
-        } catch (ignored) {}
-        return { ok: false, reason: "experience queue invalid; original preserved in quarantine", events: [] };
+        var queueArchive = archiveRaw(QUEUE_QUARANTINE, raw);
+        return { ok: false, reason: "experience queue invalid; " +
+          (queueArchive ? "original preserved at " + queueArchive :
+            "quarantine archive failed"), events: [] };
       }
     }
 
-    function writeQueue(events) {
-      if (!storage || !Array.isArray(events) || events.length > MAX_QUEUE_EVENTS)
-        return false;
-      try {
-        if (!events.length) storage.removeItem(QUEUE_KEY);
-        else storage.setItem(QUEUE_KEY, JSON.stringify({
-          version: QUEUE_VERSION, events: events
-        }));
+    function writeQueue(events, expectedRaw) {
+      if (!storage || !Array.isArray(events) || events.length > MAX_QUEUE_EVENTS ||
+          !queueWriterLease) return false;
+      var serialized = events.length ? JSON.stringify({
+        version: QUEUE_VERSION, events: events
+      }) : null;
+      var committed = queueWriterLease.withLease(function () {
+        var current = storage.getItem(QUEUE_KEY);
+        current = current === undefined ? null : current;
+        if (current !== expectedRaw)
+          throw new Error("experience queue changed since read; concurrent write conflict");
+        if (serialized === null) storage.removeItem(QUEUE_KEY);
+        else storage.setItem(QUEUE_KEY, serialized);
+        var verified = storage.getItem(QUEUE_KEY);
+        verified = verified === undefined ? null : verified;
+        if (verified !== serialized)
+          throw new Error("experience queue write read-back mismatch");
         return true;
-      } catch (e) { return false; }
+      });
+      return !!(committed && committed.ok === true && committed.value === true);
     }
 
     function normalizeQueueEvent(raw) {
@@ -204,7 +226,7 @@
       if (queue.events.length >= MAX_QUEUE_EVENTS)
         return { ok: false, reason: "experience queue full; drain before adding more" };
       queue.events.push(event);
-      if (!writeQueue(queue.events))
+      if (!writeQueue(queue.events, queue.raw))
         return { ok: false, reason: "experience queue persistence failed" };
       return { ok: true, queued: true, id: event.id };
     }
@@ -338,7 +360,7 @@
             remaining: queue.events.length,
             reason: saved.reason || "CLR commit failed" };
       }
-      if (!writeQueue(keep))
+      if (!writeQueue(keep, queue.raw))
         return { ok: false, status: "queued", accepted: 0,
           remaining: queue.events.length,
           reason: "experience queue acknowledgement failed" };
@@ -567,7 +589,7 @@
           return ev.id !== sessionEvent.id;
         });
         if (withoutDuplicateSession.length !== pendingQueue.events.length &&
-            !writeQueue(withoutDuplicateSession))
+            !writeQueue(withoutDuplicateSession, pendingQueue.raw))
           return { ok: false, reason: "Could not acknowledge duplicate CLR session projection",
             learningKernel: kernelStatus };
       }
