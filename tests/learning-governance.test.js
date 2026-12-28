@@ -310,6 +310,10 @@ test("native governance: corrupted records are quarantined without overwriting t
   assert.strictEqual(storage.getItem(governance.keys.state),
     JSON.stringify(damaged),
     "corrupt source state is preserved, never silently reset");
+  assert.strictEqual(reopened.status().available, false);
+  assert.strictEqual(storage.getItem(governance.keys.quarantine + ".1"),
+    JSON.stringify(damaged),
+    "a later corruption snapshot must not overwrite the first archive");
 });
 
 test("native governance: imported history cannot claim a validation transition without raw cases", () => {
