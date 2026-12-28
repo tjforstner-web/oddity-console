@@ -221,3 +221,36 @@ test("experience bridge: unsaved or unknown Scanner events are refused", () => {
   } }).ok, false);
   assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1"), null);
 });
+
+
+test("experience bridge: Native Store intake projects metadata, not claim content", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, CustomEvent: CustomEventMock });
+  const result = bridge.handleNativeStoreRecord({ detail: {
+    recordId: "native-abc", source: "owner-entry",
+    createdAt: "2026-12-28T15:10:00.000Z",
+    origin: "native-core", aiUsed: false,
+    claim: "sensitive claim body", evidence: "private evidence"
+  } });
+  assert.strictEqual(result.ok, true);
+  const state = readLedger(storage).exportState().state;
+  const ev = state.events.find(e => e.component === "native-store");
+  assert.ok(ev);
+  assert.strictEqual(ev.category, "investigation");
+  assert.strictEqual(ev.outcome, "neutral");
+  assert.doesNotMatch(JSON.stringify(ev), /sensitive claim body|private evidence/);
+});
+
+test("experience bridge: Native Store refuses records without native-core provenance", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, CustomEvent: CustomEventMock });
+  const result = bridge.handleNativeStoreRecord({ detail: {
+    recordId: "native-bad", source: "import", origin: "external", aiUsed: false
+  } });
+  assert.strictEqual(result.ok, false);
+  assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1"), null);
+});
