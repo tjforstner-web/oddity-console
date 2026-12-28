@@ -13,6 +13,16 @@ the check is executed against the locked fields, not improvised.
 10 records are due across January 2027 in total (B26 counts).
 Same-model work is not independent verification.
 
+> **Correction (2026-12-28, A70):** B31
+> (`docs/ledger-inventory-b31.md`) found the 2027-01-05 record
+> (UK-warmest-2026) is `brierEligible:false` in its source ledger:
+> its check still executes and is reported, but the outcome is
+> **not gate-countable**. January 2027 eligible due is **9, not
+> 10**; Jan–Jun 2027 eligible supply is **57, not 58**; gate50
+> buffer **7**, earliest 50th **2027-06-23**; gate20 earliest 20th
+> 2027-03-18 allows **0 voids** among the first 20. Historical
+> text below is unchanged — rely on the B31 numbers when executing.
+
 ## What was built
 
 `tools/resolution-check-packet.js` — a pure, deterministic, offline

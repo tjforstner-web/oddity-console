@@ -11,6 +11,16 @@ unverified until independently checked. This refresh supersedes
 the counts in `docs/gate-b-readiness-b21.md` (36 locked at that
 draft) and carries forward `docs/resolution-due-queue-b24.md`.
 
+> **Correction (2026-12-28, A70):** B31
+> (`docs/ledger-inventory-b31.md`) corrected the composition behind
+> "58 eligible" (UK-warmest-2026 is `brierEligible:false`; eligible
+> `Mission003` due 2028 was omitted). Jan–Jun 2027 eligible supply
+> is **57, not 58**; the calendar below includes the ineligible
+> 2027-01-05 check; gate50 buffer is **7** (not 8) with earliest
+> 50th **2027-06-23** (not 2027-06-22); gate20 earliest 20th stays
+> 2027-03-18 with **0 voids** allowed among the first 20.
+> Historical text below is unchanged — rely on the B31 numbers.
+
 ## 1. Verified counts (read-only, 2026-12-27)
 
 Workspace records under `~/workspace/oddity-intelligence/` were
