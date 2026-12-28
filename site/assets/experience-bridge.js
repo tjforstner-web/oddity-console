@@ -441,7 +441,8 @@
       if (!prepared.clr || prepared.clr.ok !== true)
         return { ok: false, reason: prepared.clr && prepared.clr.error ||
           "CLR preflight unavailable" };
-      return { ok: true, operation: prepared.clr, saved: prepared.clr.saved };
+      return { ok: true, operation: prepared.clr,
+        kernel: prepared.kernel || null, saved: prepared.clr.saved };
     }
 
     function initializeSession() {
