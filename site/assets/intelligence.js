@@ -1597,13 +1597,14 @@
         var result = experienceBridge.proposeOperationalLesson(payload);
         if (!result || result.ok !== true)
           throw new Error(result && result.reason || "APEXVOIDX native governance refused proposal");
-        status.textContent = "Candidate " + payload.id +
+        var proposalMessage = "Candidate " + payload.id +
           " saved in APEXVOIDX native governance as PROPOSED" +
           (result.indexCommitted
             ? " and indexed in APEXVOIDX memory."
             : "; its ALK reference is " + (result.indexStatus || "queued") + ".");
         proposalForm.reset();
         refresh();
+        status.textContent = proposalMessage;
       } catch (error) {
         status.textContent = "Lesson proposal not saved: " +
           String(error && error.message || error).slice(0, 200);
@@ -1621,7 +1622,7 @@
         });
         if (result && result.persisted && result.validation) {
           var v = result.validation;
-          status.textContent = "Validation attempt " + v.attempts +
+          var validationMessage = "Validation attempt " + v.attempts +
             (v.validated ? " PASSED the APEXVOIDX internal comparison gate: " :
               " FAILED the APEXVOIDX internal comparison gate: ") +
             v.treatmentWins + "/" + v.treatmentN + " treatment vs " +
@@ -1632,6 +1633,7 @@
               : "Failure was retained. Lesson remains proposed; use fresh case IDs for a new attempt.");
           validationForm.reset();
           refresh();
+          status.textContent = validationMessage;
         } else {
           status.textContent = "Validation was not recorded: " +
             String(result && result.reason || "invalid raw case evidence").slice(0, 220);
@@ -1655,10 +1657,11 @@
           String(result && result.reason || "approval refused").slice(0, 200);
         return;
       }
-      status.textContent = "Lesson " + result.lesson.id +
+      var approvalMessage = "Lesson " + result.lesson.id +
         " is now OWNER-APPROVED for operational guidance. This does not authorize production changes, deployment, or publication.";
       approvalForm.reset();
       refresh();
+      status.textContent = approvalMessage;
     });
 
     if (window.addEventListener)
