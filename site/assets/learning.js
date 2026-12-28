@@ -42,7 +42,12 @@
       lastPersistenceFailure = "learning writer lease unavailable; write refused";
       return false;
     }
-    var snapshot = snapshotKeys([key])[0];
+    var snapshot;
+    try { snapshot = snapshotKeys([key])[0]; }
+    catch (error) {
+      lastPersistenceFailure = String(error && error.message || error);
+      return false;
+    }
     var serialized;
     try { serialized = JSON.stringify(value); }
     catch (error) {
@@ -71,7 +76,12 @@
       return false;
     }
     var keys = [VAULT_KEY, LEARN_KEY];
-    var snapshot = snapshotKeys(keys);
+    var snapshot;
+    try { snapshot = snapshotKeys(keys); }
+    catch (error) {
+      lastPersistenceFailure = String(error && error.message || error);
+      return false;
+    }
     var firstRaw, secondRaw;
     try {
       firstRaw = JSON.stringify(first);
@@ -226,7 +236,12 @@
         String(validationProblem.reason || "invalid record") + ").";
       return null;
     }
-    var s = state();
+    var s;
+    try { s = state(); }
+    catch (error) {
+      lastPersistenceFailure = String(error && error.message || error);
+      return null;
+    }
     function apply(entry, outcome, direction) {
       var error = (outcome ? 1 : 0) - (entry.originalScore !== undefined ? entry.originalScore : entry.score) / 100;
       s.brierSum += direction * error * error;
