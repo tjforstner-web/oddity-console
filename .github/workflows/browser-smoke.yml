@@ -1,9 +1,6 @@
 name: Browser acceptance smoke
 
 on:
-  push:
-    branches:
-      - integration/learning-kernel-completion-2026-12-28
   pull_request:
     branches: [main]
     paths:
