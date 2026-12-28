@@ -61,6 +61,12 @@
       ? hode.stableStringify : stable;
     var hashFn = hode && typeof hode.sha256Hex === "function"
       ? hode.sha256Hex : null;
+    var leaseApi = root && root.ApexStorageLease;
+    if (!leaseApi && typeof require === "function") {
+      try { leaseApi = require("./storage-lease.js"); } catch (ignore) {}
+    }
+    var writerLease = leaseApi && typeof leaseApi.createLease === "function"
+      ? leaseApi.createLease(storage, KEY + ".write-lease.v1") : null;
 
     function initial() {
       return { version: VERSION, records: [], length: 0, head: "genesis" };
@@ -279,7 +285,7 @@
       try { raw = storage.getItem(KEY); }
       catch (e) { return refuse("learning-governance storage read failed"); }
       if (raw === null || raw === undefined) return { ok: true, state: initial(), restored: false,
-        lessons: Object.create(null) };
+        raw: null, lessons: Object.create(null) };
       var parsed;
       try { parsed = JSON.parse(raw); }
       catch (e) {
@@ -293,20 +299,27 @@
       }
       var semantic = replay(parsed.records);
       return { ok: true, state: parsed, restored: true,
-        lessons: semantic.lessons };
+        raw: raw, lessons: semantic.lessons };
     }
-    function save(state) {
+    function save(state, expectedRaw) {
       var checked = verifyState(state);
       if (!checked.ok) return checked;
-      try {
+      if (!writerLease)
+        return refuse("learning-governance writer lease unavailable; write refused");
+      var committed = writerLease.withLease(function () {
+        var currentRaw = storage.getItem(KEY);
+        if (currentRaw !== expectedRaw)
+          return refuse("learning-governance changed since read; concurrent write conflict, reload before retry");
         var serialized = JSON.stringify(state);
         storage.setItem(KEY, serialized);
         if (storage.getItem(KEY) !== serialized)
           return refuse("learning-governance write read-back mismatch; persistence not confirmed");
-        return { ok: true, head: state.head, length: state.length };
-      } catch (e) {
-        return refuse("learning-governance write/read-back failed; persistence not confirmed");
-      }
+        return { ok: true, head: state.head, length: state.length, raw: serialized };
+      });
+      if (!committed || committed.ok !== true)
+        return refuse(committed && committed.reason ||
+          "learning-governance writer lease could not be acquired");
+      return committed.value;
     }
     function commit(current, action, lessonId, payload) {
       if (current.state.records.length >= MAX_RECORDS)
@@ -322,7 +335,7 @@
       candidate.records.push(record);
       candidate.length = candidate.records.length;
       candidate.head = record.hash;
-      var saved = save(candidate);
+      var saved = save(candidate, current.raw);
       if (!saved.ok) return saved;
       var after = replay(candidate.records);
       return { ok: true, persisted: true,
@@ -535,7 +548,7 @@
             current[i].id !== input.records[i].id)
           return refuse("learning-governance divergent history refused");
       }
-      var saved = save(clone(input));
+      var saved = save(clone(input), opened.raw);
       return saved.ok ? { ok: true, imported: input.records.length,
         head: input.head } : saved;
     }
