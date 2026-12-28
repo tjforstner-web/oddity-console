@@ -94,3 +94,12 @@ test("unified backup inventories and restores quarantine archives byte-for-byte"
   assert.equal(imported.preservationInventoryComplete, true);
   archives.forEach(([key, raw]) => assert.equal(backing.get(key), raw));
 });
+
+test("legacy learning state refuses an explicitly newer schema", () => {
+  const key = "oddity-learning-v1";
+  const raw = JSON.stringify({ schemaVersion: 2, weights: {}, resolved: 0, brierSum: 0, events: 0 });
+  backing.set(key, raw);
+  assert.throws(() => learning.adjustmentFor([]), /unsupported learning-state schema/i);
+  assert.equal(backing.get(key), raw);
+  assert.ok(quarantineKeys(key).some(archive => backing.get(archive) === raw));
+});
