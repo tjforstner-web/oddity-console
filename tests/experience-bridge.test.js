@@ -452,3 +452,36 @@ test("experience bridge: integrated preflight records CLR retrieval and returns 
   assert.ok(state.events.some(e =>
     e.title === "Operation begun: Assess scanner evidence and provenance"));
 });
+
+
+test("experience bridge: development and bug-audit events are redacted and locally queued", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, CustomEvent: CustomEventMock });
+  const result = bridge.handleDevelopmentTask({ detail: {
+    taskId: "audit-2026-12-28-01", taskType: "bug-scan",
+    status: "failure", component: "integration-audit",
+    testsPassed: 12, testsFailed: 2, sourceRef: "commit:abc123",
+    sourceCode: "private source code", rawLog: "secret stack trace"
+  } });
+  assert.strictEqual(result.ok, true);
+  const state = readLedger(storage).exportState().state;
+  const event = state.events.find(e => e.evidenceRef ===
+    "experience-bridge:development-task:audit-2026-12-28-01");
+  assert.ok(event);
+  assert.strictEqual(event.category, "bug");
+  assert.strictEqual(event.outcome, "failure");
+  assert.match(event.detail, /tests failed 2/);
+  assert.doesNotMatch(JSON.stringify(event), /private source code|secret stack trace/);
+});
+
+test("experience bridge: development event adapter rejects unknown task types", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, CustomEvent: CustomEventMock });
+  const result = bridge.handleDevelopmentTask({ detail: {
+    taskId: "bad-task", taskType: "unknown", status: "success"
+  } });
+  assert.strictEqual(result.ok, false);
+  assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1"), null);
+});
