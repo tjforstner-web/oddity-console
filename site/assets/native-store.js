@@ -235,28 +235,36 @@
       if (isNaN(Date.parse(reviewedAt))) throw fail("owner review timestamp is invalid");
       var repairedCount = 0;
       var prepared = records.map(function (record, index) {
-        if (verifyRecord(record)) return JSON.parse(JSON.stringify(record));
-        if (!record || typeof record !== "object" || record.origin !== "native-core" ||
-            record.aiUsed !== false || !text(record.id) || text(record.title).length < 4 ||
-            text(record.claim).length < 12 || !record.provenance ||
-            typeof record.provenance !== "object" ||
-            !text(record.provenance.source) || !text(record.provenance.locator) ||
-            !isFinite(Date.parse(record.createdAt)) ||
-            !isFinite(Date.parse(record.provenance.capturedAt))) {
-          throw fail("record " + index + " is incomplete and cannot be safely reconstituted; keep it in the recovery package and repair its fields first");
-        }
+        var wasIntegrityValid = verifyRecord(record);
         var copy = JSON.parse(JSON.stringify(record));
-        // This deliberately retains the v1 FNV-1a format. It is a legacy
-        // integrity re-stamp after owner review, not cryptographic proof.
-        copy.integrity = hash(canonical(copy));
+        if (!wasIntegrityValid) {
+          if (!record || typeof record !== "object" || record.origin !== "native-core" ||
+              record.aiUsed !== false || !text(record.id) || text(record.title).length < 4 ||
+              text(record.claim).length < 12 || !record.provenance ||
+              typeof record.provenance !== "object" ||
+              !text(record.provenance.source) || !text(record.provenance.locator) ||
+              !isFinite(Date.parse(record.createdAt)) ||
+              !isFinite(Date.parse(record.provenance.capturedAt))) {
+            throw fail("record " + index + " is incomplete and cannot be safely reconstituted; keep it in the recovery package and repair its fields first");
+          }
+          // This deliberately retains the v1 FNV-1a format. It is a legacy
+          // integrity re-stamp after owner review, not cryptographic proof.
+          copy.integrity = hash(canonical(copy));
+          repairedCount++;
+        }
+        // Preserve the owner's attestation for every record included in this
+        // reviewed preservation restore. This metadata is not an external
+        // signature and is not covered by the legacy v1 integrity tag.
         copy.recoveryReview = {
-          method: "owner-reviewed-native-store-v1-repair",
+          method: wasIntegrityValid
+            ? "owner-reviewed-preservation-restore-v1"
+            : "owner-reviewed-native-store-v1-repair",
           reviewedAt: reviewedAt,
-          reviewNote: reviewNote
+          reviewNote: reviewNote,
+          integrityValidBeforePreparation: wasIntegrityValid
         };
         if (!verifyRecord(copy))
           throw fail("record " + index + " failed post-repair v1 verification");
-        repairedCount++;
         return copy;
       });
       validateRecords(prepared, "prepared recovery records");
