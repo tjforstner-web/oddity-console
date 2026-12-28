@@ -504,6 +504,7 @@
         },
         clrAvailable: clrReady,
         kernel: prepared.kernel || null,
+        governance: prepared.governance || null,
         queue: prepared.queue || null,
         saved: clrReady ? prepared.clr.saved : null };
     }
