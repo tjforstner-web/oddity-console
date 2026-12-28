@@ -1,18 +1,20 @@
-/* APEXVOIDX Learning Kernel (ALK v1).
+/* APEXVOIDX Learning Kernel (ALK v2).
    Provider-independent owner of the shared operational experience index.
    Specialist stores remain authoritative for their own domains:
    ACI (claim-policy learning), CLR (operational lessons), Vault
    (owner-labelled claim outcomes), Native Browsing (task evidence).
    This kernel stores bounded, redacted event envelopes and references;
    it does not merge incompatible scores or assert claim truth.
-   Local hash chaining is tamper-evidence, not cryptographic proof.
+   Records use the native HODE SHA-256 implementation for synchronous
+   offline hashing. A hash chain is tamper-evident, not a signed identity.
    No AI provider, network, API key, or cloud account is required. */
 (function (root) {
   "use strict";
 
-  var KEY = "apexvoidx-learning-kernel-v1";
+  var KEY = "apexvoidx-learning-kernel-v2";
+  var LEGACY_KEY = "apexvoidx-learning-kernel-v1";
   var QUARANTINE = KEY + "-quarantine";
-  var VERSION = "alk-v1";
+  var VERSION = "alk-v2";
   var MAX_EVENTS = 2000;
   var MAX_TITLE = 240;
   var MAX_DETAIL = 1200;
@@ -39,14 +41,6 @@
       return JSON.stringify(k) + ":" + stable(v[k]);
     }).join(",") + "}";
   }
-  function hash(s) {
-    var h = 0x811c9dc5;
-    for (var i = 0; i < s.length; i++) {
-      h ^= s.charCodeAt(i);
-      h = Math.imul(h, 0x01000193) >>> 0;
-    }
-    return ("0000000" + h.toString(16)).slice(-8);
-  }
   function now() { return new Date().toISOString(); }
   function generatedId() {
     return "alk-" + Date.now().toString(36) + "-" +
@@ -59,11 +53,11 @@
   function createKernel(options) {
     options = isObject(options) ? options : {};
     var storage = options.storage || (root && root.localStorage);
-    var hashApi = options.resilience || (root && root.ApexResilience);
+    var hashApi = options.hode || (root && root.ApexHODE);
     var stableFn = hashApi && typeof hashApi.stableStringify === "function"
       ? hashApi.stableStringify : stable;
-    var hashFn = hashApi && typeof hashApi.hash === "function"
-      ? hashApi.hash : hash;
+    var hashFn = hashApi && typeof hashApi.sha256Hex === "function"
+      ? hashApi.sha256Hex : null;
 
     function initial() {
       return { version: VERSION, events: [], length: 0, head: "genesis" };
@@ -76,6 +70,8 @@
       ]));
     }
     function verifyState(state) {
+      if (typeof hashFn !== "function")
+        return refusal("native HODE SHA-256 unavailable; Learning Kernel fails closed");
       if (!isObject(state) || state.version !== VERSION ||
           !Array.isArray(state.events) || state.events.length > MAX_EVENTS ||
           state.length !== state.events.length ||
@@ -118,6 +114,8 @@
       var raw;
       try { raw = storage.getItem(KEY); }
       catch (e) { return refusal("learning-kernel storage read failed"); }
+      if (typeof hashFn !== "function")
+        return refusal("native HODE SHA-256 unavailable; Learning Kernel fails closed");
       if (!raw) return { ok: true, state: initial(), restored: false };
       var parsed;
       try { parsed = JSON.parse(raw); }
@@ -297,21 +295,27 @@
         storage: "browser-local", events: opened.state.events.length,
         head: opened.state.head, chainValid: true,
         providerIndependent: true, aiProviderRequired: false,
-        maxEvents: MAX_EVENTS };
+        maxEvents: MAX_EVENTS,
+        hashAlgorithm: "SHA-256",
+        legacyV1Present: (function () {
+          try { return !!(storage && storage.getItem(LEGACY_KEY)); }
+          catch (e) { return null; }
+        })() };
     }
 
     return { SPEC: { version: VERSION, owner: "APEXVOIDX",
         providerIndependent: true, aiRequired: false,
         networkRequired: false, canonicalScope: "redacted-operational-experience-index",
         specialistStoresRemainAuthoritative: true,
-        hashStrength: "FNV-1a tamper-evidence; not cryptographic" },
+        hashStrength: "HODE SHA-256 chain; tamper-evident but not a digital signature",
+        hashProvider: "ApexHODE.sha256Hex; native and offline" },
       capture: capture, retrieve: retrieve, recordOutcome: recordOutcome,
       verify: function () {
         var opened = load();
         return opened.ok ? Object.assign({ ok: true }, verifyState(opened.state)) : opened;
       },
       exportState: exportState, importState: importState, status: status,
-      keys: { state: KEY, quarantine: QUARANTINE } };
+      keys: { state: KEY, quarantine: QUARANTINE, legacyV1: LEGACY_KEY } };
   }
 
   var api = { VERSION: VERSION, createKernel: createKernel };
