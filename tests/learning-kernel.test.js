@@ -338,3 +338,11 @@ test("Learning Kernel: specialist claim outcomes remain linked observations, not
   assert.strictEqual(result.matches[0].event.outcome, "neutral");
   assert.match(result.matches[0].event.detail, /not an operational success\/failure label/);
 });
+
+test("Learning Kernel: silent storage drops are reported as unpersisted", () => {
+  const storage = { getItem: () => null, setItem: () => {} };
+  const kernel = kernelApi.createKernel({ storage, resilience, hode });
+  const result = kernel.capture(event());
+  assert.strictEqual(result.ok, false);
+  assert.match(result.reason, /read-back mismatch/);
+});
