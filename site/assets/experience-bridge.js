@@ -206,6 +206,35 @@
       return { ok: true, saved: saved, event: result.event || null };
     }
 
+    function handleComponentFailure(event) {
+      var d = isObject(event && event.detail) ? event.detail : {};
+      var component = boundedText(d.component, 80);
+      var phase = boundedText(d.phase, 60);
+      var failureClass = boundedText(d.failureClass, 40);
+      var allowedComponents = ["oddity-scanner", "oddity-vault",
+        "evidence-foundation", "aci", "hode", "native-store"];
+      var allowedClasses = ["input-validation", "dependency-unavailable",
+        "execution-error", "module-exception", "storage-write"];
+      if (allowedComponents.indexOf(component) < 0 ||
+          !phase || allowedClasses.indexOf(failureClass) < 0)
+        return { ok: false, reason: "invalid component failure event" };
+      var mode = boundedText(d.mode, 40);
+      var outcome = ["execution-error", "module-exception", "storage-write"]
+        .indexOf(failureClass) >= 0 ? "failure" : "neutral";
+      return capture({
+        category: outcome === "failure" ? "failure" : "operation",
+        title: component + " operation did not complete",
+        detail: "Component " + component + "; phase " + phase +
+          "; class " + failureClass +
+          (mode ? "; Scanner mode " + mode : "") +
+          ". Raw error text and user content intentionally omitted.",
+        component: component,
+        tags: ["component-failure", "phase:" + phase,
+          "class:" + failureClass],
+        outcome: outcome
+      });
+    }
+
     function handleNativeStoreRecord(event) {
       var d = isObject(event && event.detail) ? event.detail : {};
       var id = boundedText(d.recordId, 120);
@@ -335,6 +364,7 @@
     function attach() {
       if (attached || !target || typeof target.addEventListener !== "function")
         return { attached: attached };
+      target.addEventListener("apexvoidx-component-failure", handleComponentFailure);
       target.addEventListener("apexvoidx-native-store-recorded", handleNativeStoreRecord);
       target.addEventListener("apexvoidx-scanner-operation-recorded", handleScannerOperation);
       target.addEventListener("apexvoidx-vault-outcome-recorded", handleVaultOutcome);
@@ -345,6 +375,7 @@
 
     return { attach: attach, beginOperation: beginOperation,
       initializeSession: initializeSession, capture: capture,
+      handleComponentFailure: handleComponentFailure,
       handleNativeStoreRecord: handleNativeStoreRecord,
       handleScannerOperation: handleScannerOperation,
       handleVaultOutcome: handleVaultOutcome,
