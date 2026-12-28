@@ -281,6 +281,9 @@ function buildFixture() {
     "  \"assets/grader.js\",\n  \"assets/intelligence.js\",\n" +
     "  \"data/intelligence-signals.json\",\n" +
     "  \"data/status-log.json\"\n]);\n");
+  write("site/robots.txt",
+    "User-agent: *\nAllow: /\n" +
+    "Sitemap: https://tjforstner-web.github.io/oddity-console/sitemap.xml\n");
   write("site/sitemap.xml",
     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset>\n" +
     "<url><loc>https://tjforstner-web.github.io/oddity-console/</loc></url>\n" +

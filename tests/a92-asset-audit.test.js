@@ -295,7 +295,10 @@ test("A92 pinned orphan present-but-unreferenced passes; relinked is stale-pin",
   const writeStub = (dir) => {
     fs.mkdirSync(path.join(dir, "site/scanner"), { recursive: true });
     fs.writeFileSync(path.join(dir, "site/scanner/index.html"),
-      page("<p>Moved.</p>"));
+      page("<p>Moved.</p>",
+        "<meta name=\"robots\" content=\"noindex, nofollow\">" +
+        "<link rel=\"canonical\" href=\"https://tjforstner-web" +
+        ".github.io/oddity-console/\">"));
   };
   const clean = withFixture(writeStub);
   assert.deepEqual(clean.findings, [],
