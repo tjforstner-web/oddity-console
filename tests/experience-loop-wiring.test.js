@@ -214,6 +214,12 @@ test("experience loop wiring: owner-reviewed lesson lifecycle is grounded in ALK
   assert.match(html, /id="clr-lesson-validation-cases"/);
   assert.match(html, /id="clr-lesson-approval-form"/);
   assert.match(html, /id="clr-lesson-owner-confirmation"/);
+  assert.match(html, /id="native-lesson-export"/);
+  assert.match(html, /id="native-lesson-import"/);
+  assert.match(html, /restore that index first, then import this file/);
+  assert.match(intelligence, /function downloadGovernance/);
+  assert.match(intelligence, /learningGovernance\.exportState\(\)/);
+  assert.match(intelligence, /learningGovernance\.importState\(payload\)/);
   assert.match(html, /does not authenticate case provenance or prove real-world transfer/);
   assert.match(intelligence, /function bindOperationalLessonGovernance\(\)/);
   assert.match(intelligence, /experienceBridge\.lessonInventory\(\)/);
