@@ -34,8 +34,15 @@
     try { raw = localStorage.getItem(key); }
     catch (error) { throw new Error(key + " could not be read; writes are blocked: " + error.message); }
     if (raw === null || raw === undefined) return fallback;
-    try { return JSON.parse(raw); }
-    catch (error) { preserveCorrupt(key, String(raw), "unreadable JSON"); }
+    try {
+      var parsed = JSON.parse(raw);
+      if (parsed === null)
+        preserveCorrupt(key, String(raw), "literal JSON null is not a valid stored state");
+      return parsed;
+    } catch (error) {
+      if (error && /corrupt/.test(String(error.message || error))) throw error;
+      preserveCorrupt(key, String(raw), "unreadable JSON");
+    }
   }
   function write(key, value, expectedRaw) {
     if (!writerLease) {
