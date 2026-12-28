@@ -112,6 +112,33 @@ async function main() {
       };
     });
     console.log("Responsive 375px baseline:", JSON.stringify(responsiveBaseline));
+    // Keyboard-only baseline: Escape should close the Scan disclosure and put
+    // focus back on its trigger. Record the current behavior before fixes.
+    const keyboardBaseline = [];
+    for (let i = 0; i < 3; i++) {
+      await page.keyboard.press("Tab");
+      keyboardBaseline.push(await page.evaluate(() => ({
+        id: document.activeElement && document.activeElement.id,
+        text: (document.activeElement && document.activeElement.textContent || "").trim().slice(0, 45)
+      })));
+    }
+    await page.keyboard.press("ArrowDown");
+    const menuFocusBeforeEscape = await page.evaluate(() => ({
+      text: (document.activeElement && document.activeElement.textContent || "").trim(),
+      visible: !!(document.activeElement && document.activeElement.getClientRects().length)
+    }));
+    await page.keyboard.press("Escape");
+    const menuFocusAfterEscape = await page.evaluate(() => ({
+      text: (document.activeElement && document.activeElement.textContent || "").trim(),
+      visible: !!(document.activeElement && document.activeElement.getClientRects().length),
+      expanded: document.querySelector(".dd > button") &&
+        document.querySelector(".dd > button").getAttribute("aria-expanded")
+    }));
+    console.log("Keyboard-only 375px baseline:", JSON.stringify({
+      tabSequence: keyboardBaseline,
+      menuFocusBeforeEscape,
+      menuFocusAfterEscape
+    }));
 
     // Public front door and Scanner workflow: this mode creates a search link
     // but does not call X or send the query to a third party.
