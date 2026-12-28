@@ -15,18 +15,19 @@ function memoryStorage() {
 }
 function eventTarget() {
   const handlers = Object.create(null);
-  return {
-    updates: 0,
-    addEventListener: (name, fn) => { (handlers[name] || (handlers[name] = [])).push(fn); },
-    dispatchEvent: (ev) => {
-      if (ev.type === "apexvoidx-clr-updated") this.updates++;
-      (handlers[ev.type] || []).forEach(fn => fn(ev));
-      return true;
-    },
-    emit: function (name, detail) {
-      (handlers[name] || []).forEach(fn => fn({ type: name, detail }));
-    }
+  const target = { updates: 0 };
+  target.addEventListener = (name, fn) => {
+    (handlers[name] || (handlers[name] = [])).push(fn);
   };
+  target.dispatchEvent = (ev) => {
+    if (ev.type === "apexvoidx-clr-updated") target.updates++;
+    (handlers[ev.type] || []).forEach(fn => fn(ev));
+    return true;
+  };
+  target.emit = function (name, detail) {
+    (handlers[name] || []).forEach(fn => fn({ type: name, detail }));
+  };
+  return target;
 }
 function CustomEventMock(type, options) {
   this.type = type;
