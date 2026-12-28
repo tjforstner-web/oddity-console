@@ -235,7 +235,7 @@ test("recovery after quarantine quota failure requires exported copy and explici
   assert.strictEqual(backing[ns.KEY], originalRaw,
     "confirming the export still must not overwrite the original");
   assert.throws(() => adapter.recover([trustedBackup]),
-    /export and explicitly confirm/i,
+    /download the original bytes.*explicitly confirm/i,
     "recovery must require the exact confirmation token");
   assert.strictEqual(backing[ns.KEY], originalRaw);
 
