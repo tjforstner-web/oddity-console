@@ -10,7 +10,7 @@ This section supersedes older snapshot statements below where they differ. Curre
 - The `improve` branch was reviewed file-by-file, not merged wholesale. Its four unique paths were: `docs/avx-m45-baseline-and-evidence.md`, `scripts/real-record-benchmark.js`, and the sealed benchmark case/label JSON files. The historical AVX-M45 narrative is preserved in `docs/archive/AVX-M45-2026-12-26-HISTORICAL.md`; executable benchmark code and sealed labels/cases remain isolated on their source branch to protect the blind evaluation.
 - Divergent scorer, learning, Intelligence, homepage, and preview files were not wholesale copied because they conflict with integration work, could alter frozen scoring/publication behavior, or would change UI design. In particular, `grader.js` and `SHA256SUMS` remain governed by the pinned production baseline.
 - The 122-file preview snapshot is fully represented under the integration branch's `site/` tree: 114 files were byte-identical and 8 were consciously reconciled. The preview branch has no common Git ancestor with `main`; it was treated as a snapshot, not a merge candidate. `gh-pages` remains a separate publishing mirror.
-- Latest automated test baseline before the current native-only retrieval and manual-capture changes: 227/227 Node tests passed and the specialist hash/production-copy check passed. Current-head CI is pending. Browser acceptance remains outstanding.
+- GitHub Actions on integration head e154f8726aba7e848916f9932b9d3f95663adcd0 passed **229/229 Node tests** and the specialist hash-manifest/production-copy job. Browser acceptance remains outstanding.
 - Remaining merge gates: current-head CI, browser tests (desktop and mobile), CSP/runtime checks, storage quota/reload/import-export tests in an actual browser, review of specialist data boundaries, and explicit owner approval. No deployment or public merge is implied.
 
 
@@ -155,7 +155,7 @@ This register is based on repository metadata, branch comparisons, selected file
 
 - Native Store create failures now emit sanitized component-failure events (input validation is neutral; storage-write failures are failures). Latest verification on `bf7d4904322b0d7d0d8b2750b5b55e6a74af4eaf`: 205/205 tests; ACI hash-manifest passed.
 
-- 2026-12-28: Integrated the private seb-v2 shared retrieval coordinator behavior into the GitHub branch: CLR preflight plus bounded ACI plan metadata, with independent failure isolation and direct ACI fallback. Added the bounded local event queue, retry, stable event-ID deduplication across repeated dispatches, and Intelligence queue-health display. Latest CI: 214/214 Node tests and ACI hash-manifest passed.
+- 2026-12-28: Integrated the private seb-v2 shared retrieval coordinator behavior into the GitHub branch: CLR preflight plus bounded ACI plan metadata, with independent failure isolation and direct ACI fallback. Added the bounded local event queue, retry, stable event-ID deduplication across repeated dispatches, and Intelligence queue-health display. At that historical snapshot: 214/214 Node tests and ACI hash-manifest passed; see the latest integration state above for current verification.
 
 - 2026-12-28: Claim-check now runs CLR retrieval and ACI planning in one coordinator call; matched ACI lesson metadata is retained with the Vault record, without changing the frozen grader. Latest CI on `52b90d7b2c4616996a9adfeccf6534f1c09e4c07`: 210/210 tests passed.
 
