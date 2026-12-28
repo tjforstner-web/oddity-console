@@ -1,0 +1,171 @@
+"use strict";
+/* ApexVoidX prediction ledger: lock-before-resolution evidence tooling.
+   Pure functions, no storage, no publication, no scoring-formula change.
+   A locked record's original probability is immutable; regrades never
+   replace it for Brier. Rating is never computed or awarded here. */
+(function(root){
+  var ce=(typeof module!=="undefined"&&module.exports)?require("./competitive-engine.js"):root.ApexCompetitiveEngine;
+  function sha(s){if(!ce||!ce.sha256Hex)throw new Error("competitive-engine sha256 unavailable");return ce.sha256Hex(s);}
+  function canonical(v,seen){
+    if(v===null||typeof v==="string"||typeof v==="boolean")return JSON.stringify(v);
+    if(typeof v==="number"){if(!isFinite(v))throw new Error("canonical: non-finite number");return JSON.stringify(v);}
+    if(typeof v!=="object")throw new Error("canonical: unsupported value type "+typeof v);
+    seen=seen||[];if(seen.indexOf(v)>=0)throw new Error("canonical: circular value");
+    seen.push(v);
+    var out=Array.isArray(v)?"["+v.map(function(x){return canonical(x,seen);}).join(",")+"]"
+      :"{"+Object.keys(v).sort().map(function(k){return JSON.stringify(k)+":"+canonical(v[k],seen);}).join(",")+"}";
+    seen.pop();return out;
+  }
+  function isDate(s){return typeof s==="string"&&!isNaN(Date.parse(s));}
+  var REQUIRED=["id","proposition","resolutionTest","sourceOfTruth","deadline","timezone","tieRule","voidRule","subject","probability","comparatorProbability","counterSearch","independenceRoots","notAlreadyResolved","duplicateCheck"];
+  function validateDraft(d,opts){
+    opts=opts||{};var errors=[],warnings=[];
+    if(!d||typeof d!=="object")return {ok:false,errors:["draft must be an object"],warnings:[]};
+    REQUIRED.forEach(function(k){if(d[k]===undefined||d[k]===null||d[k]==="")errors.push("missing "+k);});
+    ["probability","comparatorProbability"].forEach(function(k){
+      if(typeof d[k]!=="number"||d[k]<0.02||d[k]>0.98)errors.push(k+" must be a number in [0.02,0.98] (score/100 as decimal, clamped band)");
+    });
+    ["proposition","resolutionTest","sourceOfTruth","tieRule","voidRule"].forEach(function(k){
+      if(typeof d[k]!=="string"||d[k].trim().length<8)errors.push(k+" must be a substantive string");});
+    if(typeof d.subject!=="string"||!/^[A-Za-z][A-Za-z0-9_-]{1,40}$/.test(d.subject))errors.push("subject must be a stable slug");
+    try{new Intl.DateTimeFormat("en",{timeZone:d.timezone});}catch(e){errors.push("timezone must be a valid IANA timezone");}
+    if(!isDate(d.deadline))errors.push("deadline must be a parseable date/time");
+    var now=opts.now?Date.parse(opts.now):Date.now();
+    if(isDate(d.deadline)&&Date.parse(d.deadline)<=now)errors.push("deadline must be in the future at locking (no backdating / already-resolved)");
+    if(d.notAlreadyResolved!==true)errors.push("notAlreadyResolved must be explicitly true");
+    if(typeof d.id!=="string"||!/^[A-Za-z0-9][A-Za-z0-9._-]{1,80}$/.test(d.id))errors.push("id must be a stable slug");
+    if(opts.existingIds&&opts.existingIds.indexOf(d.id)>=0)errors.push("duplicate prediction id already locked");
+    if(d.duplicateCheck!=="passed")errors.push("duplicateCheck must be 'passed'");
+    if(!Array.isArray(d.evidence)||!d.evidence.length)errors.push("at least one evidence passage with provenance is required");
+    else d.evidence.forEach(function(ev,i){
+      ["passage","source","url","retrievedAt","locator","passageSha256"].forEach(function(k){
+        if(!ev||!ev[k])errors.push("evidence["+i+"] missing "+k);});
+      if(ev&&ev.passage&&ev.passageSha256&&sha(String(ev.passage))!==String(ev.passageSha256).toLowerCase())
+        errors.push("evidence["+i+"] passage hash mismatch (quarantine)");
+      if(ev&&!isDate(ev.retrievedAt))errors.push("evidence["+i+"] retrievedAt must be a parseable date/time");
+      if(ev&&isDate(ev.retrievedAt)&&Date.parse(ev.retrievedAt)>now)errors.push("evidence["+i+"] retrievedAt is in the future");
+      if(ev&&ev.url&&!/^https?:\/\/[^\s]+\.[^\s]+/.test(String(ev.url)))errors.push("evidence["+i+"] url must be http(s)");
+      if(ev&&ev.passage&&String(ev.passage).trim().length<20)errors.push("evidence["+i+"] passage too short to audit");
+    });
+    if(!Array.isArray(d.independenceRoots)||!d.independenceRoots.length)errors.push("independenceRoots must list at least one root");
+    else if(new Set(d.independenceRoots).size!==d.independenceRoots.length)warnings.push("duplicate independence roots listed; count each root once");
+    if(typeof d.counterSearch!=="string"||d.counterSearch.length<10)errors.push("counterSearch must describe the counter-evidence search performed");
+    if(isDate(d.deadline)){var days=(Date.parse(d.deadline)-now)/86400000;
+      if(days<7)warnings.push("horizon under 7 days: check this is not easy base-rate farming");
+      if(days>365)warnings.push("horizon over 365 days: slows the resolved-prediction record");}
+    return {ok:errors.length===0,errors:errors,warnings:warnings};
+  }
+  function lockPrediction(d,prevHash,opts){
+    opts=opts||{};var v=validateDraft(d,opts);
+    if(!v.ok)throw new Error("cannot lock invalid prediction: "+v.errors.join("; "));
+    var lockedAt=opts.now||new Date().toISOString();
+    var record=Object.assign({},d,{lockedAt:lockedAt,prevHash:prevHash||"GENESIS",status:"locked"});
+    record.hash=sha(canonical(record));
+    return Object.freeze(record);
+  }
+  function verifyLedger(records){
+    var prev="GENESIS",errors=[],seenIds=[],prevLockedAt=null;
+    if(!Array.isArray(records))return {ok:false,errors:["records must be an array"],count:0,head:prev};
+    records.forEach(function(r,i){
+      if(!r||typeof r!=="object"){errors.push("record "+i+" is not an object");return;}
+      if(!r.id||!r.hash)errors.push("record "+i+" missing id/hash");
+      if(r.status!=="locked")errors.push("record "+i+" status is not locked");
+      if(!isDate(r.lockedAt))errors.push("record "+i+" lockedAt unparseable");
+      else{
+        if(prevLockedAt!==null&&Date.parse(r.lockedAt)<prevLockedAt)errors.push("record "+i+" lockedAt precedes previous record");
+        prevLockedAt=Date.parse(r.lockedAt);
+        /* Revalidate the draft as of its own lock time: a rehashed record
+           with impossible probability/deadline/provenance must not verify
+           merely because its hash was recomputed. */
+        var v=validateDraft(r,{now:r.lockedAt,existingIds:seenIds});
+        v.errors.forEach(function(e){errors.push("record "+i+" invalid at lock time: "+e);});
+      }
+      if(r.id)seenIds.push(r.id);
+      if(r.prevHash!==prev)errors.push("record "+i+" prevHash break");
+      var copy=Object.assign({},r);var h=copy.hash;delete copy.hash;
+      try{if(sha(canonical(copy))!==h)errors.push("record "+i+" hash mismatch (tampered or regraded in place)");}
+      catch(e){errors.push("record "+i+" cannot canonicalize: "+e.message);}
+      prev=h;
+    });
+    return {ok:errors.length===0,errors:errors,count:records.length,head:prev};
+  }
+  /* resolutions: {id: {outcome:0|1|null, excluded?:bool, exclusionReason?:string, resolvedAt, executedCheck:true}}
+     Exclusions count only if reason was pre-registered (passed in opts.preregisteredExclusions). */
+  function scoreResolved(records,resolutions,opts){
+    opts=opts||{};var allowed=opts.preregisteredExclusions||[];
+    var verification=verifyLedger(records||[]);
+    if(!verification.ok)return {n:0,engine:null,comparator:null,beatsComparator:false,
+      calibrationBuckets:{},excluded:[],unresolved:(records||[]).map(function(r){return r&&r.id;}).filter(Boolean),
+      gate20:false,gate50:false,invalidLedger:true,verification:verification,
+      interpretation:"Ledger failed verification; no prediction was scored. Awards no rating."};
+    var rows=[],excluded=[],unresolved=[];
+    (records||[]).forEach(function(r){
+      var res=(resolutions||{})[r.id];
+      if(!res){unresolved.push(r.id);return;}
+      if(res.executedCheck!==true){unresolved.push(r.id+" (no executed resolution check)");return;}
+      if(!isDate(res.resolvedAt)||Date.parse(res.resolvedAt)<Date.parse(r.lockedAt)){
+        unresolved.push(r.id+" (resolution check must carry resolvedAt at/after lock)");return;}
+      if(typeof res.checkSource!=="string"||res.checkSource.trim().length<8){
+        unresolved.push(r.id+" (resolution check must name its source)");return;}
+      if(Date.parse(res.resolvedAt)<Date.parse(r.deadline)&&
+        (typeof res.earlyResolutionEvidence!=="string"||res.earlyResolutionEvidence.trim().length<20)){
+        unresolved.push(r.id+" (pre-deadline resolution requires early-resolution evidence)");return;}
+      if(res.excluded&&allowed.indexOf(res.exclusionReason)>=0&&
+        String(r.voidRule||"").toLowerCase().indexOf(String(res.exclusionReason).toLowerCase())>=0){
+        excluded.push({id:r.id,reason:res.exclusionReason});return;}
+      if(res.outcome!==0&&res.outcome!==1){unresolved.push(r.id+" (outcome must be 0 or 1)");return;}
+      rows.push({id:r.id,p:r.probability,c:r.comparatorProbability,y:res.outcome,
+        note:res.excluded?"exclusion not pre-registered: counted":undefined});
+    });
+    function metrics(get){if(!rows.length)return null;
+      var b=0,l=0;rows.forEach(function(r){var p=Math.min(.999,Math.max(.001,get(r)));
+        b+=Math.pow(p-r.y,2);l+=-(r.y*Math.log(p)+(1-r.y)*Math.log(1-p));});
+      return {brier:Number((b/rows.length).toFixed(4)),logLoss:Number((l/rows.length).toFixed(4))};}
+    var buckets={};rows.forEach(function(r){var k=Math.floor(r.p*10)/10;
+      buckets[k]=buckets[k]||{n:0,predicted:0,observed:0};
+      buckets[k].n++;buckets[k].predicted+=r.p;buckets[k].observed+=r.y;});
+    Object.keys(buckets).forEach(function(k){var b=buckets[k];
+      b.meanPredicted=Number((b.predicted/b.n).toFixed(3));b.observedRate=Number((b.observed/b.n).toFixed(3));
+      delete b.predicted;delete b.observed;});
+    var engine=metrics(function(r){return r.p;}),comp=metrics(function(r){return r.c;});
+    var evalMs=isDate(opts.evaluationDate)?Date.parse(opts.evaluationDate):
+      Math.max.apply(null,[0].concat(Object.keys(resolutions||{}).map(function(k){
+        var r=resolutions[k];return r&&isDate(r.resolvedAt)?Date.parse(r.resolvedAt):0;})));
+    var unresolvedIds={};unresolved.forEach(function(u){unresolvedIds[String(u).split(" ")[0]]=1;});
+    var unresolvedDue=(records||[]).filter(function(r){
+      return unresolvedIds[r.id]&&Date.parse(r.deadline)<=evalMs;}).map(function(r){return r.id;});
+    return {n:rows.length,engine:engine,comparator:comp,verification:verification,
+      beatsComparator:!!(engine&&comp&&engine.brier<comp.brier),
+      calibrationBuckets:buckets,excluded:excluded,unresolved:unresolved,
+      unresolvedDue:unresolvedDue,
+      gate20:rows.length>=20&&unresolvedDue.length===0,
+      gate50:rows.length>=50&&unresolvedDue.length===0,
+      interpretation:"Resolved locked predictions only. Beating the locked comparator at n>=20 is one 4.0 route; n>=50 plus replication/labelling/review is proposed 4.5 evidence. This function awards no rating."};
+  }
+  function cohortReadiness(c){
+    c=c||{};var included=c.included||0,excluded=c.excluded||0;
+    return {included:included,excluded:excluded,target:60,minimum:48,
+      toMinimum:Math.max(0,48-included),toTarget:Math.max(0,60-included),
+      minimumMet:included>=48,targetMet:included>=60,
+      earliestDaysAtCap6:Math.ceil(Math.max(0,60-included)/6),
+      nextStep:included>=60?"STOP intake. Blind extension check before any arms; labels sealed before outputs."
+        :"Consecutive intake only, counts-only reporting, no claim content to anyone tuning the system."};
+  }
+  /* pairs: [[labelA,labelB],...] from two independent human labellers, pre-adjudication */
+  function labellingAgreement(pairs){
+    pairs=pairs||[];if(!pairs.length)return {n:0,agreement:null,kappa:null,verdict:"no labels yet"};
+    var cats={},agree=0,a={},b={};
+    pairs.forEach(function(p){cats[p[0]]=1;cats[p[1]]=1;if(p[0]===p[1])agree++;
+      a[p[0]]=(a[p[0]]||0)+1;b[p[1]]=(b[p[1]]||0)+1;});
+    var po=agree/pairs.length,pe=0;
+    Object.keys(cats).forEach(function(k){pe+=((a[k]||0)/pairs.length)*((b[k]||0)/pairs.length);});
+    var kappa=pe===1?1:(po-pe)/(1-pe);
+    return {n:pairs.length,agreement:Number(po.toFixed(4)),kappa:Number(kappa.toFixed(4)),
+      verdict:kappa<0.40?"kappa below 0.40: verdict capped at conditional":"kappa at or above 0.40 floor (report raw agreement too)"};
+  }
+  var api={VERSION:"prediction-ledger-v1-2026-12-26",canonical:canonical,validateDraft:validateDraft,
+    lockPrediction:lockPrediction,verifyLedger:verifyLedger,scoreResolved:scoreResolved,
+    cohortReadiness:cohortReadiness,labellingAgreement:labellingAgreement};
+  root.ApexPredictionLedger=api;
+  if(typeof module!=="undefined"&&module.exports)module.exports=api;
+})(typeof window!=="undefined"?window:globalThis);

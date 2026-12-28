@@ -9,6 +9,32 @@
   var history = [];
   var elements = {};
 
+  /* Scanner and Intelligence share the same local CLR operational ledger.
+     Only redacted operation metadata crosses this boundary. */
+  try {
+    if (window.ApexExperienceBridge) {
+      var scannerExperienceBridge = window.ApexExperienceBridge.createBridge({
+        storage: localStorage, eventTarget: window,
+        resilience: window.ApexResilience,
+        requireKernel: true
+      });
+      scannerExperienceBridge.attach();
+    }
+  } catch (bridgeError) {
+    /* The Scanner remains usable if the optional operational ledger fails. */
+  }
+
+  function recordComponentFailure(component, phase, failureClass, mode) {
+    try {
+      if (window.dispatchEvent && window.CustomEvent)
+        window.dispatchEvent(new window.CustomEvent(
+          "apexvoidx-component-failure", { detail: {
+            component: component, phase: phase,
+            failureClass: failureClass, mode: mode || null
+          } }));
+    } catch (e) { /* failure reporting must never break the Scanner */ }
+  }
+
   function byId(id) {
     return document.getElementById(id);
   }
@@ -256,7 +282,10 @@
           claim: claim, assertedCorroboration: input.corroboration,
           investigation: { searched: false, counterSearched: false } });
       }
-    } catch (error) { /* evidence record failure never blocks grading */ }
+    } catch (error) {
+      recordComponentFailure("evidence-foundation", "claim-record", "module-exception");
+      /* Evidence record failure never blocks grading. */
+    }
     /* ACI (2026-12-21): structural compounding learning. Plan first,
        capture every investigation; policy-only, never alters the grade
        or publishes. Failure here never blocks grading. */
@@ -286,15 +315,69 @@
           counterSourceStatus: "absent-unrecorded", stance: "unknown",
           contested: null, rawSources: null, independentSources: null,
           basis: "Scanner captures no original/counter source; these are unknown, not checked-absent or uncontested" };
-        var aciPlan = window.ApexACI.plan(aciCtx, aciStore.state);
+        /* The shared coordinator owns cross-system preflight. It reads
+           ACI policy state without mutating it; if unavailable, retain the
+           direct ACI fallback and never block the frozen grading path. */
+        var coordinated = scannerExperienceBridge &&
+          typeof scannerExperienceBridge.prepareOperation === "function"
+          ? scannerExperienceBridge.prepareOperation({
+              description: "Assess scanner evidence and provenance",
+              component: "oddity-scanner",
+              tags: ["scanner", "evidence", "provenance"],
+              aci: window.ApexACI,
+              aciState: aciStore.state, context: aciCtx
+            }) : null;
+        if (coordinated && coordinated.kernel && coordinated.kernel.ok) {
+          var kernelObservations = Array.isArray(coordinated.kernel.matches)
+            ? coordinated.kernel.matches.length : 0;
+          terminal("Native APEXVOIDX index: " + kernelObservations +
+            " related operational observation(s); these are not validated guidance.", "KERNEL");
+        } else {
+          terminal("Native APEXVOIDX index unavailable; no prior experience is assumed.",
+            "KERNEL-WARN");
+        }
+        if (coordinated && coordinated.clr && coordinated.clr.ok) {
+          var clrLessons = Array.isArray(coordinated.clr.lessons)
+            ? coordinated.clr.lessons : [];
+          terminal("Claim-check preflight retrieved " + clrLessons.length +
+            " validated CLR lesson(s); ACI planning remains advisory.", "MEMORY");
+          clrLessons.forEach(function (item) {
+            var lesson = item && item.lesson;
+            if (!lesson) return;
+            terminal("Validated operational guidance [" + lesson.id + "]: " +
+              String(lesson.prevention || lesson.title || "Review prior lesson")
+                .slice(0, 260), "MEMORY-GUIDANCE");
+          });
+          var candidateCount = Array.isArray(coordinated.clr.candidateLessons)
+            ? coordinated.clr.candidateLessons.length : 0;
+          if (candidateCount)
+            terminal(candidateCount + " unvalidated lesson candidate(s) withheld from operational guidance.",
+              "MEMORY-CAUTION");
+        } else {
+          terminal("CLR retrieval unavailable for this claim-check; no CLR memory " +
+            "is assumed. ACI planning continues independently.", "MEMORY-WARN");
+        }
+        var aciPlan = coordinated && coordinated.aci &&
+          typeof coordinated.aci.action === "string"
+          ? coordinated.aci : window.ApexACI.plan(aciCtx, aciStore.state);
         entry.aciAction = aciPlan.action;
         entry.aciBaselineAction = aciPlan.baselineAction;
+        entry.aciPlanReason = aciPlan.reason || "reason unavailable";
+        entry.aciRetrievedLessons = Array.isArray(aciPlan.lessons)
+          ? aciPlan.lessons.slice(0, 3).map(function (lesson) {
+            return { id: lesson.id || null, action: lesson.action || null,
+              similarity: typeof lesson.similarity === "number"
+                ? lesson.similarity : null };
+          }) : [];
         entry.aciAppliedStrategyIds = aciPlan.appliedStrategyIds;
         aciStore.captureInvestigation({ id: entry.id, context: aciCtx,
           action: aciPlan.action, score: graded.score,
           appliedStrategyIds: aciPlan.appliedStrategyIds });
       }
-    } catch (error) { /* ACI is advisory; grading proceeds on fixed policy */ }
+    } catch (error) {
+      recordComponentFailure("aci", "investigation-capture", "module-exception");
+      /* ACI is advisory; grading proceeds on fixed policy. */
+    }
     /* HODE decision record (2026-12-22): bind this conclusion to its
        trace — evidence descriptor hash, counter-evidence absence
        recorded as absence, exact policy versions. The Scanner captures
@@ -316,7 +399,10 @@
             provenance: "operator-selected tier, not fetched, UNVERIFIED" }]
         });
       }
-    } catch (error) { /* trace failure never blocks grading; absence is visible in Vault */ }
+    } catch (error) {
+      recordComponentFailure("hode", "decision-record", "module-exception");
+      /* Trace failure never blocks grading; absence is visible in Vault. */
+    }
     try {
       var vault = JSON.parse(localStorage.getItem(VAULT_KEY) || "[]");
       if (!Array.isArray(vault)) vault = [];
@@ -330,6 +416,7 @@
       }
       localStorage.setItem(VAULT_KEY, JSON.stringify(vault));
     } catch (error) {
+      recordComponentFailure("oddity-vault", "persist", "storage-write");
       terminal("Verdict graded but vault save failed: " + error.message, "WARN");
     }
     return entry;
@@ -389,16 +476,28 @@
   }
 
   function recordScan(mode, query, summary, results) {
-    history.unshift({
+    var item = {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
       scannedAt: new Date().toISOString(),
       mode: mode,
       query: query,
       summary: summary,
       resultCount: results.length
-    });
+    };
+    history.unshift(item);
     history = history.slice(0, HISTORY_LIMIT);
-    saveHistory();
+    var saved = saveHistory();
+    if (!saved) recordComponentFailure("oddity-scanner", "history-save",
+      "storage-write", mode);
+    if (saved && window.dispatchEvent && window.CustomEvent) {
+      try {
+        window.dispatchEvent(new window.CustomEvent(
+          "apexvoidx-scanner-operation-recorded", { detail: {
+            scanId: item.id, scannedAt: item.scannedAt, mode: item.mode,
+            resultCount: item.resultCount, historySaved: true
+          } }));
+      } catch (e) { /* local Scanner history remains authoritative */ }
+    }
   }
 
   function showFieldError(field, errorEl, message) {
@@ -421,6 +520,47 @@
       if ((mode === "log_lookup" || mode === "copycat_check") && !statusLogReady) {
         throw new Error("Status data has not loaded. Wait for the log source or reload the page.");
       }
+      /* Retrieve relevant operational lessons before each valid Scanner
+         operation. This is advisory only and never changes the grader,
+         selected mode, or Scanner result. */
+      try {
+        if (mode !== "claim_check" && scannerExperienceBridge &&
+            typeof scannerExperienceBridge.beginOperation === "function") {
+          var memoryPreflight = scannerExperienceBridge.beginOperation({
+            description: "Run Oddity Scanner mode " + mode,
+            component: "oddity-scanner",
+            tags: ["scanner", mode]
+          });
+          if (memoryPreflight && memoryPreflight.ok) {
+            var operationMemory = memoryPreflight.operation || {};
+            var recalledLessons = Array.isArray(operationMemory.lessons)
+              ? operationMemory.lessons : [];
+            var recalled = recalledLessons.length;
+            var kernelCount = memoryPreflight.kernel &&
+              memoryPreflight.kernel.ok &&
+              Array.isArray(memoryPreflight.kernel.matches)
+                ? memoryPreflight.kernel.matches.length : 0;
+            terminal("APEXVOIDX native memory: " + kernelCount +
+              " related prior experience record(s); recorded observations only. " +
+              recalled + " validated operational lesson(s) retrieved; advisory only.", "MEMORY");
+            recalledLessons.forEach(function (item) {
+              var lesson = item && item.lesson;
+              if (!lesson) return;
+              terminal("Validated operational guidance [" + lesson.id + "]: " +
+                String(lesson.prevention || lesson.title || "Review prior lesson")
+                  .slice(0, 260), "MEMORY-GUIDANCE");
+            });
+            var withheld = Array.isArray(operationMemory.candidateLessons)
+              ? operationMemory.candidateLessons.length : 0;
+            if (withheld)
+              terminal(withheld + " unvalidated operational lesson candidate(s) withheld from guidance.",
+                "MEMORY-CAUTION");
+          } else {
+            terminal("Operational memory unavailable; proceeding without CLR retrieval. " +
+              "No memory result is assumed and scan policy is unchanged.", "MEMORY-WARN");
+          }
+        }
+      } catch (memoryError) { /* retrieval failure never blocks a scan */ }
       var outcome = runMode(mode, query, profile);
       renderResults(outcome.results, mode === "copycat_check"
         ? "No likely phrase overlap in the local status log."
@@ -428,6 +568,12 @@
       recordScan(mode, query, outcome.summary, outcome.results);
       terminal(mode + ": " + outcome.summary, "OK");
     } catch (error) {
+      var failureClass = /Status data has not loaded/.test(error.message)
+        ? "dependency-unavailable"
+        : (/Enter a phrase|username|phrase|claim|Source link/.test(error.message)
+          ? "input-validation" : "execution-error");
+      recordComponentFailure("oddity-scanner", "execute-scan",
+        failureClass, mode);
       terminal(error.message, "ERROR");
       if (/username/i.test(error.message)) {
         showFieldError(elements.profile, elements.profileError, error.message);

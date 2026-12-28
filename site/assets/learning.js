@@ -135,6 +135,57 @@
     if (outcome === true || outcome === false) apply(entry, outcome, 1);
     s.events += 1;
     if (!write(VAULT_KEY, entries) || !write(LEARN_KEY, s)) return null;
+    /* Close the claim-learning loop only when this exact record has a
+       prior ACI investigation. The scanner's fixed grade remains
+       untouched; ACI receives the observed owner-marked outcome only.
+       Re-marking replaces the prior outcome; clearing it retracts it. */
+    var aciSync = "not-available";
+    try {
+      var aciApi = typeof window !== "undefined" ? window.ApexACI
+        : (typeof globalThis !== "undefined" ? globalThis.ApexACI : null);
+      if (aciApi && typeof aciApi.createStore === "function") {
+        var aciStore = aciApi.createStore(localStorage);
+        aciStore.load();
+        var hasInvestigation = aciStore.state.events.some(function (ev) {
+          return ev.kind === "investigation" && ev.id === entry.id;
+        });
+        aciSync = "no-matching-investigation";
+        if (hasInvestigation) {
+          if (outcome === null) {
+            var retracted = aciStore.retractOutcome(entry.id);
+            aciSync = retracted && retracted.persisted === false
+              ? "retraction-not-persisted" : "retracted";
+          } else {
+            var aciOutcome = aciStore.captureOutcome({
+              id: entry.id, outcome: outcome,
+              score: Number.isInteger(entry.originalScore) ? entry.originalScore : entry.score
+            });
+            aciSync = aciOutcome && aciOutcome.persisted === false
+              ? "not-persisted" : "synced";
+          }
+        }
+      }
+    } catch (aciError) {
+      aciSync = "failed";
+      if (typeof console !== "undefined" && console.warn)
+        console.warn("ACI outcome sync failed; vault outcome remains saved.", aciError);
+    }
+    /* Emit only a redacted outcome projection for the CLR operational
+       ledger. The claim text and evidence remain in their owner stores. */
+    try {
+      if (typeof window !== "undefined" &&
+          typeof window.dispatchEvent === "function" &&
+          typeof window.CustomEvent === "function") {
+        window.dispatchEvent(new window.CustomEvent(
+          "apexvoidx-vault-outcome-recorded", { detail: {
+            recordId: entry.id,
+            outcome: outcome === null ? "reset" : (outcome ? "held" : "failed"),
+            score: Number.isInteger(entry.originalScore) ? entry.originalScore : entry.score,
+            aciSync: aciSync,
+            at: new Date().toISOString()
+          } }));
+      }
+    } catch (eventError) { /* operational trace is best-effort */ }
     return entry;
   }
 

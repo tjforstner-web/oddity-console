@@ -5,8 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#070705">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://hn.algolia.com https://api.openalex.org https://api.crossref.org https://earthquake.usgs.gov https://en.wikipedia.org https://api.dexscreener.com; object-src 'none'; base-uri 'self'; form-action 'none'">
-  <meta name="description" content="Oddity Intelligence (Beta): a transparent, JSON-backed research notebook for signals, narratives, and watchlist items.">
+  <meta name="robots" content="index,follow">
+  <meta name="description" content="ApexVoidX Oddity Intelligence Engine: grade claims, challenge evidence, collapse copied sources, abstain when insufficient, and keep score.">
   <title>Oddity Intelligence (Beta) — Oddity Console</title>
+  <link rel="canonical" href="https://tjforstner-web.github.io/oddity-console/intelligence/">
+  <meta property="og:type" content="website"><meta property="og:site_name" content="ApexVoidX"><meta property="og:locale" content="en_CA"><meta property="og:title" content="Oddity Intelligence Engine — ApexVoidX"><meta property="og:description" content="Grade claims, challenge evidence, collapse copied sources, abstain when insufficient, and keep score."><meta property="og:url" content="https://tjforstner-web.github.io/oddity-console/intelligence/"><meta property="og:image" content="https://tjforstner-web.github.io/oddity-console/cover-gem.jpg"><meta property="og:image:alt" content="ApexVoidX cover artwork">
+  <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Oddity Intelligence Engine — ApexVoidX"><meta name="twitter:description" content="Evidence governs what it can claim. Grades are estimates, not verified truth."><meta name="twitter:image" content="https://tjforstner-web.github.io/oddity-console/cover-gem.jpg"><meta name="twitter:image:alt" content="ApexVoidX cover artwork">
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
   <link rel="stylesheet" href="../assets/console.css">
   <link rel="stylesheet" href="../assets/intelligence.css">
@@ -20,11 +24,24 @@
   <script defer src="../assets/possibility.js"></script>
   <script defer src="../assets/runtime.js"></script>
   <script defer src="../assets/resilience.js"></script>
+  <script defer src="../assets/learning-kernel.js"></script>
+  <script defer src="../assets/experience-bridge.js"></script>
   <script defer src="../assets/native-browsing.js"></script>
   <script defer src="../assets/intelligence.js"></script>
+  <script defer src="../assets/competitive-engine.js"></script>
+  <script defer src="../assets/unknowns-register.js"></script>
+  <script defer src="../assets/competitive-engine-ui.js"></script>
+  <script defer src="../assets/prediction-ledger.js"></script>
+  <script defer src="../assets/prediction-ledger-ui.js"></script>
+  <script defer src="../assets/native-intelligence.js"></script>
+  <script defer src="../assets/native-intelligence-ui.js"></script>
+  <script defer src="../assets/native-store.js"></script>
+  <script defer src="../assets/native-store-ui.js"></script>
+  <script defer src="../assets/stewardship.js"></script>
+  <script defer src="../assets/stewardship-ui.js"></script>
 </head>
 <body>
-  <noscript><p style="padding:1rem">ApexVoidX interactive tools require JavaScript. Published content and navigation links remain available.</p></noscript>
+  <noscript><p class="noscript-note">ApexVoidX interactive tools require JavaScript. Published content and navigation links remain available.</p></noscript>
   <a class="skip-link" href="#content">Skip to content</a>
   <header class="site-header">
     <a class="brand" href="../" aria-label="ApexVoidX Oddity Console home">
@@ -42,11 +59,11 @@
     </nav>
   </header>
 
-  <main id="content" class="intelligence-main">
+  <main id="content" class="intelligence-main" tabindex="-1">
     <section class="intelligence-hero" aria-labelledby="intelligence-title">
       <p class="eyebrow">ApexVoidX · Research notebook · Beta</p>
       <h1 id="intelligence-title">Oddity Intelligence <span>(Beta)</span></h1>
-      <p>A transparent, locally rendered notebook of observations, emerging narratives, and items to watch.</p>
+      <p>Grades live claims before reality answers, shows its arithmetic, and keeps score on itself.</p>
       <p class="intelligence-disclaimer"><strong>Research notes, not verified claims.</strong> Signal strength is an editorial attention rating; an evidence grade is a 2–98 probability estimate. Neither is an endorsement or investment recommendation. Verify sources independently.</p>
     </section>
 
@@ -257,6 +274,52 @@
       </div>
       <p class="field-help">Continuous Learning &amp; Self-Preservation (clr-v1): every scan, investigation, development task, bug, failure, correction, audit, audio and offline operation can be captured as a persistent hash-chained learning event; lessons move recorded → proposed → validated (recomputed against a control, never asserted) → approved (owner only). Historical defects — signal demotion, asserted-field promotion bypasses, stale deliverable hashes, memory rollback — are seeded with root cause, correction and prevention, retrieved before related operations, and recognized when the same weakness class reappears. The Resilience Engine isolates module failures so the core continues, monitors near-failure trends, checkpoints state, detects corruption and regressions, and verifies backup restore before trusting it. No automatic promotion, publication or production self-modification; advisory only, never a score or confidence change, and not AGI/ASI.</p>
       <div id="clr-panel"><p class="field-help">Loading learning ledger…</p></div>
+      <form id="development-operation-form" class="signal-form">
+        <h4>Record a development or audit operation</h4>
+        <p class="field-help">Manual, browser-local and owner-reported capture only. Test counts are not CI-attested. Do not enter source code, claim text, raw logs, URLs, credentials, or personal information.</p>
+        <label for="development-task-type">Operation type</label>
+        <select id="development-task-type" name="taskType">
+          <option value="development">Development task</option>
+          <option value="bug-scan">Bug scan</option>
+          <option value="bug-fix">Bug fix</option>
+          <option value="security-audit">Security audit</option>
+          <option value="performance">Performance review</option>
+        </select>
+        <label for="development-task-status">Observed task outcome</label>
+        <select id="development-task-status" name="status">
+          <option value="neutral" selected>Neutral / unresolved</option>
+          <option value="success">Completed successfully</option>
+          <option value="failure">Failed</option>
+          <option value="near-failure">Near-failure / recovered</option>
+        </select>
+        <label for="development-task-id">Task reference <span class="signal-label-note">(optional; generated locally when blank)</span></label>
+        <input id="development-task-id" name="taskId" type="text" maxlength="120" placeholder="e.g. audit-2026-12-28-01">
+        <div class="signal-form-row">
+          <div>
+            <label for="development-tests-passed">Tests passed</label>
+            <input id="development-tests-passed" name="testsPassed" type="number" min="0" max="10000" step="1" value="0">
+          </div>
+          <div>
+            <label for="development-tests-failed">Tests failed</label>
+            <input id="development-tests-failed" name="testsFailed" type="number" min="0" max="10000" step="1" value="0">
+          </div>
+        </div>
+        <label for="development-component">Component <span class="signal-label-note">(short label)</span></label>
+        <input id="development-component" name="component" type="text" maxlength="80" placeholder="e.g. learning-kernel">
+        <label for="development-source-ref">Source reference <span class="signal-label-note">(optional commit, PR or issue ID; no URL)</span></label>
+        <input id="development-source-ref" name="sourceRef" type="text" maxlength="80">
+        <div class="signal-submit-row">
+          <p>Only bounded metadata is added to APEXVOIDX's local experience index.</p>
+          <button class="button button-primary" type="submit">Record local operation</button>
+        </div>
+      </form>
+      <p id="development-operation-status" class="signal-storage-note" role="status" aria-live="polite">No development operation recorded from this form yet.</p>
+      <div class="ce-actions" aria-label="APEXVOIDX experience index backup">
+        <button type="button" class="button button-secondary" id="learning-kernel-export">Export experience index</button>
+        <label class="button button-secondary" for="learning-kernel-import">Import experience index</label>
+        <input id="learning-kernel-import" type="file" accept="application/json,.json" hidden>
+      </div>
+      <p id="learning-kernel-transfer-note" class="signal-observation" role="status" aria-live="polite">This backup contains the APEXVOIDX operational experience index only. Specialist records and their evidence remain in their own stores; export those separately.</p>
     </section>
 
     <section class="signal-group" aria-labelledby="nb-title">
@@ -282,7 +345,59 @@
       </div>
     </section>
 
-    <section class="intelligence-method" aria-labelledby="method-title">
+    <section class="signal-group" aria-labelledby="ce-title"><div class="signal-group-heading"><h2 id="ce-title">Competitive Engine — claim &amp; evidence analysis</h2></div>
+<p>Generalized local analysis: decompose the claim, separate supporting from contradicting evidence, collapse copies, widen uncertainty when roots are few or conflicted, and abstain when evidence is insufficient. This does not publish anything and does not change the frozen grader.</p>
+<p class="signal-storage-note">Provenance format (one passage per line): exact passage || source=Name || url=https://… || retrievedAt=2026-12-26T12:00:00Z || locator=paragraph 3 || quality=primary || exact=true. Plain pasted passages default to unknown quality and incomplete provenance — they are discounted, never upgraded.</p>
+<label for="ce-claim">Claim</label><textarea id="ce-claim" rows="3" maxlength="1200" placeholder="Example: Revenue rose 5% in 2026 and will exceed 10% by 2027"></textarea>
+<label for="ce-support">Supporting evidence (one passage per line)</label><textarea id="ce-support" rows="3" maxlength="4000" placeholder="Paste each supporting passage on its own line"></textarea>
+<label for="ce-contra">Contradicting evidence (one passage per line)</label><textarea id="ce-contra" rows="3" maxlength="4000" placeholder="Paste each contradicting passage on its own line"></textarea>
+<p class="ce-actions"><button type="button" class="button button-primary" id="ce-run">Analyze claim</button> <button type="button" class="button button-secondary" id="ce-benchmark" aria-describedby="ce-benchmark-note">Run synthetic benchmark</button></p><p class="signal-storage-note" id="ce-benchmark-note">The synthetic benchmark checks the mechanism on constructed cases only. It is not evidence of real-world accuracy.</p>
+<pre id="ce-output" role="status" aria-live="polite">Enter a claim and evidence. No evidence means abstention, not a verdict.</pre>
+<h3>Unknowns register</h3><p>Missing evidence and abstention reasons persist here with an owner and resolution test. Closing an unknown requires evidence; unknowns are never silently deleted.</p>
+<pre id="unknowns-output" role="status" aria-live="polite">No assessment run yet this session.</pre>
+<label for="unknowns-evidence">Evidence to close oldest open unknown</label><input id="unknowns-evidence" type="text" maxlength="500" placeholder="Exact evidence / record that resolves it">
+<p class="ce-actions"><button type="button" class="button button-secondary" id="unknowns-resolve">Resolve oldest open unknown</button>
+<button type="button" class="button button-secondary" id="unknowns-export">Export unknowns JSON</button></p></section>
+<section class="signal-group" aria-labelledby="pl-title"><div class="signal-group-heading"><h2 id="pl-title">Prediction ledger — lock before reality answers</h2></div>
+<p>Lock an exact proposition, resolution test, deadline, comparator and passage provenance before the outcome is known. Records stay in this browser until exported; nothing is published and no rating is awarded here. Resolved N=0 remains disclosed until genuine resolutions occur.</p>
+<div class="pl-grid">
+<label>Prediction ID <input id="pl-id" type="text" maxlength="80" placeholder="pred-2027-example"></label>
+<label>Subject <input id="pl-subject" type="text" maxlength="40" value="science"></label>
+<label>Proposition <input id="pl-proposition" type="text" maxlength="500" placeholder="Exact observable proposition"></label>
+<label>Resolution test <input id="pl-resolution" type="text" maxlength="500" placeholder="What result counts true/false, tie included"></label>
+<label>Source of truth <input id="pl-source" type="text" maxlength="300" placeholder="Official source that settles it"></label>
+<label>Deadline <input id="pl-deadline" type="datetime-local"></label>
+<label>Timezone <input id="pl-timezone" type="text" maxlength="60" value="America/Toronto"></label>
+<label>Probability % <input id="pl-probability" type="number" min="2" max="98" step="1" value="50"></label>
+<label>Comparator % <input id="pl-comparator" type="number" min="2" max="98" step="1" value="50"></label>
+<label>Tie rule <input id="pl-tie" type="text" maxlength="300" placeholder="Exactly equal counts…"></label>
+<label>Void rule <input id="pl-void" type="text" maxlength="300" placeholder="Pre-registered void condition only"></label>
+<label>Independence roots <input id="pl-roots" type="text" maxlength="300" placeholder="root-one, root-two"></label>
+</div>
+<label for="pl-counter">Counter-evidence search performed</label><textarea id="pl-counter" rows="2" maxlength="1000" placeholder="What contrary evidence did you search for?"></textarea>
+<label for="pl-evidence">Evidence passages with provenance (one per line)</label><textarea id="pl-evidence" rows="3" maxlength="6000" placeholder="Exact passage || source=Name || url=https://… || retrievedAt=2026-12-26T12:00:00Z || locator=paragraph 3"></textarea>
+<label><input id="pl-not-resolved" type="checkbox"> This proposition is not already resolved</label>
+<p class="ce-actions"><button type="button" class="button button-primary" id="pl-lock">Lock prediction</button>
+<button type="button" class="button button-secondary" id="pl-export">Export ledger JSON</button>
+<label class="button button-secondary" for="pl-import">Import ledger JSON</label><input id="pl-import" type="file" accept="application/json" hidden></p>
+<pre id="pl-output" role="status" aria-live="polite">Prediction ledger loading…</pre></section>
+<section class="signal-group" aria-labelledby="native-title"><div class="signal-group-heading"><h2 id="native-title">Pillar F — Native Intelligence &amp; Self-Improvement</h2></div>
+<p>Native reasoning, memory, investigation, learning, autonomy and knowledge integrity must work in owner and autonomous modes over shared memory, with AI optional. Self-improvement counts only against frozen, pre-registered, held-out benchmarks beating fixed and sham. No AGI claim; rating remains 3.8/5 until evidence supports reassessment.</p>
+<pre id="native-output" role="status" aria-live="polite">Native intelligence gate loading…</pre>
+<h3>Offline-native store</h3>
+<p>Store an investigation locally, close and reopen the page, retrieve it with provenance, add investigation steps and record an outcome. No AI, no network, nothing published.</p>
+<label for="native-title-input">Investigation title</label><input id="native-title-input" type="text" maxlength="120">
+<label for="native-claim-input">Claim</label><input id="native-claim-input" type="text" maxlength="300">
+<label for="native-source-input">Provenance source</label><input id="native-source-input" type="text" maxlength="160" placeholder="Primary record / dataset / owner entry">
+<p class="ce-actions"><button type="button" class="button" id="native-store-save">Store investigation</button>
+<button type="button" class="button button-secondary" id="native-store-export">Export native store</button></p>
+<label for="native-search-input">Retrieve</label><input id="native-search-input" type="search" maxlength="120" placeholder="Search stored investigations">
+<pre id="native-store-output" role="status" aria-live="polite">No native investigations stored yet.</pre>
+<h3>Stewardship safeguards (AVX-ASC-01)</h3>
+<p>Autonomy expands only with demonstrated reliability: verified backups with tested restore, corruption detection, self-criticism that can only downgrade, least-privilege authority, resource budgets, reversibility and incident fail-safe. Deploy, publish, spend and credentials can never be delegated.</p>
+<p class="ce-actions"><button type="button" class="button button-secondary" id="stewardship-check">Run backup + restore test</button></p>
+<pre id="stewardship-output" role="status" aria-live="polite">Stewardship check loading…</pre></section>
+<section class="intelligence-method" aria-labelledby="method-title">
       <h2 id="method-title">How to read this page</h2>
       <p>Published cards are loaded from <code>data/intelligence-signals.json</code>. Drafts and promotions are stored locally until you export the JSON and update the published file. Dates and status describe the note, not independent confirmation. On published signal cards, signal strength is an editorial attention rating and an evidence grade (when shown) is a 2–98 probability estimate. In the Verdict Vault, scores are evidence grades: probabilities, never certainties, and never recommendations.</p>
       <a class="text-link" href="../#oddity-scanner-drawer">Open Oddity Scanner →</a>

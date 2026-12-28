@@ -13,6 +13,8 @@ global.localStorage = {
   removeItem: (k) => store.delete(k),
 };
 const grader = require("../site/assets/grader.js");
+const aci = require("../site/assets/aci.js");
+global.ApexACI = aci;
 const learning = require("../site/assets/learning.js");
 
 function sumChecks(checks) {
@@ -142,4 +144,44 @@ test("AVX-003 vault: import beyond 500 loses nothing; verified export", () => {
   const before = learning.vault().length;
   learning.exportVerified();
   assert.strictEqual(learning.vault().length, before);
+});
+
+
+test("learning: owner-marked vault outcomes close and retract the ACI loop", () => {
+  store.delete("apexvoidx.aci.v1");
+  const input = { claim: "A measured rainfall threshold will be exceeded by 2027",
+    subject: "science", source: "reporting", corroboration: 0,
+    extraordinary: "ordinary", flags: [] };
+  const grade = grader.grade(input, null);
+  const id = "loop-case-aci-1";
+  const entry = { id, claim: input.claim, subject: input.subject,
+    score: grade.score, band: grade.band, checks: grade.checks,
+    filedAt: new Date().toISOString(), outcome: null,
+    originalScore: grade.score, history: [] };
+  seedVault([entry]);
+
+  const first = aci.createStore(localStorage); first.load();
+  first.captureInvestigation({ id, score: grade.score,
+    action: "verify-source-independence",
+    context: { claim: input.claim, subject: input.subject,
+      sourceTier: input.source, corroboration: input.corroboration,
+      extraordinary: input.extraordinary, flags: input.flags,
+      counterSourceStatus: "absent-unrecorded",
+      evidenceStances: ["unknown"] } });
+
+  assert.ok(learning.recordOutcome(id, true));
+  let reloaded = aci.createStore(localStorage); reloaded.load();
+  let outcome = reloaded.state.events.find(e => e.kind === "outcome" && e.id === id);
+  assert.ok(outcome);
+  assert.strictEqual(outcome.held, true);
+
+  assert.ok(learning.recordOutcome(id, false));
+  reloaded = aci.createStore(localStorage); reloaded.load();
+  outcome = reloaded.state.events.find(e => e.kind === "outcome" && e.id === id);
+  assert.strictEqual(outcome.held, false, "a corrected outcome replaces the earlier label");
+
+  assert.ok(learning.recordOutcome(id, null));
+  reloaded = aci.createStore(localStorage); reloaded.load();
+  assert.ok(!reloaded.state.events.some(e => e.kind === "outcome" && e.id === id),
+    "clearing the vault outcome retracts the ACI learning event");
 });

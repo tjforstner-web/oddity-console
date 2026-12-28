@@ -1,0 +1,638 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert");
+const resilience = require("../site/assets/resilience.js");
+const bridgeApi = require("../site/assets/experience-bridge.js");
+const kernelApi = require("../site/assets/learning-kernel.js");
+
+function memoryStorage() {
+  const map = new Map();
+  return {
+    getItem: (k) => map.has(k) ? map.get(k) : null,
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
+    map
+  };
+}
+function eventTarget() {
+  const handlers = Object.create(null);
+  const target = { updates: 0 };
+  target.addEventListener = (name, fn) => {
+    (handlers[name] || (handlers[name] = [])).push(fn);
+  };
+  target.dispatchEvent = (ev) => {
+    if (ev.type === "apexvoidx-clr-updated") target.updates++;
+    (handlers[ev.type] || []).forEach(fn => fn(ev));
+    return true;
+  };
+  target.emit = function (name, detail) {
+    (handlers[name] || []).forEach(fn => fn({ type: name, detail }));
+  };
+  return target;
+}
+function CustomEventMock(type, options) {
+  this.type = type;
+  this.detail = options && options.detail;
+}
+function readLedger(storage) {
+  const ledger = resilience.createLedger();
+  const raw = storage.getItem("apexvoidx-clr-ledger-v1");
+  assert.ok(raw, "CLR state persisted");
+  assert.strictEqual(ledger.importState(JSON.parse(raw)).ok, true);
+  return ledger;
+}
+
+
+test("experience bridge: native kernel commits first and retains experience while CLR is offline", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const kernel = kernelApi.createKernel({ storage, resilience });
+  const offline = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience: {}, learningKernel: kernel, requireKernel: true,
+    CustomEvent: CustomEventMock });
+  const captured = offline.capture({
+    id: "kernel-first-01", category: "development",
+    title: "Development operation captured",
+    detail: "Redacted development metadata only.",
+    component: "development-workflow", tags: ["development"],
+    outcome: "neutral"
+  });
+  assert.strictEqual(captured.ok, true);
+  assert.strictEqual(captured.status, "queued");
+  assert.strictEqual(kernel.status().events, 1,
+    "canonical APEXVOIDX record persists even while CLR is unavailable");
+  assert.strictEqual(offline.status().pending, 1);
+  const preflight = offline.beginOperation({
+    description: "Continue a development workflow using prior experience",
+    component: "development-workflow", tags: ["development"]
+  });
+  assert.strictEqual(preflight.ok, true,
+    "native kernel retrieval remains available when CLR is offline");
+  assert.strictEqual(preflight.clrAvailable, false);
+  assert.ok(preflight.kernel.matches.some(x =>
+    x.event.id === "kernel-first-01"));
+
+  const onlineKernel = kernelApi.createKernel({ storage, resilience });
+  const online = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, learningKernel: onlineKernel, requireKernel: true,
+    CustomEvent: CustomEventMock });
+  const drained = online.drain();
+  assert.strictEqual(drained.ok, true);
+  assert.strictEqual(drained.status, "committed");
+  assert.strictEqual(onlineKernel.status().events, 1,
+    "retry does not duplicate canonical experience");
+  const clr = readLedger(storage).exportState().state;
+  assert.strictEqual(clr.events.filter(e =>
+    e.evidenceRef === "experience-bridge:kernel-first-01").length, 1);
+});
+
+test("experience bridge: explicit malformed IDs, tags and outcomes are refused", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, CustomEvent: CustomEventMock });
+  const base = { category: "operation", title: "A bounded event",
+    detail: "Only a minimal test observation.", component: "test" };
+  assert.strictEqual(bridge.capture(Object.assign({}, base, { id: "" })).ok, false);
+  assert.strictEqual(bridge.capture(Object.assign({}, base, { id: 7 })).ok, false);
+  assert.strictEqual(bridge.capture(Object.assign({}, base, { outcome: "made-up" })).ok, false);
+  assert.strictEqual(bridge.capture(Object.assign({}, base, { tags: "bad" })).ok, false);
+  assert.strictEqual(bridge.capture(Object.assign({}, base,
+    { tags: Array(13).fill("tag") })).ok, false);
+  assert.strictEqual(storage.getItem("apexvoidx-experience-bridge-v1"), null);
+});
+
+test("experience bridge: redacted Vault outcome persists in CLR and refreshes panel", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, CustomEvent: CustomEventMock });
+  assert.strictEqual(bridge.attach().attached, true);
+  target.emit("apexvoidx-vault-outcome-recorded", {
+    recordId: "case-123", outcome: "held", score: 73, aciSync: "synced"
+  });
+  const state = readLedger(storage).exportState().state;
+  const ev = state.events.find(e => e.component === "oddity-vault");
+  assert.ok(ev);
+  assert.strictEqual(ev.category, "evaluation");
+  assert.strictEqual(ev.outcome, "neutral", "claim truth is not platform success");
+  assert.match(ev.detail, /Record case-123/);
+  assert.doesNotMatch(JSON.stringify(ev), /private claim text|https:\/\//);
+  assert.strictEqual(target.updates, 1);
+});
+
+test("experience bridge: Native Browsing task summary stays separate from claim truth", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const nativeBrowsing = {
+    migrateState: raw => ({ ok: true, state: raw }),
+    chainValid: ledger => Array.isArray(ledger) &&
+      ledger.length === 1 && ledger[0].integrity === "verified"
+  };
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, nativeBrowsing, CustomEvent: CustomEventMock });
+  bridge.attach();
+  storage.setItem("apexvoidx-native-browsing-v2", JSON.stringify({
+    ledger: [{ kind: "task-summary", integrity: "verified",
+      taskId: "task-77",
+      taskSummary: { status: "completed", actionsRun: 4,
+        newEvidence: 3, stopReason: "budget complete" } }]
+  }));
+  target.emit("apexvoidx-native-browsing-finalized", {
+    taskStatus: "completed", ledgerLength: 1
+  });
+  const state = readLedger(storage).exportState().state;
+  const ev = state.events.find(e => e.component === "native-browsing");
+  assert.ok(ev);
+  assert.strictEqual(ev.category, "operation");
+  assert.strictEqual(ev.outcome, "neutral");
+  assert.match(ev.detail, /task-77/);
+  assert.match(ev.detail, /new evidence items 3/);
+  assert.doesNotMatch(JSON.stringify(ev), /https:\/\//);
+});
+
+test("experience bridge: corrupted or forked CLR state is quarantined, never overwritten", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const first = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, CustomEvent: CustomEventMock });
+  first.handleVaultOutcome({ detail: { recordId: "case-1", outcome: "failed",
+    score: 20, aciSync: "synced" } });
+  const original = storage.getItem("apexvoidx-clr-ledger-v1");
+  const tampered = JSON.parse(original);
+  tampered.events[0].detail = "tampered after pin";
+  storage.setItem("apexvoidx-clr-ledger-v1", JSON.stringify(tampered));
+  const damaged = storage.getItem("apexvoidx-clr-ledger-v1");
+  const second = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, CustomEvent: CustomEventMock });
+  const result = second.handleVaultOutcome({ detail: {
+    recordId: "case-2", outcome: "failed", score: 10, aciSync: "synced"
+  } });
+  assert.strictEqual(result.ok, true, "event remains safely queued while CLR is refused");
+  assert.strictEqual(result.drainOk, false);
+  assert.strictEqual(result.remaining, 1);
+  assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1"), damaged,
+    "tampered original is preserved byte-for-byte");
+  assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1-quarantine"), damaged);
+  const queued = JSON.parse(storage.getItem("apexvoidx-experience-bridge-v1"));
+  assert.strictEqual(queued.events.length, 1, "new event remains pending");
+  assert.notStrictEqual(original, damaged);
+});
+
+
+test("experience bridge: refused/no-task Native Browsing event is not misattributed", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, nativeBrowsing: {
+      migrateState: raw => ({ ok: true, state: raw }),
+      chainValid: () => true
+    }, CustomEvent: CustomEventMock });
+  const result = bridge.handleNativeBrowsing({ detail: {
+    taskStatus: null, ledgerLength: 0
+  } });
+  assert.strictEqual(result.ok, false);
+  assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1"), null,
+    "no prior task summary is copied as if it were a new task");
+});
+
+
+test("experience bridge: interrupted two-key write recovers without losing prior event", () => {
+  const storage = memoryStorage();
+  const originalSet = storage.setItem;
+  let failPinOnce = true;
+  storage.setItem = (key, value) => {
+    if (key === "apexvoidx-clr-pin-v1" && failPinOnce) {
+      failPinOnce = false;
+      throw new Error("simulated quota interruption");
+    }
+    originalSet(key, value);
+  };
+  const target = eventTarget();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, CustomEvent: CustomEventMock });
+  const first = bridge.handleVaultOutcome({ detail: {
+    recordId: "recover-1", outcome: "held", score: 61, aciSync: "synced"
+  } });
+  assert.strictEqual(first.ok, true, "event is safely queued despite interrupted CLR commit");
+  assert.strictEqual(first.status, "queued");
+  assert.strictEqual(first.drainOk, false);
+  assert.strictEqual(first.remaining, 1);
+  assert.ok(storage.getItem("apexvoidx-clr-ledger-v1-pending"),
+    "verified pending transaction remains available for recovery");
+  const second = bridge.handleVaultOutcome({ detail: {
+    recordId: "recover-2", outcome: "failed", score: 29, aciSync: "synced"
+  } });
+  assert.strictEqual(second.ok, true, "next operation recovers then appends");
+  assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1-pending"), null);
+  const events = readLedger(storage).exportState().state.events
+    .filter(e => e.component === "oddity-vault");
+  assert.deepStrictEqual(events.map(e => e.title).sort(), [
+    "Vault outcome recorded: failed", "Vault outcome recorded: held"
+  ]);
+});
+
+
+test("experience bridge: tampered Native Browsing chain is refused", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  storage.setItem("apexvoidx-native-browsing-v2", JSON.stringify({
+    ledger: [{ kind: "task-summary", taskId: "forged-task",
+      taskSummary: { status: "completed", actionsRun: 99, newEvidence: 99 } }]
+  }));
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, nativeBrowsing: {
+      migrateState: raw => ({ ok: true, state: raw }),
+      chainValid: () => false
+    }, CustomEvent: CustomEventMock });
+  const result = bridge.handleNativeBrowsing({ detail: {
+    taskStatus: "completed", ledgerLength: 1
+  } });
+  assert.strictEqual(result.ok, false);
+  assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1"), null,
+    "unverified task summary never enters CLR");
+});
+
+
+test("experience bridge: Scanner operation records only redacted metadata", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, CustomEvent: CustomEventMock });
+  const detail = {
+    scanId: "scan-42", scannedAt: "2026-12-28T15:00:00.000Z",
+    mode: "claim_check", resultCount: 1, historySaved: true,
+    query: "private claim text", sourceUrl: "https://private.example"
+  };
+  const result = bridge.handleScannerOperation({ detail });
+  assert.strictEqual(result.ok, true);
+  bridge.handleScannerOperation({ detail });
+  const state = readLedger(storage).exportState().state;
+  const ev = state.events.find(e => e.component === "oddity-scanner");
+  assert.ok(ev);
+  assert.strictEqual(ev.category, "scan");
+  assert.strictEqual(ev.outcome, "neutral");
+  assert.strictEqual(state.events.filter(e =>
+    e.evidenceRef === "experience-bridge:scanner:scan-42|related-record:scan-42").length, 1);
+  assert.match(ev.detail, /claim_check/);
+  assert.doesNotMatch(JSON.stringify(ev), /private claim text|private\.example|https:\/\//);
+});
+
+test("experience bridge: unsaved or unknown Scanner events are refused", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, CustomEvent: CustomEventMock });
+  assert.strictEqual(bridge.handleScannerOperation({ detail: {
+    scanId: "scan-43", mode: "claim_check", resultCount: 1,
+    historySaved: false
+  } }).ok, false);
+  assert.strictEqual(bridge.handleScannerOperation({ detail: {
+    scanId: "scan-44", mode: "unrecognized", resultCount: 1,
+    historySaved: true
+  } }).ok, false);
+  assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1"), null);
+});
+
+
+test("experience bridge: Native Store intake projects metadata, not claim content", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, CustomEvent: CustomEventMock });
+  const result = bridge.handleNativeStoreRecord({ detail: {
+    recordId: "native-abc", source: "owner-entry",
+    createdAt: "2026-12-28T15:10:00.000Z",
+    origin: "native-core", aiUsed: false,
+    claim: "sensitive claim body", evidence: "private evidence"
+  } });
+  assert.strictEqual(result.ok, true);
+  const state = readLedger(storage).exportState().state;
+  const ev = state.events.find(e => e.component === "native-store");
+  assert.ok(ev);
+  assert.strictEqual(ev.category, "investigation");
+  assert.strictEqual(ev.outcome, "neutral");
+  assert.doesNotMatch(JSON.stringify(ev), /sensitive claim body|private evidence/);
+});
+
+test("experience bridge: Native Store refuses records without native-core provenance", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, CustomEvent: CustomEventMock });
+  const result = bridge.handleNativeStoreRecord({ detail: {
+    recordId: "native-bad", source: "import", origin: "external", aiUsed: false
+  } });
+  assert.strictEqual(result.ok, false);
+  assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1"), null);
+});
+
+
+test("experience bridge: retrieval is persisted before a related operation", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, CustomEvent: CustomEventMock });
+  const result = bridge.beginOperation({
+    description: "Run hash manifest verification",
+    component: "release-integrity", tags: ["hash", "manifest"]
+  });
+  assert.strictEqual(result.ok, true);
+  assert.ok(result.operation.lessons.some(x =>
+    x.lesson && x.lesson.id === "lesson-stale-hash-2026-12-21"),
+    "matching historical prevention lesson is retrieved");
+  const state = readLedger(storage).exportState().state;
+  assert.ok(state.events.some(e =>
+    e.title === "Operation begun: Run hash manifest verification"));
+});
+
+
+test("experience bridge: Intelligence session initialization uses one recoverable writer", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, CustomEvent: CustomEventMock });
+  const first = bridge.initializeSession();
+  assert.strictEqual(first.ok, true);
+  const second = bridge.initializeSession();
+  assert.strictEqual(second.ok, true);
+  const events = readLedger(storage).exportState().state.events
+    .filter(e => e.title === "Intelligence page session");
+  assert.strictEqual(events.length, 1, "one session marker per UTC day");
+  assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1-pending"), null);
+});
+
+
+test("experience bridge: sanitized component failures are retained without raw errors", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, CustomEvent: CustomEventMock });
+  const failed = bridge.handleComponentFailure({ detail: {
+    component: "aci", phase: "investigation-capture",
+    failureClass: "module-exception",
+    error: "private claim text and stack trace"
+  } });
+  assert.strictEqual(failed.ok, true);
+  const neutral = bridge.handleComponentFailure({ detail: {
+    component: "oddity-scanner", phase: "execute-scan",
+    failureClass: "input-validation", mode: "claim_check"
+  } });
+  assert.strictEqual(neutral.ok, true);
+  const events = readLedger(storage).exportState().state.events;
+  const failure = events.find(e => e.component === "aci");
+  const validation = events.find(e => e.component === "oddity-scanner");
+  assert.strictEqual(failure.outcome, "failure");
+  assert.strictEqual(validation.outcome, "neutral");
+  assert.doesNotMatch(JSON.stringify(events), /private claim text|stack trace/);
+});
+
+test("experience bridge: component failure event rejects unknown components/classes", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, CustomEvent: CustomEventMock });
+  assert.strictEqual(bridge.handleComponentFailure({ detail: {
+    component: "unknown", phase: "test", failureClass: "module-exception"
+  } }).ok, false);
+  assert.strictEqual(bridge.handleComponentFailure({ detail: {
+    component: "aci", phase: "test", failureClass: "untrusted"
+  } }).ok, false);
+  assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1"), null);
+});
+
+
+test("experience bridge: bounded queue retains events while CLR is unavailable and drains later", () => {
+  const storage = memoryStorage();
+  const offline = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience: {}, CustomEvent: CustomEventMock });
+  const captured = offline.capture({
+    id: "offline-event-1", category: "development",
+    title: "Development operation recorded",
+    detail: "A bounded offline event waits for CLR.",
+    component: "development", tags: ["offline"], outcome: "neutral"
+  });
+  assert.strictEqual(captured.ok, true);
+  assert.strictEqual(captured.status, "queued");
+  assert.strictEqual(captured.drainOk, false);
+  assert.strictEqual(captured.remaining, 1);
+  assert.strictEqual(offline.status().pending, 1);
+
+  const online = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, CustomEvent: CustomEventMock });
+  const drained = online.drain();
+  assert.strictEqual(drained.ok, true);
+  assert.strictEqual(drained.status, "committed");
+  assert.strictEqual(drained.accepted, 1);
+  assert.strictEqual(drained.remaining, 0);
+  assert.strictEqual(online.status().pending, 0);
+  const state = readLedger(storage).exportState().state;
+  assert.ok(state.events.some(e => e.title === "Development operation recorded"));
+});
+
+test("experience bridge: queue retry deduplicates an event already committed to CLR", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, CustomEvent: CustomEventMock });
+  const event = { id: "stable-queue-id", category: "bug",
+    title: "Bounded bug observation", detail: "A test event.",
+    component: "test", tags: ["bug"], outcome: "neutral" };
+  assert.strictEqual(bridge.capture(event).ok, true);
+  assert.strictEqual(bridge.capture(event).ok, true);
+  const events = readLedger(storage).exportState().state.events
+    .filter(e => e.evidenceRef === "experience-bridge:stable-queue-id");
+  assert.strictEqual(events.length, 1);
+});
+
+test("experience bridge: prepareOperation retrieves CLR and ACI without mutating ACI", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, CustomEvent: CustomEventMock });
+  const calls = [];
+  const ledger = { beginOperation: input => {
+    calls.push(input);
+    return { ok: true, lessons: [{ lesson: { id: "clr-lesson-1", stage: "validated", title: "Verified lesson", prevention: "Check the evidence chain." }, score: 3 }], recognized: [] };
+  } };
+  const aciState = { quarantined: false, events: [], strategies: [] };
+  const before = JSON.stringify(aciState);
+  const aci = { plan: (context, state) => {
+    assert.strictEqual(state, aciState);
+    return { action: "verify-source-independence", baselineAction: "routine",
+      reason: "structural experience retrieved",
+      lessons: [{ id: "aci-lesson-1", action: "verify-source-independence", similarity: 0.75 }],
+      appliedStrategyIds: [] };
+  } };
+  const result = bridge.prepareOperation({ ledger, aci, aciState,
+    description: "Review evidence provenance", component: "evidence",
+    tags: ["provenance"], context: { evidenceStances: ["unknown"] } });
+  assert.strictEqual(result.ok, true);
+  assert.strictEqual(result.clr.ok, true);
+  assert.strictEqual(result.clr.lessons[0].lesson.id, "clr-lesson-1");
+  assert.strictEqual(result.aci.action, "verify-source-independence");
+  assert.strictEqual(result.aci.lessons[0].id, "aci-lesson-1");
+  assert.strictEqual(calls.length, 1);
+  assert.strictEqual(JSON.stringify(aciState), before);
+});
+
+
+test("experience bridge: unvalidated lessons are retained as candidates but never surfaced as guidance", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, CustomEvent: CustomEventMock });
+  const result = bridge.prepareOperation({
+    ledger: { beginOperation: () => ({
+      ok: true,
+      lessons: [
+        { lesson: { id: "lesson-validated", stage: "validated",
+          title: "Validated", prevention: "Use verified evidence." }, score: 4 },
+        { lesson: { id: "lesson-proposed", stage: "proposed",
+          title: "Proposal", prevention: "Unverified suggestion." }, score: 2 }
+      ],
+      recognized: [{ lessonId: "lesson-proposed", stage: "proposed",
+        prevention: "Unverified suggestion." }],
+      applyPrevention: true
+    }) }
+  });
+  assert.strictEqual(result.clr.ok, true);
+  assert.deepStrictEqual(result.clr.lessons.map(x => x.lesson.id),
+    ["lesson-validated"]);
+  assert.deepStrictEqual(result.clr.candidateLessons.map(x => x.id),
+    ["lesson-proposed"]);
+  assert.strictEqual(result.clr.recognized.length, 0);
+  assert.strictEqual(result.clr.preventionSuggested, false,
+    "candidate lessons cannot activate prevention guidance");
+});
+
+test("experience bridge: prepareOperation isolates CLR failure from ACI and refuses fabricated ACI output", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, CustomEvent: CustomEventMock });
+  const result = bridge.prepareOperation({
+    ledger: { beginOperation: () => { throw new Error("storage failure"); } },
+    aci: { plan: () => ({ action: "verify", baselineAction: "verify" }) },
+    aciState: {}, context: {}
+  });
+  assert.strictEqual(result.ok, true);
+  assert.strictEqual(result.clr.ok, false);
+  assert.strictEqual(result.aci.action, "verify");
+  const missing = bridge.prepareOperation({
+    clr: false, aci: { plan: () => { throw new Error("must not run"); } },
+    context: {}
+  });
+  assert.strictEqual(missing.aci, null,
+    "missing context must not fabricate an ACI plan");
+  assert.strictEqual(missing.clr, null);
+  assert.strictEqual(missing.kernel.ok, true,
+    "native kernel preflight may succeed without ACI or CLR");
+  assert.strictEqual(missing.ok, true);
+});
+
+
+test("experience bridge: integrated preflight records CLR retrieval and returns ACI plan together", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, CustomEvent: CustomEventMock });
+  const aciState = { quarantined: false, events: [], strategies: [] };
+  const result = bridge.prepareOperation({
+    description: "Assess scanner evidence and provenance",
+    component: "oddity-scanner", tags: ["scanner", "evidence", "provenance"],
+    aci: { plan: () => ({ action: "verify-source-independence",
+      baselineAction: "routine", reason: "structural experience retrieved",
+      lessons: [{ id: "aci-lesson-2", action: "verify-source-independence",
+        similarity: 0.82 }], appliedStrategyIds: [] }) },
+    aciState, context: { evidenceStances: ["unknown"] }
+  });
+  assert.strictEqual(result.ok, true);
+  assert.strictEqual(result.clr.ok, true);
+  assert.strictEqual(result.aci.action, "verify-source-independence");
+  assert.strictEqual(result.aci.lessons[0].id, "aci-lesson-2");
+  const state = readLedger(storage).exportState().state;
+  assert.ok(state.events.some(e =>
+    e.title === "Operation begun: Assess scanner evidence and provenance"));
+});
+
+
+test("experience bridge: development and bug-audit events are redacted and locally queued", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, CustomEvent: CustomEventMock });
+  const result = bridge.handleDevelopmentTask({ detail: {
+    taskId: "audit-2026-12-28-01", taskType: "bug-scan",
+    status: "failure", component: "integration-audit",
+    testsPassed: 12, testsFailed: 2, sourceRef: "commit:abc123",
+    sourceCode: "private source code", rawLog: "secret stack trace"
+  } });
+  assert.strictEqual(result.ok, true);
+  const state = readLedger(storage).exportState().state;
+  const event = state.events.find(e => e.evidenceRef ===
+    "experience-bridge:development-task:audit-2026-12-28-01|related-record:commit:abc123");
+  assert.ok(event);
+  assert.strictEqual(event.category, "bug");
+  assert.strictEqual(event.outcome, "failure");
+  assert.match(event.detail, /tests failed 2/);
+  assert.match(event.detail, /Owner-entered report/);
+  assert.ok(event.tags.includes("capture:owner-entered"));
+  assert.doesNotMatch(JSON.stringify(event), /private source code|secret stack trace/);
+});
+
+test("experience bridge: development event adapter rejects invalid test counts", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, CustomEvent: CustomEventMock });
+  const result = bridge.handleDevelopmentTask({ detail: {
+    taskId: "bad-count", taskType: "bug-scan", status: "success",
+    testsPassed: -1, testsFailed: 0
+  } });
+  assert.strictEqual(result.ok, false);
+  assert.strictEqual(storage.getItem("apexvoidx-learning-kernel-v1"), null);
+  assert.strictEqual(storage.getItem("apexvoidx-experience-bridge-v1"), null);
+});
+
+test("experience bridge: development event adapter rejects unknown task types", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, CustomEvent: CustomEventMock });
+  const result = bridge.handleDevelopmentTask({ detail: {
+    taskId: "bad-task", taskType: "unknown", status: "success"
+  } });
+  assert.strictEqual(result.ok, false);
+  assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1"), null);
+});
+
+
+test("experience bridge: full queue rejects new events visibly without overwriting pending work", () => {
+  const storage = memoryStorage();
+  const now = new Date().toISOString();
+  storage.setItem("apexvoidx-experience-bridge-v1", JSON.stringify({
+    version: "seb-v2",
+    events: Array.from({ length: 300 }, (_, i) => ({
+      id: "pending-" + i, category: "operation",
+      title: "Pending operation", detail: "Awaiting CLR.",
+      component: "test", tags: [], outcome: "neutral",
+      relatedId: null, at: now
+    }))
+  }));
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, CustomEvent: CustomEventMock });
+  const result = bridge.capture({ category: "operation",
+    title: "One more operation", detail: "Must not overwrite queue.",
+    component: "test" });
+  assert.strictEqual(result.ok, false);
+  assert.strictEqual(result.status, "rejected");
+  assert.strictEqual(bridge.status().full, true);
+  assert.strictEqual(JSON.parse(storage.getItem("apexvoidx-experience-bridge-v1")).events.length, 300);
+});
+
+test("experience bridge: malformed queue is quarantined and not silently reset", () => {
+  const storage = memoryStorage();
+  const damaged = JSON.stringify({ version: "unknown", events: [] });
+  storage.setItem("apexvoidx-experience-bridge-v1", damaged);
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, CustomEvent: CustomEventMock });
+  const result = bridge.capture({ category: "operation",
+    title: "Must wait", detail: "Queue is corrupt.",
+    component: "test" });
+  assert.strictEqual(result.ok, false);
+  assert.strictEqual(result.status, "quarantined");
+  assert.strictEqual(storage.getItem("apexvoidx-experience-bridge-v1"), damaged);
+  assert.strictEqual(storage.getItem("apexvoidx-experience-bridge-v1-quarantine"), damaged);
+  assert.strictEqual(bridge.status().queueValid, false);
+});

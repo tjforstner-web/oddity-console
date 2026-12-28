@@ -65,3 +65,13 @@ test("reduced motion stills orbs, DNA flow and depth float", () => {
     assert.ok(rm.includes(sel), sel + " must be stilled under reduced motion");
   assert.match(rm, /animation:none!important/);
 });
+
+test("navigation: menus support keyboard access and reduced-motion scrolling", () => {
+  assert.match(js, /prefers-reduced-motion: reduce/);
+  assert.match(js, /ArrowDown/);
+  assert.match(js, /ArrowUp/);
+  assert.match(js, /Home/);
+  assert.match(js, /End/);
+  assert.match(js, /Escape/);
+  assert.match(js, /hero-paused/);
+});

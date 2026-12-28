@@ -1,0 +1,128 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert");
+const fs = require("node:fs");
+const path = require("node:path");
+const root = path.join(__dirname, "..");
+
+function read(p) { return fs.readFileSync(path.join(root, p), "utf8"); }
+function scriptIndex(html, src) { return html.indexOf('src="' + src + '"'); }
+
+test("experience loop wiring: homepage loads resilience and bridge before Scanner", () => {
+  const html = read("site/index.html");
+  assert.ok(scriptIndex(html, "assets/resilience.js") >= 0);
+  assert.ok(scriptIndex(html, "assets/learning-kernel.js") >
+    scriptIndex(html, "assets/resilience.js"));
+  assert.ok(scriptIndex(html, "assets/experience-bridge.js") >
+    scriptIndex(html, "assets/learning-kernel.js"));
+  assert.ok(scriptIndex(html, "assets/console.js") >
+    scriptIndex(html, "assets/experience-bridge.js"));
+  const scanner = read("site/assets/console.js");
+  assert.match(scanner, /apexvoidx-scanner-operation-recorded/);
+  assert.match(scanner, /historySaved:\s*true/);
+  assert.match(scanner, /scannerExperienceBridge\.beginOperation/);
+  assert.match(scanner, /scannerExperienceBridge\.prepareOperation/);
+  assert.match(scanner, /aciRetrievedLessons/);
+  assert.match(scanner, /mode !== "claim_check"/);
+  assert.match(scanner, /APEXVOIDX native memory/);
+  assert.match(scanner, /Validated operational guidance/);
+  assert.match(scanner, /unvalidated operational lesson candidate/);
+  assert.match(scanner, /Operational memory unavailable/);
+  assert.match(scanner, /no CLR memory/);
+  assert.match(scanner, /recordComponentFailure\("aci"/);
+  assert.match(scanner, /recordComponentFailure\("hode"/);
+  assert.match(scanner, /recordComponentFailure\("oddity-vault"/);
+});
+
+test("experience loop wiring: Intelligence loads verifier before bridge consumers", () => {
+  const html = read("site/intelligence/index.html");
+  assert.ok(scriptIndex(html, "../assets/resilience.js") >= 0);
+  assert.ok(scriptIndex(html, "../assets/learning-kernel.js") >
+    scriptIndex(html, "../assets/resilience.js"));
+  assert.ok(scriptIndex(html, "../assets/experience-bridge.js") >
+    scriptIndex(html, "../assets/learning-kernel.js"));
+  assert.ok(scriptIndex(html, "../assets/native-browsing.js") >
+    scriptIndex(html, "../assets/experience-bridge.js"));
+  assert.ok(scriptIndex(html, "../assets/intelligence.js") >
+    scriptIndex(html, "../assets/native-browsing.js"));
+  assert.ok(scriptIndex(html, "../assets/native-store-ui.js") >
+    scriptIndex(html, "../assets/intelligence.js"));
+});
+
+test("experience loop wiring: Intelligence uses the shared CLR persistence owner", () => {
+  const intelligence = read("site/assets/intelligence.js");
+  const bridge = read("site/assets/experience-bridge.js");
+  assert.match(intelligence, /experienceBridge\.initializeSession\(\)/);
+  assert.doesNotMatch(intelligence, /localStorage\.setItem\(KEY, JSON\.stringify\(exported\)\)/);
+  assert.doesNotMatch(intelligence, /localStorage\.setItem\(PIN,/);
+  assert.match(bridge, /function initializeSession\(\)/);
+  assert.match(bridge, /function recoverPending\(\)/);
+  assert.match(bridge, /function prepareOperation\(input\)/);
+  assert.match(bridge, /function drainQueue\(notify\)/);
+  assert.match(bridge, /function handleDevelopmentTask\(event\)/);
+  assert.match(bridge, /apexvoidx-development-task-recorded/);
+  assert.match(intelligence, /experienceBridge\.status\(\)/);
+  assert.match(intelligence, /pending experience events/);
+});
+
+test("experience loop wiring: Scanner and Native Store event payloads omit claim bodies", () => {
+  const scanner = read("site/assets/console.js");
+  const scanEvent = scanner.slice(
+    scanner.indexOf('"apexvoidx-scanner-operation-recorded"'),
+    scanner.indexOf('"apexvoidx-scanner-operation-recorded"') + 400
+  );
+  assert.doesNotMatch(scanEvent, /query:|summary:|sourceUrl|claim:/);
+  const nativeStore = read("site/assets/native-store-ui.js");
+  const storeEvent = nativeStore.slice(
+    nativeStore.indexOf('"apexvoidx-native-store-recorded"'),
+    nativeStore.indexOf('"apexvoidx-native-store-recorded"') + 350
+  );
+  assert.doesNotMatch(storeEvent, /claim:|evidence:/);
+  assert.match(nativeStore, /apexvoidx-component-failure/);
+  assert.match(nativeStore, /failureClass/);
+});
+
+test("experience loop wiring: APEXVOIDX Learning Kernel owns first-party event indexing", () => {
+  const kernel = read("site/assets/learning-kernel.js");
+  const bridge = read("site/assets/experience-bridge.js");
+  const scanner = read("site/assets/console.js");
+  const intelligence = read("site/assets/intelligence.js");
+  assert.match(kernel, /owner: "APEXVOIDX"/);
+  assert.match(kernel, /providerIndependent: true/);
+  assert.match(kernel, /aiRequired: false/);
+  assert.match(bridge, /learningKernel\.capture\(event\)/);
+  assert.match(bridge, /learningKernel\.retrieve\(/);
+  assert.match(scanner, /requireKernel: true/);
+  assert.match(intelligence, /requireKernel: true/);
+  assert.match(intelligence, /APEXVOIDX Learning Kernel:/);
+});
+
+test("experience loop wiring: owner can export and restore the operational index separately", () => {
+  const html = read("site/intelligence/index.html");
+  const intelligence = read("site/assets/intelligence.js");
+  assert.match(html, /id="learning-kernel-export"/);
+  assert.match(html, /id="learning-kernel-import"/);
+  assert.match(html, /Specialist records and their evidence remain in their own stores/);
+  assert.match(intelligence, /function bindLearningKernelTransfer\(\)/);
+  assert.match(intelligence, /createKernel\(\)\.exportState\(\)/);
+  assert.match(intelligence, /createKernel\(\)\.importState\(payload\)/);
+  assert.match(intelligence, /Backup exceeds the 5 MB safety limit/);
+  assert.match(intelligence, /learning kernel transfer/);
+});
+
+test("experience loop wiring: manual development and audit capture uses sanitized local metadata", () => {
+  const html = read("site/intelligence/index.html");
+  const intelligence = read("site/assets/intelligence.js");
+  const bridge = read("site/assets/experience-bridge.js");
+  assert.match(html, /id="development-operation-form"/);
+  assert.match(html, /id="development-task-type"/);
+  assert.match(html, /id="development-task-status"/);
+  assert.match(html, /id="development-tests-passed"/);
+  assert.match(html, /id="development-tests-failed"/);
+  assert.match(html, /id="development-source-ref"/);
+  assert.match(html, /Do not enter source code, claim text, raw logs/);
+  assert.match(intelligence, /function bindDevelopmentTaskCapture\(\)/);
+  assert.match(intelligence, /experienceBridge\.handleDevelopmentTask/);
+  assert.match(intelligence, /local-task-/);
+  assert.match(bridge, /test counts must be whole numbers/);
+});

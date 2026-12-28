@@ -20,6 +20,15 @@
   var storageNote = document.getElementById("signal-storage-note");
   var form = document.getElementById("signal-form");
   var tabs = Array.from(document.querySelectorAll("[data-category]"));
+  /* Init isolation: panel/control failures are recorded and surfaced,
+     never fatal to signals load. Top-level element lookups above remain
+     unguarded (page structure itself); claim scoped accordingly. */
+  var initErrors = [];
+  function safeStep(name, fn) {
+    try { fn(); } catch (error) {
+      initErrors.push(name + ": " + String(error && error.message || error));
+    }
+  }
 
   function validScore(value, min, max) {
     return value === undefined || value === null ||
@@ -337,6 +346,39 @@
     storageNote.textContent = "Exported the current collection. Review it before replacing the published JSON file.";
   }
 
+  /* Pure import merge (AVX-M45 defect fix): intra-file duplicate ids
+     are rejected outright (never silent last-wins), trusted published
+     records are never copied into local storage (so a record later
+     removed from the published file cannot resurrect locally), and
+     imports colliding with a published id are skipped and counted. */
+  function mergeImportedSignals(local, published, rawImported) {
+    var seen = new Set();
+    rawImported.forEach(function (raw) {
+      if (seen.has(raw.id)) throw new Error("Import file contains duplicate signal id: " + raw.id);
+      seen.add(raw.id);
+    });
+    var publishedIds = new Set(published.map(function (s) { return s.id; }));
+    /* Purge pre-existing local copies/shadows of published ids (e.g.
+       created by the old import) so removal from the published file
+       cannot resurrect them locally. */
+    var purgedLocal = 0;
+    var byId = new Map();
+    local.forEach(function (s) {
+      if (publishedIds.has(s.id)) { purgedLocal += 1; return; }
+      byId.set(s.id, s);
+    });
+    var skippedPublished = 0, imported = 0, overwritten = 0;
+    rawImported.forEach(function (raw) {
+      if (publishedIds.has(raw.id)) { skippedPublished += 1; return; }
+      if (byId.has(raw.id)) overwritten += 1;
+      byId.set(raw.id, normalizeSignal(raw, true));
+      imported += 1;
+    });
+    return { local: Array.from(byId.values()), imported: imported,
+      skippedPublished: skippedPublished, purgedLocal: purgedLocal,
+      overwritten: overwritten };
+  }
+
   async function importSignals(file) {
     var payload;
     try {
@@ -355,18 +397,16 @@
         })) {
       throw new Error("Expected an Oddity Intelligence JSON file (schema v1 or v2) with at most 1000 valid, bounded signals.");
     }
-    var existing = new Map(allSignals().map(function (signal) { return [signal.id, signal]; }));
-    payload.signals.forEach(function (raw) {
-      var signal = normalizeSignal(raw, true);
-      var prior = existing.get(signal.id);
-      if (prior && prior.published) return; // DS-09: import never shadows/overwrites a published record
-      existing.set(signal.id, signal);
-    });
-    var merged = Array.from(existing.values());
-    if (new Set(merged.map(function (signal) { return signal.id; })).size !== merged.length) {
-      throw new Error("Signal IDs must be unique.");
+    var result = mergeImportedSignals(localSignals, publishedSignals, payload.signals);
+    if (persistLocal(result.local)) {
+      storageNote.textContent = "Imported " + result.imported + " draft signal(s) into this browser" +
+        (result.skippedPublished ? "; skipped " + result.skippedPublished +
+          " record(s) whose id matches a published signal (import never shadows published records)" : "") +
+        (result.purgedLocal ? "; removed " + result.purgedLocal +
+          " stale local copy/copies of published records" : "") +
+        (result.overwritten ? "; overwrote " + result.overwritten +
+          " existing local draft(s) with the same id" : "") + ".";
     }
-    if (persistLocal(merged)) storageNote.textContent = "Imported and merged " + payload.signals.length + " signal(s) into this browser.";
   }
 
   function bindFileControls() {
@@ -407,7 +447,10 @@
         if (stored) {
           var parsed = JSON.parse(stored);
           if (!Array.isArray(parsed) || !parsed.every(isValidSignal)) throw new Error("saved collection has an invalid shape");
-          localSignals = parsed.map(function (signal) { return normalizeSignal(signal); });
+          var publishedIds = new Set(publishedSignals.map(function (s) { return s.id; }));
+          localSignals = parsed
+            .filter(function (signal) { return !publishedIds.has(signal.id); })
+            .map(function (signal) { return normalizeSignal(signal); });
         }
       } catch (error) {
         storageNote.textContent = "Saved local signals could not be read: " + error.message;
@@ -641,31 +684,20 @@
         btn.className = "button button-secondary signal-promote";
         btn.textContent = pair[0];
         btn.addEventListener("click", function () {
-          window.OddityLearning.recordOutcome(entry.id, pair[1]);
-          /* ACI: capture the resolved outcome and run the compounding
-             cycle (weaknesses -> candidate strategies -> held-out
-             fixed/sham testing -> apply verified only -> revert
-             harmful). Advisory only; never publishes. */
+          var marked = window.OddityLearning.recordOutcome(entry.id, pair[1]);
+          /* Outcome synchronization is owned by OddityLearning so
+             every caller follows the same capture/retract contract.
+             The UI only starts the advisory ACI validation cycle after
+             a successfully saved, non-null owner outcome. */
           try {
-            if (window.ApexACI && pair[1] === null) {
-              var aciStoreR = window.ApexACI.createStore(localStorage); aciStoreR.load();
-              if (aciStoreR.retractOutcome) aciStoreR.retractOutcome(entry.id);
-            } else if (window.ApexACI && pair[1] !== null) {
+            if (marked && pair[1] !== null && window.ApexACI) {
               var aciStore = window.ApexACI.createStore(localStorage); aciStore.load();
-              /* neededAction derived inside captureOutcome from
-                 baseline/actionTaken (counterfactual outcome-derived
-                 proxy, disclosed in aci.js) so its source is honestly
-                 "outcome-derived", not "supplied": correct + escalated
-                 earns helpful credit, wrong is harmful only if a
-                 stronger action existed. */
-              aciStore.captureOutcome({ id: entry.id, outcome: pair[1],
-                score: entry.score,
-                baselineAction: entry.aciBaselineAction,
-                actionTaken: entry.aciAction,
-                appliedStrategyIds: entry.aciAppliedStrategyIds || [] });
               window.ApexACI.runCycle(aciStore);
             }
-          } catch (error) { /* learning failure never blocks the vault */ }
+          } catch (error) {
+            if (window.console && console.warn)
+              console.warn("ACI validation cycle failed; saved vault outcome remains available.", error);
+          }
           renderVault();
         });
         actions.appendChild(btn);
@@ -1262,12 +1294,14 @@
     });
   }
 
-  form.addEventListener("submit", saveDraft);
-  bindFileControls();
-  tabs.forEach(function (tab) {
-    tab.addEventListener("click", function () {
-      activeCategory = tab.dataset.category;
-      render();
+  safeStep("signal form", function () { form.addEventListener("submit", saveDraft); });
+  safeStep("file controls", bindFileControls);
+  safeStep("category tabs", function () {
+    tabs.forEach(function (tab) {
+      tab.addEventListener("click", function () {
+        activeCategory = tab.dataset.category;
+        render();
+      });
     });
   });
 
@@ -1286,76 +1320,36 @@
     }
     try {
       var clr = window.ApexResilience;
-      var ledger = clr.createLedger();
-      var KEY = "apexvoidx-clr-ledger-v1";
-      var PIN = "apexvoidx-clr-pin-v1";
-      var restored = false;
+      if (!experienceBridge ||
+          typeof experienceBridge.initializeSession !== "function") {
+        el.textContent = "Shared experience ledger unavailable — " +
+          "grading and Vault remain unaffected.";
+        return;
+      }
+      var opened = experienceBridge.initializeSession();
+      if (!opened || opened.ok !== true) {
+        el.textContent = "Shared experience ledger refused to load: " +
+          String(opened && opened.reason || "unknown persistence error") +
+          ". Original data is preserved; grading and Vault remain unaffected.";
+        return;
+      }
+      var ledger = opened.ledger;
+      var restored = opened.restored === true;
       var quarantined = false;
-      try {
-        var raw = localStorage.getItem(KEY);
-        if (raw) {
-          var parsed = JSON.parse(raw);
-          var pin = null;
-          try { pin = JSON.parse(localStorage.getItem(PIN)); }
-          catch (e) { pin = null; }
-          /* Cross-session anti-rollback: the separately pinned
-             head/length must not exceed or diverge from the
-             stored ledger. First-load trust is unverifiable
-             and is stated as such in the panel. */
-          if (pin && (!Number.isInteger(pin.length) ||
-              typeof pin.head !== "string" ||
-              typeof pin.lessonsDigest !== "string" ||
-              parsed.length < pin.length ||
-              (parsed.length === pin.length &&
-               parsed.head !== pin.head) ||
-              (pin.length > 0 && Array.isArray(parsed.events) &&
-               (!parsed.events[pin.length - 1] ||
-                parsed.events[pin.length - 1].hash !== pin.head)) ||
-              (pin.lessonsDigest &&
-               parsed.lessonsDigest !== pin.lessonsDigest))) {
-            quarantined = true;
-          } else {
-            restored = ledger.importState(parsed).ok;
-            if (!restored) quarantined = true;
-          }
-          if (quarantined) {
-            /* Preserve the failed record; never overwrite it. */
-            try {
-              localStorage.setItem(KEY + "-quarantine", raw);
-            } catch (e) { /* quarantine best-effort */ }
-          }
-        }
-      } catch (e) { restored = false; quarantined = true; }
-      ledger.seedHistorical();
-      /* Capture at most one session event per day so the
-         ledger does not grow unboundedly per page load. */
-      var today = new Date().toISOString().slice(0, 10);
-      var alreadyToday = ledger._events().some(function (e) {
-        return e.title === "Intelligence page session" &&
-          String(e.at).slice(0, 10) === today;
-      });
-      if (!alreadyToday)
-        ledger.capture({ category: "operation",
-          title: "Intelligence page session",
-          detail: "Session captured by the live learning ledger; " +
-            "historical lessons retrieved and chain verified.",
-          component: "intelligence-page", tags: ["session"],
-          outcome: "neutral" });
       var sup = clr.createSupervisor();
       sup.register("evidence-core", { critical: true });
       sup.register("learning-ledger", { critical: true });
       var demo = clr.acceptanceDemo();
       var backup = sup.verifiedBackup(ledger);
       var st = ledger.status();
-      if (!quarantined) {
-        try {
-          var exported = ledger.exportState().state;
-          localStorage.setItem(KEY, JSON.stringify(exported));
-          localStorage.setItem(PIN, JSON.stringify(
-            { length: exported.length, head: exported.head,
-              lessonsDigest: exported.lessonsDigest }));
-        } catch (e) { /* storage full/blocked: panel still renders */ }
-      }
+      var queueStatus = experienceBridge.status();
+      var queueText = !queueStatus.queueValid
+        ? "experience queue quarantined or unavailable"
+        : (queueStatus.full
+          ? "experience queue FULL (" + queueStatus.pending + "/" +
+            queueStatus.maxPending + "); new events may be rejected"
+          : queueStatus.pending + "/" + queueStatus.maxPending +
+            " pending experience events");
       el.textContent = "";
       el.appendChild(textElement("p", "signal-observation",
         "Learning ledger " + (restored ? "restored" : "started") +
@@ -1363,7 +1357,16 @@
         " lessons (" + st.byStage.validated + " validated, " +
         st.byStage.approved + " approved), chain " +
         (st.chainValid ? "valid" : "INVALID") + ", head " +
-        st.head + "."));
+        st.head + "; " + queueText + "."));
+      var kernelStatus = queueStatus.learningKernel || { available: false };
+      el.appendChild(textElement("p", "signal-observation",
+        "APEXVOIDX Learning Kernel: " +
+        (kernelStatus.available
+          ? kernelStatus.events + " canonical experience records, chain " +
+            (kernelStatus.chainValid ? "valid" : "INVALID") +
+            "; provider-independent, AI not required"
+          : "unavailable — " + (kernelStatus.error || "not initialized")) +
+        ". Specialist ledgers remain authoritative for their own learning."));
       el.appendChild(textElement("p", "signal-observation",
         "Acceptance recomputed live: remembered " +
         demo.rememberedDefects + " historical defects, weakness " +
@@ -1386,12 +1389,164 @@
         " (grading and vault unaffected).";
     }
   }
-  bindVaultControls();
-  bindRuntimeControls();
-  renderResilience();
-  renderVault();
+  /* Manual local emitter for sanitized development/audit metadata.
+     There is intentionally no GitHub token, network call or raw-log field. */
+  function bindDevelopmentTaskCapture() {
+    var form = document.getElementById("development-operation-form");
+    var note = document.getElementById("development-operation-status");
+    if (!form || !note) return;
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      if (!experienceBridge ||
+          typeof experienceBridge.handleDevelopmentTask !== "function") {
+        note.textContent = "Development operation not recorded: local experience bridge unavailable.";
+        return;
+      }
+      function count(id) {
+        var input = document.getElementById(id);
+        var value = input ? Number(input.value) : 0;
+        if (!Number.isSafeInteger(value) || value < 0 || value > 10000)
+          throw new Error("Test counts must be whole numbers from 0 to 10,000.");
+        return value;
+      }
+      var taskIdInput = document.getElementById("development-task-id");
+      var taskId = taskIdInput ? taskIdInput.value.trim() : "";
+      if (!taskId) taskId = "local-task-" + Date.now().toString(36) +
+        "-" + Math.random().toString(36).slice(2, 8);
+      var componentInput = document.getElementById("development-component");
+      var sourceInput = document.getElementById("development-source-ref");
+      var detail = {
+        taskId: taskId,
+        taskType: document.getElementById("development-task-type").value,
+        status: document.getElementById("development-task-status").value,
+        component: componentInput ? componentInput.value.trim() : "",
+        testsPassed: count("development-tests-passed"),
+        testsFailed: count("development-tests-failed"),
+        sourceRef: sourceInput ? sourceInput.value.trim() : ""
+      };
+      try {
+        var result = experienceBridge.handleDevelopmentTask({ detail: detail });
+        if (!result || result.ok !== true)
+          throw new Error(result && result.reason || "event rejected");
+        var kernel = result.learningKernel || {};
+        note.textContent = result.status === "committed"
+          ? "Operation " + taskId + " committed to the local APEXVOIDX experience index and CLR projection."
+          : "Operation " + taskId + " retained locally; CLR projection is queued for retry. " +
+            (kernel.available
+              ? "Learning Kernel currently holds " + kernel.events + " event(s)."
+              : "Kernel health is unavailable; review storage status.");
+        form.reset();
+      } catch (error) {
+        note.textContent = "Development operation not recorded: " +
+          String(error && error.message || error).slice(0, 180);
+      }
+    });
+  }
+
+  /* APEXVOIDX-owned operational index backup. This is intentionally
+     separate from Vault, ACI, Native Browsing and specialist evidence
+     exports; it does not pretend to back up their source records. */
+  function bindLearningKernelTransfer() {
+    var exportButton = document.getElementById("learning-kernel-export");
+    var importInput = document.getElementById("learning-kernel-import");
+    var note = document.getElementById("learning-kernel-transfer-note");
+    if (!exportButton || !importInput || !note ||
+        !window.ApexLearningKernel) {
+      if (note) note.textContent = "APEXVOIDX experience index transfer unavailable.";
+      return;
+    }
+    function createKernel() {
+      return window.ApexLearningKernel.createKernel({
+        storage: localStorage, resilience: window.ApexResilience
+      });
+    }
+    function downloadJson(filename, value) {
+      var blob = new Blob([JSON.stringify(value, null, 2)],
+        { type: "application/json" });
+      var url = URL.createObjectURL(blob);
+      var anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    }
+    exportButton.addEventListener("click", function () {
+      try {
+        var result = createKernel().exportState();
+        if (!result || result.ok !== true || !result.export)
+          throw new Error(result && result.reason || "verification failed");
+        downloadJson("apexvoidx-experience-index-backup.json", result.export);
+        note.textContent = "Verified operational experience index exported (" +
+          result.export.length + " events). Specialist evidence stores are separate.";
+      } catch (error) {
+        note.textContent = "Experience index export refused: " +
+          String(error && error.message || error).slice(0, 180);
+      }
+    });
+    importInput.addEventListener("change", async function () {
+      var file = importInput.files && importInput.files[0];
+      if (!file) return;
+      try {
+        if (file.size > 5242880)
+          throw new Error("Backup exceeds the 5 MB safety limit.");
+        var payload = JSON.parse(await file.text());
+        var result = createKernel().importState(payload);
+        if (!result || result.ok !== true)
+          throw new Error(result && result.reason || "import refused");
+        note.textContent = "Imported " + result.imported +
+          " chain-checked operational observation(s). They remain observations, not verified facts; existing history was preserved.";
+        if (window.dispatchEvent && window.CustomEvent)
+          window.dispatchEvent(new window.CustomEvent("apexvoidx-clr-updated"));
+      } catch (error) {
+        note.textContent = "Experience index import refused: " +
+          String(error && error.message || error).slice(0, 180) +
+          ". Existing records were not replaced.";
+      } finally {
+        importInput.value = "";
+      }
+    });
+  }
+
+  /* One local operational bridge projects redacted Vault outcomes and
+     Native Browsing task summaries into the existing CLR ledger. ACI
+     retains claim-learning ownership; Native Browsing retains evidence
+     and task metrics. */
+  var experienceBridge = null;
+  try {
+    if (window.ApexExperienceBridge) {
+      experienceBridge = window.ApexExperienceBridge.createBridge({
+        storage: localStorage, eventTarget: window,
+        resilience: window.ApexResilience,
+        requireKernel: true
+      });
+      experienceBridge.attach();
+    }
+  } catch (bridgeError) {
+    initErrors.push("experience bridge: " +
+      String(bridgeError && bridgeError.message || bridgeError));
+  }
+  if (window.addEventListener)
+    window.addEventListener("apexvoidx-clr-updated", function () {
+      safeStep("resilience refresh", renderResilience);
+    });
+  [["vault controls", bindVaultControls],
+   ["runtime controls", bindRuntimeControls],
+   ["learning kernel transfer", bindLearningKernelTransfer],
+   ["development event capture", bindDevelopmentTaskCapture],
+   ["resilience panel", renderResilience],
+   ["vault render", renderVault]].forEach(function (step) {
+    safeStep(step[0], step[1]);
+  });
+  if (initErrors.length && storageNote) {
+    storageNote.textContent = "Some panels failed to start (" +
+      initErrors.join("; ") + "). Signals still load; grading unaffected.";
+  }
   loadSignals();
   /* Pure publication-gate functions, exposed for regression tests. */
   window.OdditySignalsGate = { normalizeSignal: normalizeSignal,
-    validApproval: validApproval, isValidSignal: isValidSignal };
+    validApproval: validApproval, isValidSignal: isValidSignal,
+    mergeImportedSignals: mergeImportedSignals,
+    initErrors: initErrors.slice() };
 })();
