@@ -153,7 +153,9 @@ test("experience bridge: interrupted two-key write recovers without losing prior
   const first = bridge.handleVaultOutcome({ detail: {
     recordId: "recover-1", outcome: "held", score: 61, aciSync: "synced"
   } });
-  assert.strictEqual(first.ok, false, "first write reports interruption honestly");
+  assert.strictEqual(first.ok, true, "event is safely queued despite interrupted CLR commit");
+  assert.strictEqual(first.drainOk, false);
+  assert.strictEqual(first.remaining, 1);
   assert.ok(storage.getItem("apexvoidx-clr-ledger-v1-pending"),
     "verified pending transaction remains available for recovery");
   const second = bridge.handleVaultOutcome({ detail: {
@@ -336,7 +338,7 @@ test("experience bridge: component failure event rejects unknown components/clas
 test("experience bridge: bounded queue retains events while CLR is unavailable and drains later", () => {
   const storage = memoryStorage();
   const offline = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
-    resilience: null, CustomEvent: CustomEventMock });
+    resilience: {}, CustomEvent: CustomEventMock });
   const captured = offline.capture({
     id: "offline-event-1", category: "development",
     title: "Development operation recorded",
