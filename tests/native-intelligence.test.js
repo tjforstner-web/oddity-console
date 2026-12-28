@@ -15,9 +15,17 @@ function completeInput() {
       benchmark: { id: "bench-1", hash: HASH, frozen: true, preregistered: true,
         heldOut: true, n: 40, fixed: 20, sham: 18, candidate: 27, requiredMargin: 2 } } };
 }
-test("Pillar F complete only when every mandatory criterion passes", () => {
+test("caller-asserted complete input cannot complete Pillar F", () => {
   const a = ni.assess(completeInput());
-  assert.strictEqual(a.pillarComplete, true);
+  // Every input is a caller-asserted boolean/score/ref string with no
+  // independently checkable provenance: capped unverified (C path 3).
+  assert.strictEqual(a.pillarComplete, false);
+  assert.strictEqual(a.selfImprovement.verifiedImprovement, false);
+  assert.strictEqual(a.selfImprovement.verdict,
+    "caller-asserted-improvement-unverified");
+  assert.strictEqual(a.selfImprovement.suppliedScoresBeatComparators, true);
+  assert.strictEqual(a.capabilities.learning.demonstrated, false);
+  assert.strictEqual(a.capabilities.learning.callerAssertedDemonstrated, true);
   assert.strictEqual(a.ratingAwarded, null);
   const weak = completeInput();
   weak.capabilities.learning = { evidenceClass: "documented", evidenceRefs: ["doc"], demonstrated: false };

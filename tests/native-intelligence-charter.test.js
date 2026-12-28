@@ -30,7 +30,12 @@ test("AVX-NIC-01 A-L actual functionality", () => {
   const learn = ni.assessSelfImprovement({ stages: ni.LOOP_STAGES,
     benchmark: { id: "b", hash: HASH, frozen: true, preregistered: true, heldOut: true,
       n: 30, fixed: 15, sham: 14, candidate: 20, requiredMargin: 2 } });
-  assert.strictEqual(learn.verifiedImprovement, true);
+  // Caller-asserted booleans/scores cannot verify improvement (C path 3);
+  // arithmetic is preserved under honest supplied-* fields.
+  assert.strictEqual(learn.verifiedImprovement, false);
+  assert.strictEqual(learn.verdict, "caller-asserted-improvement-unverified");
+  assert.strictEqual(learn.suppliedScoresBeatComparators, true);
+  assert.strictEqual(learn.benchmarkValid, false);
   assert.strictEqual(ni.assessSelfImprovement({ stages: ["experience"] }).loopComplete, false);
   // E autonomy requires grant; native denies AI
   const p = rt.defaultPermissions();
