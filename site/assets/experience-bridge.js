@@ -258,16 +258,19 @@
       var queue = readQueue();
       if (!queue.ok) return { ok: false, accepted: 0, remaining: 0, reason: queue.reason };
       if (!queue.events.length)
-        return { ok: true, accepted: 0, remaining: 0 };
+        return { ok: true, status: "empty", accepted: 0, remaining: 0 };
       var opened = openLedger();
       if (!opened.ok)
-        return { ok: false, accepted: 0, remaining: queue.events.length,
+        return { ok: false, status: "queued", accepted: 0,
+          remaining: queue.events.length,
           reason: opened.reason || "CLR unavailable" };
       var keep = [], accepted = 0, added = 0;
       queue.events.forEach(function (event) {
         var marker = "experience-bridge:" + event.id;
+        var evidenceRef = marker + (event.relatedId
+          ? "|related-record:" + event.relatedId : "");
         var already = opened.ledger._events().some(function (stored) {
-          return stored.evidenceRef === marker;
+          return stored.evidenceRef === evidenceRef;
         });
         if (already) { accepted++; return; }
         var result;
@@ -276,7 +279,7 @@
             category: event.category, title: event.title,
             detail: event.detail, component: event.component,
             tags: event.tags, outcome: event.outcome,
-            evidenceRef: marker
+            evidenceRef: evidenceRef
           });
         } catch (e) { result = { ok: false }; }
         if (result && result.ok === true) {
@@ -286,14 +289,17 @@
       if (added) {
         var saved = persist(opened.ledger);
         if (!saved.ok)
-          return { ok: false, accepted: 0, remaining: queue.events.length,
+          return { ok: false, status: "queued", accepted: 0,
+            remaining: queue.events.length,
             reason: saved.reason || "CLR commit failed" };
       }
       if (!writeQueue(keep))
-        return { ok: false, accepted: 0, remaining: queue.events.length,
+        return { ok: false, status: "queued", accepted: 0,
+          remaining: queue.events.length,
           reason: "experience queue acknowledgement failed" };
       if (accepted && notify !== false) dispatchLedgerUpdated();
-      return { ok: true, accepted: accepted, remaining: keep.length };
+      return { ok: true, status: keep.length ? "queued" : "committed",
+        accepted: accepted, remaining: keep.length };
     }
 
     /* Read-only cross-system preflight. CLR and ACI remain the
@@ -420,14 +426,24 @@
 
     function capture(event) {
       var queued = enqueue(event);
-      if (!queued.ok) return queued;
+      if (!queued.ok) return {
+        ok: false,
+        status: /quarantine/i.test(queued.reason || "") ? "quarantined" : "rejected",
+        reason: queued.reason || "experience event rejected"
+      };
       var drained = drainQueue(true);
-      return { ok: true, queued: queued.queued === true,
+      var committed = drained.ok === true && drained.remaining === 0;
+      return {
+        ok: true,
+        status: committed ? "committed" : "queued",
+        queued: !committed,
+        committed: committed,
         duplicate: queued.duplicate === true,
         accepted: drained.accepted || 0,
         remaining: drained.remaining === undefined ? 1 : drained.remaining,
         drainOk: drained.ok === true,
-        reason: drained.ok ? null : (drained.reason || "event retained in local queue") };
+        reason: drained.ok ? null : (drained.reason || "event retained in local queue")
+      };
     }
 
     function handleDevelopmentTask(event) {
@@ -628,6 +644,7 @@
       return { version: QUEUE_VERSION,
         pending: queue.ok ? queue.events.length : null,
         maxPending: MAX_QUEUE_EVENTS,
+        full: queue.ok && queue.events.length >= MAX_QUEUE_EVENTS,
         storage: storage ? "browser-local" : "unavailable",
         queueValid: queue.ok,
         error: queue.ok ? null : queue.reason };
