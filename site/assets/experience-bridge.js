@@ -632,6 +632,7 @@
       if (nativeLesson && nativeLesson.ok === true) {
         var nativeApplication = learningGovernance.recordApplication({
           lessonId: lessonId, taskId: taskId, outcome: outcome,
+          component: boundedText(raw.component, 120),
           ownerConfirmed: raw.ownerConfirmed === true
         });
         if (!nativeApplication || nativeApplication.ok !== true)
@@ -891,7 +892,7 @@
         return recorded;
       var application = recordValidatedLessonApplication({
         lessonId: lessonId, taskId: taskId, outcome: status,
-        ownerConfirmed: wantsApplication
+        component: component, ownerConfirmed: wantsApplication
       });
       return Object.assign({}, recorded, {
         lessonApplication: application
