@@ -655,6 +655,58 @@
  *                  children on each of eight
  *                  hand-written pages; no other aria
  *                  defect exists in the tree.
+ *   table-semantics
+ *                  A128: table semantics audit over
+ *                  every site HTML page, rules in
+ *                  tools/table-semantics-audit.js
+ *                  (data tables named by caption or
+ *                  aria name; caption placement and
+ *                  count; cell/row/section parents
+ *                  and table content models; section
+ *                  order, count, and emptiness;
+ *                  colgroup shape; tables with no
+ *                  rows, rows with no cells, data
+ *                  tables with no header cells;
+ *                  explicit th scope with valid
+ *                  values, non-empty header cells
+ *                  and abbr; positive-integer
+ *                  colspan/rowspan/span within the
+ *                  HTML clamping limits; headers
+ *                  references resolving to a th in
+ *                  the same table; duplicate ids
+ *                  within one table scope; layout-
+ *                  table role coherence; ragged row
+ *                  widths and data cells no header
+ *                  covers under the placed grid;
+ *                  aria row/column counts, indexes,
+ *                  and spans agreeing with the
+ *                  native grid; one sorted column
+ *                  per table). A87 owns control
+ *                  naming and page-wide duplicate
+ *                  ids, A100 tag balance, A124
+ *                  whether table attributes apply,
+ *                  A126 aria grammars and explicit
+ *                  role=table/grid children; A128
+ *                  owns the native table content
+ *                  model and header association.
+ *                  Custom-element attributes and
+ *                  SVG/MathML foreign content are
+ *                  counted, not judged. Findings
+ *                  carry page + rule + counts only;
+ *                  values, ids, and cell content
+ *                  are never echoed. Measured
+ *                  206f766 tree: 21 pages, 2 tables
+ *                  (both data), 1 caption, 13 rows,
+ *                  55 cells (18 header), 11 scope
+ *                  attributes; pinned exactly as
+ *                  known-legacy (marker-scoped):
+ *                  the disclosure transaction table
+ *                  is unnamed with seven unscoped
+ *                  header cells (owner cleanup, no
+ *                  site/ bytes changed); the
+ *                  domains table is clean and no
+ *                  other table defect exists in
+ *                  the tree.
  *   asset-weight   A92: shipped-asset weight + orphan audit.
  *                  Every file under site/ is inventoried (bytes,
  *                  referenced vs unreferenced, precached vs not;
@@ -813,6 +865,14 @@
  * DOM, custom-element internals, keyboard/focus and
  * screen-reader behaviour, and physical-device
  * behaviour (owner item A8) are unproven.
+ * A128 table-semantics is static markup only: no DOM
+ * is built, so JS-created or JS-repaired tables,
+ * shadow DOM, custom-element internals, screen-reader
+ * announcement, and physical-device behaviour (owner
+ * item A8) are unproven; stray table content is
+ * judged where written, not where browser foster
+ * parenting would move it, and header association is
+ * the scope/headers model only, not header meaning.
  * A104 json-data checks shape, not truth: text content, link
  * liveness (never fetched), claim accuracy, and the seed's
  * deep nested payload below container types are unverified;
@@ -855,6 +915,8 @@ const attributeApplicabilityAudit =
   require("./attribute-applicability-audit.js");
 const ariaSemanticsAudit =
   require("./aria-semantics-audit.js");
+const tableSemanticsAudit =
+  require("./table-semantics-audit.js");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -2725,6 +2787,22 @@ function audit(rootDir) {
   for (const finding of ariaSemantics.findings)
     add("aria-semantics", finding.path, finding.detail);
 
+  /* ---- table-semantics (A128) ----
+   * Native table content model and header association
+   * over shipped HTML; unnamed data tables, misplaced
+   * captions/sections/cells, unscoped or empty header
+   * cells, invalid spans, dangling headers references,
+   * layout-role incoherence, ragged rows, unassociated
+   * data cells, and aria grid values disagreeing with
+   * the native grid fail closed. The eight pinned
+   * disclosure cases live in the audit tool. */
+  const tableSemantics =
+    tableSemanticsAudit.auditTree(root);
+  for (const key of Object.keys(tableSemantics.summary))
+    summary[key] = tableSemantics.summary[key];
+  for (const finding of tableSemantics.findings)
+    add("table-semantics", finding.path, finding.detail);
+
   findings.sort((a, b) =>
     a.check < b.check ? -1 : a.check > b.check ? 1
     : a.path < b.path ? -1 : a.path > b.path ? 1
@@ -3067,6 +3145,26 @@ function main(argv) {
       "; custom elements " + s.arCustomElements +
       "; known-legacy pinned occurrences: " +
       s.arKnownLegacy);
+    console.log("  table-semantics: " +
+      s.tbPages + " pages; elements " + s.tbElements +
+      "; tables " + s.tbTables +
+      " (" + s.tbDataTables + " data, " +
+      s.tbLayoutTables + " layout)" +
+      "; captions " + s.tbCaptions +
+      "; sections " + s.tbSections +
+      "; rows " + s.tbRows +
+      "; cells " + s.tbCells +
+      " (" + s.tbHeaderCells + " header)" +
+      "; colgroups " + s.tbColgroups +
+      "; cols " + s.tbCols +
+      "; headers references " + s.tbHeadersReferences +
+      "; scope attributes " + s.tbScopeAttributes +
+      "; span attributes " + s.tbSpanAttributes +
+      "; foreign elements skipped " +
+      s.tbForeignElements +
+      "; custom elements " + s.tbCustomElements +
+      "; known-legacy pinned occurrences: " +
+      s.tbKnownLegacy);
     console.log("  assets: " + s.assetFiles + " files, " +
       s.assetTotalBytes + " bytes total (budget " +
       ASSET_TOTAL_BUDGET_BYTES + "); largest " +
