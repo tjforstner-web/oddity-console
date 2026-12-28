@@ -261,6 +261,27 @@ async function main() {
       record.lessonId === "browser-native-persistence-lesson"),
       "native lesson application survives browser reload");
 
+    // Exercise the owner-visible verified backup/export and prefix-safe import.
+    const nativeBackupDownload = page.waitForEvent("download");
+    await page.locator("#native-lesson-export").click();
+    const nativeBackup = await nativeBackupDownload;
+    const backupPath = await nativeBackup.path();
+    assert.ok(backupPath, "native governance export produced a local JSON file");
+    const exportedGovernance = JSON.parse(fs.readFileSync(backupPath, "utf8"));
+    assert.ok(Array.isArray(exportedGovernance.records) &&
+      exportedGovernance.records.some(record =>
+        record.action === "owner-approved" &&
+        record.lessonId === nativeLessonId),
+      "exported native lesson backup contains the owner-approved lesson");
+    await page.locator("#native-lesson-import").setInputFiles({
+      name: "apexvoidx-native-learning-governance-backup.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(exportedGovernance))
+    });
+    await page.waitForFunction(() =>
+      document.querySelector("#native-lesson-transfer-note").textContent
+        .includes("chain-verified native lesson lifecycle record"));
+
     const lessonId = "lesson-stale-hash-2026-12-21";
     await page.waitForFunction(id =>
       !!document.querySelector('#development-validated-lesson-list option[value="' + id + '"]'),
