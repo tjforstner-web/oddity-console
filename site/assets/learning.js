@@ -9,6 +9,16 @@
   "use strict";
   var VAULT_KEY = "oddity-intelligence-vault-v1";
   var LEARN_KEY = "oddity-learning-v1";
+  var leaseApi = typeof window !== "undefined" ? window.ApexStorageLease
+    : (typeof globalThis !== "undefined" ? globalThis.ApexStorageLease : null);
+  if (!leaseApi && typeof require === "function") {
+    try { leaseApi = require("./storage-lease.js"); } catch (ignore) {}
+  }
+  var writerLease = leaseApi && typeof leaseApi.createLease === "function" &&
+    typeof localStorage !== "undefined"
+      ? leaseApi.createLease(localStorage, "apexvoidx-learning.vault-learn.write-lease.v1")
+      : null;
+  var lastPersistenceFailure = null;
   var LR = 4;          /* learning rate, points per unit error */
   var CAP = 12;        /* max adjustment per check key */
   var TOTAL_CAP = 15;  /* max total learned adjustment per verdict */
@@ -28,25 +38,70 @@
     catch (error) { preserveCorrupt(key, String(raw), "unreadable JSON"); }
   }
   function write(key, value) {
-    try {
-      var serialized = JSON.stringify(value);
+    if (!writerLease) {
+      lastPersistenceFailure = "learning writer lease unavailable; write refused";
+      return false;
+    }
+    var snapshot = snapshotKeys([key])[0];
+    var serialized;
+    try { serialized = JSON.stringify(value); }
+    catch (error) {
+      lastPersistenceFailure = "learning state serialization failed";
+      return false;
+    }
+    var committed = writerLease.withLease(function () {
+      if (localStorage.getItem(key) !== snapshot.raw)
+        throw new Error("learning state changed since read; concurrent write conflict");
       localStorage.setItem(key, serialized);
-      return localStorage.getItem(key) === serialized;
-    } catch (error) { return false; }
+      if (localStorage.getItem(key) !== serialized)
+        throw new Error("learning write read-back mismatch; persistence not confirmed");
+      return true;
+    });
+    if (!committed || committed.ok !== true || committed.value !== true) {
+      lastPersistenceFailure = committed && committed.reason ||
+        "learning writer lease could not be acquired";
+      return false;
+    }
+    lastPersistenceFailure = null;
+    return true;
   }
   function writePairVerified(first, second) {
+    if (!writerLease) {
+      lastPersistenceFailure = "learning writer lease unavailable; paired write refused";
+      return false;
+    }
     var keys = [VAULT_KEY, LEARN_KEY];
     var snapshot = snapshotKeys(keys);
     var firstRaw, secondRaw;
     try {
       firstRaw = JSON.stringify(first);
       secondRaw = JSON.stringify(second);
-    } catch (error) { return false; }
-    if (!writeRawVerified(VAULT_KEY, firstRaw) ||
-        !writeRawVerified(LEARN_KEY, secondRaw)) {
-      restoreSnapshot(snapshot);
+    } catch (error) {
+      lastPersistenceFailure = "learning state serialization failed";
       return false;
     }
+    var committed = writerLease.withLease(function () {
+      for (var i = 0; i < snapshot.length; i++) {
+        var current = localStorage.getItem(snapshot[i].key);
+        if (current !== snapshot[i].raw)
+          throw new Error("learning state changed since read; concurrent write conflict");
+      }
+      if (!writeRawVerified(VAULT_KEY, firstRaw) ||
+          !writeRawVerified(LEARN_KEY, secondRaw)) {
+        var rollbackFailed = restoreSnapshot(snapshot);
+        if (rollbackFailed.length)
+          throw new Error("paired write failed and rollback could not restore: " +
+            rollbackFailed.join(", "));
+        throw new Error("paired write failed; previous state restored");
+      }
+      return true;
+    });
+    if (!committed || committed.ok !== true || committed.value !== true) {
+      lastPersistenceFailure = committed && committed.reason ||
+        "learning writer lease could not be acquired";
+      return false;
+    }
+    lastPersistenceFailure = null;
     return true;
   }
   function vault() {
