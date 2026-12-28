@@ -1,13 +1,10 @@
-/* Oddity Learning Engine — the part that gets smarter with use.
-   Every graded claim is filed to the local vault. When an outcome is
-   marked, each cited check earns a small weight adjustment toward
-   reality (online learning, shared credit, capped). Future verdicts
-   include a "Learned adjustment" check citing what the record taught.
-   Vault click-outcome calibration is tracked so local marking is
-   visible, never asserted as governed claim Brier: governed claim
-   Brier (locked test/due/eligibility) is a separate retrospective
-   system, and native-browsing task Brier is operational only.
-   The three must never be mixed. All data stays in this browser. */
+/* Legacy local calibration module.
+   Outcome marks and weight adjustments are caller-supplied local feedback,
+   not independently verified learning. The frozen grading path currently
+   calls the grader with no learned adjustment; do not describe this module
+   as active grading improvement or evidence of real-world learning.
+   Governed claim Brier and native-browsing task Brier remain separate.
+   All data stays in this browser. */
 (function () {
   "use strict";
   var VAULT_KEY = "oddity-intelligence-vault-v1";
