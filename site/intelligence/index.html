@@ -274,6 +274,46 @@
       </div>
       <p class="field-help">Continuous Learning &amp; Self-Preservation (clr-v1): every scan, investigation, development task, bug, failure, correction, audit, audio and offline operation can be captured as a persistent hash-chained learning event; lessons move recorded → proposed → validated (recomputed against a control, never asserted) → approved (owner only). Historical defects — signal demotion, asserted-field promotion bypasses, stale deliverable hashes, memory rollback — are seeded with root cause, correction and prevention, retrieved before related operations, and recognized when the same weakness class reappears. The Resilience Engine isolates module failures so the core continues, monitors near-failure trends, checkpoints state, detects corruption and regressions, and verifies backup restore before trusting it. No automatic promotion, publication or production self-modification; advisory only, never a score or confidence change, and not AGI/ASI.</p>
       <div id="clr-panel"><p class="field-help">Loading learning ledger…</p></div>
+      <form id="development-operation-form" class="signal-form">
+        <h4>Record a development or audit operation</h4>
+        <p class="field-help">Manual, browser-local capture of task metadata. Do not enter source code, claim text, raw logs, URLs, credentials, or personal information.</p>
+        <label for="development-task-type">Operation type</label>
+        <select id="development-task-type" name="taskType">
+          <option value="development">Development task</option>
+          <option value="bug-scan">Bug scan</option>
+          <option value="bug-fix">Bug fix</option>
+          <option value="security-audit">Security audit</option>
+          <option value="performance">Performance review</option>
+        </select>
+        <label for="development-task-status">Observed task outcome</label>
+        <select id="development-task-status" name="status">
+          <option value="neutral" selected>Neutral / unresolved</option>
+          <option value="success">Completed successfully</option>
+          <option value="failure">Failed</option>
+          <option value="near-failure">Near-failure / recovered</option>
+        </select>
+        <label for="development-task-id">Task reference <span class="signal-label-note">(optional; generated locally when blank)</span></label>
+        <input id="development-task-id" name="taskId" type="text" maxlength="120" placeholder="e.g. audit-2026-12-28-01">
+        <div class="signal-form-row">
+          <div>
+            <label for="development-tests-passed">Tests passed</label>
+            <input id="development-tests-passed" name="testsPassed" type="number" min="0" max="10000" step="1" value="0">
+          </div>
+          <div>
+            <label for="development-tests-failed">Tests failed</label>
+            <input id="development-tests-failed" name="testsFailed" type="number" min="0" max="10000" step="1" value="0">
+          </div>
+        </div>
+        <label for="development-component">Component <span class="signal-label-note">(short label)</span></label>
+        <input id="development-component" name="component" type="text" maxlength="80" placeholder="e.g. learning-kernel">
+        <label for="development-source-ref">Source reference <span class="signal-label-note">(optional commit, PR or issue ID; no URL)</span></label>
+        <input id="development-source-ref" name="sourceRef" type="text" maxlength="80">
+        <div class="signal-submit-row">
+          <p>Only bounded metadata is added to APEXVOIDX's local experience index.</p>
+          <button class="button button-primary" type="submit">Record local operation</button>
+        </div>
+      </form>
+      <p id="development-operation-status" class="signal-storage-note" role="status" aria-live="polite">No development operation recorded from this form yet.</p>
       <div class="ce-actions" aria-label="APEXVOIDX experience index backup">
         <button type="button" class="button button-secondary" id="learning-kernel-export">Export experience index</button>
         <label class="button button-secondary" for="learning-kernel-import">Import experience index</label>
