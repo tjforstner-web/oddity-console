@@ -54,7 +54,7 @@ test("experience bridge: redacted Vault outcome persists in CLR and refreshes pa
   assert.ok(ev);
   assert.strictEqual(ev.category, "evaluation");
   assert.strictEqual(ev.outcome, "neutral", "claim truth is not platform success");
-  assert.match(ev.detail, /record case-123/);
+  assert.match(ev.detail, /Record case-123/);
   assert.doesNotMatch(JSON.stringify(ev), /private claim text|https:\/\//);
   assert.strictEqual(target.updates, 1);
 });
