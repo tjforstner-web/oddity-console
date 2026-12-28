@@ -31,7 +31,7 @@ test("A47 brand mark: derivative pages use mark-144.jpg, never mark.svg", () => 
   for (const [rel, src] of Object.entries(pages)) {
     const html = read(rel);
     assert.ok(html.includes(
-      `<img src="${src}" alt="" width="48" height="48" decoding="async">`), rel);
+      `<img src="${src}" alt="" aria-hidden="true" width="48" height="48" decoding="async">`), rel);
     assert.doesNotMatch(html, /mark\.svg/, `${rel} must not load the 129,666 B original`);
   }
   // Home has no brand-mark <img> (text brand + wordmark); browser

@@ -40,8 +40,10 @@ const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; " +
   "form-action 'none'";
 
 function page(body) {
-  return "<!DOCTYPE html>\n<html><head>" +
+  return "<!DOCTYPE html>\n<html lang=\"en\"><head>" +
     "<meta http-equiv=\"Content-Security-Policy\" content=\"" + CSP + "\">" +
+    "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
+    "<title>Fixture</title>" +
     "</head><body>" + body + "</body></html>\n";
 }
 
@@ -342,14 +344,14 @@ test("A86 mutation: obfuscated javascript: hrefs are caught", () => {
 
 test("A86 mutation: javascript: in src is still caught", () => {
   const result = withFixture(inject(
-    "<img src=\"javascript:payload\" alt=\"\">"));
+    "<img src=\"javascript:payload\" alt=\"fixture\">"));
   expectFinding(result, "external-link",
     /dangerous URL scheme in src: javascript:/);
 });
 
 test("A86 scope pin: data: in img src is not an external-link finding", () => {
   const result = withFixture(inject(
-    "<img src=\"data:image/png;base64,iVBORw0KGgo=\" alt=\"\">"));
+    "<img src=\"data:image/png;base64,iVBORw0KGgo=\" alt=\"fixture\">"));
   assert.deepEqual(result.findings, []);
 });
 

@@ -113,7 +113,7 @@ test("A45 brand mark: 144px derivative on hand-authored pages, original kept for
   assert.deepStrictEqual(dims, [144, 144]);
   for (const [p, prefix] of [[intelligence, "../"], [domains, "../"], [crypto, "../../"]]) {
     assert.ok(p.html.includes(
-      `<img src="${prefix}media/mark-144.jpg" alt="" width="48" height="48" decoding="async">`),
+      `<img src="${prefix}media/mark-144.jpg" alt="" aria-hidden="true" width="48" height="48" decoding="async">`),
       `${p.rel} brand img`);
     assert.ok(!p.html.includes("media/mark.svg"), `${p.rel} still loads 760px mark`);
   }
