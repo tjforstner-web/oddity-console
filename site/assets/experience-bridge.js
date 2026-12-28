@@ -254,21 +254,137 @@
       }
     }
 
-    function beginOperation(input) {
+    function drainQueue(notify) {
+      var queue = readQueue();
+      if (!queue.ok) return { ok: false, accepted: 0, remaining: 0, reason: queue.reason };
+      if (!queue.events.length)
+        return { ok: true, accepted: 0, remaining: 0 };
       var opened = openLedger();
-      if (!opened.ok) return opened;
-      if (!input || typeof input !== "object")
-        return { ok: false, reason: "operation context missing" };
-      var operation = opened.ledger.beginOperation(input);
-      if (!operation || operation.ok !== true)
-        return { ok: false, reason: "CLR refused operation preflight" };
-      var saved = persist(opened.ledger);
-      if (!saved.ok) return saved;
+      if (!opened.ok)
+        return { ok: false, accepted: 0, remaining: queue.events.length,
+          reason: opened.reason || "CLR unavailable" };
+      var keep = [], accepted = 0, added = 0;
+      queue.events.forEach(function (event) {
+        var marker = "experience-bridge:" + event.id;
+        var already = opened.ledger._events().some(function (stored) {
+          return stored.evidenceRef === marker;
+        });
+        if (already) { accepted++; return; }
+        var result;
+        try {
+          result = opened.ledger.capture({
+            category: event.category, title: event.title,
+            detail: event.detail, component: event.component,
+            tags: event.tags, outcome: event.outcome,
+            evidenceRef: marker
+          });
+        } catch (e) { result = { ok: false }; }
+        if (result && result.ok === true) {
+          accepted++; added++;
+        } else keep.push(event);
+      });
+      if (added) {
+        var saved = persist(opened.ledger);
+        if (!saved.ok)
+          return { ok: false, accepted: 0, remaining: queue.events.length,
+            reason: saved.reason || "CLR commit failed" };
+      }
+      if (!writeQueue(keep))
+        return { ok: false, accepted: 0, remaining: queue.events.length,
+          reason: "experience queue acknowledgement failed" };
+      if (accepted && notify !== false) dispatchLedgerUpdated();
+      return { ok: true, accepted: accepted, remaining: keep.length };
+    }
+
+    /* Read-only cross-system preflight. CLR and ACI remain the
+       authoritative learners. Failure in either one never blocks
+       the other, and returned ACI metadata is bounded. */
+    function prepareOperation(input) {
+      var raw = isObject(input) ? input : {};
+      var result = { ok: false, clr: null, aci: null,
+        note: "Learning preflight is advisory; core operation remains authoritative." };
+      if (raw.clr !== false) {
+        try {
+          drainQueue(false);
+          var ledger = raw.ledger && typeof raw.ledger.beginOperation === "function"
+            ? raw.ledger : null;
+          var internal = !ledger;
+          var opened = internal ? openLedger() : null;
+          if (internal && !opened.ok) {
+            result.clr = { ok: false, error: opened.reason || "CLR unavailable" };
+          } else {
+            if (internal) ledger = opened.ledger;
+            var operation = ledger.beginOperation({
+              description: boundedText(raw.description, 500) || "Unspecified operation",
+              component: boundedText(raw.component, 120) || "unspecified",
+              tags: Array.isArray(raw.tags) ? raw.tags.map(function (tag) {
+                return boundedText(tag, 64);
+              }).filter(Boolean).slice(0, 24) : []
+            });
+            if (!operation || operation.ok !== true) {
+              result.clr = { ok: false, error: "CLR refused operation preflight" };
+            } else {
+              var saved = internal ? persist(ledger) : { ok: true, external: true };
+              if (internal && !saved.ok)
+                result.clr = { ok: false, error: saved.reason || "CLR persistence failed" };
+              else {
+                result.clr = {
+                  ok: true,
+                  lessons: Array.isArray(operation.lessons)
+                    ? operation.lessons.slice(0, 12) : [],
+                  recognized: Array.isArray(operation.recognized)
+                    ? operation.recognized.slice(0, 12) : [],
+                  applyPrevention: operation.applyPrevention === true,
+                  saved: saved
+                };
+                if (internal) dispatchLedgerUpdated();
+              }
+            }
+          }
+        } catch (e) {
+          result.clr = { ok: false, error: "CLR preflight unavailable" };
+        }
+      }
       try {
-        if (target && typeof target.dispatchEvent === "function" && EventCtor)
-          target.dispatchEvent(new EventCtor("apexvoidx-clr-updated"));
-      } catch (e) {}
-      return { ok: true, operation: operation, saved: saved };
+        if (raw.aci && typeof raw.aci.plan === "function" &&
+            isObject(raw.context) && raw.aciState) {
+          var plan = raw.aci.plan(raw.context, raw.aciState);
+          if (plan && isObject(plan)) {
+            result.aci = {
+              action: boundedText(plan.action, 80) || "verify",
+              baselineAction: boundedText(plan.baselineAction, 80) || "verify",
+              reason: boundedText(plan.reason, 240) || "ACI policy result",
+              lessons: Array.isArray(plan.lessons)
+                ? plan.lessons.slice(0, 3).map(function (lesson) {
+                  return {
+                    id: boundedText(lesson && lesson.id, 120),
+                    action: boundedText(lesson && lesson.action, 80),
+                    similarity: lesson && typeof lesson.similarity === "number"
+                      ? lesson.similarity : null
+                  };
+                }) : [],
+              appliedStrategyIds: Array.isArray(plan.appliedStrategyIds)
+                ? plan.appliedStrategyIds.map(function (id) {
+                  return boundedText(id, 120);
+                }).filter(Boolean).slice(0, 20) : []
+            };
+          }
+        }
+      } catch (e) {
+        result.aci = { ok: false, error: "ACI preflight unavailable; fixed policy remains authoritative" };
+      }
+      result.ok = !!((result.clr && result.clr.ok) ||
+        (result.aci && result.aci.action));
+      return result;
+    }
+
+    function beginOperation(input) {
+      var prepared = prepareOperation(Object.assign({}, isObject(input) ? input : {},
+        { clr: true }));
+      if (!prepared.clr || prepared.clr.ok !== true)
+        return { ok: false, reason: prepared.clr && prepared.clr.error ||
+          "CLR preflight unavailable" };
+      return { ok: true, operation: prepared.clr, saved: prepared.clr.saved };
     }
 
     function initializeSession() {
@@ -294,23 +410,24 @@
         var saved = persist(opened.ledger);
         if (!saved.ok) return saved;
       }
-      return { ok: true, ledger: opened.ledger,
-        restored: opened.restored, recovered: opened.recovered };
+      var drained = drainQueue(false);
+      var latest = openLedger();
+      if (!latest.ok) return latest;
+      return { ok: true, ledger: latest.ledger,
+        restored: opened.restored, recovered: opened.recovered,
+        pendingEvents: drained.remaining || 0 };
     }
 
     function capture(event) {
-      var opened = openLedger();
-      if (!opened.ok) return opened;
-      var result = opened.ledger.capture(event);
-      if (!result || result.ok === false)
-        return { ok: false, reason: "CLR refused event" };
-      var saved = persist(opened.ledger);
-      if (!saved.ok) return saved;
-      try {
-        if (target && typeof target.dispatchEvent === "function" && EventCtor)
-          target.dispatchEvent(new EventCtor("apexvoidx-clr-updated"));
-      } catch (e) { /* persistence is authoritative; refresh is best-effort */ }
-      return { ok: true, saved: saved, event: result.event || null };
+      var queued = enqueue(event);
+      if (!queued.ok) return queued;
+      var drained = drainQueue(true);
+      return { ok: true, queued: queued.queued === true,
+        duplicate: queued.duplicate === true,
+        accepted: drained.accepted || 0,
+        remaining: drained.remaining === undefined ? 1 : drained.remaining,
+        drainOk: drained.ok === true,
+        reason: drained.ok ? null : (drained.reason || "event retained in local queue") };
     }
 
     function handleComponentFailure(event) {
