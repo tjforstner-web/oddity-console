@@ -102,6 +102,94 @@ test("experience bridge: explicit malformed IDs, tags and outcomes are refused",
   assert.strictEqual(storage.getItem("apexvoidx-experience-bridge-v1"), null);
 });
 
+test("experience bridge: persisted ACI investigation is indexed by reference only", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, requireKernel: true, CustomEvent: CustomEventMock });
+  const result = bridge.handleAciInvestigation({ detail: {
+    recordId: "claim-record-aci-1",
+    action: "verify-source-independence",
+    appliedStrategyCount: 2, persisted: true, origin: "native-core",
+    claim: "private claim text", sourceUrl: "https://private.example"
+  } });
+  assert.strictEqual(result.ok, true);
+  const kernelState = JSON.parse(storage.getItem("apexvoidx-learning-kernel-v2"));
+  const record = kernelState.events.find(e =>
+    e.id === "aci-investigation:claim-record-aci-1");
+  assert.ok(record);
+  assert.strictEqual(record.component, "aci");
+  assert.strictEqual(record.outcome, "neutral");
+  assert.strictEqual(record.relatedId, "claim-record-aci-1");
+  assert.match(record.detail, /applied strategy count 2/);
+  assert.doesNotMatch(JSON.stringify(record),
+    /private claim text|private\.example|https:\/\//);
+  const clr = readLedger(storage).exportState().state;
+  assert.ok(clr.events.some(e => e.evidenceRef &&
+    e.evidenceRef.indexOf("experience-bridge:aci-investigation:claim-record-aci-1") === 0));
+});
+
+test("experience bridge: ACI reference is refused unless native capture is persisted and valid", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, requireKernel: true, CustomEvent: CustomEventMock });
+  assert.strictEqual(bridge.handleAciInvestigation({ detail: {
+    recordId: "not-saved", action: "routine", appliedStrategyCount: 0,
+    persisted: false, origin: "native-core"
+  } }).ok, false);
+  assert.strictEqual(bridge.handleAciInvestigation({ detail: {
+    recordId: "bad-action", action: "publish", appliedStrategyCount: 0,
+    persisted: true, origin: "native-core"
+  } }).ok, false);
+  assert.strictEqual(storage.getItem("apexvoidx-learning-kernel-v2"), null);
+});
+
+test("experience bridge: HODE reference requires verified SHA-256 trace and indexes metadata only", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, requireKernel: true, CustomEvent: CustomEventMock });
+  const decision = hode.decisionRecord({
+    recordId: "claim-record-hode-1", claim: "private claim text",
+    filedAt: new Date().toISOString(), score: 71, band: "credible",
+    counterEvidenceStatus: "absent-unrecorded",
+    evidence: [{ label: "private source label", stance: "unknown",
+      provenance: "private source URL https://private.example" }]
+  });
+  assert.strictEqual(hode.verifyDecisionRecord(decision).ok, true);
+  const result = bridge.handleHodeDecision({ detail: {
+    recordId: "claim-record-hode-1", decisionId: decision.id,
+    traceSha256: decision.traceSha256, evidenceStatus: decision.evidenceStatus,
+    counterEvidenceStatus: decision.counterEvidenceStatus,
+    traceVerified: true, origin: "native-core",
+    claim: "private claim text", sourceUrl: "https://private.example"
+  } });
+  assert.strictEqual(result.ok, true);
+  const kernelState = JSON.parse(storage.getItem("apexvoidx-learning-kernel-v2"));
+  const record = kernelState.events.find(e =>
+    e.id === "hode-decision:claim-record-hode-1");
+  assert.ok(record);
+  assert.strictEqual(record.component, "hode");
+  assert.strictEqual(record.outcome, "neutral");
+  assert.strictEqual(record.relatedId, "claim-record-hode-1");
+  assert.match(record.detail, /trace SHA-256/);
+  assert.doesNotMatch(JSON.stringify(record),
+    /private claim text|private source label|private\.example|https:\/\//);
+});
+
+test("experience bridge: HODE trace event rejects invalid hashes and unverified claims", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, requireKernel: true, CustomEvent: CustomEventMock });
+  const base = { recordId: "hode-bad", decisionId: "dec-bad",
+    traceSha256: "bad", evidenceStatus: "recorded",
+    counterEvidenceStatus: "absent-unrecorded",
+    traceVerified: true, origin: "native-core" };
+  assert.strictEqual(bridge.handleHodeDecision({ detail: base }).ok, false);
+  assert.strictEqual(bridge.handleHodeDecision({ detail: Object.assign({}, base, {
+    traceSha256: "a".repeat(64), traceVerified: false
+  }) }).ok, false);
+  assert.strictEqual(storage.getItem("apexvoidx-learning-kernel-v2"), null);
+});
+
 test("experience bridge: redacted Vault outcome persists in CLR and refreshes panel", () => {
   const storage = memoryStorage();
   const target = eventTarget();
