@@ -445,6 +445,26 @@
       if ((mode === "log_lookup" || mode === "copycat_check") && !statusLogReady) {
         throw new Error("Status data has not loaded. Wait for the log source or reload the page.");
       }
+      /* Retrieve relevant operational lessons before each valid Scanner
+         operation. This is advisory only and never changes the grader,
+         selected mode, or Scanner result. */
+      try {
+        if (scannerExperienceBridge &&
+            typeof scannerExperienceBridge.beginOperation === "function") {
+          var memoryPreflight = scannerExperienceBridge.beginOperation({
+            description: "Run Oddity Scanner mode " + mode,
+            component: "oddity-scanner",
+            tags: ["scanner", mode]
+          });
+          if (memoryPreflight && memoryPreflight.ok) {
+            var recalled = memoryPreflight.operation &&
+              Array.isArray(memoryPreflight.operation.lessons)
+              ? memoryPreflight.operation.lessons.length : 0;
+            terminal("Operational memory checked before scan: " +
+              recalled + " relevant lesson(s) retrieved; advisory only.", "MEMORY");
+          }
+        }
+      } catch (memoryError) { /* retrieval failure never blocks a scan */ }
       var outcome = runMode(mode, query, profile);
       renderResults(outcome.results, mode === "copycat_check"
         ? "No likely phrase overlap in the local status log."
