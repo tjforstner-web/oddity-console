@@ -2,13 +2,36 @@
   "use strict";
 
   var HISTORY_KEY = "oddity-console-scanner-history-v1";
+  var VAULT_KEY = "oddity-intelligence-vault-v1";
   var HISTORY_LIMIT = 100;
   var MODES = ["x_high_profile", "x_trending_phrase", "copycat_check", "log_lookup", "claim_check"];
   var statusEntries = [];
   var statusLogReady = false;
   var history = [];
+  var historyBaseRaw = null;
+  var historyCorrupt = false;
+  var historyWriteConflict = false;
   var elements = {};
   var drawerReturnFocus = null;
+  var storageLeaseApi = window.ApexStorageLease || null;
+  var historyWriterLease = storageLeaseApi
+    ? storageLeaseApi.createLease(localStorage, HISTORY_KEY + ".write-lease.v1") : null;
+  var vaultWriterLease = storageLeaseApi
+    ? storageLeaseApi.createLease(localStorage, "apexvoidx-learning.vault-learn.write-lease.v1") : null;
+
+  function archiveConsoleBytes(key, raw) {
+    var base = key + ".corrupt-backup." +
+      new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14);
+    var candidate = base, suffix = 1;
+    try {
+      while (localStorage.getItem(candidate) !== null &&
+             localStorage.getItem(candidate) !== undefined) {
+        candidate = base + "." + suffix++;
+      }
+      localStorage.setItem(candidate, raw);
+      return localStorage.getItem(candidate) === raw ? candidate : null;
+    } catch (error) { return null; }
+  }
 
   /* Scanner and Intelligence share the same local CLR operational ledger.
      Only redacted operation metadata crosses this boundary. */
@@ -101,16 +124,37 @@
   }
 
   function readHistory() {
-    try {
-      var stored = localStorage.getItem(HISTORY_KEY);
-      if (!stored) return [];
-      var parsed = JSON.parse(stored);
-      if (!Array.isArray(parsed)) throw new Error("Saved history is not a list.");
-      return parsed.filter(validHistoryEntry).slice(0, HISTORY_LIMIT);
-    } catch (error) {
-      terminal("Could not read local history: " + error.message, "ERROR");
+    var stored;
+    try { stored = localStorage.getItem(HISTORY_KEY); }
+    catch (error) {
+      historyCorrupt = true;
+      terminal("Local history is unreadable; writes blocked to protect existing data: " +
+        error.message, "ERROR");
       return [];
     }
+    historyBaseRaw = stored === undefined ? null : stored;
+    if (stored === null || stored === undefined) return [];
+    var parsed;
+    try { parsed = JSON.parse(stored); }
+    catch (error) {
+      historyCorrupt = true;
+      var archive = archiveConsoleBytes(HISTORY_KEY, stored);
+      terminal("Local history contains unreadable JSON; writes blocked. " +
+        (archive ? "Original bytes preserved at " + archive : "Preservation copy failed") + ".",
+        "ERROR");
+      return [];
+    }
+    if (!Array.isArray(parsed) || parsed.length > 10000 ||
+        !parsed.every(validHistoryEntry) ||
+        new Set(parsed.map(function (item) { return item.id; })).size !== parsed.length) {
+      historyCorrupt = true;
+      var archiveInvalid = archiveConsoleBytes(HISTORY_KEY, stored);
+      terminal("Local history has invalid records or duplicate IDs; writes blocked. " +
+        (archiveInvalid ? "Original bytes preserved at " + archiveInvalid :
+          "Preservation copy failed") + ".", "ERROR");
+      return [];
+    }
+    return parsed.slice(0, HISTORY_LIMIT);
   }
 
   function validHistoryEntry(entry) {
@@ -124,11 +168,30 @@
   }
 
   function saveHistory() {
+    if (historyCorrupt || historyWriteConflict || !historyWriterLease) {
+      terminal("Local history save refused: " +
+        (historyCorrupt ? "stored history is corrupt and requires recovery." :
+          historyWriteConflict ? "another tab changed history; reload before retrying." :
+            "writer lease unavailable."), "ERROR");
+      return false;
+    }
     try {
       var serialized = JSON.stringify(history);
-      localStorage.setItem(HISTORY_KEY, serialized);
-      if (localStorage.getItem(HISTORY_KEY) !== serialized)
-        throw new Error("history write read-back mismatch; persistence not confirmed");
+      var committed = historyWriterLease.withLease(function () {
+        if (localStorage.getItem(HISTORY_KEY) !== historyBaseRaw)
+          throw new Error("history changed since read; concurrent write conflict");
+        localStorage.setItem(HISTORY_KEY, serialized);
+        if (localStorage.getItem(HISTORY_KEY) !== serialized)
+          throw new Error("history write read-back mismatch; persistence not confirmed");
+        historyBaseRaw = serialized;
+        return true;
+      });
+      if (!committed || committed.ok !== true || committed.value !== true) {
+        if (/changed since read|concurrent write conflict/i.test(
+            committed && committed.reason || "")) historyWriteConflict = true;
+        throw new Error(committed && committed.reason ||
+          "history writer lease could not be acquired");
+      }
       renderHistory();
       updateTelemetry();
       return true;
@@ -248,20 +311,8 @@
   }
 
 
-  var VAULT_KEY = "oddity-intelligence-vault-v1";
-
   function quarantineVaultBytes(raw) {
-    var base = VAULT_KEY + ".quarantine." +
-      new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14);
-    var key = base, suffix = 1;
-    try {
-      while (localStorage.getItem(key) !== null &&
-             localStorage.getItem(key) !== undefined) {
-        key = base + "." + suffix++;
-      }
-      localStorage.setItem(key, raw);
-      return localStorage.getItem(key) === raw ? key : null;
-    } catch (error) { return null; }
+    return archiveConsoleBytes(VAULT_KEY, raw);
   }
 
   function readVaultForAppend() {
@@ -294,23 +345,30 @@
       }
       seen.add(item.id);
     }
-    return { ok: true, entries: parsed };
+    return { ok: true, entries: parsed, raw: raw };
   }
 
-  function saveVaultVerified(entries) {
+  function saveVaultVerified(entries, expectedRaw) {
+    if (!vaultWriterLease)
+      return { ok: false, reason: "Vault writer lease unavailable; persistence refused" };
     var serialized;
-    try {
-      serialized = JSON.stringify(entries);
+    try { serialized = JSON.stringify(entries); }
+    catch (error) { return { ok: false, reason: "Vault serialization failed: " + error.message }; }
+    var committed = vaultWriterLease.withLease(function () {
+      if (localStorage.getItem(VAULT_KEY) !== expectedRaw)
+        throw new Error("Vault changed since read; concurrent write conflict");
       localStorage.setItem(VAULT_KEY, serialized);
       if (localStorage.getItem(VAULT_KEY) !== serialized)
-        return { ok: false, reason: "Vault write read-back mismatch; persistence not confirmed" };
+        throw new Error("Vault write read-back mismatch; persistence not confirmed");
       var verified = JSON.parse(localStorage.getItem(VAULT_KEY));
       if (!Array.isArray(verified) || verified.length !== entries.length)
-        return { ok: false, reason: "Vault read-back shape/count mismatch; persistence not confirmed" };
-      return { ok: true };
-    } catch (error) {
-      return { ok: false, reason: "Vault write/read-back failed: " + error.message };
-    }
+        throw new Error("Vault read-back shape/count mismatch; persistence not confirmed");
+      return true;
+    });
+    if (!committed || committed.ok !== true || committed.value !== true)
+      return { ok: false, reason: committed && committed.reason ||
+        "Vault writer lease could not be acquired" };
+    return { ok: true };
   }
 
   function gradeClaim(claim) {
@@ -531,7 +589,7 @@
       } else if (vault.length >= 450) {
         terminal("Vault at " + vault.length + "/500 verdicts: export soon; no verdict will be silently deleted.", "WARN");
       }
-      var vaultSave = saveVaultVerified(vault);
+      var vaultSave = saveVaultVerified(vault, openedVault.raw);
       vaultPersisted = vaultSave.ok === true;
       if (!vaultPersisted) {
         recordComponentFailure("oddity-vault", "persist", "storage-write");
