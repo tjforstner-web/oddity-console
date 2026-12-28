@@ -638,6 +638,48 @@ test("experience bridge: queue retry deduplicates an event already committed to 
   assert.strictEqual(events.length, 1);
 });
 
+
+test("experience bridge: queued events are committed before the same operation retrieves the kernel", () => {
+  const storage = memoryStorage();
+  const event = {
+    id: "preflight-order-1",
+    category: "bug",
+    title: "Earlier Scanner operation fault",
+    detail: "A sanitized fault was queued while the canonical runtime was unavailable.",
+    component: "oddity-scanner",
+    tags: ["preflight-order", "scanner"],
+    outcome: "failure",
+    relatedId: "scan-previous"
+  };
+  const offline = bridgeApi.createBridge({
+    storage, eventTarget: eventTarget(),
+    resilience: {}, learningKernel: {}, requireKernel: false,
+    hode, CustomEvent: CustomEventMock
+  });
+  const queued = offline.capture(event);
+  assert.strictEqual(queued.ok, true);
+  assert.strictEqual(queued.status, "queued");
+  assert.strictEqual(offline.status().pending, 1);
+
+  const online = bridgeApi.createBridge({
+    storage, eventTarget: eventTarget(),
+    resilience, requireKernel: true, hode,
+    CustomEvent: CustomEventMock
+  });
+  const prepared = online.prepareOperation({
+    description: "Investigate Scanner preflight-order failure",
+    component: "oddity-scanner",
+    tags: ["scanner", "preflight-order"]
+  });
+  assert.strictEqual(prepared.queue.ok, true);
+  assert.strictEqual(prepared.queue.remaining, 0);
+  assert.strictEqual(prepared.kernel.ok, true);
+  assert.ok(prepared.kernel.matches.some(match =>
+    match.event.id === "preflight-order-1"),
+    "the current operation must see the event drained at preflight");
+  assert.strictEqual(online.status().pending, 0);
+});
+
 test("experience bridge: prepareOperation retrieves CLR and ACI without mutating ACI", () => {
   const storage = memoryStorage();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
