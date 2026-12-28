@@ -25,6 +25,8 @@ test("experience loop wiring: homepage loads resilience and bridge before Scanne
   assert.match(scanner, /aciRetrievedLessons/);
   assert.match(scanner, /mode !== "claim_check"/);
   assert.match(scanner, /APEXVOIDX native memory/);
+  assert.match(scanner, /Validated operational guidance/);
+  assert.match(scanner, /unvalidated operational lesson candidate/);
   assert.match(scanner, /Operational memory unavailable/);
   assert.match(scanner, /no CLR memory/);
   assert.match(scanner, /recordComponentFailure\("aci"/);
