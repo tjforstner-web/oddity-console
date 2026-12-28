@@ -13,10 +13,12 @@
    retrieves the same lesson; same words with different structure do not.
 
    Loop: capture every investigation -> retain -> identify weaknesses
-   (per-category error rates) -> develop candidate strategies -> test
-   independently on held-out labelled cases vs fixed policy and a
-   deranged-retrieval sham -> apply only verified improvements ->
-   monitor applied strategies and auto-revert harmful ones.
+   (per-category error rates) -> develop candidate strategies -> compare
+   on caller-labelled holdout cases vs fixed policy and a deranged sham.
+   Numeric threshold wins remain UNVERIFIED until independent label and
+   provenance attestation exists; this module currently has no such
+   attestor, so caller-supplied cases cannot promote or apply a strategy.
+   Support-based lessons remain candidates, not validated guidance.
    Lessons apply ONLY when verified by support: >=3 error/under-acted
    cases sharing the structure AND errors are >=50% of structurally
    matching resolved cases (correct outcomes dilute and can suspend a
