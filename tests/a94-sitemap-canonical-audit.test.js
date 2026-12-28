@@ -86,9 +86,16 @@ function buildFixture() {
     canonical(BASE + "/"))
     .replace(/<meta name="description"[^>]*>/, ""));
   write("site/assets/console.css", "body { color: #111; }\n");
+  /* A106: one valid media file; JS-referenced below so A92
+   * marks it referenced (media inventory anti-vacuity). */
+  write("site/favicon.svg",
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" " +
+    "viewBox=\"0 0 32 32\"><rect width=\"32\" " +
+    "height=\"32\"/></svg>\n");
   write("site/assets/console.js",
     "\"use strict\";\n" +
-    "fetch(new URL(\"data/status-log.json\", document.baseURI));\n");
+    "fetch(new URL(\"data/status-log.json\", document.baseURI));\n" +
+    "var favicon = \"favicon.svg\";\n");
   write("site/assets/intelligence.js",
     "\"use strict\";\nfetch(\"../data/intelligence-signals.json\");\n");
   write("site/assets/aci.js", "\"use strict\";\n/* fixture engine */\n");
