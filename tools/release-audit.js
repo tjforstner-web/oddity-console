@@ -70,6 +70,39 @@
  *                  rule name + counts only. The seven compiled
  *                  legacy SSR pages carry one pinned known-legacy
  *                  img-empty-alt each; any other count fails.
+ *   asset-weight   A92: shipped-asset weight + orphan audit.
+ *                  Every file under site/ is inventoried (bytes,
+ *                  referenced vs unreferenced, precached vs not;
+ *                  per-file rows in the JSON `assets` array).
+ *                  Referenced means a local reference resolves to
+ *                  it from HTML href/src/srcset/poster/meta
+ *                  content/inline style, CSS url()/@import, a
+ *                  path-like JS string literal, sitemap.xml, the
+ *                  SW precache list, a web app manifest, the
+ *                  SHA256SUMS manifest, robots.txt, or it is a
+ *                  platform entrypoint (.nojekyll, robots.txt,
+ *                  sitemap.xml, sw.js, 404.html). Budgets are
+ *                  zero-headroom ceilings pinned at the measured
+ *                  A92 tree: total site bytes and largest single
+ *                  file may not grow silently. A local reference
+ *                  from CSS/meta/srcset/poster/inline-style that
+ *                  resolves to no file is a finding (href/src,
+ *                  sitemap, precache and manifest misses are
+ *                  already named by their own checks above).
+ *   asset-orphan   A92: an unreferenced file outside the pinned
+ *                  known-unreferenced set is a finding (path +
+ *                  bytes only), and a pinned entry that has
+ *                  become referenced is a stale-pin finding, so
+ *                  the set cannot drift silently either way.
+ *                  Nothing is deleted or moved by this audit;
+ *                  pinned orphans are classified in
+ *                  docs/asset-weight-audit-a92.md and removal is
+ *                  an owner decision. Shrinkage is not a gate
+ *                  failure (removing weight is good); the exact
+ *                  A92 totals/set are pinned in
+ *                  tests/a92-asset-audit.test.js so silent
+ *                  deletion of a pinned orphan still fails the
+ *                  suite and forces a deliberate pin update.
  *   inventory      anti-vacuity: a missing/empty category is a
  *                  finding, never a silent pass.
  *
@@ -79,8 +112,15 @@
  *
  * Limits: static/regex inventory (a sink or URL assembled purely at
  * runtime can evade it; CSP is the runtime backstop). Fragment (#id)
- * targets, srcset, CSS url() refs, and JS-constructed URLs are
- * covered by A38/css-assets/A41 respectively, not re-checked here.
+ * targets are not checked. A92 JS reference extraction is
+ * mark-only (a path-like string literal that resolves marks its
+ * target referenced; unresolved JS strings are never findings,
+ * because page-relative bases are ambiguous) and can both miss
+ * runtime-concatenated paths and over-mark a literal that merely
+ * mentions a path; A41 covers JS-constructed URLs. An
+ * extensionless HTML ref marks the <name>.html candidate first
+ * (resolveLocal order), so a directory twin needs its own ref or
+ * sitemap entry to count as referenced.
  * External link liveness is never fetched. The _blank rel rule
  * covers anchors only (<area>/<form> targets are out of scope; A49
  * pins no <base> and inventories forms). Same-model tooling is
@@ -107,6 +147,32 @@ const GRADER_SHA256 =
   "543152154773aa67029b1e901f29f9060bccc8deb4514c225a9a77b113defa30";
 const EXPECTED_SIGNAL_IDS = ["sig-001", "sig-002", "sig-003"];
 const SHELL_PAGES = ["index.html", "intelligence/index.html"];
+/* A92 asset pins, measured on the 200bbeb tree (156 files).
+ * Ceilings, zero headroom: any growth in total shipped bytes or
+ * in the largest single file fails the gate until a deliberate
+ * re-pin lands with its reason in docs/asset-weight-audit-a92.md.
+ * Never raise a ceiling just to make the audit pass. */
+const ASSET_TOTAL_BUDGET_BYTES = 7368351;
+const ASSET_LARGEST_BUDGET_BYTES = 444179;
+/* Known-unreferenced shipped files at A92, classified honestly.
+ * Kept, not deleted (owner no-delete rule); relinking or removal
+ * is an owner decision and must update this pin in the same
+ * change. A new unreferenced file is an asset-orphan finding. */
+const PINNED_UNREFERENCED = {
+  "images/apexvoidx-hero.jpg": "unreferenced media",
+  "images/favicon-16.png": "unreferenced icon variant",
+  "images/icon-192.png": "icon variant, no web manifest shipped",
+  "images/og-stillcomp.jpg": "unreferenced og image",
+  "images/stillcomp-avatar.jpg": "unreferenced media",
+  "images/stillcomp-banner.jpg": "unreferenced media",
+  "research/data/seed.json":
+    "research source data (seed.js is generated from it)",
+  "scanner/index.html": "legacy moved-stub (noindex, deliberate)",
+};
+/* Platform entrypoints: reached by convention (host, crawlers,
+ * service-worker registration, error handling), not by markup. */
+const ASSET_ENTRYPOINTS = new Set(
+  [".nojekyll", "robots.txt", "sitemap.xml", "sw.js", "404.html"]);
 const TEXT_EXTS = new Set([".html", ".js", ".css", ".json", ".xml",
   ".txt", ".svg", ".md", ""]);
 
@@ -242,6 +308,10 @@ function audit(rootDir) {
     blankTargetAnchors: 0, externalRefs: 0, protocolRelativeRefs: 0,
     a11yImages: 0, a11yButtons: 0, a11yFormControls: 0,
     a11yHeadings: 0, a11yKnownLegacy: 0,
+    assetFiles: 0, assetTotalBytes: 0, assetLargestBytes: 0,
+    assetLargestPath: null, assetReferencedFiles: 0,
+    assetUnreferencedFiles: 0, assetUnreferencedBytes: 0,
+    assetPrecachedFiles: 0, assetPrecachedBytes: 0,
     graderSha256: null, graderPinnedSha256: GRADER_SHA256,
   };
 
@@ -636,11 +706,225 @@ function audit(rootDir) {
     }
   }
 
+
+  /* ---- asset-weight + asset-orphan (A92) ---- */
+  const assetRows = [];
+  {
+    const sizes = new Map();
+    for (const file of siteFiles) {
+      let bytes = 0;
+      try { bytes = fs.statSync(file).size; } catch { /* unreadable:
+        inventory/other checks name it; count 0 here */ }
+      sizes.set(siteRel(file), bytes);
+    }
+    const sources = new Map(); /* rel -> Set of source classes */
+    const mark = (rel, source) => {
+      if (!sizes.has(rel)) return;
+      if (!sources.has(rel)) sources.set(rel, new Set());
+      sources.get(rel).add(source);
+    };
+    const dirOf = (rel) => path.posix.dirname(rel) === "."
+      ? "" : path.posix.dirname(rel);
+    const isExternal = (raw) =>
+      /^(?:data|mailto|tel|blob|javascript|vbscript):/i.test(raw) ||
+      (/^https?:\/\//i.test(raw) && raw !== SELF_ORIGIN &&
+        !raw.startsWith(SELF_ORIGIN + "/")) ||
+      isProtocolRelative(decodeEntities(raw));
+    /* Resolve + mark; optionally name an unresolved local ref.
+     * Detail carries the ref path part only (query/fragment
+     * stripped), never file contents. */
+    const reference = (fromRel, rawValue, source, nameMissing) => {
+      const raw = String(rawValue).replace(/&amp;/g, "&").trim();
+      if (!raw || raw.startsWith("#") || isExternal(raw)) return;
+      const pathPart = raw.split("#")[0].split("?")[0];
+      if (!pathPart) return;
+      let decoded = pathPart;
+      try { decoded = decodeURIComponent(pathPart); }
+      catch { /* keep raw */ }
+      const resolved = resolveLocal(siteDir, dirOf(fromRel), decoded);
+      if (resolved.error) {
+        if (nameMissing)
+          add("asset-weight", "site/" + fromRel,
+            "referenced file missing: " + pathPart +
+            " (" + source + " reference resolves to no file in site/)");
+      } else {
+        mark(resolved.rel, source);
+      }
+    };
+    /* HTML: href/src mark only (internal-link names misses);
+     * meta content, srcset, poster and inline-style url() are
+     * named here because no other check covers them. */
+    for (const file of htmlFiles) {
+      const rel = siteRel(file);
+      const html = readText(file);
+      if (html === null) continue;
+      const body = markup(html);
+      for (const m of body.matchAll(
+          /(?<![-\w])(href|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi))
+        reference(rel, m[2] ?? m[3] ?? m[4] ?? "", "html", false);
+      for (const m of body.matchAll(
+          /(?<![-\w])(?:srcset|poster)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
+        const value = m[1] ?? m[2] ?? "";
+        for (const candidate of value.split(","))
+          reference(rel, candidate.trim().split(/\s+/)[0] || "",
+            "html", true);
+      }
+      for (const m of body.matchAll(/<meta\b[^>]*>/gi)) {
+        const cm = m[0].match(/content\s*=\s*"([^"]*)"/i) ||
+          m[0].match(/content\s*=\s*'([^']*)'/i);
+        if (!cm) continue;
+        const raw = cm[1].trim();
+        if (raw === SELF_ORIGIN || raw.startsWith(SELF_ORIGIN + "/") ||
+            raw === BASE_PATH || raw.startsWith(BASE_PATH + "/"))
+          reference(rel, raw, "html-meta", true);
+      }
+      for (const m of body.matchAll(
+          /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\)/gi))
+        reference(rel, (m[1] ?? m[2] ?? m[3] ?? "").trim(),
+          "html-style", true);
+    }
+    /* CSS url() / @import. */
+    for (const file of siteFiles.filter((f) => f.endsWith(".css"))) {
+      const rel = siteRel(file);
+      const css = readText(file);
+      if (css === null) continue;
+      for (const m of css.matchAll(
+          /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\)/gi))
+        reference(rel, (m[1] ?? m[2] ?? m[3] ?? "").trim(), "css", true);
+      for (const m of css.matchAll(/@import\s+(?:"([^"]*)"|'([^']*)')/gi))
+        reference(rel, m[1] ?? m[2] ?? "", "css", true);
+    }
+    /* JS path-like string literals: mark-only (see header limits).
+     * A literal may be relative to the script, the site root, or
+     * the page directory above assets/; first resolution wins. */
+    for (const file of siteFiles.filter((f) => f.endsWith(".js"))) {
+      const rel = siteRel(file);
+      const js = readText(file);
+      if (js === null) continue;
+      const jsDir = dirOf(rel);
+      const parentDir = jsDir === "" ? "" : dirOf(jsDir);
+      for (const m of js.matchAll(
+          /"([^"\\\n]{1,200})"|'([^'\\\n]{1,200})'|`([^`\\$]{1,200})`/g)) {
+        const raw = (m[1] ?? m[2] ?? m[3] ?? "").trim();
+        if (!raw || raw.includes(" ") || isExternal(raw) ||
+            raw.startsWith("#")) continue;
+        if (!/[./]/.test(raw)) continue;
+        if (!/\.(?:js|css|json|html|svg|png|jpe?g|woff2|xml|txt|webmanifest)(?:[?#].*)?$/i
+              .test(raw) && !raw.endsWith("/")) continue;
+        const pathPart = raw.split("#")[0].split("?")[0];
+        for (const base of [jsDir, "", parentDir]) {
+          const resolved = resolveLocal(siteDir, base, pathPart);
+          if (!resolved.error) {
+            if (resolved.rel !== rel) mark(resolved.rel, "js");
+            break;
+          }
+        }
+      }
+    }
+    /* Sitemap locs (sitemap check names misses). */
+    if (sitemapText !== null)
+      for (const m of sitemapText.matchAll(/<loc>([^<]+)<\/loc>/g))
+        reference("sitemap.xml", m[1].trim(), "sitemap", false);
+    /* SW precache (sw-precache check names misses/stale). */
+    const precached = new Set();
+    if (precache !== null)
+      for (const entry of precache) {
+        const rel = entry === "./" ? "index.html"
+          : entry.endsWith("/") ? entry + "index.html" : entry;
+        precached.add(rel);
+        mark(rel, "sw-precache");
+      }
+    /* SHA256SUMS manifest entries under site/ (sha256sums check
+     * names misses/mismatches). */
+    if (manifestText !== null)
+      for (const line of manifestText.split("\n")) {
+        const m = /^[0-9a-f]{64}  site\/(.+)$/.exec(line);
+        if (m) mark(m[1], "manifest");
+      }
+    /* Web app manifest icons/start_url, if one is ever shipped. */
+    for (const file of siteFiles.filter((f) =>
+        f.endsWith(".webmanifest") ||
+        path.basename(f) === "manifest.json")) {
+      const rel = siteRel(file);
+      const text = readText(file);
+      let data = null;
+      try { data = JSON.parse(text); } catch { /* named below */ }
+      if (data === null) {
+        add("asset-weight", "site/" + rel,
+          "web app manifest is not valid JSON");
+        continue;
+      }
+      if (typeof data.start_url === "string")
+        reference(rel, data.start_url, "web-manifest", true);
+      for (const icon of Array.isArray(data.icons) ? data.icons : [])
+        if (icon && typeof icon.src === "string")
+          reference(rel, icon.src, "web-manifest", true);
+    }
+    /* robots.txt Sitemap lines + platform entrypoints. */
+    const robotsText = readText(path.join(siteDir, "robots.txt"));
+    if (robotsText !== null)
+      for (const m of robotsText.matchAll(/^Sitemap:\s*(\S+)/gim))
+        reference("robots.txt", m[1], "robots", true);
+    for (const rel of ASSET_ENTRYPOINTS)
+      if (sizes.has(rel)) mark(rel, "entrypoint");
+
+    summary.assetFiles = sizes.size;
+    if (sizes.size === 0)
+      add("asset-weight", "site", "no files found under site/");
+    for (const rel of [...sizes.keys()].sort()) {
+      const bytes = sizes.get(rel);
+      const srcs = [...(sources.get(rel) ?? [])].sort();
+      const row = {
+        path: "site/" + rel, bytes,
+        referenced: srcs.length > 0,
+        precached: precached.has(rel), sources: srcs,
+      };
+      assetRows.push(row);
+      summary.assetTotalBytes += bytes;
+      if (bytes > summary.assetLargestBytes) {
+        summary.assetLargestBytes = bytes;
+        summary.assetLargestPath = row.path;
+      }
+      if (row.referenced) summary.assetReferencedFiles += 1;
+      else {
+        summary.assetUnreferencedFiles += 1;
+        summary.assetUnreferencedBytes += bytes;
+        if (!Object.prototype.hasOwnProperty.call(
+              PINNED_UNREFERENCED, rel))
+          add("asset-orphan", row.path,
+            "unreferenced shipped file not in pinned set: " +
+            bytes + " bytes (relink it, remove it by owner " +
+            "decision, or pin it with a classification)");
+      }
+      if (row.precached) {
+        summary.assetPrecachedFiles += 1;
+        summary.assetPrecachedBytes += bytes;
+      }
+      if (row.referenced &&
+          Object.prototype.hasOwnProperty.call(PINNED_UNREFERENCED, rel))
+        add("asset-orphan", row.path,
+          "stale pin: pinned unreferenced file is now referenced " +
+          "via " + srcs.join(", ") + "; update PINNED_UNREFERENCED");
+    }
+    if (summary.assetTotalBytes > ASSET_TOTAL_BUDGET_BYTES)
+      add("asset-weight", "site",
+        "total shipped bytes " + summary.assetTotalBytes +
+        " exceed pinned budget " + ASSET_TOTAL_BUDGET_BYTES +
+        " by " + (summary.assetTotalBytes - ASSET_TOTAL_BUDGET_BYTES) +
+        " bytes");
+    if (summary.assetLargestBytes > ASSET_LARGEST_BUDGET_BYTES)
+      add("asset-weight", summary.assetLargestPath,
+        "largest shipped file " + summary.assetLargestBytes +
+        " bytes exceeds pinned budget " +
+        ASSET_LARGEST_BUDGET_BYTES + " bytes");
+  }
+
   findings.sort((a, b) =>
     a.check < b.check ? -1 : a.check > b.check ? 1
     : a.path < b.path ? -1 : a.path > b.path ? 1
     : a.detail < b.detail ? -1 : a.detail > b.detail ? 1 : 0);
-  return { ok: findings.length === 0, summary, findings };
+  return { ok: findings.length === 0, summary, findings,
+    assets: assetRows };
 }
 
 function main(argv) {
@@ -679,6 +963,16 @@ function main(argv) {
       "; form controls: " + s.a11yFormControls +
       "; headings: " + s.a11yHeadings +
       "; known-legacy pinned occurrences: " + s.a11yKnownLegacy);
+    console.log("  assets: " + s.assetFiles + " files, " +
+      s.assetTotalBytes + " bytes total (budget " +
+      ASSET_TOTAL_BUDGET_BYTES + "); largest " +
+      (s.assetLargestPath || "(none)") + " " + s.assetLargestBytes +
+      " bytes (budget " + ASSET_LARGEST_BUDGET_BYTES +
+      "); referenced " + s.assetReferencedFiles +
+      "; unreferenced " + s.assetUnreferencedFiles + " files, " +
+      s.assetUnreferencedBytes + " bytes; precached " +
+      s.assetPrecachedFiles + " files, " + s.assetPrecachedBytes +
+      " bytes");
     console.log("  grader " + GRADER_PATH + " sha256: " +
       (s.graderSha256 || "(missing)") +
       (s.graderSha256 === s.graderPinnedSha256 ? " (matches frozen pin)"
@@ -691,4 +985,6 @@ function main(argv) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { audit, GRADER_PATH, GRADER_SHA256, EXPECTED_SIGNAL_IDS };
+module.exports = { audit, GRADER_PATH, GRADER_SHA256,
+  EXPECTED_SIGNAL_IDS, ASSET_TOTAL_BUDGET_BYTES,
+  ASSET_LARGEST_BUDGET_BYTES, PINNED_UNREFERENCED };
