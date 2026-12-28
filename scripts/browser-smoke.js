@@ -632,7 +632,12 @@ async function main() {
     assert.strictEqual(restoredNativeStore.records.length, 1);
     assert.strictEqual(restoredNativeStore.records[0].claim, damagedNativeStore.originalClaim);
     assert.strictEqual(restoredNativeStore.records[0].recoveryReview.method,
-      "owner-reviewed-native-store-v1-repair");
+      "owner-reviewed-preservation-restore-v1",
+      "a record corrected back to its original valid content is reviewed and retained without an unnecessary v1 re-stamp");
+    assert.match(restoredNativeStore.records[0].recoveryReview.reviewNote,
+      /primary source captured before the deliberate corruption/);
+    assert.strictEqual(restoredNativeStore.records[0].recoveryReview.integrityValidBeforePreparation,
+      true);
     assert.ok(restoredNativeStore.quarantine,
       "the original in-browser quarantine archive remains after recovery");
     assert.strictEqual(restoredNativeStore.lock, null,
