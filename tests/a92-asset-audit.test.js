@@ -25,6 +25,7 @@ const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const zlib = require("node:zlib");
 const os = require("node:os");
 const path = require("node:path");
 
@@ -37,6 +38,48 @@ const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; " +
   "worker-src 'self'; frame-src 'none'; media-src 'none'; " +
   "manifest-src 'self'; object-src 'none'; base-uri 'self'; " +
   "form-action 'none'";
+
+/* A114: the fixture manifest must satisfy the PWA gate, so its
+ * icons are real PNGs at their declared 192/512 sizes. */
+function pngBuffer(size) {
+  const crcTable = [];
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++)
+      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    crcTable.push(c >>> 0);
+  }
+  const crc32 = (buf) => {
+    let c = 0xffffffff;
+    for (const byte of buf)
+      c = crcTable[(c ^ byte) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([len, body, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(size, 0);
+  ihdr.writeUInt32BE(size, 4);
+  ihdr[8] = 8; ihdr[9] = 6;
+  const row = Buffer.alloc(1 + size * 4);
+  for (let x = 0; x < size; x++) {
+    row[1 + x * 4] = 7; row[2 + x * 4] = 7;
+    row[3 + x * 4] = 5; row[4 + x * 4] = 255;
+  }
+  const raw = Buffer.concat(Array.from({ length: size }, () => row));
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", zlib.deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
 
 /* A96: unique title + description per page (meta/social gate). */
 let pageSeq = 0;
@@ -93,16 +136,25 @@ function buildFixture() {
   write("site/images/og.jpg", Buffer.from(
     "/9j/4AAQSkZJRgABAQAAAQABAAD/wAARCAABAAEDAREAAhEBAxEB" +
     "/9oADAMBAAIRAxEAPwD7/9k=", "base64"));
-  write("site/images/manifest-icon.png", Buffer.from(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElE" +
-    "QVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC", "base64"));
+  write("site/images/manifest-icon.png", pngBuffer(192));
+  write("site/images/manifest-icon-512.png", pngBuffer(512));
   write("site/media/js-only.svg",
     "<svg xmlns=\"http://www.w3.org/2000/svg\" " +
     "viewBox=\"0 0 32 32\"><rect width=\"32\" " +
     "height=\"32\"/></svg>\n");
+  /* A114: a complete installable-shape manifest (name,
+   * display, colours, 192+512 coverage), not just a
+   * reference carrier for the asset split. */
   write("site/manifest.webmanifest", JSON.stringify({
-    start_url: ".",
-    icons: [{ src: "images/manifest-icon.png", sizes: "192x192" }],
+    name: "Fixture App", short_name: "Fixture",
+    start_url: ".", scope: ".", display: "standalone",
+    theme_color: "#070705", background_color: "#070705",
+    icons: [
+      { src: "images/manifest-icon.png", sizes: "192x192",
+        type: "image/png", purpose: "any" },
+      { src: "images/manifest-icon-512.png", sizes: "512x512",
+        type: "image/png", purpose: "any" },
+    ],
   }) + "\n");
   write("site/.nojekyll", "");
   write("site/robots.txt",
