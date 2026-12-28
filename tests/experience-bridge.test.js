@@ -1118,7 +1118,7 @@ test("experience bridge: native APEXVOIDX lesson follows source failures through
   const application = restarted.recordValidatedLessonApplication({
     lessonId: "lesson-scanner-retry-hardening",
     taskId: "scanner-fix-001", outcome: "success",
-    ownerConfirmed: true
+    component: "scanner-runtime", ownerConfirmed: true
   });
   assert.strictEqual(application.ok, true);
   assert.strictEqual(application.persisted, true);
@@ -1127,14 +1127,14 @@ test("experience bridge: native APEXVOIDX lesson follows source failures through
   const duplicate = restarted.recordValidatedLessonApplication({
     lessonId: "lesson-scanner-retry-hardening",
     taskId: "scanner-fix-001", outcome: "success",
-    ownerConfirmed: true
+    component: "scanner-runtime", ownerConfirmed: true
   });
   assert.strictEqual(duplicate.ok, true);
   assert.strictEqual(duplicate.duplicate, true);
   const changed = restarted.recordValidatedLessonApplication({
     lessonId: "lesson-scanner-retry-hardening",
     taskId: "scanner-fix-001", outcome: "failure",
-    ownerConfirmed: true
+    component: "scanner-runtime", ownerConfirmed: true
   });
   assert.strictEqual(changed.ok, false);
   assert.match(changed.reason, /different application outcome/);
