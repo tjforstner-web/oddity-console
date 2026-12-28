@@ -604,9 +604,9 @@
         var aciSum = window.ApexACI.summarise(aciStore2.state);
         calEl.textContent += " ACI: " + aciSum.investigations + " investigation(s) retained, "
           + aciSum.outcomes + " outcome(s) (" + aciSum.labelledOutcomes + " labelled), "
-          + aciSum.lessons + " support-verified structural lesson(s) "
-          + "(>=3 errors, >=50% net after dilution; not held-out verified; "
-          + aciSum.lessonCandidates + " candidate), strategies "
+          + aciSum.lessons + " independently validated lesson(s), "
+          + aciSum.lessonCandidates + " support-only candidate(s) withheld from retrieval and policy changes, "
+          + aciSum.prunedEvents + " event(s) pruned and audit-recorded, strategies "
           + JSON.stringify(aciSum.strategies)
           + ". Scanner unknowns disclosed: it records no "
           + "counter-source attempt, evidence stance, or raw-vs-independent "
