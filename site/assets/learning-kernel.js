@@ -140,10 +140,13 @@
       var checked = verifyState(state);
       if (!checked.ok) return checked;
       try {
-        storage.setItem(KEY, JSON.stringify(state));
+        var serialized = JSON.stringify(state);
+        storage.setItem(KEY, serialized);
+        if (storage.getItem(KEY) !== serialized)
+          return refusal("learning-kernel write read-back mismatch; persistence not confirmed");
         return { ok: true, head: state.head, length: state.length };
       } catch (e) {
-        return refusal("learning-kernel write failed; prior state retained");
+        return refusal("learning-kernel write/read-back failed; persistence not confirmed");
       }
     }
     function normalize(raw) {
