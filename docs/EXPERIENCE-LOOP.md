@@ -6,6 +6,21 @@
 
 ## APEXVOIDX-owned event index (ALK v2)
 
+### Specialist references now indexed
+
+- When Scanner files a claim-check, ACI's investigation capture must report `persisted === true` before a redacted reference event is sent to ALK. The event contains the record ID, allowed ACI action, and count of applied strategy IDs only; claim text, structural context and strategy content remain in ACI.
+- HODE decision references are projected only after `verifyDecisionRecord()` confirms the SHA-256 trace. ALK receives the record/decision identifiers, trace digest, evidence-status and counter-evidence-status labels. Claim text, claim digest, source labels, source URLs and evidence passages are excluded.
+- Both specialist reference events are neutral operational observations. They do not assert the claim was true, that the grade was correct, or that the underlying evidence was independently verified.
+- The two source records remain authoritative in their specialist stores. ALK is a discoverable index and provenance trail, not a replacement ledger.
+
+### Provider memory access boundary
+
+- ALK exposes an explicit provider gateway, not the raw kernel object. It requires a provider registered in the native runtime, a live permission getter, AI-call permission, and kernel memory-read permission. Remote providers also require explicit data-egress permission; the runtime registry's `local: true` descriptor is required to bypass network egress.
+- Reads return at most five redacted observations, labelled as observations and not validated guidance. Every successful read is recorded in ALK. The gateway has no provider write/delete/relabel/promote/publish/export capability.
+- This is a native policy check for trusted in-app adapters. It is not a hardened process boundary against compromised same-origin code, and no live model adapter is currently connected. Switching/removing a real provider and testing its data boundary remains an acceptance requirement.
+
+
+
 - `site/assets/learning-kernel.js` owns the shared local index of bounded operational experience envelopes. It has no AI-provider or network dependency. Specialist source records and policy remain in their domain-owned stores.
 - The experience bridge commits a normalized event to ALK before attempting CLR projection. If CLR is unavailable, the ALK record is retained and the bounded bridge queue remains available for later CLR projection; retry is idempotent.
 - Before Scanner operations, the shared coordinator retrieves ALK observations separately from CLR validated/approved operational lessons and ACI claim-investigation policy. ALK matches are labelled recorded observations and are never treated as validated guidance. Only eligible CLR lessons can be surfaced as prevention guidance.
