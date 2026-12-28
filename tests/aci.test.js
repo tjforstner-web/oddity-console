@@ -39,7 +39,7 @@ test("aci: caller-labelled support is retained but not promoted to verified guid
   assert.strictEqual(unseen.action, aci.fixedPolicy(collapse("other")));
   const supported = aci.deriveLessons(store.state.events);
   assert.ok(supported.length >= 1 && supported.every((lesson) =>
-    lesson.supportVerified === true && lesson.verified === false &&
+    lesson.supportThresholdMet === true && lesson.verified === false &&
     lesson.verificationStatus === "support-only-unverified"));
   assert.strictEqual(unseen.lessons.length, 0);
   const sound = aci.plan({ ...collapse("other"), rawSources: 3,
