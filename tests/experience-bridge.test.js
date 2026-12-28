@@ -175,6 +175,52 @@ test("experience bridge: HODE reference requires verified SHA-256 trace and inde
     /private claim text|private source label|private\.example|https:\/\//);
 });
 
+test("experience bridge: ACI owner-labelled outcomes and corrections remain separate neutral references", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, requireKernel: true, CustomEvent: CustomEventMock });
+  const base = { recordId: "claim-record-outcome-1",
+    neededAction: "require-counter-evidence",
+    actionTaken: "verify-source-independence",
+    signalCount: 2, appliedStrategyCount: 1,
+    persisted: true, origin: "native-core",
+    labelSource: "owner-entered-vault",
+    claim: "secret claim text", evidence: "secret evidence" };
+  assert.strictEqual(bridge.handleAciOutcome({ detail:
+    Object.assign({}, base, { outcomeState: "held" }) }).ok, true);
+  assert.strictEqual(bridge.handleAciOutcome({ detail:
+    Object.assign({}, base, { outcomeState: "failed" }) }).ok, true);
+  assert.strictEqual(bridge.handleAciOutcome({ detail:
+    Object.assign({}, base, { outcomeState: "retracted" }) }).ok, true);
+  const state = JSON.parse(storage.getItem("apexvoidx-learning-kernel-v2"));
+  const records = state.events.filter(e =>
+    e.component === "aci" && e.relatedId === "claim-record-outcome-1");
+  assert.strictEqual(records.length, 3,
+    "outcome correction and retraction append separate observations");
+  assert.deepStrictEqual(records.map(e => e.outcome), ["neutral", "neutral", "neutral"]);
+  assert.deepStrictEqual(records.map(e => e.tags.find(t =>
+    t.indexOf("label:") === 0)), [
+      "label:held", "label:failed", "label:retracted"
+    ]);
+  assert.ok(records.every(e => e.tags.includes("label-source:owner-entered")));
+  assert.doesNotMatch(JSON.stringify(records), /secret claim text|secret evidence/);
+});
+
+test("experience bridge: ACI outcome projection rejects non-owner and unpersisted labels", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, requireKernel: true, CustomEvent: CustomEventMock });
+  const base = { recordId: "untrusted-outcome", outcomeState: "held",
+    neededAction: "routine", actionTaken: "routine",
+    signalCount: 0, appliedStrategyCount: 0, persisted: true,
+    origin: "native-core", labelSource: "model-assertion" };
+  assert.strictEqual(bridge.handleAciOutcome({ detail: base }).ok, false);
+  assert.strictEqual(bridge.handleAciOutcome({ detail: Object.assign({}, base, {
+    labelSource: "owner-entered-vault", persisted: false
+  }) }).ok, false);
+  assert.strictEqual(storage.getItem("apexvoidx-learning-kernel-v2"), null);
+});
+
 test("experience bridge: HODE trace event rejects invalid hashes and unverified claims", () => {
   const storage = memoryStorage();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
