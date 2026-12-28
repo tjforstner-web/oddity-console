@@ -658,6 +658,229 @@
         application: applied.application || null };
     }
 
+    function lessonInventory() {
+      var opened = openLedger();
+      if (!opened.ok) return { ok: false, reason: opened.reason };
+      var lessons = opened.ledger._lessons();
+      var lessonRows = Object.keys(lessons || {}).map(function (id) {
+        var lesson = lessons[id];
+        return { id: lesson.id, title: lesson.title,
+          component: lesson.component, stage: lesson.stage,
+          evidenceRef: lesson.evidenceRef || null,
+          attempts: lesson.attempts || 0,
+          applications: Array.isArray(lesson.applications)
+            ? lesson.applications.length : 0 };
+      }).slice(-200);
+      var sourceEvents = [];
+      if (learningKernel && typeof learningKernel.exportState === "function") {
+        var exported = learningKernel.exportState();
+        if (!exported || exported.ok !== true)
+          return { ok: false, reason: exported && exported.reason ||
+            "APEXVOIDX source-event index unavailable" };
+        sourceEvents = exported.export.events.filter(function (event) {
+          return event && event.epistemic === "operational-observation" &&
+            ["failure", "near-failure"].indexOf(event.outcome) >= 0;
+        }).slice(-100).map(function (event) {
+          return { id: event.id, at: event.at,
+            component: event.component, outcome: event.outcome,
+            title: event.title };
+        });
+      } else if (requireKernel) {
+        return { ok: false,
+          reason: "APEXVOIDX Learning Kernel unavailable" };
+      }
+      return { ok: true, lessons: lessonRows,
+        sourceEvents: sourceEvents,
+        note: "Lesson records remain CLR-authoritative; source observations remain ALK-authoritative." };
+    }
+
+    /* Candidate creation is grounded in existing APEXVOIDX operational
+       failure observations. It creates only a proposed CLR lesson. */
+    function proposeOperationalLesson(input) {
+      var raw = isObject(input) ? input : {};
+      var id = boundedText(raw.id, 120);
+      var title = boundedText(raw.title, 300);
+      var rootCause = boundedText(raw.rootCause, 1000);
+      var correction = boundedText(raw.correction, 1000);
+      var prevention = boundedText(raw.prevention, 1000);
+      var component = boundedText(raw.component, 80);
+      var ids = Array.isArray(raw.sourceEventIds)
+        ? raw.sourceEventIds.slice() : [];
+      var tags = Array.isArray(raw.tags) ? raw.tags.slice() : [];
+      if (!id || !/^[A-Za-z0-9._:-]{1,120}$/.test(id) ||
+          !title || !rootCause || !correction || !prevention ||
+          !component || !/^[A-Za-z0-9._-]{1,80}$/.test(component) ||
+          ids.length < 1 || ids.length > 3 ||
+          tags.length < 1 || tags.length > 12 ||
+          tags.some(function (tag) {
+            return typeof tag !== "string" ||
+              !/^[A-Za-z0-9._:-]{1,64}$/.test(tag);
+          }) ||
+          ids.some(function (eventId) {
+            return typeof eventId !== "string" ||
+              !/^[A-Za-z0-9._:-]{1,60}$/.test(eventId);
+          }) ||
+          new Set(ids).size !== ids.length)
+        return { ok: false,
+          reason: "proposal requires a valid ID, bounded explanation, one component, 1–3 unique ALK failure-event IDs, and 1–12 short tags" };
+      if (!learningKernel || typeof learningKernel.exportState !== "function")
+        return { ok: false, reason: "APEXVOIDX Learning Kernel unavailable; evidence references cannot be checked" };
+      var kernelExport = learningKernel.exportState();
+      if (!kernelExport || kernelExport.ok !== true)
+        return { ok: false, reason: kernelExport && kernelExport.reason ||
+          "APEXVOIDX source-event index could not be verified" };
+      var indexed = kernelExport.export.events;
+      var sourceRecords = ids.map(function (eventId) {
+        return indexed.filter(function (event) {
+          return event && event.id === eventId;
+        })[0] || null;
+      });
+      if (sourceRecords.some(function (event) {
+        return !event || event.epistemic !== "operational-observation" ||
+          ["failure", "near-failure"].indexOf(event.outcome) < 0 ||
+          event.component !== component;
+      }))
+        return { ok: false,
+          reason: "every source ID must resolve to a retained ALK failure/near-failure observation from the same component" };
+      var evidenceRef = "ALK-events:" + ids.join(",");
+      if (evidenceRef.length > 300)
+        return { ok: false, reason: "source-event references exceed CLR evidenceRef limit" };
+      var opened = openLedger();
+      if (!opened.ok)
+        return { ok: false, reason: opened.reason || "CLR unavailable" };
+      var lesson = opened.ledger.proposeLesson({
+        id: id, title: title, component: component,
+        rootCause: rootCause, correction: correction,
+        prevention: prevention, tags: tags,
+        evidenceRef: evidenceRef
+      });
+      if (!lesson || lesson.ok !== true)
+        return { ok: false, reason: lesson && lesson.reason ||
+          "CLR refused candidate lesson" };
+      var saved = persist(opened.ledger);
+      if (!saved.ok)
+        return { ok: false, reason: saved.reason ||
+          "candidate lesson could not be committed to CLR" };
+      var projection = capture({
+        id: "clr-lesson-proposed:" + id,
+        relatedId: id,
+        category: "evaluation",
+        title: "Operational lesson candidate proposed",
+        detail: "CLR candidate " + id + "; component " + component +
+          "; linked ALK failure observations " + ids.join(", ") +
+          "; stage proposed. This proposal is not validated or approved.",
+        component: "learning-governance",
+        tags: ["lesson-candidate", "stage:proposed"],
+        outcome: "neutral"
+      });
+      return { ok: true, persisted: true, lesson: lesson.lesson,
+        indexCommitted: !!(projection && projection.committed === true),
+        indexStatus: projection && projection.status || "unavailable",
+        indexReason: projection && projection.reason || null };
+    }
+
+    /* Recompute the CLR's manual treatment/control gate from raw outcomes.
+       A failed threshold attempt is persisted too; failure is experience. */
+    function validateOperationalLesson(input) {
+      var raw = isObject(input) ? input : {};
+      var id = boundedText(raw.id, 120);
+      if (!id || !/^[A-Za-z0-9._:-]{1,120}$/.test(id) ||
+          !isObject(raw.evidence))
+        return { ok: false, reason: "lesson ID and raw validation evidence are required" };
+      var opened = openLedger();
+      if (!opened.ok)
+        return { ok: false, reason: opened.reason || "CLR unavailable" };
+      var lesson = opened.ledger._lessons()[id];
+      if (!lesson || (lesson.stage !== "proposed" &&
+          lesson.stage !== "recorded"))
+        return { ok: false, reason: "only a proposed/recorded lesson can be validated" };
+      var refs = String(lesson.evidenceRef || "").replace(/^ALK-events:/, "")
+        .split(",").filter(Boolean);
+      var inventory = learningKernel && learningKernel.exportState
+        ? learningKernel.exportState() : null;
+      if (!inventory || inventory.ok !== true)
+        return { ok: false, reason: "source ALK evidence could not be rechecked" };
+      var knownIds = inventory.export.events.map(function (event) {
+        return event.id;
+      });
+      if (!refs.length || refs.some(function (ref) {
+        return knownIds.indexOf(ref) < 0;
+      }))
+        return { ok: false, reason: "one or more original ALK failure references are missing" };
+      var result = opened.ledger.validateLesson(id, raw.evidence);
+      if (!result || !result.validation)
+        return { ok: false, reason: result && result.reason ||
+          "CLR did not produce a validation record" };
+      var saved = persist(opened.ledger);
+      if (!saved.ok)
+        return { ok: false, reason: saved.reason ||
+          "validation attempt could not be committed; prior CLR state remains authoritative",
+          validation: result.validation };
+      var v = result.validation;
+      var index = capture({
+        id: "clr-lesson-validation:" + id + ":" + v.attempts,
+        relatedId: id,
+        category: "evaluation",
+        title: v.validated
+          ? "Operational lesson internal validation passed"
+          : "Operational lesson internal validation failed",
+        detail: "CLR lesson " + id + "; caller-supplied cases: treatment " +
+          v.treatmentWins + "/" + v.treatmentN + " vs control " +
+          v.controlWins + "/" + v.controlN + "; difference " +
+          (v.improvement * 100).toFixed(1) +
+          " percentage points; attempt " + v.attempts +
+          ". This internal gate does not establish independent case provenance or real-world transfer.",
+        component: "learning-governance",
+        tags: ["lesson-validation", "attempt:" + v.attempts,
+          v.validated ? "gate:passed" : "gate:failed"],
+        outcome: v.validated ? "success" : "failure"
+      });
+      return { ok: result.ok === true, persisted: true,
+        lesson: result.lesson || opened.ledger._lessons()[id],
+        validation: v,
+        reason: result.reason || null,
+        indexCommitted: !!(index && index.committed === true),
+        indexStatus: index && index.status || "unavailable",
+        indexReason: index && index.reason || null };
+    }
+
+    /* Owner approval is separate from the internal validation gate and
+       never authorizes production changes, publication, or policy edits. */
+    function approveOperationalLesson(input) {
+      var raw = isObject(input) ? input : {};
+      var id = boundedText(raw.id, 120);
+      if (!id || !/^[A-Za-z0-9._:-]{1,120}$/.test(id) ||
+          raw.ownerConfirmed !== true)
+        return { ok: false,
+          reason: "valid lesson ID and explicit owner confirmation are required" };
+      var opened = openLedger();
+      if (!opened.ok)
+        return { ok: false, reason: opened.reason || "CLR unavailable" };
+      var result = opened.ledger.approveLesson(id, { owner: true });
+      if (!result || result.ok !== true)
+        return { ok: false, reason: result && result.reason ||
+          "CLR refused owner approval" };
+      var saved = persist(opened.ledger);
+      if (!saved.ok)
+        return { ok: false, reason: saved.reason ||
+          "owner approval could not be committed" };
+      var projection = capture({
+        id: "clr-lesson-approved:" + id,
+        relatedId: id,
+        category: "operation",
+        title: "Operational lesson owner-approved",
+        detail: "CLR lesson " + id +
+          " passed its internal case-outcome gate and was explicitly owner-approved. This is not production-change authorization.",
+        component: "learning-governance",
+        tags: ["lesson-approved", "owner-confirmed"],
+        outcome: "neutral"
+      });
+      return { ok: true, persisted: true, lesson: result.lesson,
+        indexCommitted: !!(projection && projection.committed === true),
+        indexStatus: projection && projection.status || "unavailable",
+        indexReason: projection && projection.reason || null };
+    }
+
     function handleDevelopmentTask(event) {
       var d = isObject(event && event.detail) ? event.detail : {};
       var taskId = boundedText(d.taskId, 120);
@@ -1091,6 +1314,10 @@
       capture: capture, drain: drainQueue, status: status,
       handleDevelopmentTask: handleDevelopmentTask,
       recordValidatedLessonApplication: recordValidatedLessonApplication,
+      lessonInventory: lessonInventory,
+      proposeOperationalLesson: proposeOperationalLesson,
+      validateOperationalLesson: validateOperationalLesson,
+      approveOperationalLesson: approveOperationalLesson,
       handleComponentFailure: handleComponentFailure,
       handleNativeStoreRecord: handleNativeStoreRecord,
       handleScannerOperation: handleScannerOperation,
