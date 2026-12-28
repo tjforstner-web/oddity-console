@@ -11,7 +11,7 @@
       out.textContent = (message ? message + "\n" : "") +
         "Native Store unavailable: " + e.message +
         "\nNo stored records were discarded. Writes are blocked until recovery. " +
-        "Use Download original bytes + quarantine, save the recovery package, confirm the copy, then recover from a trusted backup.";
+        "Use Download original bytes + quarantine, save and confirm the package, then restore a reviewed backup or explicitly start empty if none is usable.";
       return;
     }
     out.textContent = (message ? message + "\n" : "") + (records.length ?
@@ -186,13 +186,13 @@
       recoveryExportId = packageData.id;
       recoveryConfirmationId = null;
       if (recoveryConfirmButton) recoveryConfirmButton.disabled = false;
-      invalidatePreparedRecovery();
+      updateRecoveryRunAvailability();
       recoveryStatus("Recovery package download requested. Check that the file was saved, then separately confirm below. The download preserves the exact original value and all discovered quarantine archives.");
     } catch (e) {
       recoveryExportId = null;
       recoveryConfirmationId = null;
       if (recoveryConfirmButton) recoveryConfirmButton.disabled = true;
-      invalidatePreparedRecovery();
+      updateRecoveryRunAvailability();
       recoveryStatus("Recovery export failed: " + e.message + ". The original store was not intentionally changed.");
     }
   });
