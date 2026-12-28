@@ -273,3 +273,19 @@ test("experience bridge: retrieval is persisted before a related operation", () 
   assert.ok(state.events.some(e =>
     e.title === "Operation begun: Run hash manifest verification"));
 });
+
+
+test("experience bridge: Intelligence session initialization uses one recoverable writer", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, CustomEvent: CustomEventMock });
+  const first = bridge.initializeSession();
+  assert.strictEqual(first.ok, true);
+  const second = bridge.initializeSession();
+  assert.strictEqual(second.ok, true);
+  const events = readLedger(storage).exportState().state.events
+    .filter(e => e.title === "Intelligence page session");
+  assert.strictEqual(events.length, 1, "one session marker per UTC day");
+  assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1-pending"), null);
+});
