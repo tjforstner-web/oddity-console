@@ -39,11 +39,17 @@ const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; " +
   "manifest-src 'self'; object-src 'none'; base-uri 'self'; " +
   "form-action 'none'";
 
+/* A96: unique title + description per page (meta/social gate). */
+let pageSeq = 0;
 function page(body, headExtra) {
+  pageSeq += 1;
   return "<!DOCTYPE html>\n<html lang=\"en\"><head>" +
     "<meta http-equiv=\"Content-Security-Policy\" content=\"" + CSP + "\">" +
     "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
-    "<title>Fixture</title>" + (headExtra || "") +
+    "<title>Fixture " + pageSeq + "</title>" +
+    "<meta name=\"description\" content=\"Fixture page " + pageSeq +
+    " description for release-audit tests.\">" +
+    (headExtra || "") +
     "</head><body>" + body + "</body></html>\n";
 }
 const canonical = (url) =>
@@ -74,9 +80,11 @@ function buildFixture() {
     canonical(BASE + "/intelligence/")));
   write("site/404.html", page("<p>Not found.</p>"));
   write("site/faq.html", page("<a href=\"./\">Home</a>"));
+  /* A96: the real stub is the pinned no-description page. */
   write("site/scanner/index.html", page("<p>Moved.</p>",
     "<meta name=\"robots\" content=\"noindex, nofollow\">" +
-    canonical(BASE + "/")));
+    canonical(BASE + "/"))
+    .replace(/<meta name="description"[^>]*>/, ""));
   write("site/assets/console.css", "body { color: #111; }\n");
   write("site/assets/console.js",
     "\"use strict\";\n" +

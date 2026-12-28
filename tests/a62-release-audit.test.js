@@ -39,11 +39,17 @@ const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; " +
   "manifest-src 'none'; object-src 'none'; base-uri 'self'; " +
   "form-action 'none'";
 
+/* A96: unique title + description per page, as the meta/social
+ * gate requires (duplicate titles/descriptions are findings). */
+let pageSeq = 0;
 function page(body) {
+  pageSeq += 1;
   return "<!DOCTYPE html>\n<html lang=\"en\"><head>" +
     "<meta http-equiv=\"Content-Security-Policy\" content=\"" + CSP + "\">" +
     "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
-    "<title>Fixture</title>" +
+    "<title>Fixture " + pageSeq + "</title>" +
+    "<meta name=\"description\" content=\"Fixture page " + pageSeq +
+    " description for release-audit tests.\">" +
     "</head><body>" + body + "</body></html>\n";
 }
 

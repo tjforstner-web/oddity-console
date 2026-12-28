@@ -244,11 +244,18 @@ function buildFixture() {
     fs.mkdirSync(path.dirname(full), { recursive: true });
     fs.writeFileSync(full, content);
   };
-  const fixturePage = (body) =>
-    "<!DOCTYPE html>\n<html lang=\"en\"><head>" +
-    "<meta http-equiv=\"Content-Security-Policy\" content=\"" + CSP + "\">" +
-    "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
-    "<title>Fixture</title></head><body>" + body + "</body></html>\n";
+  /* A96: unique title + description per page (meta/social gate). */
+  let pageSeq = 0;
+  const fixturePage = (body) => {
+    pageSeq += 1;
+    return "<!DOCTYPE html>\n<html lang=\"en\"><head>" +
+      "<meta http-equiv=\"Content-Security-Policy\" content=\"" + CSP + "\">" +
+      "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
+      "<title>Fixture " + pageSeq + "</title>" +
+      "<meta name=\"description\" content=\"Fixture page " + pageSeq +
+      " description for release-audit tests.\">" +
+      "</head><body>" + body + "</body></html>\n";
+  };
   write("site/index.html", fixturePage(
     "<h1>Home</h1><link rel=\"stylesheet\" href=\"assets/console.css\">" +
     "<a href=\"intelligence/\">Intelligence</a>" +
