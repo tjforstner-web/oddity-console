@@ -122,7 +122,7 @@ This is a path/content inventory, not proof that every module has been browser-t
 
 ## Verification status and limitations
 
-This register is based on repository metadata, branch comparisons, selected file inspections, and GitHub Actions runs on the integration branch. The latest verified test commit `52b90d7b2c4616996a9adfeccf6534f1c09e4c07` completed 210/210 Node tests; the ACI hash-manifest and production byte-identity checks also passed. These automated checks do **not** establish browser end-to-end correctness, live deployment equivalence, a complete security audit, or real-world learning improvement. Those require separate, recorded checks; the PR remains draft.
+This register is based on repository metadata, branch comparisons, selected file inspections, and GitHub Actions runs on the integration branch. The latest verified test commit `b1dd63026a845e860a8b0a005d359883a6dc54a3` completed 210/210 Node tests; the ACI hash-manifest and production byte-identity checks also passed. These automated checks do **not** establish browser end-to-end correctness, live deployment equivalence, a complete security audit, or real-world learning improvement. Those require separate, recorded checks; the PR remains draft.
 
 ## Change log
 
@@ -141,6 +141,8 @@ This register is based on repository metadata, branch comparisons, selected file
 
 - Native Store create failures now emit sanitized component-failure events (input validation is neutral; storage-write failures are failures). Latest verification on `bf7d4904322b0d7d0d8b2750b5b55e6a74af4eaf`: 205/205 tests; ACI hash-manifest passed.
 
-- 2026-12-28: Integrated the private seb-v2 shared retrieval coordinator behavior into the GitHub branch: CLR preflight plus bounded ACI plan metadata, with independent failure isolation and direct ACI fallback. Added the bounded local event queue, retry, event-ID deduplication, and Intelligence queue-health display. Latest CI: 210/210 Node tests and ACI hash-manifest passed.
+- 2026-12-28: Integrated the private seb-v2 shared retrieval coordinator behavior into the GitHub branch: CLR preflight plus bounded ACI plan metadata, with independent failure isolation and direct ACI fallback. Added the bounded local event queue, retry, stable event-ID deduplication across repeated dispatches, and Intelligence queue-health display. Latest CI: 210/210 Node tests and ACI hash-manifest passed.
 
 - 2026-12-28: Claim-check now runs CLR retrieval and ACI planning in one coordinator call; matched ACI lesson metadata is retained with the Vault record, without changing the frozen grader. Latest CI on `52b90d7b2c4616996a9adfeccf6534f1c09e4c07`: 210/210 tests passed.
+
+- 2026-12-28: Stable IDs are now assigned to Scanner, Native Store, Vault, Native Browsing and component-failure projections; repeated dispatches are deduplicated in CLR via a stored event reference. Latest CI on `b1dd63026a845e860a8b0a005d359883a6dc54a3`: 210/210 passing.
