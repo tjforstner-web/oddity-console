@@ -71,6 +71,16 @@ test("Learning Kernel: duplicate IDs are idempotent and conflicting reuse is ref
   assert.strictEqual(kernel.status().events, 1);
 });
 
+test("Learning Kernel: malformed supplied IDs are refused instead of silently replaced", () => {
+  const kernel = kernelApi.createKernel({ storage: memoryStorage(), resilience });
+  assert.strictEqual(kernel.capture(event({ id: "" })).ok, false);
+  assert.strictEqual(kernel.capture(event({ id: 42 })).ok, false);
+  assert.strictEqual(kernel.capture(event({ id: "x".repeat(121) })).ok, false);
+  assert.strictEqual(kernel.status().events, 0);
+  assert.strictEqual(kernel.capture(event({ id: undefined })).ok, true,
+    "only omitted IDs receive a generated stable identifier");
+});
+ 
 test("Learning Kernel: corrupted state is quarantined and original bytes remain untouched", () => {
   const storage = memoryStorage();
   const kernel = kernelApi.createKernel({ storage, resilience });
