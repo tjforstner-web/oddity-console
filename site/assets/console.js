@@ -818,9 +818,12 @@
       setMobileMenuOpen(!elements.nav.classList.contains("is-open"), false);
     });
     elements.nav.addEventListener("click", function (event) {
-      var navigationAction = event.target && event.target.closest
-        ? event.target.closest("a, [data-scan-mode]") : null;
-      if (navigationAction && elements.nav.classList.contains("is-open"))
+      // Ordinary navigation links close the mobile menu. In-page Scanner
+      // actions keep it open so the drawer can return focus to their visible
+      // disclosure trigger when it closes.
+      var navigationLink = event.target && event.target.closest
+        ? event.target.closest("a") : null;
+      if (navigationLink && elements.nav.classList.contains("is-open"))
         setMobileMenuOpen(false, false);
     });
     document.addEventListener("keydown", function (event) {
