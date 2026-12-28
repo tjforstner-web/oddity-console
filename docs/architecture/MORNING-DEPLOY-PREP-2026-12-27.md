@@ -61,6 +61,7 @@ not assume.
   the integrator and Tyson's go must name it exactly.
   A go naming only `6c31e0b` does not cover a successor whose contents
   differ, and silence is not a go.
+- **Integrator update (A90/B42 merged on top of A89):** A90 bumped `site/sw.js` `CACHE_VERSION` `a57-v1` -> `a90-v1` because A87 changed precached `intelligence/` bytes without a bump (offline fallback could serve the pre-A87 shell; other A87 files runtime-cached), and added a precached-content SHA-256 pin so future precached-byte edits fail the suite until the version bumps. Site delta vs `e423a40` is now 7 files (the 6 A87 files + `site/sw.js`, +33/-33). B42 added a fail-closed declared-cluster metadata sidecar validator (tool/doc/tests only, no real sidecar, B41 UNKNOWN stands; does not ship). Integrated suite **1081/1081** integrator re-run, release-audit PASS 0 findings. A90 purge has no new browser run (relies on A54/A55 lifecycle evidence + pins); physical/live still A8.
 - **Diff vs `main` at `6c31e0b`: 244 commits ahead; 240 files changed,
   +55,493/−277** (66 `site/`, 104 `tests/`, 51 `docs/`, 16 `tools/`,
   1 `scripts/`, `netlify.toml`, `SHA256SUMS`; re-measured by A89).
@@ -433,7 +434,7 @@ Pages/gh-pages). None blocks a deploy go; each blocks only itself.
 1. In `~/workspace/oddity-console-repo`: `git status` clean on
    `improve/competitive-engine-2026-12-26`; `git rev-parse HEAD`
    matches the approved commit; re-run `node --test tests/*.test.js`,
-   confirm **1069/1069** (or the successor's recorded count), 0 fail.
+   confirm **1081/1081** on the integrated successor (1069 at `6c31e0b` + 3 A90 + 9 B42; integrator re-run), 0 fail.
 2. Re-run `node tools/release-audit.js` (must PASS, 0 findings) and the
    secret/draft/Barrow scan above on the final diff vs main; confirm
    public JSON still sig-001–003 only and the frozen grader SHA-256
@@ -459,7 +460,7 @@ Pages/gh-pages). None blocks a deploy go; each blocks only itself.
    then `git push origin gh-pages`. Record the mirror commit hash.
    (CI site-vs-gh-pages byte identity, incl. aci.js SHA256SUMS pin,
    passes only after this mirror — A16 note. Note `site/sw.js` ships in
-   this mirror at `CACHE_VERSION a57-v1`: first live load registers the
+   this mirror at `CACHE_VERSION a90-v1` (A90 bump for the A87 shell bytes; precached-content hash pin forces future bumps): first live load registers the
    service worker, and the version bump rolls returning visitors to the
    new shell incl. the due-queue UI asset; A55 verified the update
    lifecycle headless, physical-device SW behaviour is part of Tyson's
@@ -486,7 +487,7 @@ Pre-deploy production: `main c72a207`, `gh-pages 531dd56`.
 2. In the gh-pages worktree: `git revert <mirror-commit> && git push origin gh-pages`.
 3. Verify live site is back to the 3D-theme production state and public
    JSON still sig-001–003 only; screenshot for Tyson. Note: visitors
-   whose browsers registered the new service worker (`a57-v1`) may keep
+   whose browsers registered the new service worker (`a90-v1`) may keep
    the cached shell until the SW updates/expires — if Tyson's screen
    still shows the new shell after rollback, that is the SW cache, not
    a failed revert; hard-refresh / clear site data to confirm.
@@ -497,7 +498,7 @@ Pre-deploy production: `main c72a207`, `gh-pages 531dd56`.
 - **Gate A CONDITIONAL FAIL:** A6 legacy React #418 / duplicate routes,
   A7 external ledger anchoring, A8 physical-device UAT, and the A59
   browser-download approval remain owner-blocked (below).
-  Integration evidence is strong (1069/1069 integrated,
+  Integration evidence is strong (1081/1081 integrated successor,
   release-audit PASS, headless browser passes on the pre-A87 bytes;
   A87's six `site/` files static-audit only)
   but same-model/headless evidence is not owner acceptance, and
