@@ -886,6 +886,60 @@
  *                  disclosure markup, and no other
  *                  disclosure/dialog defect exists
  *                  in the tree.
+ *   svg-semantics  A136: inline SVG semantics audit
+ *                  over every site HTML page, rules
+ *                  in tools/svg-semantics-audit.js
+ *                  (non-decorative svg roots and
+ *                  role=img/graphics-symbol elements
+ *                  carrying an accessible name;
+ *                  decorative roots carrying no dead
+ *                  name; root role coherence and
+ *                  unknown roles; aria-hidden,
+ *                  focusable, and tabindex grammar
+ *                  and focus coherence inside SVG,
+ *                  including focusable elements in
+ *                  aria-hidden subtrees and
+ *                  presentation-role focusables;
+ *                  title/desc first-child placement,
+ *                  multiplicity, and emptiness; empty
+ *                  ids; use href presence and
+ *                  fragment resolution; url(#...)
+ *                  and href="#..." fragment
+ *                  resolution; viewBox, width/
+ *                  height, preserveAspectRatio, and
+ *                  xmlns grammar; inertness — no
+ *                  script, style, foreignObject,
+ *                  event handlers, javascript:
+ *                  hrefs, or external use/image
+ *                  loads; SVG link naming; aria
+ *                  reference resolution and unknown
+ *                  aria attributes inside SVG; no
+ *                  empty svg shell). A87 owns
+ *                  page-wide duplicate ids including
+ *                  SVG interiors and button/control
+ *                  naming, A100 tag balance, A106
+ *                  shipped .svg files, A126/A130
+ *                  aria/focus semantics for HTML
+ *                  (both skip foreign content); A136
+ *                  owns the inline SVG surface those
+ *                  audits counted but never judged,
+ *                  split so no defect is double-
+ *                  counted. MathML content is
+ *                  counted, not judged. Findings
+ *                  carry page + rule + counts only;
+ *                  values, ids, and title text are
+ *                  never echoed. Measured a6a8155
+ *                  tree: 21 pages, 3199 HTML
+ *                  elements, 49 svg roots, 0 nested,
+ *                  151 svg elements, all 49 roots
+ *                  decorative via aria-hidden, 49
+ *                  valid viewBox, 96 width/height
+ *                  attributes, 0 title/desc/use/
+ *                  link/image/role/id/fragment
+ *                  markup inside SVG; zero defects,
+ *                  zero known-legacy pins, no site/
+ *                  bytes changed, and no compiled
+ *                  file hand-edited.
  *   asset-weight   A92: shipped-asset weight + orphan audit.
  *                  Every file under site/ is inventoried (bytes,
  *                  referenced vs unreferenced, precached vs not;
@@ -1081,6 +1135,19 @@
  * judged where written, not where browser repair
  * would move it, a form= association into a dialog is
  * not modelled, and label meaning is not judged.
+ * A136 svg-semantics is static markup only: no DOM
+ * is built, so JS-created or JS-populated SVG,
+ * runtime aria-hidden/focus state, shadow DOM
+ * (including <use> shadow trees), CSS-based hiding,
+ * keyboard and screen-reader announcement of
+ * graphics, and physical-device behaviour (owner
+ * item A8) are unproven; stray SVG content is judged
+ * where written, not where browser repair would move
+ * it, geometry/presentation attributes and name
+ * meaning are not judged, and naming an inline svg
+ * with a <title> child also trips A87's exactly-one-
+ * title rule until that audit is taught foreign
+ * content (aria-label naming does not).
  * A104 json-data checks shape, not truth: text content, link
  * liveness (never fetched), claim accuracy, and the seed's
  * deep nested payload below container types are unverified;
@@ -1131,6 +1198,8 @@ const listSemanticsAudit =
   require("./list-semantics-audit.js");
 const disclosureDialogAudit =
   require("./disclosure-dialog-audit.js");
+const svgSemanticsAudit =
+  require("./svg-semantics-audit.js");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -3073,6 +3142,26 @@ function audit(rootDir) {
     add("disclosure-dialog", finding.path,
       finding.detail);
 
+  /* ---- svg-semantics (A136) ----
+   * Inline SVG semantics over shipped HTML; unnamed
+   * non-decorative roots and role=img elements, dead
+   * names on decorative roots, role incoherence,
+   * aria-hidden/focusable/tabindex grammar and focus
+   * coherence inside SVG, title/desc placement,
+   * multiplicity and emptiness, empty ids, unresolved
+   * use/fragment/aria references, viewBox/dimension/
+   * preserveAspectRatio/xmlns grammar, script/style/
+   * foreignObject/event-handler/javascript:/external
+   * loads inside inline SVG, unnamed SVG links,
+   * unknown aria attributes, and empty svg shells
+   * fail closed. Zero defects and zero pins on the
+   * a6a8155 tree; the rules live in the audit tool. */
+  const svgSemantics = svgSemanticsAudit.auditTree(root);
+  for (const key of Object.keys(svgSemantics.summary))
+    summary[key] = svgSemantics.summary[key];
+  for (const finding of svgSemantics.findings)
+    add("svg-semantics", finding.path, finding.detail);
+
   findings.sort((a, b) =>
     a.check < b.check ? -1 : a.check > b.check ? 1
     : a.path < b.path ? -1 : a.path > b.path ? 1
@@ -3511,6 +3600,34 @@ function main(argv) {
       "; custom elements " + s.dcCustomElements +
       "; known-legacy pinned occurrences: " +
       s.dcKnownLegacy);
+    console.log("  svg-semantics: " +
+      s.svPages + " pages; html elements " +
+      s.svHtmlElements +
+      "; svg roots " + s.svRoots +
+      "; nested svg " + s.svNested +
+      "; svg elements " + s.svElements +
+      "; decorative roots " + s.svDecorativeRoots +
+      "; named roots " + s.svNamedRoots +
+      "; role=img/graphics-symbol " +
+      s.svRoleImgElements +
+      "; titles " + s.svTitles +
+      "; descs " + s.svDescs +
+      "; uses " + s.svUses +
+      "; links " + s.svLinks +
+      "; images " + s.svImages +
+      "; text elements " + s.svTextElements +
+      "; viewBoxes " + s.svViewBoxes +
+      "; width/height attributes " +
+      s.svDimensionAttributes +
+      "; ids inside svg " + s.svIdsInsideSvg +
+      "; fragment references " + s.svFragmentReferences +
+      "; aria-hidden=true " + s.svAriaHiddenTrue +
+      "; focusable attributes " +
+      s.svFocusableAttributes +
+      "; tabindex attributes " + s.svTabindexAttributes +
+      "; math elements skipped " + s.svMathElements +
+      "; known-legacy pinned occurrences: " +
+      s.svKnownLegacy);
     console.log("  assets: " + s.assetFiles + " files, " +
       s.assetTotalBytes + " bytes total (budget " +
       ASSET_TOTAL_BUDGET_BYTES + "); largest " +

@@ -247,15 +247,18 @@ test("A100 passing shapes: optional closes, SVG, raw text", () => {
     "<p>para<div>block</div>" +
     "<dl><dt>term<dd>def<dt>term2<dd>def2</dl>" +
     /* Caption/scope/second column keep the fixture
-     * clean under the A128 table-semantics check; the
-     * optional closes are the shape under test here. */
+     * clean under the A128 table-semantics check and
+     * aria-hidden keeps the svg clean under the A136
+     * svg-semantics check; the optional closes are the
+     * shape under test here. */
     "<table><caption>c</caption><thead><tr>" +
     "<th scope=\"col\">h<th scope=\"col\">i" +
     "<tbody><tr><td>a<td>b<tr><td>c<td>d</table>" +
     "<label>Pick <select name=\"pick\">" +
     "<optgroup label=\"g\"><option>a<option>b" +
     "<optgroup label=\"h\"><option>c</select></label>" +
-    "<svg viewBox=\"0 0 1 1\"><path d=\"M0 0\"/>" +
+    "<svg aria-hidden=\"true\" viewBox=\"0 0 1 1\">" +
+    "<path d=\"M0 0\"/>" +
     "<circle r=\"1\"></circle></svg>"));
   assert.deepEqual(optional.findings, []);
 
