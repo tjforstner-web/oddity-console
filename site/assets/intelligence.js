@@ -1427,6 +1427,8 @@
         "-" + Math.random().toString(36).slice(2, 8);
       var componentInput = document.getElementById("development-component");
       var sourceInput = document.getElementById("development-source-ref");
+      var lessonInput = document.getElementById("development-applied-lesson-id");
+      var applyLessonInput = document.getElementById("development-apply-validated-lesson");
       var detail = {
         taskId: taskId,
         taskType: document.getElementById("development-task-type").value,
@@ -1434,19 +1436,37 @@
         component: componentInput ? componentInput.value.trim() : "",
         testsPassed: count("development-tests-passed"),
         testsFailed: count("development-tests-failed"),
-        sourceRef: sourceInput ? sourceInput.value.trim() : ""
+        sourceRef: sourceInput ? sourceInput.value.trim() : "",
+        appliedLessonId: lessonInput ? lessonInput.value.trim() : "",
+        applyValidatedLesson: !!(applyLessonInput && applyLessonInput.checked)
       };
       try {
         var result = experienceBridge.handleDevelopmentTask({ detail: detail });
         if (!result || result.ok !== true)
           throw new Error(result && result.reason || "event rejected");
         var kernel = result.learningKernel || {};
-        note.textContent = result.status === "committed"
+        var message = result.status === "committed"
           ? "Operation " + taskId + " committed to the local APEXVOIDX experience index and CLR projection."
           : "Operation " + taskId + " retained locally; CLR projection is queued for retry. " +
             (kernel.available
               ? "Learning Kernel currently holds " + kernel.events + " event(s)."
               : "Kernel health is unavailable; review storage status.");
+        if (result.lessonApplication) {
+          var application = result.lessonApplication;
+          if (application.ok === true) {
+            message += application.duplicate
+              ? " This task's lesson application was already recorded; no duplicate was added."
+              : " Validated lesson application saved in CLR" +
+                (application.indexCommitted
+                  ? " and indexed in APEXVOIDX memory."
+                  : "; its APEXVOIDX index projection is " +
+                    (application.indexStatus || "unavailable") + ".");
+          } else {
+            message += " The task was recorded, but its requested lesson application was NOT recorded: " +
+              String(application.reason || "unknown reason").slice(0, 160) + ".";
+          }
+        }
+        note.textContent = message;
         form.reset();
       } catch (error) {
         note.textContent = "Development operation not recorded: " +
