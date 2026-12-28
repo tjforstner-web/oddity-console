@@ -320,7 +320,10 @@
         var coordinated = scannerExperienceBridge &&
           typeof scannerExperienceBridge.prepareOperation === "function"
           ? scannerExperienceBridge.prepareOperation({
-              clr: false, aci: window.ApexACI,
+              description: "Assess scanner evidence and provenance",
+              component: "oddity-scanner",
+              tags: ["scanner", "evidence", "provenance"],
+              aci: window.ApexACI,
               aciState: aciStore.state, context: aciCtx
             }) : null;
         var aciPlan = coordinated && coordinated.aci &&
@@ -328,6 +331,13 @@
           ? coordinated.aci : window.ApexACI.plan(aciCtx, aciStore.state);
         entry.aciAction = aciPlan.action;
         entry.aciBaselineAction = aciPlan.baselineAction;
+        entry.aciPlanReason = aciPlan.reason || "reason unavailable";
+        entry.aciRetrievedLessons = Array.isArray(aciPlan.lessons)
+          ? aciPlan.lessons.slice(0, 3).map(function (lesson) {
+            return { id: lesson.id || null, action: lesson.action || null,
+              similarity: typeof lesson.similarity === "number"
+                ? lesson.similarity : null };
+          }) : [];
         entry.aciAppliedStrategyIds = aciPlan.appliedStrategyIds;
         aciStore.captureInvestigation({ id: entry.id, context: aciCtx,
           action: aciPlan.action, score: graded.score,
@@ -483,7 +493,7 @@
          operation. This is advisory only and never changes the grader,
          selected mode, or Scanner result. */
       try {
-        if (scannerExperienceBridge &&
+        if (mode !== "claim_check" && scannerExperienceBridge &&
             typeof scannerExperienceBridge.beginOperation === "function") {
           var memoryPreflight = scannerExperienceBridge.beginOperation({
             description: "Run Oddity Scanner mode " + mode,
