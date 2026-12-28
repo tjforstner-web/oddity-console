@@ -346,7 +346,7 @@ test("native governance: silent storage drops are not reported as persisted", ()
   const storage = memoryStorage();
   const normalSet = storage.setItem.bind(storage);
   storage.setItem = (key, value) => {
-    if (key !== governanceApi.KEY) normalSet(key, value);
+    if (key !== "apexvoidx-learning-governance-v1") normalSet(key, value);
   };
   const { kernel, governance } = setup(storage);
   captureFailures(kernel, "write-failure-runtime");
