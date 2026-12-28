@@ -103,3 +103,19 @@ test("legacy learning state refuses an explicitly newer schema", () => {
   assert.equal(backing.get(key), raw);
   assert.ok(quarantineKeys(key).some(archive => backing.get(archive) === raw));
 });
+
+test("literal JSON null is corrupt, not an absent Vault or learning store", () => {
+  backing.clear();
+  const vaultKey = "oddity-intelligence-vault-v1";
+  backing.set(vaultKey, "null");
+  assert.throws(() => learning.vault(), /literal JSON null/i);
+  assert.equal(backing.get(vaultKey), "null");
+  assert.ok(quarantineKeys(vaultKey).some(key => backing.get(key) === "null"));
+
+  backing.clear();
+  const learningKey = "oddity-learning-v1";
+  backing.set(learningKey, "null");
+  assert.throws(() => learning.adjustmentFor([]), /literal JSON null/i);
+  assert.equal(backing.get(learningKey), "null");
+  assert.ok(quarantineKeys(learningKey).some(key => backing.get(key) === "null"));
+});
