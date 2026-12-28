@@ -14,7 +14,12 @@
    decision from scratch, so a tampered or post-hoc-edited store is
    refused whole rather than partially trusted, results-once and
    invalidations survive reload, and synthetic results still cannot
-   verify after reload. This module does not run any candidate,
+   verify after reload. One exact exception: a decision persisted
+   in the pre-demotion legacy shape (retain/verified-improvement)
+   that recomputes exactly under the legacy wording loads demoted
+   to the current unverified wording, with registration and
+   results preserved — no owner-data migration, loading writes
+   nothing. This module does not run any candidate,
    label any case, publish anything, or claim that learning
    improved. Correctness rows and the dataKind declaration are
    caller-asserted supplied labels: this harness has no
@@ -340,8 +345,34 @@
      to recompute and compare, so a stored decision that was edited
      after the fact (flipped verdict, synthetic relabelled verified,
      margins restated) is refused even if its hashes were recomputed
-     to match the edited bytes. */
+     to match the edited bytes.
+     Legacy compatibility (Step 1 recon B): decisions persisted
+     before the verdict-honesty demotion carry the old shape —
+     decision "retain"/"reject", status "verified-improvement"
+     when the bar was met on real-labelled rows,
+     verifiedImprovement possibly true, no evidenceClass/
+     provenance/suppliedLabels/evidenceLabel fields, old reasons
+     and rule wording. Loading recognises that shape ONLY by exact
+     recomputation (computeLegacyDecision below, never used to
+     record) and demotes it in memory to the current unverified
+     wording, preserving registration, results, margins and every
+     other field. Anything merely resembling legacy — a flipped
+     field, verifiedImprovement true where the legacy arithmetic
+     would not have produced it, an extra/missing field — is still
+     refused whole. Loading writes nothing and migrates no owner
+     data; serialize() thereafter emits the current shape because
+     the in-memory decision is the demoted one. */
   function computeDecision(reg, rows, effectiveKind, recordedAt, resultsHash) {
+    return computeDecisionShape(reg, rows, effectiveKind, recordedAt,
+      resultsHash, false);
+  }
+  function computeLegacyDecision(reg, rows, effectiveKind, recordedAt,
+      resultsHash) {
+    return computeDecisionShape(reg, rows, effectiveKind, recordedAt,
+      resultsHash, true);
+  }
+  function computeDecisionShape(reg, rows, effectiveKind, recordedAt,
+      resultsHash, legacy) {
     var bar = reg.effectiveBar;
     var candidate = 0, fixedHits = 0, shamHits = 0;
     rows.forEach(function (r) {
@@ -358,9 +389,11 @@
     /* Verdict honesty cap: rows and dataKind are caller-asserted
        supplied labels with no independently checkable provenance
        in this harness, so a met bar is never verified improvement
-       here. Arithmetic, gates and multiplicity are unchanged. */
+       here. Arithmetic, gates and multiplicity are unchanged.
+       The legacy shape reproduces the pre-demotion wording exactly
+       and exists only so load can recognise-and-demote it. */
     var callerAssertedBarMet = barMet && effectiveKind === "real";
-    var verified = false;
+    var verified = legacy ? callerAssertedBarMet : false;
     var reasons = [];
     if (n < bar.minCases)
       reasons.push("n=" + n + " below pre-registered minCases " + bar.minCases);
@@ -370,54 +403,65 @@
     if (marginVsSham < bar.minMarginVsSham)
       reasons.push("margin vs sham " + marginVsSham +
         " below required " + bar.minMarginVsSham);
-    if (callerAssertedBarMet)
+    if (!legacy && callerAssertedBarMet)
       reasons.push("supplied correctness labels and caller-asserted " +
         "dataKind 'real' met the numeric bar; no independently " +
         "checkable provenance, so improvement is unverified");
-    else if (barMet)
+    else if (barMet && !callerAssertedBarMet)
       reasons.push(effectiveKind + " results met the numeric bar but " +
         "synthetic/mixed data cannot yield verified improvement");
-    return {
+    var decision = {
       experimentId: reg.id,
       registrationHash: reg.registrationHash,
       decidedAt: recordedAt,
       decision: callerAssertedBarMet
-        ? "retain-unverified-supplied-labels" : "reject",
+        ? (legacy ? "retain" : "retain-unverified-supplied-labels")
+        : "reject",
       status: callerAssertedBarMet
-        ? "caller-asserted-bar-met-unverified"
+        ? (legacy ? "verified-improvement"
+          : "caller-asserted-bar-met-unverified")
         : barMet ? effectiveKind + "-bar-met-not-verified"
         : "not-verified",
-      verifiedImprovement: verified,
-      evidenceClass: "caller-asserted",
-      provenance: "unverified",
-      suppliedLabels: true,
-      evidenceLabel: effectiveKind === "real"
+      verifiedImprovement: verified
+    };
+    if (!legacy) {
+      decision.evidenceClass = "caller-asserted";
+      decision.provenance = "unverified";
+      decision.suppliedLabels = true;
+      decision.evidenceLabel = effectiveKind === "real"
         ? "CALLER-ASSERTED RESULTS — correctness and dataKind " +
           "supplied by caller; improvement unverified"
         : effectiveKind.toUpperCase() +
           " RESULTS — mechanism exercise only, not evidence of " +
-          "learning improvement",
-      barMet: barMet,
-      dataKind: effectiveKind,
-      syntheticLabel: effectiveKind === "real" ? null
-        : effectiveKind.toUpperCase() +
-          " RESULTS — mechanism exercise only, not evidence of learning improvement",
-      n: n,
-      candidateCorrect: candidate,
-      fixedCorrect: fixedHits,
-      shamCorrect: shamHits,
-      marginVsFixed: marginVsFixed,
-      marginVsSham: marginVsSham,
-      effectiveBar: clone(bar),
-      reasons: reasons,
-      rule: "retain-unverified-supplied-labels only if caller-" +
+          "learning improvement";
+    }
+    decision.barMet = barMet;
+    decision.dataKind = effectiveKind;
+    decision.syntheticLabel = effectiveKind === "real" ? null
+      : effectiveKind.toUpperCase() +
+        " RESULTS — mechanism exercise only, not evidence of learning improvement";
+    decision.n = n;
+    decision.candidateCorrect = candidate;
+    decision.fixedCorrect = fixedHits;
+    decision.shamCorrect = shamHits;
+    decision.marginVsFixed = marginVsFixed;
+    decision.marginVsSham = marginVsSham;
+    decision.effectiveBar = clone(bar);
+    decision.reasons = reasons;
+    decision.rule = legacy
+      ? "retain only if real results on exactly the sealed " +
+        "held-out set (n>=" + bar.minCases + ") beat fixed by >=" +
+        bar.minMarginVsFixed + " and sham by >=" + bar.minMarginVsSham +
+        " correct case(s) (pre-registered margins plus multiplicity " +
+        "adjustment " + bar.multiplicityAdjustmentCases + ")"
+      : "retain-unverified-supplied-labels only if caller-" +
         "asserted real results on exactly the sealed " +
         "held-out set (n>=" + bar.minCases + ") beat fixed by >=" +
         bar.minMarginVsFixed + " and sham by >=" + bar.minMarginVsSham +
         " correct case(s) (pre-registered margins plus multiplicity " +
-        "adjustment " + bar.multiplicityAdjustmentCases + ")",
-      resultsHash: resultsHash
-    };
+        "adjustment " + bar.multiplicityAdjustmentCases + ")";
+    decision.resultsHash = resultsHash;
+    return decision;
   }
 
   /* ---- Persistent store (B9) ----
@@ -581,10 +625,20 @@
           "' (tampered results refused)");
       var expected = computeDecision(reg, results.cases, effectiveKind,
         results.recordedAt, resultsHash);
-      if (canonical(entry.decision) !== canonical(expected))
-        fail("stored decision for experiment '" + reg.id +
-          "' does not match the decision recomputed from its sealed " +
-          "registration and results (post-hoc decision edit refused)");
+      if (canonical(entry.decision) !== canonical(expected)) {
+        /* Exact legacy shape only: demote in memory to the current
+           unverified decision (registration/results untouched, no
+           data loss, no owner-data migration — this load writes
+           nothing). Any other mismatch is a post-hoc edit. */
+        var legacy = computeLegacyDecision(reg, results.cases,
+          effectiveKind, results.recordedAt, resultsHash);
+        if (canonical(entry.decision) === canonical(legacy))
+          entry = Object.assign(clone(entry), { decision: expected });
+        else
+          fail("stored decision for experiment '" + reg.id +
+            "' does not match the decision recomputed from its sealed " +
+            "registration and results (post-hoc decision edit refused)");
+      }
     }
     return clone(entry);
   }
