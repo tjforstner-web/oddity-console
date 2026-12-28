@@ -37,6 +37,13 @@
     var resilience = options.resilience || (root && root.ApexResilience);
     var nativeBrowsing = options.nativeBrowsing || (root && root.ApexNativeBrowsing);
     var EventCtor = options.CustomEvent || (root && root.CustomEvent);
+    var learningKernel = options.learningKernel ||
+      (root && root.ApexLearningKernel &&
+       typeof root.ApexLearningKernel.createKernel === "function"
+        ? root.ApexLearningKernel.createKernel({
+            storage: storage, resilience: resilience
+          }) : null);
+    var requireKernel = options.requireKernel === true;
     var attached = false;
 
     function quarantine(raw) {
@@ -266,6 +273,16 @@
           reason: opened.reason || "CLR unavailable" };
       var keep = [], accepted = 0, added = 0;
       queue.events.forEach(function (event) {
+        if (learningKernel && typeof learningKernel.capture === "function") {
+          var canonical = learningKernel.capture(event);
+          if (!canonical || canonical.ok !== true) {
+            keep.push(event);
+            return;
+          }
+        } else if (requireKernel) {
+          keep.push(event);
+          return;
+        }
         var marker = "experience-bridge:" + event.id;
         var evidenceRef = marker + (event.relatedId
           ? "|related-record:" + event.relatedId : "");
@@ -307,8 +324,22 @@
        the other, and returned ACI metadata is bounded. */
     function prepareOperation(input) {
       var raw = isObject(input) ? input : {};
-      var result = { ok: false, clr: null, aci: null,
+      var result = { ok: false, clr: null, aci: null, kernel: null,
         note: "Learning preflight is advisory; core operation remains authoritative." };
+      if (learningKernel && typeof learningKernel.retrieve === "function") {
+        try {
+          result.kernel = learningKernel.retrieve({
+            component: boundedText(raw.component, 120),
+            tags: Array.isArray(raw.tags) ? raw.tags.slice(0, 12) : [],
+            text: boundedText(raw.description, 500),
+            limit: 10
+          });
+        } catch (e) {
+          result.kernel = { ok: false, reason: "native kernel retrieval unavailable" };
+        }
+      } else if (requireKernel) {
+        result.kernel = { ok: false, reason: "APEXVOIDX Learning Kernel unavailable" };
+      }
       if (raw.clr !== false) {
         try {
           drainQueue(false);
@@ -445,7 +476,12 @@
     }
 
     function capture(event) {
-      var queued = enqueue(event);
+      var normalized = normalizeQueueEvent(event);
+      if (!normalized) return {
+        ok: false, status: "rejected",
+        reason: "invalid or oversized experience event"
+      };
+      var queued = enqueue(normalized);
       if (!queued.ok) return {
         ok: false,
         status: /quarantine/i.test(queued.reason || "") ? "quarantined" : "rejected",
@@ -453,6 +489,9 @@
       };
       var drained = drainQueue(true);
       var committed = drained.ok === true && drained.remaining === 0;
+      var kernelStatus = learningKernel &&
+        typeof learningKernel.status === "function"
+          ? learningKernel.status() : { available: false };
       return {
         ok: true,
         status: committed ? "committed" : "queued",
@@ -462,6 +501,7 @@
         accepted: drained.accepted || 0,
         remaining: drained.remaining === undefined ? 1 : drained.remaining,
         drainOk: drained.ok === true,
+        learningKernel: kernelStatus,
         reason: drained.ok ? null : (drained.reason || "event retained in local queue")
       };
     }
@@ -672,6 +712,10 @@
         full: queue.ok && queue.events.length >= MAX_QUEUE_EVENTS,
         storage: storage ? "browser-local" : "unavailable",
         queueValid: queue.ok,
+        requireKernel: requireKernel,
+        learningKernel: learningKernel &&
+          typeof learningKernel.status === "function"
+            ? learningKernel.status() : { available: false },
         error: queue.ok ? null : queue.reason };
     }
 
