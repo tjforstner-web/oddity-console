@@ -218,12 +218,12 @@ test("mixed set: complete + excluded + undecided seed is not ok until decided", 
   const partial = guardScoring(records, [decision()], opts);
   assert.strictEqual(partial.ok, false);
   assert.deepStrictEqual(partial.counts,
-    { records: 3, scorable: 1, excluded: 1, refused: 1 });
+    { records: 3, scorable: 1, excluded: 1, ineligible: 0, refused: 1 });
   const full = guardScoring(records,
     [decision(), decision({ id: "SYNTH-SEED-2" })], opts);
   assert.strictEqual(full.ok, true);
   assert.deepStrictEqual(full.counts,
-    { records: 3, scorable: 1, excluded: 2, refused: 0 });
+    { records: 3, scorable: 1, excluded: 2, ineligible: 0, refused: 0 });
 });
 
 test("CLI: exit 1 undecided, 0 with recorded exclude decision, claim never printed", () => {
