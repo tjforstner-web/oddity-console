@@ -310,7 +310,8 @@
         <input id="development-source-ref" name="sourceRef" type="text" maxlength="80">
         <p class="field-help">Optional learning feedback. Only record an application when you actually used an existing validated or owner-approved CLR prevention lesson during this task.</p>
         <label for="development-applied-lesson-id">Validated lesson ID <span class="signal-label-note">(optional)</span></label>
-        <input id="development-applied-lesson-id" name="appliedLessonId" type="text" maxlength="120" placeholder="e.g. lesson-stale-hash-2026-12-21">
+        <input id="development-applied-lesson-id" name="appliedLessonId" type="text" maxlength="120" list="development-validated-lesson-list" placeholder="Choose a validated lesson ID">
+        <datalist id="development-validated-lesson-list"></datalist>
         <label class="field-help" for="development-apply-validated-lesson">
           <input id="development-apply-validated-lesson" name="applyValidatedLesson" type="checkbox">
           I confirm that I applied this validated lesson to the recorded task.
