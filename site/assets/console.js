@@ -327,10 +327,22 @@
               aciState: aciStore.state, context: aciCtx
             }) : null;
         if (coordinated && coordinated.clr && coordinated.clr.ok) {
-          var clrLessonCount = Array.isArray(coordinated.clr.lessons)
-            ? coordinated.clr.lessons.length : 0;
-          terminal("Claim-check preflight retrieved " + clrLessonCount +
-            " CLR lesson(s); ACI planning remains advisory.", "MEMORY");
+          var clrLessons = Array.isArray(coordinated.clr.lessons)
+            ? coordinated.clr.lessons : [];
+          terminal("Claim-check preflight retrieved " + clrLessons.length +
+            " validated CLR lesson(s); ACI planning remains advisory.", "MEMORY");
+          clrLessons.forEach(function (item) {
+            var lesson = item && item.lesson;
+            if (!lesson) return;
+            terminal("Validated operational guidance [" + lesson.id + "]: " +
+              String(lesson.prevention || lesson.title || "Review prior lesson")
+                .slice(0, 260), "MEMORY-GUIDANCE");
+          });
+          var candidateCount = Array.isArray(coordinated.clr.candidateLessons)
+            ? coordinated.clr.candidateLessons.length : 0;
+          if (candidateCount)
+            terminal(candidateCount + " unvalidated lesson candidate(s) withheld from operational guidance.",
+              "MEMORY-CAUTION");
         } else {
           terminal("CLR retrieval unavailable for this claim-check; no CLR memory " +
             "is assumed. ACI planning continues independently.", "MEMORY-WARN");
