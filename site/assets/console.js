@@ -528,9 +528,10 @@
             tags: ["scanner", mode]
           });
           if (memoryPreflight && memoryPreflight.ok) {
-            var recalled = memoryPreflight.operation &&
-              Array.isArray(memoryPreflight.operation.lessons)
-              ? memoryPreflight.operation.lessons.length : 0;
+            var operationMemory = memoryPreflight.operation || {};
+            var recalledLessons = Array.isArray(operationMemory.lessons)
+              ? operationMemory.lessons : [];
+            var recalled = recalledLessons.length;
             var kernelCount = memoryPreflight.kernel &&
               memoryPreflight.kernel.ok &&
               Array.isArray(memoryPreflight.kernel.matches)
@@ -538,6 +539,18 @@
             terminal("APEXVOIDX native memory: " + kernelCount +
               " related prior experience record(s); recorded observations only. " +
               recalled + " validated operational lesson(s) retrieved; advisory only.", "MEMORY");
+            recalledLessons.forEach(function (item) {
+              var lesson = item && item.lesson;
+              if (!lesson) return;
+              terminal("Validated operational guidance [" + lesson.id + "]: " +
+                String(lesson.prevention || lesson.title || "Review prior lesson")
+                  .slice(0, 260), "MEMORY-GUIDANCE");
+            });
+            var withheld = Array.isArray(operationMemory.candidateLessons)
+              ? operationMemory.candidateLessons.length : 0;
+            if (withheld)
+              terminal(withheld + " unvalidated operational lesson candidate(s) withheld from guidance.",
+                "MEMORY-CAUTION");
           } else {
             terminal("Operational memory unavailable; proceeding without CLR retrieval. " +
               "No memory result is assumed and scan policy is unchanged.", "MEMORY-WARN");
