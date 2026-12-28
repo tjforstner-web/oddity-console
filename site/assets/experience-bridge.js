@@ -334,13 +334,33 @@
               if (internal && !saved.ok)
                 result.clr = { ok: false, error: saved.reason || "CLR persistence failed" };
               else {
+                var retrieved = Array.isArray(operation.lessons)
+                  ? operation.lessons.slice(0, 24) : [];
+                var actionable = retrieved.filter(function (item) {
+                  var lesson = item && item.lesson;
+                  return isObject(lesson) &&
+                    (lesson.stage === "validated" || lesson.stage === "approved");
+                }).slice(0, 12);
+                var candidates = retrieved.filter(function (item) {
+                  var lesson = item && item.lesson;
+                  return isObject(lesson) &&
+                    lesson.stage !== "validated" && lesson.stage !== "approved";
+                }).slice(0, 12).map(function (item) {
+                  return { id: boundedText(item.lesson.id, 120),
+                    stage: boundedText(item.lesson.stage, 40),
+                    score: typeof item.score === "number" ? item.score : 0 };
+                });
+                var recognized = Array.isArray(operation.recognized)
+                  ? operation.recognized.filter(function (item) {
+                    return item && (item.stage === "validated" ||
+                      item.stage === "approved");
+                  }).slice(0, 12) : [];
                 result.clr = {
                   ok: true,
-                  lessons: Array.isArray(operation.lessons)
-                    ? operation.lessons.slice(0, 12) : [],
-                  recognized: Array.isArray(operation.recognized)
-                    ? operation.recognized.slice(0, 12) : [],
-                  preventionSuggested: operation.applyPrevention === true,
+                  lessons: actionable,
+                  candidateLessons: candidates,
+                  recognized: recognized,
+                  preventionSuggested: recognized.length > 0,
                   saved: saved
                 };
                 if (internal) dispatchLedgerUpdated();
