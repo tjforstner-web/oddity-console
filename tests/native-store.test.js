@@ -518,3 +518,19 @@ test("native-store refuses stale second-tab save after another adapter commits",
   assert.throws(() => second.save([b]), /changed since last load|concurrent write conflict/i);
   assert.deepEqual(ns.storageAdapter(storage).load().map(x => x.id), [a.id]);
 });
+
+test("native-store blocks ordinary loads while legacy corruption marker remains", () => {
+  const backing = {};
+  const storage = {
+    getItem(k) { return Object.prototype.hasOwnProperty.call(backing, k) ? backing[k] : null; },
+    setItem(k, v) { backing[k] = String(v); },
+    removeItem(k) { delete backing[k]; }
+  };
+  const adapter = ns.storageAdapter(storage);
+  backing[ns.KEY] = "[]";
+  backing[ns.CORRUPT_KEY] = "{preserved legacy corruption}";
+  assert.throws(() => adapter.load(), /legacy corruption marker requires recovery/i);
+  assert.throws(() => adapter.save([]), /legacy corruption marker requires recovery|recovery required/i);
+  const pkg = JSON.parse(adapter.exportRecoveryPackage().json);
+  assert.equal(pkg.corruptMarker.raw, "{preserved legacy corruption}");
+});
