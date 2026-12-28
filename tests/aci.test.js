@@ -38,9 +38,8 @@ test("aci: caller-labelled support is retained but not promoted to verified guid
   const unseen = aci.plan(collapse("other"), store.state);
   assert.strictEqual(unseen.action, aci.fixedPolicy(collapse("other")));
   const supported = aci.deriveLessons(store.state.events);
-  assert.ok(supported.length >= 1 && supported.every((lesson) =>
-    lesson.supportThresholdMet === true && lesson.verified === false &&
-    lesson.verificationStatus === "support-only-unverified"));
+  assert.strictEqual(supported.length, 0,
+    "features common to every Scanner case cannot define a discriminating lesson");
   assert.strictEqual(unseen.lessons.length, 0);
   const sound = aci.plan({ ...collapse("other"), rawSources: 3,
     independentSources: 3, counterSourceStatus: "present" }, store.state);
@@ -319,4 +318,24 @@ test("aci: stale second tab cannot overwrite a newer loaded revision", () => {
   const reopened = aci.createStore(storage); reopened.load();
   assert.deepEqual(reopened.state.events.filter(e => e.kind === "investigation").map(e => e.id),
     ["writer-a"]);
+});
+
+test("aci: features above 90% prevalence cannot define a lesson; exactly 90% may", () => {
+  const events = [];
+  for (let i = 0; i < 10; i++) {
+    const signature = ["structure:common-to-all", "counter:absent-unrecorded"];
+    if (i < 9) signature.push("flag:dated");
+    events.push({ kind: "outcome", id: "prevalence-" + i,
+      signals: ["resolution-truth-error", "counter-attempt-absent"],
+      signature, neededAction: "require-counter-evidence",
+      actionTaken: "routine" });
+  }
+  const lessons = aci.deriveLessons(events);
+  assert.equal(lessons.length, 1);
+  assert.ok(lessons[0].universalFeaturesExcluded.includes("structure:common-to-all"));
+  assert.ok(!lessons[0].features.includes("structure:common-to-all"));
+  assert.ok(lessons[0].features.includes("flag:dated"),
+    "a feature at exactly 90% prevalence remains available for scrutiny");
+  assert.equal(lessons[0].supportThresholdMet, true);
+  assert.equal(lessons[0].verified, false);
 });
