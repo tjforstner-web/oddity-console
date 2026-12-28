@@ -452,6 +452,7 @@
 <pre id="native-output" role="status" aria-live="polite">Native intelligence gate loading…</pre>
 <h3>Offline-native store</h3>
 <p>Store an investigation locally, close and reopen the page, retrieve it with provenance, add investigation steps and record an outcome. No AI, no network, nothing published.</p>
+<p class="risk-notice" id="native-store-backup-reminder"><strong>Backup reminder:</strong> while the store is healthy, use <em>Export native store</em> regularly and keep the JSON file outside this browser. Browser storage is local to this origin and is not a backup. A backup only includes records present when it was exported; restoring an older file can omit records added afterwards.</p>
 <label for="native-title-input">Investigation title</label><input id="native-title-input" type="text" maxlength="120">
 <label for="native-claim-input">Claim</label><input id="native-claim-input" type="text" maxlength="300">
 <label for="native-source-input">Provenance source</label><input id="native-source-input" type="text" maxlength="160" placeholder="Primary record / dataset / owner entry">
@@ -462,7 +463,8 @@
 <p class="ce-actions"><button type="button" class="button button-secondary" id="native-store-recovery-confirm" disabled>Confirm recovery copy saved</button>
 <label class="button button-secondary" for="native-store-recovery-import">Choose recovery package or healthy backup</label>
 <input id="native-store-recovery-import" type="file" accept="application/json,.json" hidden>
-<button type="button" class="button button-secondary" id="native-store-recovery-run" disabled>Recover reviewed records</button></p>
+<button type="button" class="button button-secondary" id="native-store-recovery-run" disabled>Recover reviewed records</button>
+<button type="button" class="button button-secondary" id="native-store-recovery-start-empty" hidden disabled>Start empty (0 records)</button></p>
 <div id="native-store-recovery-review" hidden>
   <p id="native-store-recovery-preview" class="signal-storage-note" role="status" aria-live="polite"></p>
   <label for="native-store-recovery-records">Recovery records (review and correct damaged fields before preparing)</label>
