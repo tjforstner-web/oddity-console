@@ -575,6 +575,61 @@
       });
     }
 
+    function handleAciInvestigation(event) {
+      var d = isObject(event && event.detail) ? event.detail : {};
+      var recordId = boundedText(d.recordId, 120);
+      var action = boundedText(d.action, 80);
+      var count = d.appliedStrategyCount;
+      if (!recordId || d.persisted !== true || d.origin !== "native-core" ||
+          ["routine", "verify-source-independence",
+            "require-counter-evidence", "abstain-ungradeable"].indexOf(action) < 0 ||
+          !Number.isSafeInteger(count) || count < 0 || count > 1000)
+        return { ok: false, reason: "ACI specialist record is invalid or not persisted" };
+      return capture({
+        id: "aci-investigation:" + recordId,
+        relatedId: recordId,
+        category: "investigation",
+        title: "ACI investigation reference recorded",
+        detail: "ACI investigation " + recordId + "; action " + action +
+          "; applied strategy count " + count +
+          "; persisted in the ACI specialist store. Claim text, context and strategy content remain in ACI.",
+        component: "aci",
+        tags: ["specialist-record", "aci-investigation", "action:" + action],
+        outcome: "neutral"
+      });
+    }
+
+    function handleHodeDecision(event) {
+      var d = isObject(event && event.detail) ? event.detail : {};
+      var recordId = boundedText(d.recordId, 120);
+      var decisionId = boundedText(d.decisionId, 120);
+      var trace = boundedText(d.traceSha256, 64);
+      var evidenceStatus = boundedText(d.evidenceStatus, 40);
+      var counterStatus = boundedText(d.counterEvidenceStatus, 40);
+      var allowedEvidence = ["recorded", "none-recorded"];
+      var allowedCounter = ["present", "absent-unrecorded",
+        "absent-acknowledged", "checked-agreeing"];
+      if (!recordId || !decisionId || !trace || !/^[a-f0-9]{64}$/i.test(trace) ||
+          d.traceVerified !== true || d.origin !== "native-core" ||
+          allowedEvidence.indexOf(evidenceStatus) < 0 ||
+          allowedCounter.indexOf(counterStatus) < 0)
+        return { ok: false, reason: "HODE decision trace is invalid or unverified" };
+      return capture({
+        id: "hode-decision:" + recordId,
+        relatedId: recordId,
+        category: "investigation",
+        title: "HODE decision trace reference recorded",
+        detail: "HODE decision " + decisionId + "; trace SHA-256 " + trace +
+          "; evidence status " + evidenceStatus +
+          "; counter-evidence status " + counterStatus +
+          "; trace verified before indexing. Original claim and evidence remain in their specialist record.",
+        component: "hode",
+        tags: ["specialist-record", "hode-decision",
+          "evidence:" + evidenceStatus, "counter:" + counterStatus],
+        outcome: "neutral"
+      });
+    }
+
     function handleComponentFailure(event) {
       var d = isObject(event && event.detail) ? event.detail : {};
       var component = boundedText(d.component, 80);
@@ -765,6 +820,8 @@
       target.addEventListener("apexvoidx-scanner-operation-recorded", handleScannerOperation);
       target.addEventListener("apexvoidx-vault-outcome-recorded", handleVaultOutcome);
       target.addEventListener("apexvoidx-native-browsing-finalized", handleNativeBrowsing);
+      target.addEventListener("apexvoidx-aci-investigation-recorded", handleAciInvestigation);
+      target.addEventListener("apexvoidx-hode-decision-recorded", handleHodeDecision);
       attached = true;
       return { attached: true };
     }
@@ -778,6 +835,8 @@
       handleScannerOperation: handleScannerOperation,
       handleVaultOutcome: handleVaultOutcome,
       handleNativeBrowsing: handleNativeBrowsing,
+      handleAciInvestigation: handleAciInvestigation,
+      handleHodeDecision: handleHodeDecision,
       keys: { ledger: KEY, pin: PIN, pending: PENDING,
         quarantine: QUARANTINE, pendingQuarantine: PENDING_QUARANTINE,
         queue: QUEUE_KEY, queueQuarantine: QUEUE_QUARANTINE } };
