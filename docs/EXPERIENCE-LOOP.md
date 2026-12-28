@@ -1,7 +1,7 @@
 # ApexVoidX Experience Loop
 
 **Status snapshot:** 2026-12-28  
-**Branch:** `integration/recovery-2026-12-28`  
+**Branch:** `integration/learning-kernel-completion-2026-12-28`  
 **Purpose:** describe the verified claim-learning loop, distinguish specialist ledgers, and prevent documentation from overstating integration. ALK v2 now provides the first APEXVOIDX-owned event-index layer; it is not yet the complete Learning Kernel lifecycle required by the [APEXVOIDX Learning Ownership Contract](APEXVOIDX-LEARNING-OWNERSHIP.md).
 
 ## APEXVOIDX-owned event index (ALK v2)
@@ -26,6 +26,8 @@
 - Before Scanner operations, the shared coordinator retrieves ALK observations separately from CLR validated/approved operational lessons and ACI claim-investigation policy. ALK matches are labelled recorded observations and are never treated as validated guidance. Only eligible CLR lessons can be surfaced as prevention guidance.
 - The Intelligence resilience panel shows ALK event count, local chain health, and provider-independent / AI-not-required status. Owner-triggered export/import controls transfer the operational index only and refuse rollback/divergent histories; Vault, ACI, Native Browsing and other specialist records still need their own exports. Browser-local storage is scoped to the browser profile; it is not multi-device backup.
 - A manual development/audit form records task type, result state, component label, test counts, and an optional commit/PR/issue reference. It deliberately has no free-text task-body/raw-log field, GitHub token, network call, or automatic GitHub Actions emitter. These local observations are separate from claim truth and remain neutral/operational metadata.
+- The manual form can also record an explicitly owner-confirmed application of an existing CLR lesson, but only when that lesson is already `validated` or `approved` and the task outcome is a resolved success/failure. CLR records the application, ALK indexes a bounded reference, duplicate task/outcome entries are idempotent, and a changed outcome under the same task reference is refused rather than silently rewritten. These are owner-reported operational results, not independently verified claim outcomes; this path does not validate, approve, or promote lessons.
+- Intelligence session capture now commits the canonical ALK event before attempting the CLR projection. If CLR is unavailable, the ALK record remains and the CLR projection stays queued; the UI reports kernel and CLR health separately.
 - ALK v2 uses HODE's native, offline SHA-256 implementation for its integrity chain. This makes tampering detectable, but does not provide a digital signature or prove event truth. The v2 store uses a new versioned key; any old v1 local data is left untouched and is not silently reinterpreted.
 
 
