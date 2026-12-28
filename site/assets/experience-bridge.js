@@ -465,6 +465,7 @@
       var sourceRef = boundedText(d.sourceRef, 80) || "not-supplied";
       return capture({
         id: "development-task:" + taskId,
+        relatedId: sourceRef === "not-supplied" ? taskId : sourceRef,
         category: categories[taskType],
         title: "Development operation recorded: " + taskType,
         detail: "Task " + taskId + "; type " + taskType +
@@ -516,6 +517,7 @@
         return { ok: false, reason: "invalid Native Store record event" };
       return capture({
         id: "native-store:" + id,
+        relatedId: id,
         category: "investigation",
         title: "Native Store investigation created",
         detail: "Record " + id + "; source " + source +
@@ -539,6 +541,7 @@
       var at = boundedText(d.scannedAt, 40) || "unknown";
       return capture({
         id: "scanner:" + id,
+        relatedId: id,
         category: "scan",
         title: "Scanner operation recorded",
         detail: "Scan " + id + "; mode " + mode + "; result count " +
@@ -561,6 +564,7 @@
       return capture({
         id: "vault:" + id + ":" + outcome + ":" +
           (score === null ? "unknown" : String(score)),
+        relatedId: id,
         category: "evaluation",
         title: "Vault outcome recorded: " + outcome,
         detail: "Record " + id + "; outcome " + outcome +
@@ -630,6 +634,7 @@
         ". Task evidence and source URLs remain in the Native Browsing ledger.";
       return capture({
         id: "native-browsing:" + taskId,
+        relatedId: taskId,
         category: "operation",
         title: "Native Browsing task finalized",
         detail: detail,
