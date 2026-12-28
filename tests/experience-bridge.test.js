@@ -571,6 +571,19 @@ test("experience bridge: development and bug-audit events are redacted and local
   assert.doesNotMatch(JSON.stringify(event), /private source code|secret stack trace/);
 });
 
+test("experience bridge: development event adapter rejects invalid test counts", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, CustomEvent: CustomEventMock });
+  const result = bridge.handleDevelopmentTask({ detail: {
+    taskId: "bad-count", taskType: "bug-scan", status: "success",
+    testsPassed: -1, testsFailed: 0
+  } });
+  assert.strictEqual(result.ok, false);
+  assert.strictEqual(storage.getItem("apexvoidx-learning-kernel-v1"), null);
+  assert.strictEqual(storage.getItem("apexvoidx-experience-bridge-v1"), null);
+});
+
 test("experience bridge: development event adapter rejects unknown task types", () => {
   const storage = memoryStorage();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
