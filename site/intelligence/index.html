@@ -325,7 +325,7 @@
       </form>
       <p id="development-operation-status" class="signal-storage-note" role="status" aria-live="polite">No development operation recorded from this form yet.</p>
       <div class="signal-form" id="clr-lesson-governance">
-        <h4>Operational lesson lifecycle</h4>
+        <h4>APEXVOIDX native learning lifecycle</h4>
         <p class="field-help">This is the controlled learning loop for operational lessons. Proposals must reference retained ALK failure observations. Validation recomputes outcomes from caller-supplied treatment/control cases; it does not authenticate case provenance or prove real-world transfer. Owner approval is a separate explicit step and never authorizes production changes.</p>
 
         <form id="clr-lesson-proposal-form">
@@ -354,7 +354,7 @@
           <select id="clr-lesson-validation-id" name="lessonId" required></select>
           <label for="clr-lesson-validation-cases">Raw case outcomes (JSON)</label>
           <textarea id="clr-lesson-validation-cases" name="evidence" rows="9" maxlength="524288" required spellcheck="false" placeholder='{"treatment":[{"caseId":"treatment-01","success":true}],"control":[{"caseId":"control-01","success":false}]}'></textarea>
-          <p class="field-help">Each arm requires at least 8 cases with unique IDs; treatment/control IDs must be disjoint, and IDs cannot be reused across attempts. The current CLR internal threshold is a 0.15 improvement over control. Use anonymous case IDs only. A pass is a caller-supplied internal gate, not an independent or statistically conclusive evaluation. Failed attempts are retained.</p>
+          <p class="field-help">Each arm requires at least 8 cases with unique IDs; treatment/control IDs must be disjoint, and IDs cannot be reused across attempts. The current APEXVOIDX native gate requires at least a 0.15 improvement over control. Use anonymous case IDs only. A pass is a caller-supplied internal gate, not an independent or statistically conclusive evaluation. Failed attempts are retained.</p>
           <button class="button button-secondary" type="submit">Record validation attempt</button>
         </form>
 
@@ -368,7 +368,7 @@
           </label>
           <button class="button button-secondary" type="submit">Record owner approval</button>
         </form>
-        <p id="clr-lesson-governance-status" class="signal-storage-note" role="status" aria-live="polite">Lesson governance is loading from local ALK and CLR records.</p>
+        <p id="clr-lesson-governance-status" class="signal-storage-note" role="status" aria-live="polite">Lesson governance is loading from APEXVOIDX native memory and governance records.</p>
       </div>
       <div class="ce-actions" aria-label="APEXVOIDX experience index backup">
         <button type="button" class="button button-secondary" id="learning-kernel-export">Export experience index</button>
