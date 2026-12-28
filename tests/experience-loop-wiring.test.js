@@ -20,6 +20,9 @@ test("experience loop wiring: homepage loads resilience and bridge before Scanne
   assert.match(scanner, /historySaved:\s*true/);
   assert.match(scanner, /scannerExperienceBridge\.beginOperation/);
   assert.match(scanner, /Operational memory checked before scan/);
+  assert.match(scanner, /recordComponentFailure\("aci"/);
+  assert.match(scanner, /recordComponentFailure\("hode"/);
+  assert.match(scanner, /recordComponentFailure\("oddity-vault"/);
 });
 
 test("experience loop wiring: Intelligence loads verifier before bridge consumers", () => {
