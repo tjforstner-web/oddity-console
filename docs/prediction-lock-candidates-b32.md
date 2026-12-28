@@ -247,6 +247,14 @@ full-page capture and is disclosed as such.
   form in this tranche; flagged here so gate reporting can
   sensitivity-test excluding them.
 
+> **B35 correction (2026-12-28):** the monthly Feb 9 / Mar 10 below
+> mixes bases (S1 due 2027-02-28 bucketed by its 2027-03-01 check
+> month); consistent deadline-month is Feb 10 / Mar 9. The
+> seed-inclusive gate20 earliest 20th due is 2027-02-28
+> (checkable 2027-03-01), not 2027-03-13 — that is the
+> scorable-only date. Buffers/partition unchanged. See
+> `docs/gate-b-calendar-b35.md`. Historical text preserved below.
+
 ## Corrected gate arithmetic (B31 baseline + B32)
 
 Eligible = hash-bound records whose source marks them eligible:

@@ -92,6 +92,11 @@ one is exactly the kind of quiet denominator drift the ledger
 exists to prevent. Only hash-bound records whose source marks
 them eligible should count toward gate20/gate50.
 
+> **B35 correction (2026-12-28):** monthly counts below mix
+> deadline/check bases for S1 (due 2027-02-28, check 2027-03-01);
+> consistent deadline-month bucketing is in
+> `docs/gate-b-calendar-b35.md`. Historical text preserved below.
+
 ## 3. Corrected gate arithmetic (counts/dates only)
 
 Eligible supply due Jan–Jun 2027 is **57**, not 58
