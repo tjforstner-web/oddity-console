@@ -41,7 +41,8 @@
       (root && root.ApexLearningKernel &&
        typeof root.ApexLearningKernel.createKernel === "function"
         ? root.ApexLearningKernel.createKernel({
-            storage: storage, resilience: resilience
+            storage: storage, resilience: resilience,
+            hode: options.hode || (root && root.ApexHODE)
           }) : null);
     var requireKernel = options.requireKernel === true;
     var attached = false;
