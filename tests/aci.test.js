@@ -342,3 +342,14 @@ test("aci: features above 90% prevalence cannot define a lesson; exactly 90% may
   assert.ok(lessons.every(lesson => lesson.supportThresholdMet === true));
   assert.ok(lessons.every(lesson => lesson.verified === false));
 });
+
+test("aci: summary exposes cumulative pruned-event count from audit", () => {
+  const summary = aci.summarise({ events: [], strategies: [], audit: [
+    { action: "prune", detail: "12 oldest events pruned at cap 5000" },
+    { action: "outcome", detail: "x:held" },
+    { action: "prune", detail: "3 oldest events pruned at cap 5000" }
+  ] });
+  assert.equal(summary.prunedEvents, 15);
+  assert.equal(summary.lessonCandidates, 0);
+  assert.equal(summary.lessons, 0);
+});
