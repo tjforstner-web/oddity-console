@@ -259,10 +259,16 @@
         head: previous, lessons: Object.keys(semantic.lessons).length };
     }
     function quarantine(raw) {
+      var key = QUARANTINE, suffix = 0;
       try {
-        if (storage && !storage.getItem(QUARANTINE))
-          storage.setItem(QUARANTINE, raw);
-      } catch (e) { /* preserve the original key */ }
+        if (!storage) return false;
+        while (storage.getItem(key) !== null) {
+          suffix++;
+          key = QUARANTINE + "." + suffix;
+        }
+        storage.setItem(key, raw);
+        return storage.getItem(key) === raw;
+      } catch (e) { return false; }
     }
     function load() {
       if (!storage)
@@ -272,7 +278,7 @@
       var raw;
       try { raw = storage.getItem(KEY); }
       catch (e) { return refuse("learning-governance storage read failed"); }
-      if (!raw) return { ok: true, state: initial(), restored: false,
+      if (raw === null || raw === undefined) return { ok: true, state: initial(), restored: false,
         lessons: Object.create(null) };
       var parsed;
       try { parsed = JSON.parse(raw); }
