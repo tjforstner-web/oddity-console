@@ -55,6 +55,43 @@
  *                  silently exempt shipped bytes.
  *   sitemap        every sitemap.xml loc is under the canonical
  *                  base, unique, and resolves to a file in site/.
+ *                  A94: locs must use directory form (trailing
+ *                  slash, never .html, no query/fragment, no
+ *                  duplicate resolved target); every indexable
+ *                  page (hand-written or compiled legacy) is
+ *                  sitemap-listed or in the pinned-exclusion set
+ *                  below with its reason, and a pinned page that
+ *                  becomes listed, or whose indexable/noindex
+ *                  classification changes, is a stale-pin finding
+ *                  so the set cannot drift silently either way.
+ *                  A noindex page listed in the sitemap is a
+ *                  contradiction finding. The six A6 duplicate
+ *                  routes (faq/ vs faq.html etc.) are pinned in
+ *                  their current state: sitemap lists the
+ *                  directory form, the .html twins are pinned
+ *                  exclusions, and resolving A6 stays an owner
+ *                  decision — this audit neither fixes routes
+ *                  nor hand-edits compiled pages.
+ *   robots         A94: site/robots.txt exists and carries
+ *                  exactly one Sitemap directive, exactly the
+ *                  canonical sitemap URL; a `Disallow: /` under
+ *                  User-agent: * contradicting the sitemap is a
+ *                  finding. Findings carry counts/classes only,
+ *                  never the directive value.
+ *   canonical      A94: where a page carries rel=canonical it
+ *                  carries exactly one, absolute under the
+ *                  canonical base in sitemap (directory) form,
+ *                  no query/fragment, resolving to a file in
+ *                  site/, present verbatim in the sitemap, and
+ *                  either self-referential or the one pinned
+ *                  consolidation (scanner moved stub -> home).
+ *                  An unpinned cross-page canonical is a finding,
+ *                  so A6 cannot be resolved by stealth. The href
+ *                  value is never echoed (a query could carry a
+ *                  secret). Absence of a canonical is not a
+ *                  finding ("where present" scope); the real
+ *                  tree's exact canonical set is pinned in
+ *                  tests/a94-sitemap-canonical-audit.test.js.
  *   internal-link  every local href/src in site HTML resolves to a
  *                  file in site/ (directory -> index.html,
  *                  extensionless -> <name>.html or <name>/index.html,
@@ -121,6 +158,12 @@
  * extensionless HTML ref marks the <name>.html candidate first
  * (resolveLocal order), so a directory twin needs its own ref or
  * sitemap entry to count as referenced.
+ * A94 classification is static markup only: a robots/canonical
+ * tag injected by JS, an X-Robots-Tag response header, or host
+ * redirect rules are invisible here, and the compiled-legacy page
+ * list is a pin, not provenance proof (a new page is treated as
+ * hand-written and must be listed or pinned, fail-closed).
+ * Search-engine treatment of any of this is never verified.
  * External link liveness is never fetched. The _blank rel rule
  * covers anchors only (<area>/<form> targets are out of scope; A49
  * pins no <base> and inventories forms). Same-model tooling is
@@ -173,6 +216,62 @@ const PINNED_UNREFERENCED = {
  * service-worker registration, error handling), not by markup. */
 const ASSET_ENTRYPOINTS = new Set(
   [".nojekyll", "robots.txt", "sitemap.xml", "sw.js", "404.html"]);
+/* A94 sitemap pins, measured on the 9454ad1 tree (21 HTML pages,
+ * 11 sitemap locs, 5 canonicals, 2 noindex pages). Nothing here
+ * deletes, moves, redirects, or canonicalizes a route: the A6
+ * duplicate-route resolution is owner-blocked and these pins only
+ * freeze the current state so any change is deliberate.
+ * Compiled legacy SSR directory pages (same seven as the A87
+ * known-legacy pins; React SSR output, no source in this repo,
+ * never hand-edited). Every other HTML page is hand-written for
+ * this audit; a page absent from the tree does not trip its pin
+ * (synthetic fixtures), but the A94 tests assert every pinned
+ * page exists in the real tree. */
+const COMPILED_LEGACY_PAGES = new Set([
+  "annexation/index.html", "disclosure/index.html", "faq/index.html",
+  "gallery/index.html", "log/index.html", "projects/index.html",
+  "story/index.html",
+]);
+/* Pages deliberately absent from the sitemap, with the reason and
+ * the indexability the reason assumes. A present pinned page that
+ * is sitemap-listed, or whose noindex state no longer matches
+ * `noindex`, is a stale-pin finding. */
+const PINNED_SITEMAP_EXCLUSIONS = {
+  "404.html": { noindex: false,
+    reason: "error page served for unknown routes, not content" },
+  "disclosure.html": { noindex: false,
+    reason: "A6 duplicate-route .html twin of disclosure/; " +
+      "sitemap lists the directory form, resolution owner-blocked" },
+  "faq.html": { noindex: false,
+    reason: "A6 duplicate-route .html twin of faq/; " +
+      "sitemap lists the directory form, resolution owner-blocked" },
+  "gallery.html": { noindex: false,
+    reason: "A6 duplicate-route .html twin of gallery/; " +
+      "sitemap lists the directory form, resolution owner-blocked" },
+  "log.html": { noindex: false,
+    reason: "A6 duplicate-route .html twin of log/; " +
+      "sitemap lists the directory form, resolution owner-blocked" },
+  "projects.html": { noindex: false,
+    reason: "A6 duplicate-route .html twin of projects/; " +
+      "sitemap lists the directory form, resolution owner-blocked" },
+  "story.html": { noindex: false,
+    reason: "A6 duplicate-route .html twin of story/; " +
+      "sitemap lists the directory form, resolution owner-blocked" },
+  "updates.html": { noindex: false,
+    reason: "no directory twin; sitemap inclusion is an owner " +
+      "decision (A29 pin), not taken here" },
+  "research/index.html": { noindex: true,
+    reason: "noindex private research workspace" },
+  "scanner/index.html": { noindex: true,
+    reason: "noindex moved stub; canonical consolidates to home" },
+};
+/* The one pinned non-self canonical: the scanner stub's content
+ * moved into the homepage drawer. Any other cross-page canonical
+ * (including an A6 .html twin canonicalizing to its directory
+ * form) is a finding until pinned here by owner decision. */
+const PINNED_CANONICAL_CONSOLIDATIONS = {
+  "scanner/index.html": SELF_ORIGIN + "/",
+};
 const TEXT_EXTS = new Set([".html", ".js", ".css", ".json", ".xml",
   ".txt", ".svg", ".md", ""]);
 
@@ -312,6 +411,10 @@ function audit(rootDir) {
     assetLargestPath: null, assetReferencedFiles: 0,
     assetUnreferencedFiles: 0, assetUnreferencedBytes: 0,
     assetPrecachedFiles: 0, assetPrecachedBytes: 0,
+    handWrittenPages: 0, compiledLegacyPages: 0,
+    indexablePages: 0, noindexPages: 0, sitemapCoveredPages: 0,
+    sitemapPinnedExcludedPages: 0, canonicalLinks: 0,
+    robotsSitemapDirectives: 0,
     graderSha256: null, graderPinnedSha256: GRADER_SHA256,
   };
 
@@ -681,13 +784,16 @@ function audit(rootDir) {
     add("grader-hash", GRADER_PATH, "grader file missing or unreadable");
   }
 
-  /* ---- sitemap ---- */
+  /* ---- sitemap + robots + canonical (A94) ---- */
   const sitemapText = readText(path.join(siteDir, "sitemap.xml"));
+  const sitemapLocs = [];
+  const sitemapFiles = new Set(); /* site-relative resolved targets */
   if (sitemapText === null) {
     add("sitemap", "site/sitemap.xml", "sitemap missing");
   } else {
     const locs = [...sitemapText.matchAll(/<loc>([^<]+)<\/loc>/g)]
-      .map((m) => m[1].trim());
+      .map((m) => decodeEntities(m[1].trim()));
+    sitemapLocs.push(...locs);
     summary.sitemapUrls = locs.length;
     if (locs.length === 0)
       add("sitemap", "site/sitemap.xml", "sitemap has no loc entries");
@@ -699,10 +805,201 @@ function audit(rootDir) {
           "loc outside canonical base: " + loc);
         continue;
       }
-      const resolved = resolveLocal(siteDir, "", loc);
-      if (resolved.error)
+      /* Directory form only: the A6 pin. A .html or slashless loc
+       * would list the duplicate-route twin form the sitemap has
+       * never listed; query/fragment locs are not routes. */
+      if (/[?#]/.test(loc))
+        add("sitemap", "site/sitemap.xml",
+          "loc carries a query/fragment, not a route: " + loc);
+      else if (!loc.endsWith("/"))
+        add("sitemap", "site/sitemap.xml",
+          "loc not in directory form (trailing slash, never " +
+          ".html): " + loc);
+      const pathPart = loc.split("#")[0].split("?")[0];
+      const resolved = resolveLocal(siteDir, "", pathPart);
+      if (resolved.error) {
         add("sitemap", "site/sitemap.xml",
           "loc does not resolve: " + loc + " (" + resolved.error + ")");
+      } else if (sitemapFiles.has(resolved.rel)) {
+        add("sitemap", "site/sitemap.xml",
+          "duplicate sitemap target file: site/" + resolved.rel);
+      } else {
+        sitemapFiles.add(resolved.rel);
+      }
+    }
+  }
+  const sitemapLocSet = new Set(sitemapLocs);
+
+  /* robots.txt: exactly one Sitemap directive naming the canonical
+   * sitemap URL, and no blanket Disallow contradicting it. Values
+   * are never echoed; counts and classes only. */
+  const robotsFileText = readText(path.join(siteDir, "robots.txt"));
+  if (robotsFileText === null) {
+    add("robots", "site/robots.txt", "robots.txt missing");
+  } else {
+    const directives = [];
+    let starGroup = false;
+    let blanketDisallow = 0;
+    for (const rawLine of robotsFileText.split("\n")) {
+      const line = rawLine.replace(/#.*$/, "").trim();
+      if (!line) { starGroup = false; continue; }
+      const m = /^([A-Za-z-]+)\s*:\s*(.*)$/.exec(line);
+      if (!m) continue;
+      const field = m[1].toLowerCase();
+      const value = m[2].trim();
+      if (field === "user-agent") starGroup = value === "*";
+      else if (field === "sitemap") directives.push(value);
+      else if (field === "disallow" && starGroup && value === "/")
+        blanketDisallow += 1;
+    }
+    summary.robotsSitemapDirectives = directives.length;
+    if (directives.length !== 1)
+      add("robots", "site/robots.txt",
+        "expected exactly one Sitemap directive, found " +
+        directives.length);
+    else if (directives[0] !== SELF_ORIGIN + "/sitemap.xml")
+      add("robots", "site/robots.txt",
+        "Sitemap directive does not name the canonical sitemap " +
+        "URL (value withheld)");
+    if (blanketDisallow > 0)
+      add("robots", "site/robots.txt",
+        "Disallow: / under User-agent: * blocks every sitemap " +
+        "URL: " + blanketDisallow + " occurrence(s)");
+  }
+
+  /* Per-page indexability, sitemap coverage, and canonicals.
+   * Indexable = no noindex/none token in a robots meta. More than
+   * one robots meta is ambiguous and fails closed. */
+  const selfUrl = (rel) => rel === "index.html" ? SELF_ORIGIN + "/"
+    : rel.endsWith("/index.html")
+      ? SELF_ORIGIN + "/" + rel.slice(0, -"index.html".length)
+      : SELF_ORIGIN + "/" + rel;
+  for (const file of htmlFiles) {
+    const rel = siteRel(file);
+    const html = readText(file);
+    if (html === null) continue; /* inventory already named it */
+    const body = markup(html);
+    const compiled = COMPILED_LEGACY_PAGES.has(rel);
+    if (compiled) summary.compiledLegacyPages += 1;
+    else summary.handWrittenPages += 1;
+    let robotsMetas = 0;
+    let noindex = false;
+    for (const tag of body.match(/<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi) || []) {
+      const attrs = parseAttrs(tag);
+      if ((attrs.get("name") ?? "").trim().toLowerCase() !== "robots")
+        continue;
+      robotsMetas += 1;
+      const tokens = (attrs.get("content") ?? "").toLowerCase()
+        .split(/[\s,]+/).filter(Boolean);
+      if (tokens.includes("noindex") || tokens.includes("none"))
+        noindex = true;
+    }
+    if (robotsMetas > 1)
+      add("robots", "site/" + rel,
+        "expected at most one robots meta, found " + robotsMetas);
+    if (noindex) summary.noindexPages += 1;
+    else summary.indexablePages += 1;
+
+    const listed = sitemapFiles.has(rel);
+    const pin = Object.prototype.hasOwnProperty.call(
+      PINNED_SITEMAP_EXCLUSIONS, rel)
+      ? PINNED_SITEMAP_EXCLUSIONS[rel] : null;
+    if (listed) summary.sitemapCoveredPages += 1;
+    if (pin && !compiled) {
+      if (listed)
+        add("sitemap", "site/" + rel,
+          "stale pin: pinned sitemap-excluded page is now listed; " +
+          "update PINNED_SITEMAP_EXCLUSIONS (pinned reason: " +
+          pin.reason + ")");
+      else if (noindex !== pin.noindex)
+        add("sitemap", "site/" + rel,
+          "stale pin: pinned exclusion assumes " +
+          (pin.noindex ? "noindex" : "indexable") +
+          " but the page is now " +
+          (noindex ? "noindex" : "indexable") +
+          "; update PINNED_SITEMAP_EXCLUSIONS (pinned reason: " +
+          pin.reason + ")");
+      else
+        summary.sitemapPinnedExcludedPages += 1;
+    } else if (!listed) {
+      if (noindex) {
+        /* Unpinned noindex and unlisted is consistent; counted in
+         * noindexPages, no pin required. */
+      } else {
+        add("sitemap", "site/" + rel,
+          "indexable " + (compiled ? "compiled legacy" : "hand-written") +
+          " page is neither in sitemap.xml nor pinned-excluded " +
+          "with a reason");
+      }
+    }
+    if (listed && noindex)
+      add("sitemap", "site/" + rel,
+        "noindex page is listed in sitemap.xml (contradiction)");
+
+    const canonicals = [];
+    for (const tag of body.match(/<link\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi) || []) {
+      const attrs = parseAttrs(tag);
+      const relTokens = (attrs.get("rel") ?? "").toLowerCase()
+        .split(/\s+/).filter(Boolean);
+      if (relTokens.includes("canonical"))
+        canonicals.push((attrs.get("href") ?? "").trim());
+    }
+    summary.canonicalLinks += canonicals.length;
+    const consolidation = Object.prototype.hasOwnProperty.call(
+      PINNED_CANONICAL_CONSOLIDATIONS, rel)
+      ? PINNED_CANONICAL_CONSOLIDATIONS[rel] : null;
+    if (canonicals.length > 1)
+      add("canonical", "site/" + rel,
+        "expected exactly one canonical link, found " +
+        canonicals.length);
+    if (consolidation !== null && canonicals.length === 0)
+      add("canonical", "site/" + rel,
+        "stale pin: pinned canonical consolidation is missing; " +
+        "update PINNED_CANONICAL_CONSOLIDATIONS");
+    for (const href of canonicals) {
+      /* Class-only findings: the href value is never echoed. */
+      if (!href) {
+        add("canonical", "site/" + rel, "canonical link has no href");
+        continue;
+      }
+      if (/[?#]/.test(href)) {
+        add("canonical", "site/" + rel,
+          "canonical carries a query/fragment, not a route " +
+          "(value withheld)");
+        continue;
+      }
+      if (href !== SELF_ORIGIN && !href.startsWith(SELF_ORIGIN + "/")) {
+        add("canonical", "site/" + rel,
+          "canonical is not absolute under the canonical base " +
+          "(value withheld)");
+        continue;
+      }
+      if (!href.endsWith("/")) {
+        add("canonical", "site/" + rel,
+          "canonical not in sitemap directory form (trailing " +
+          "slash, never .html; value withheld)");
+        continue;
+      }
+      const resolved = resolveLocal(siteDir, "", href);
+      if (resolved.error) {
+        add("canonical", "site/" + rel,
+          "canonical does not resolve to a file in site/ " +
+          "(value withheld)");
+        continue;
+      }
+      if (!sitemapLocSet.has(href))
+        add("canonical", "site/" + rel,
+          "canonical is not present verbatim in sitemap.xml " +
+          "(value withheld)");
+      if (href !== selfUrl(rel) && href !== consolidation)
+        add("canonical", "site/" + rel,
+          "canonical is neither self-referential nor the pinned " +
+          "consolidation for this page (value withheld)");
+      if (consolidation !== null && href !== consolidation)
+        add("canonical", "site/" + rel,
+          "stale pin: canonical no longer matches the pinned " +
+          "consolidation; update PINNED_CANONICAL_CONSOLIDATIONS " +
+          "(value withheld)");
     }
   }
 
@@ -973,6 +1270,14 @@ function main(argv) {
       s.assetUnreferencedBytes + " bytes; precached " +
       s.assetPrecachedFiles + " files, " + s.assetPrecachedBytes +
       " bytes");
+    console.log("  sitemap/robots/canonical: " +
+      s.handWrittenPages + " hand-written pages, " +
+      s.compiledLegacyPages + " compiled legacy; indexable " +
+      s.indexablePages + ", noindex " + s.noindexPages +
+      "; sitemap-covered " + s.sitemapCoveredPages +
+      ", pinned-excluded " + s.sitemapPinnedExcludedPages +
+      "; canonical links " + s.canonicalLinks +
+      "; robots Sitemap directives " + s.robotsSitemapDirectives);
     console.log("  grader " + GRADER_PATH + " sha256: " +
       (s.graderSha256 || "(missing)") +
       (s.graderSha256 === s.graderPinnedSha256 ? " (matches frozen pin)"
@@ -987,4 +1292,6 @@ if (require.main === module) process.exit(main(process.argv.slice(2)));
 
 module.exports = { audit, GRADER_PATH, GRADER_SHA256,
   EXPECTED_SIGNAL_IDS, ASSET_TOTAL_BUDGET_BYTES,
-  ASSET_LARGEST_BUDGET_BYTES, PINNED_UNREFERENCED };
+  ASSET_LARGEST_BUDGET_BYTES, PINNED_UNREFERENCED,
+  COMPILED_LEGACY_PAGES, PINNED_SITEMAP_EXCLUSIONS,
+  PINNED_CANONICAL_CONSOLIDATIONS };
