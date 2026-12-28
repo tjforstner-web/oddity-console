@@ -531,10 +531,11 @@ async function main() {
         title: "Browser recovery source",
         claim: "Original integrity-valid claim before the deliberate edit"
       });
+      const originalClaim = record.claim;
       record.claim = "Deliberately altered claim that fails the stored integrity check";
       const raw = JSON.stringify([record]);
       localStorage.setItem(window.ApexNativeStore.KEY, raw);
-      return { key: window.ApexNativeStore.KEY, raw: raw };
+      return { key: window.ApexNativeStore.KEY, raw: raw, originalClaim: originalClaim };
     });
     await recoveryPage.reload({ waitUntil: "networkidle" });
     await recoveryPage.waitForFunction(() =>
@@ -560,44 +561,134 @@ async function main() {
       damagedNativeStore.key), damagedNativeStore.raw,
       "downloading the recovery copy must not change the original value");
 
-    const trustedBackupJson = await recoveryPage.evaluate(() => {
-      const record = window.ApexNativeStore.createRecord({
-        title: "Browser trusted backup",
-        claim: "A separately selected trusted backup can restore the store"
-      });
-      return JSON.stringify({ version: window.ApexNativeStore.VERSION, records: [record] });
-    });
+    const backupReminder = await recoveryPage.locator("#native-store-backup-reminder").innerText();
+    assert.match(backupReminder, /export native store/i);
+    assert.match(backupReminder, /outside this browser/i);
+    assert.match(await recoveryPage.getByRole("button", {
+      name: "Choose recovery package or healthy backup"
+    }).innerText(), /Choose recovery package/);
+
+    // Use the preservation package as the recovery source; no earlier healthy
+    // backup is supplied. Review the exact count and repair the known test edit.
     await recoveryPage.locator("#native-store-recovery-import").setInputFiles({
-      name: "native-store-trusted-backup.json",
+      name: "apexvoidx-native-store-recovery.json",
       mimeType: "application/json",
-      buffer: Buffer.from(trustedBackupJson)
+      buffer: Buffer.from(JSON.stringify(recoveryPackage))
     });
+    await recoveryPage.waitForFunction(() =>
+      (document.querySelector("#native-store-recovery-preview") || {}).textContent
+        .includes("1 record(s) preserved"));
+    const packageRecordPreview = await recoveryPage.locator("#native-store-recovery-preview").innerText();
+    assert.match(packageRecordPreview, /1 record\(s\) preserved/);
+    assert.match(packageRecordPreview, /1 require manual review/);
+    const editableRecoveryRecords = await recoveryPage.locator("#native-store-recovery-records").inputValue();
+    const correctedRecoveryRecords = JSON.parse(editableRecoveryRecords);
+    correctedRecoveryRecords[0].claim = damagedNativeStore.originalClaim;
+    await recoveryPage.locator("#native-store-recovery-records").fill(
+      JSON.stringify(correctedRecoveryRecords, null, 2));
+    await recoveryPage.locator("#native-store-recovery-review-note").fill(
+      "Compared the claim with the primary source captured before the deliberate corruption; the corrected text matches that source exactly.");
+    await recoveryPage.locator("#native-store-recovery-reviewed").check();
+    await recoveryPage.locator("#native-store-recovery-prepare").click();
+    await recoveryPage.waitForFunction(() =>
+      (document.querySelector("#native-store-recovery-note") || {}).textContent
+        .includes("Records prepared"));
+
     recoveryPage.once("dialog", dialog => dialog.accept());
     await recoveryPage.locator("#native-store-recovery-confirm").click();
     await recoveryPage.waitForFunction(() =>
       (document.querySelector("#native-store-recovery-note") || {}).textContent
         .includes("Export confirmed"));
+    let restoreCountWarning = "";
+    recoveryPage.once("dialog", dialog => {
+      restoreCountWarning = dialog.message();
+      dialog.accept();
+    });
     await recoveryPage.locator("#native-store-recovery-run").click();
     await recoveryPage.waitForFunction(() =>
       (document.querySelector("#native-store-recovery-note") || {}).textContent
         .includes("Recovery completed"));
+    assert.match(restoreCountWarning, /Restore 1 record\(s\)/);
+    assert.match(restoreCountWarning, /records added after this backup/i);
     const restoredNativeStore = await recoveryPage.evaluate(key => ({
       records: JSON.parse(localStorage.getItem(key)),
       quarantine: localStorage.getItem(key + ".quarantine.v1"),
       lock: localStorage.getItem(key + ".quarantine-lock.v1")
     }), damagedNativeStore.key);
     assert.strictEqual(restoredNativeStore.records.length, 1);
-    assert.strictEqual(restoredNativeStore.records[0].title, "Browser trusted backup");
+    assert.strictEqual(restoredNativeStore.records[0].claim, damagedNativeStore.originalClaim);
+    assert.strictEqual(restoredNativeStore.records[0].recoveryReview.method,
+      "owner-reviewed-native-store-v1-repair");
     assert.ok(restoredNativeStore.quarantine,
       "the original in-browser quarantine archive remains after recovery");
     assert.strictEqual(restoredNativeStore.lock, null,
       "successful recovery clears the active lock");
+
     await recoveryPage.close();
+
+    // No usable backup: Start empty must stay hidden until the raw recovery
+    // package has been downloaded and explicitly confirmed.
+    const emptyRecoveryPage = await context.newPage();
+    await emptyRecoveryPage.setViewportSize({ width: 375, height: 812 });
+    emptyRecoveryPage.on("pageerror", error => pageErrors.push(String(error.message || error)));
+    await emptyRecoveryPage.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    const emptySource = await emptyRecoveryPage.evaluate(() => {
+      const record = window.ApexNativeStore.createRecord({
+        title: "Empty-start source record",
+        claim: "Original claim text preserved before the empty-store test"
+      });
+      record.claim = "Deliberately damaged claim requiring a no-backup decision";
+      const raw = JSON.stringify([record]);
+      localStorage.setItem(window.ApexNativeStore.KEY, raw);
+      return { key: window.ApexNativeStore.KEY, raw: raw };
+    });
+    await emptyRecoveryPage.reload({ waitUntil: "networkidle" });
+    await emptyRecoveryPage.waitForFunction(() =>
+      (document.querySelector("#native-store-output") || {}).textContent
+        .includes("Native Store unavailable"));
+    assert.strictEqual(await emptyRecoveryPage.locator("#native-store-recovery-start-empty").isHidden(), true,
+      "Start empty is not offered before the recovery export is confirmed");
+    const [emptyExportDownload] = await Promise.all([
+      emptyRecoveryPage.waitForEvent("download"),
+      emptyRecoveryPage.locator("#native-store-recovery-export").click()
+    ]);
+    assert.strictEqual(emptyExportDownload.suggestedFilename(),
+      "apexvoidx-native-store-recovery.json");
+    const emptyExportStream = await emptyExportDownload.createReadStream();
+    const emptyExportChunks = [];
+    for await (const chunk of emptyExportStream) emptyExportChunks.push(chunk);
+    const emptyRecoveryPackage = JSON.parse(Buffer.concat(emptyExportChunks).toString("utf8"));
+    assert.strictEqual(emptyRecoveryPackage.original.raw, emptySource.raw);
+    emptyRecoveryPage.once("dialog", dialog => dialog.accept());
+    await emptyRecoveryPage.locator("#native-store-recovery-confirm").click();
+    await emptyRecoveryPage.waitForFunction(() =>
+      (document.querySelector("#native-store-recovery-start-empty") || {}).hidden === false);
+    let emptyCountWarning = "";
+    emptyRecoveryPage.once("dialog", dialog => {
+      emptyCountWarning = dialog.message();
+      dialog.accept();
+    });
+    await emptyRecoveryPage.locator("#native-store-recovery-start-empty").click();
+    await emptyRecoveryPage.waitForFunction(() =>
+      (document.querySelector("#native-store-recovery-note") || {}).textContent
+        .includes("started empty with 0 records"));
+    assert.match(emptyCountWarning, /0 records/);
+    const emptyRecoveryResult = await emptyRecoveryPage.evaluate(key => ({
+      raw: localStorage.getItem(key),
+      quarantine: localStorage.getItem(key + ".quarantine.v1"),
+      lock: localStorage.getItem(key + ".quarantine-lock.v1")
+    }), emptySource.key);
+    assert.strictEqual(emptyRecoveryResult.raw, "[]");
+    assert.ok(emptyRecoveryResult.quarantine,
+      "the damaged record remains in the quarantine archive after the explicit empty start");
+    assert.strictEqual(emptyRecoveryResult.lock, null);
+    await emptyRecoveryPage.close();
+
 
     assert.deepStrictEqual(pageErrors, [], "no uncaught browser runtime errors");
     assert.deepStrictEqual(externalRequests, [],
       "smoke tests must not cause external data egress");
-    console.log("Browser smoke passed: homepage, Scanner, Intelligence, learning reload, CLR-outage isolation, and Native Store export-confirm-recovery.");
+    console.log("Browser smoke passed: main-vs-candidate 375px screenshots, keyboard-only mobile navigation and Scanner, learning reload, CLR-outage isolation, preservation-package repair, record-count warning, and confirmed Start empty.");
   } finally {
     if (browser) await browser.close();
     if (baselineServer) await new Promise(resolve => baselineServer.close(resolve));
