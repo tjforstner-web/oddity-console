@@ -19,7 +19,7 @@ const soundCtx = { claim: "Agency reported rainfall rose 12 percent in 2026", su
   rawSources: 2, independentSources: 2, counterSourceStatus: "attempted-absent",
   evidenceStances: ["supporting"], contested: false };
 
-test("mission006: experience survives restart and retrieves on unseen claim", () => {
+test("mission006: caller-labelled experience survives restart but is not promoted to verified guidance", () => {
   const storage = memStorage();
   const store = aci.createStore(storage); store.load();
   for (let i = 0; i < 6; i++) {
@@ -33,8 +33,11 @@ test("mission006: experience survives restart and retrieves on unseen claim", ()
   // Restart: fresh store over same persisted bytes.
   const store2 = aci.createStore(storage); store2.load();
   const plan = aci.plan(Object.assign({}, collapseCtx, { claim: "Unseen subject claim 2027" }), store2.state);
-  assert.ok(plan.lessons.length >= 1, "lesson retrieved after restart");
-  assert.notStrictEqual(plan.action, plan.baselineAction, "plan escalates from experience");
+  assert.strictEqual(plan.lessons.length, 0,
+    "support-only lessons are not retrieved as validated guidance");
+  assert.strictEqual(plan.action, plan.baselineAction,
+    "unverified caller labels cannot change the investigative action");
+  assert.strictEqual(plan.reason, "no structural lesson matched: fixed policy");
   const control = aci.plan(soundCtx, store2.state);
   assert.strictEqual(control.action, control.baselineAction, "sound control not escalated");
 });
@@ -135,7 +138,7 @@ test("mission006 challenger: holdout deduped by content, training ids excluded",
   assert.strictEqual(aci.measureArms(mixed, null).excludedTrainingCases, 0);
 });
 
-function appliedCollapseStrategy() {
+function thresholdCollapseStrategy() {
   const storage = memStorage();
   const store = aci.createStore(storage); store.load();
   // Sound control has counter-evidence present, so the
@@ -162,7 +165,9 @@ function appliedCollapseStrategy() {
       neededAction: aci.fixedPolicy(soundPresent) });
   }
   const applied = aci.testAndApply(store, cand.id, holdout);
-  assert.strictEqual(applied.strategy.status, "applied", JSON.stringify(applied.test));
+  assert.strictEqual(applied.strategy.status, "candidate", JSON.stringify(applied.test));
+  assert.strictEqual(applied.test.verdict, "threshold-met-unverified");
+  assert.strictEqual(applied.test.evidenceStatus, "caller-supplied-unverified");
   assert.strictEqual(applied.test.n, 20);
   // Consumed content cannot retest under renamed ids.
   const renamed = holdout.map((c, i) => Object.assign({}, c, { id: "renamed-" + i }));
@@ -170,32 +175,29 @@ function appliedCollapseStrategy() {
   return { store, id: cand.id };
 }
 
-test("mission006 challenger: flip/retract re-evaluates applied strategy support", () => {
-  // Flip: correcting the minting errors removes the weakness support.
-  const flipped = appliedCollapseStrategy();
+test("mission006 challenger: caller-labelled threshold remains unverified through flip/retract", () => {
+  const flipped = thresholdCollapseStrategy();
   for (let i = 0; i < 6; i++)
     flipped.store.captureOutcome({ id: "train-" + i, outcome: true, score: 80 });
   const fs1 = flipped.store.state.strategies.find(s => s.id === flipped.id);
-  assert.strictEqual(fs1.status, "reverted", JSON.stringify(fs1.support));
-  assert.strictEqual(fs1.support.supported, false);
-  assert.ok(flipped.store.state.audit.some(a =>
-    a.action === "strategy-reverted-support-gone"));
+  assert.strictEqual(fs1.status, "candidate");
+  assert.ok(!flipped.store.state.audit.some(a =>
+    a.action === "strategy-applied"));
   assert.ok(!aci.plan(collapseCtx, flipped.store.state)
     .appliedStrategyIds.includes(flipped.id));
 
-  // Retract: partial retraction with support intact keeps it applied;
-  // retracting the rest reverts it.
-  const retracted = appliedCollapseStrategy();
+  // Retraction cannot promote or apply a caller-labelled candidate.
+  const retracted = thresholdCollapseStrategy();
   const partial = retracted.store.retractOutcome("train-0");
   assert.deepStrictEqual(partial.reverted, []);
   assert.strictEqual(retracted.store.state.strategies
-    .find(s => s.id === retracted.id).status, "applied");
+    .find(s => s.id === retracted.id).status, "candidate");
   const revertedIds = [];
   for (let i = 1; i < 6; i++)
     revertedIds.push(...retracted.store.retractOutcome("train-" + i).reverted);
-  assert.ok(revertedIds.includes(retracted.id), JSON.stringify(revertedIds));
+  assert.deepStrictEqual(revertedIds, []);
   assert.strictEqual(retracted.store.state.strategies
-    .find(s => s.id === retracted.id).status, "reverted");
+    .find(s => s.id === retracted.id).status, "candidate");
   assert.ok(aci.verifyAudit(retracted.store.state));
 });
 
@@ -338,7 +340,7 @@ test("mission006 final: training/minting exclusion by content hash, not id", () 
 
   // Tested content likewise: a suffixed, context-tweaked, relabelled
   // copy of a consumed holdout claim is not fresh for a retest.
-  const applied = appliedCollapseStrategy();
+  const applied = thresholdCollapseStrategy();
   const retestCopy = [{ id: "retest-copy",
     context: Object.assign({}, collapseCtx,
       { claim: "Holdout collapse claim 0 by 2027! — Reuters", corroboration: 7 }),
