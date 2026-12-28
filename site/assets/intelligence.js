@@ -1389,7 +1389,8 @@
     if (window.ApexExperienceBridge) {
       experienceBridge = window.ApexExperienceBridge.createBridge({
         storage: localStorage, eventTarget: window,
-        resilience: window.ApexResilience
+        resilience: window.ApexResilience,
+        requireKernel: true
       });
       experienceBridge.attach();
     }
