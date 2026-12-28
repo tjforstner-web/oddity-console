@@ -547,10 +547,12 @@
         "bug-fix": "bug-fix", "security-audit": "security-audit",
         performance: "performance"
       };
-      if (!taskId || !categories[taskType] ||
-          OUTCOMES.indexOf(status) < 0)
-        return { ok: false, reason: "invalid development task event" };
+      if (!taskId || !/^[A-Za-z0-9._:-]{1,120}$/.test(taskId) ||
+          !categories[taskType] || OUTCOMES.indexOf(status) < 0)
+        return { ok: false, reason: "invalid development task event or reference format" };
       var component = boundedText(d.component, 80) || "development-workflow";
+      if (!/^[A-Za-z0-9._-]{1,80}$/.test(component))
+        return { ok: false, reason: "component must be a short identifier, not free text" };
       function readTestCount(value) {
         if (value === undefined || value === null || value === "") return 0;
         return Number.isSafeInteger(value) && value >= 0 && value <= 10000
@@ -561,6 +563,9 @@
       if (passed === null || failed === null)
         return { ok: false, reason: "test counts must be whole numbers from 0 to 10,000" };
       var sourceRef = boundedText(d.sourceRef, 80) || "not-supplied";
+      if (sourceRef !== "not-supplied" &&
+          !/^[A-Za-z0-9._#:-]{1,80}$/.test(sourceRef))
+        return { ok: false, reason: "source reference must be a short commit, PR or issue identifier; URLs and free text are refused" };
       return capture({
         id: "development-task:" + taskId,
         relatedId: sourceRef === "not-supplied" ? taskId : sourceRef,
