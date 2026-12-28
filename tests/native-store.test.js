@@ -89,12 +89,16 @@ test("native-store recovery requires verified replacement and keeps the quaranti
   const damagedBytes = backing[ns.KEY];
   assert.throws(() => adapter.load(), /quarantin|corrupt/i);
   const archiveBytes = backing[ns.QUARANTINE_KEY];
+  const recoveryExport = adapter.exportRecoveryPackage();
+  adapter.noteRecoveryExportStarted(recoveryExport.id);
+  adapter.confirmRecoveryExport(recoveryExport.id);
 
-  assert.throws(() => adapter.recover([{ id: "invalid" }]), /recovery records.*integrity/i);
+  assert.throws(() => adapter.recover([{ id: "invalid" }],
+    { exportConfirmationId: recoveryExport.id }), /recovery records.*integrity/i);
   assert.strictEqual(backing[ns.KEY], damagedBytes, "invalid recovery data must not replace the source");
   assert.strictEqual(backing[ns.QUARANTINE_KEY], archiveBytes, "quarantine must remain intact");
 
-  adapter.recover([original, recovered]);
+  adapter.recover([original, recovered], { exportConfirmationId: recoveryExport.id });
   assert.strictEqual(backing[ns.KEY], JSON.stringify([original, recovered]));
   assert.strictEqual(backing[ns.QUARANTINE_KEY], archiveBytes,
     "successful recovery must retain the original damaged bytes as an archive");
@@ -126,4 +130,132 @@ test("native-store preserves damaged source bytes when quota prevents quarantine
   assert.throws(() => adapter.save([first]), /original bytes remain in place|corruption detected/i);
   assert.strictEqual(backing[ns.KEY], damagedBytes,
     "a failed quarantine attempt must never fall through to a destructive save");
+});
+
+test("locked Native Store recovery export preserves original bytes and every quarantine archive", () => {
+  const backing = {};
+  const storage = {
+    get length() { return Object.keys(backing).length; },
+    key(i) { return Object.keys(backing)[i] || null; },
+    getItem(k) { return Object.prototype.hasOwnProperty.call(backing, k) ? backing[k] : null; },
+    setItem(k, v) { backing[k] = String(v); },
+    removeItem(k) { delete backing[k]; }
+  };
+  const adapter = ns.storageAdapter(storage);
+  const first = ns.createRecord({ title: "Export preservation one",
+    claim: "First record will be preserved exactly" }, { now: "2026-12-27T13:00:00Z" });
+  const second = ns.createRecord({ title: "Export preservation two",
+    claim: "Second record will be preserved exactly" }, { now: "2026-12-27T13:01:00Z" });
+  adapter.save([first, second]);
+  const parsed = JSON.parse(backing[ns.KEY]);
+  parsed[1].claim = "Tampered record remains in the exported raw value";
+  backing[ns.KEY] = JSON.stringify(parsed);
+  const originalRaw = backing[ns.KEY];
+  backing[ns.QUARANTINE_KEY] = "pre-existing quarantine archive A";
+  backing[ns.QUARANTINE_KEY + ".1"] = "pre-existing quarantine archive B";
+
+  assert.throws(() => adapter.load(), /quarantin|corrupt/i);
+  assert.ok(backing[ns.QUARANTINE_KEY + ".2"], "new archive should be allocated without overwriting earlier archives");
+  const generatedArchive = backing[ns.QUARANTINE_KEY + ".2"];
+  const lockRaw = backing[ns.KEY + ".quarantine-lock.v1"];
+  const recoveryExport = adapter.exportRecoveryPackage();
+  const pkg = JSON.parse(recoveryExport.json);
+
+  assert.strictEqual(pkg.format, "apexvoidx-native-store-recovery-v1");
+  assert.strictEqual(pkg.original.key, ns.KEY);
+  assert.strictEqual(pkg.original.raw, originalRaw, "raw original storage value must be exact");
+  assert.strictEqual(pkg.lock.raw, lockRaw, "lock state must be included");
+  assert.deepStrictEqual(pkg.quarantine.map(x => x.key).sort(), [
+    ns.QUARANTINE_KEY, ns.QUARANTINE_KEY + ".1",
+    ns.QUARANTINE_KEY + ".2"
+  ].sort());
+  assert.strictEqual(pkg.quarantine.find(x => x.key === ns.QUARANTINE_KEY).raw,
+    "pre-existing quarantine archive A");
+  assert.strictEqual(pkg.quarantine.find(x => x.key === ns.QUARANTINE_KEY + ".1").raw,
+    "pre-existing quarantine archive B");
+  assert.strictEqual(pkg.quarantine.find(x => x.key === ns.QUARANTINE_KEY + ".2").raw,
+    generatedArchive);
+  assert.strictEqual(backing[ns.KEY], originalRaw, "export must not alter the authoritative value");
+  assert.strictEqual(adapter.load instanceof Function, true);
+});
+
+test("recovery after quarantine quota failure requires exported copy and explicit confirmation", () => {
+  const backing = {};
+  let quotaBlocksQuarantine = false;
+  const storage = {
+    get length() { return Object.keys(backing).length; },
+    key(i) { return Object.keys(backing)[i] || null; },
+    getItem(k) { return Object.prototype.hasOwnProperty.call(backing, k) ? backing[k] : null; },
+    setItem(k, v) {
+      if (quotaBlocksQuarantine && k.indexOf(ns.QUARANTINE_KEY) === 0)
+        throw new Error("QuotaExceededError");
+      backing[k] = String(v);
+    },
+    removeItem(k) { delete backing[k]; }
+  };
+  const adapter = ns.storageAdapter(storage);
+  const damagedRecord = ns.createRecord({ title: "No quarantine capacity",
+    claim: "A trusted backup should restore the original record" },
+    { now: "2026-12-27T14:00:00Z" });
+  const trustedBackup = ns.createRecord({ title: "Trusted external backup",
+    claim: "Trusted external backup includes verified replacement" },
+    { now: "2026-12-27T14:01:00Z" });
+  adapter.save([damagedRecord]);
+  backing[ns.KEY] = "{ damaged without quarantine";
+  const originalRaw = backing[ns.KEY];
+  quotaBlocksQuarantine = true;
+
+  assert.throws(() => adapter.load(), /original bytes remain in place|corruption detected/i);
+  assert.strictEqual(backing[ns.KEY], originalRaw);
+  assert.strictEqual(backing[ns.KEY + ".quarantine-lock.v1"], undefined);
+  assert.strictEqual(Object.keys(backing).some(k => k.indexOf(ns.QUARANTINE_KEY) === 0), false);
+
+  assert.throws(() => adapter.recover([trustedBackup]),
+    /download the original bytes.*explicitly confirm/i,
+    "recovery must be blocked until the original is exported and confirmed");
+  assert.strictEqual(backing[ns.KEY], originalRaw, "refused recovery must leave original bytes untouched");
+
+  const staleExport = adapter.exportRecoveryPackage();
+  adapter.noteRecoveryExportStarted(staleExport.id);
+  backing[ns.KEY] = originalRaw + " changed";
+  assert.throws(() => adapter.confirmRecoveryExport(staleExport.id), /changed after export/i,
+    "confirmation must be refused when stored bytes changed after export");
+  assert.strictEqual(backing[ns.KEY], originalRaw + " changed");
+
+  // Recreate the exact damaged state and export a fresh recovery copy.
+  backing[ns.KEY] = originalRaw;
+  const recoveryExport = adapter.exportRecoveryPackage();
+  const pkg = JSON.parse(recoveryExport.json);
+  assert.strictEqual(pkg.original.raw, originalRaw);
+  assert.deepStrictEqual(pkg.quarantine, []);
+  adapter.noteRecoveryExportStarted(recoveryExport.id);
+  adapter.confirmRecoveryExport(recoveryExport.id);
+
+  assert.strictEqual(backing[ns.KEY], originalRaw,
+    "confirming the export still must not overwrite the original");
+  assert.throws(() => adapter.recover([trustedBackup]),
+    /export and explicitly confirm/i,
+    "recovery must require the exact confirmation token");
+  assert.strictEqual(backing[ns.KEY], originalRaw);
+
+  adapter.recover([trustedBackup], { exportConfirmationId: recoveryExport.id });
+  assert.deepStrictEqual(JSON.parse(backing[ns.KEY]), [trustedBackup]);
+  assert.strictEqual(adapter.load().length, 1);
+});
+
+test("Native Store recovery controls are present and wired to export, confirmation and restore", () => {
+  const fs = require("node:fs");
+  const html = fs.readFileSync(require("node:path").join(__dirname,
+    "../site/intelligence/index.html"), "utf8");
+  const ui = fs.readFileSync(require("node:path").join(__dirname,
+    "../site/assets/native-store-ui.js"), "utf8");
+  [
+    "native-store-recovery-export", "native-store-recovery-confirm",
+    "native-store-recovery-import", "native-store-recovery-run"
+  ].forEach(id => assert.match(html, new RegExp('id="' + id + '"')));
+  assert.match(ui, /exportRecoveryPackage/);
+  assert.match(ui, /noteRecoveryExportStarted/);
+  assert.match(ui, /confirmRecoveryExport/);
+  assert.match(ui, /window\.confirm/);
+  assert.match(ui, /adapter\.recover\(records, \{ exportConfirmationId:/);
 });
