@@ -63,11 +63,17 @@ test("experience bridge: redacted Vault outcome persists in CLR and refreshes pa
 test("experience bridge: Native Browsing task summary stays separate from claim truth", () => {
   const storage = memoryStorage();
   const target = eventTarget();
+  const nativeBrowsing = {
+    migrateState: raw => ({ ok: true, state: raw }),
+    chainValid: ledger => Array.isArray(ledger) &&
+      ledger.length === 1 && ledger[0].integrity === "verified"
+  };
   const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
-    resilience, CustomEvent: CustomEventMock });
+    resilience, nativeBrowsing, CustomEvent: CustomEventMock });
   bridge.attach();
   storage.setItem("apexvoidx-native-browsing-v2", JSON.stringify({
-    ledger: [{ kind: "task-summary", taskId: "task-77",
+    ledger: [{ kind: "task-summary", integrity: "verified",
+      taskId: "task-77",
       taskSummary: { status: "completed", actionsRun: 4,
         newEvidence: 3, stopReason: "budget complete" } }]
   }));
@@ -112,7 +118,10 @@ test("experience bridge: refused/no-task Native Browsing event is not misattribu
   const storage = memoryStorage();
   const target = eventTarget();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
-    resilience, CustomEvent: CustomEventMock });
+    resilience, nativeBrowsing: {
+      migrateState: raw => ({ ok: true, state: raw }),
+      chainValid: () => true
+    }, CustomEvent: CustomEventMock });
   const result = bridge.handleNativeBrowsing({ detail: {
     taskStatus: null, ledgerLength: 0
   } });
@@ -152,4 +161,25 @@ test("experience bridge: interrupted two-key write recovers without losing prior
   assert.deepStrictEqual(events.map(e => e.title).sort(), [
     "Vault outcome recorded: failed", "Vault outcome recorded: held"
   ]);
+});
+
+
+test("experience bridge: tampered Native Browsing chain is refused", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  storage.setItem("apexvoidx-native-browsing-v2", JSON.stringify({
+    ledger: [{ kind: "task-summary", taskId: "forged-task",
+      taskSummary: { status: "completed", actionsRun: 99, newEvidence: 99 } }]
+  }));
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, nativeBrowsing: {
+      migrateState: raw => ({ ok: true, state: raw }),
+      chainValid: () => false
+    }, CustomEvent: CustomEventMock });
+  const result = bridge.handleNativeBrowsing({ detail: {
+    taskStatus: "completed", ledgerLength: 1
+  } });
+  assert.strictEqual(result.ok, false);
+  assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1"), null,
+    "unverified task summary never enters CLR");
 });
