@@ -33,6 +33,25 @@ test("Learning Kernel: SHA-256 provider is native HODE and known digest is corre
   assert.strictEqual(kernel.status().aiProviderRequired, false);
 });
  
+test("Learning Kernel: fails closed if native SHA-256 is missing without quarantining existing bytes", () => {
+  const storage = memoryStorage();
+  storage.setItem("apexvoidx-learning-kernel-v2", "{legacy-or-unreadable}");
+  const original = globalThis.ApexHODE;
+  try {
+    delete globalThis.ApexHODE;
+    const kernel = kernelApi.createKernel({ storage });
+    const status = kernel.status();
+    assert.strictEqual(status.available, false);
+    assert.match(status.error, /SHA-256 unavailable/);
+    assert.strictEqual(storage.getItem("apexvoidx-learning-kernel-v2"),
+      "{legacy-or-unreadable}");
+    assert.strictEqual(storage.getItem("apexvoidx-learning-kernel-v2-quarantine"), null,
+      "missing dependency is not evidence of corrupt user data");
+  } finally {
+    globalThis.ApexHODE = original;
+  }
+});
+
 test("Learning Kernel: captures and retrieves durable APEXVOIDX-owned experience without AI", () => {
   const storage = memoryStorage();
   const first = kernelApi.createKernel({ storage, resilience, hode });
@@ -41,6 +60,9 @@ test("Learning Kernel: captures and retrieves durable APEXVOIDX-owned experience
   assert.strictEqual(captured.committed, true);
   assert.strictEqual(first.status().providerIndependent, true);
   assert.strictEqual(first.status().aiProviderRequired, false);
+  const exportedChain = first.exportState().export;
+  assert.match(exportedChain.head, /^[a-f0-9]{64}$/);
+  assert.match(exportedChain.events[0].hash, /^[a-f0-9]{64}$/);
 
   // Simulate a full application restart and no configured provider.
   const restarted = kernelApi.createKernel({ storage, resilience, hode });
