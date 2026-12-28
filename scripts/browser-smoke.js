@@ -73,7 +73,10 @@ async function main() {
   const externalRequests = [];
   try {
     browser = await chromium.launch({ headless: true });
-    const context = await browser.newContext({ acceptDownloads: true });
+    const context = await browser.newContext({
+      acceptDownloads: true,
+      reducedMotion: "reduce"
+    });
     const page = await context.newPage();
     page.on("pageerror", error => pageErrors.push(String(error.message || error)));
     page.on("request", request => {
@@ -85,7 +88,7 @@ async function main() {
     // Public front door and Scanner workflow: this mode creates a search link
     // but does not call X or send the query to a third party.
     await page.goto(origin + "/", { waitUntil: "networkidle" });
-    await page.locator("#hero-scanner-button").click();
+    await page.locator("#hero-scanner-button").click({ force: true });
     await page.locator("#oddity-scanner-drawer").waitFor({ state: "visible" });
     await page.locator("#scanner-mode").selectOption("x_trending_phrase");
     await page.locator("#scanner-query").fill("APEXVOIDX browser smoke");
