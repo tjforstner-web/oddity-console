@@ -97,14 +97,20 @@
       return error;
     }
     function locked() {
-      var marker;
-      try { marker = storage.getItem(LOCK_KEY); }
-      catch (e) { throw fail("native store storage is unreadable; writes are blocked", e); }
-      if (marker) {
+      var marker, corruptMarker;
+      try {
+        marker = storage.getItem(LOCK_KEY);
+        corruptMarker = storage.getItem(CORRUPT_KEY);
+      } catch (e) {
+        throw fail("native store storage is unreadable; reads and writes are blocked", e);
+      }
+      if (marker || corruptMarker !== null && corruptMarker !== undefined) {
         var detail = {};
-        try { detail = JSON.parse(marker) || {}; } catch (ignore) {}
-        throw fail("native store is quarantined (" + (detail.reason || "recovery required") +
-          "); writes are blocked until explicit recovery");
+        try { detail = JSON.parse(marker || "null") || {}; } catch (ignore) {}
+        throw fail("native store is quarantined (" +
+          (detail.reason || (corruptMarker !== null && corruptMarker !== undefined
+            ? "legacy corruption marker requires recovery" : "recovery required")) +
+          "); ordinary reads and writes are blocked until explicit recovery");
       }
     }
     function quarantine(raw, reason) {
