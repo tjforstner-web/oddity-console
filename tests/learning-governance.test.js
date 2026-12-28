@@ -119,7 +119,7 @@ test("native governance: source-linked lesson progresses persistently through pr
   const duplicate = restarted.governance.recordApplication({
     lessonId: proposed.lesson.id,
     taskId: "native-store-fix-001",
-    outcome: "success",
+    component: "native-store", outcome: "success",
     ownerConfirmed: true
   });
   assert.strictEqual(duplicate.ok, true);
