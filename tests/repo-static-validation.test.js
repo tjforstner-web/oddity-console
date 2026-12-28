@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const vm = require("node:vm");
+const { spawnSync } = require("node:child_process");
 const siteRoot = path.join(__dirname, "..", "site");
 
 function walk(dir) {
@@ -18,10 +18,13 @@ test("repository static validation: every site JavaScript file parses", () => {
   assert.ok(files.length > 0, "site JavaScript files discovered");
   const failures = [];
   for (const file of files) {
-    try {
-      new vm.Script(fs.readFileSync(file, "utf8"), { filename: file });
-    } catch (error) {
-      failures.push(path.relative(siteRoot, file) + ": " + error.message);
+    const source = fs.readFileSync(file, "utf8");
+    const checked = spawnSync(process.execPath,
+      ["--check", "--input-type=module"],
+      { input: source, encoding: "utf8" });
+    if (checked.status !== 0) {
+      failures.push(path.relative(siteRoot, file) + ": " +
+        String(checked.stderr || checked.error || "syntax check failed").trim());
     }
   }
   assert.deepStrictEqual(failures, [], failures.join("\n"));
