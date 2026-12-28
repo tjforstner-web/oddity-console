@@ -87,3 +87,94 @@ code{color:#f2d38a;overflow-wrap:anywhere}
 .design-identity{margin:0;color:#d9b56a;font-size:11px;letter-spacing:2.2px;line-height:1.7;text-shadow:0 4px 18px rgba(0,0,0,.9)}
 
 .platform-note{margin-top:18px}
+
+
+/* Responsive navigation and keyboard access hardening. */
+.mobile-menu-toggle {
+  display: none;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  padding: .55rem .9rem;
+  border: 1px solid #6b5935;
+  border-radius: .45rem;
+  background: #111009;
+  color: #f0e8d7;
+  font: inherit;
+  cursor: pointer;
+}
+.mobile-menu-toggle:focus-visible,
+.dd > button:focus-visible,
+.dd-menu a:focus-visible,
+.dd-menu button:focus-visible,
+.design-btn:focus-visible {
+  outline: 3px solid #f2d38a;
+  outline-offset: 3px;
+}
+.dd > button { min-height: 44px; }
+.dd-menu[hidden] { display: none !important; }
+.dd-menu a, .dd-menu button { min-height: 44px; }
+
+@media (max-width: 760px) {
+  .design-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .6rem;
+    padding: 14px 16px;
+  }
+  .mobile-menu-toggle {
+    display: inline-flex !important;
+    margin-left: auto;
+  }
+  .primary-nav,
+  .primary-nav:not(.is-open) {
+    display: none;
+    width: 100%;
+    flex: 1 0 100%;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: .35rem;
+    padding: .65rem 0 0;
+    border-top: 1px solid #3a3224;
+  }
+  .primary-nav.is-open { display: flex; }
+  .primary-nav > a,
+  .primary-nav > .dd { display: block; width: 100%; }
+  .primary-nav > a {
+    min-height: 44px;
+    padding: .7rem .75rem;
+    text-align: left;
+  }
+  .dd > button {
+    width: 100%;
+    min-height: 46px;
+    padding: .7rem .75rem;
+    border: 1px solid #3a3224;
+    border-radius: .4rem;
+    background: #111009;
+    text-align: left;
+    font-size: 1rem;
+  }
+  .dd-menu,
+  .dd:nth-child(3) .dd-menu,
+  .dd:nth-child(4) .dd-menu {
+    position: static;
+    width: 100%;
+    margin: .25rem 0 .45rem;
+    padding: .35rem;
+    border-radius: .4rem;
+  }
+  .dd-menu a,
+  .dd-menu button {
+    min-height: 46px;
+    padding: .65rem .75rem;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 380px) {
+  .design-header { padding-inline: 12px; }
+  .design-brand strong { font-size: 18px; }
+  .mobile-menu-toggle { min-width: 78px; }
+}
