@@ -230,3 +230,53 @@ test("learning: owner outcome refuses a Vault revision changed after the initial
     global.localStorage.setItem = originalSetItem;
   }
 });
+
+test("learning: owner conflict review keeps existing and creates a separate unresolved alternate", () => {
+  store.clear();
+  const input = { claim: "A measured rainfall threshold will be exceeded by 2027",
+    subject: "science", source: "reporting", corroboration: 0,
+    extraordinary: "ordinary", flags: [] };
+  const grade = grader.grade(input, null);
+  const id = "conflict-owner-review";
+  const existing = { id, claim: input.claim, subject: input.subject,
+    score: grade.score, band: grade.band, checks: grade.checks,
+    filedAt: "2026-12-28T10:00:00.000Z", outcome: null,
+    originalScore: grade.score,
+    history: [{ type: "filed", at: "2026-12-28T10:00:00.000Z", score: grade.score }] };
+  seedVault([existing]);
+  const incoming = JSON.parse(JSON.stringify(existing));
+  incoming.outcome = true;
+  incoming.resolvedAt = "2026-12-28T11:00:00.000Z";
+  const imported = learning.importState({
+    schemaVersion: 1, exportedAt: "2026-12-28T11:00:00.000Z",
+    vault: [incoming]
+  });
+  assert.equal(imported.conflicts.length, 1);
+  const fingerprint = imported.conflicts[0].fingerprint;
+  const result = learning.resolveImportConflict(id, fingerprint, "create-alternate-draft");
+  assert.equal(result.ok, true);
+  assert.equal(result.persisted, true);
+  assert.ok(result.alternateId);
+
+  const records = learning.vault();
+  assert.equal(records.length, 2);
+  const kept = records.find(item => item.id === id);
+  const alternate = records.find(item => item.id === result.alternateId);
+  assert.equal(kept.outcome, null, "the existing record remains unchanged");
+  assert.equal(kept.history.some(h =>
+    h.type === "import-conflict-resolution" &&
+    h.decision === "owner-created-separate-draft" &&
+    h.fingerprint === fingerprint), true);
+  assert.ok(alternate);
+  assert.equal(alternate.outcome, null,
+    "the imported outcome is not adopted as an active owner label");
+  const sourceEvent = alternate.history.find(h =>
+    h.type === "import-conflict-alternate-created");
+  assert.ok(sourceEvent);
+  assert.equal(sourceEvent.from, true,
+    "the incoming outcome is retained as history, not active truth");
+  const repeated = learning.resolveImportConflict(id, fingerprint, "create-alternate-draft");
+  assert.equal(repeated.duplicate, true,
+    "re-import/re-click cannot create duplicate alternate drafts");
+  assert.equal(learning.vault().length, 2);
+});
