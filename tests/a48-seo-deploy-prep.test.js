@@ -102,23 +102,27 @@ test("A48 SEO: sitemap/robots cover the four routes, nothing noindex listed", ()
   assert.ok(robots.includes(`Sitemap: ${BASE}/sitemap.xml`));
 });
 
-test("A74 deploy prep: current to 45979a4, go/no-go, steps, rollback, scans", () => {
+test("A76 deploy prep: current to 8730207, go/no-go, steps, rollback, scans", () => {
   const doc = read("docs/architecture/MORNING-DEPLOY-PREP-2026-12-27.md");
-  assert.match(doc, /updated A74 @ 45979a4/);
-  assert.match(doc, /45979a4ee658df0ba75bd7caf678c19923140212/);
-  assert.match(doc, /A74 merged at `09628a8`.*register\s+commit on top is the named successor/s);
-  assert.match(doc, /947\/947/);
-  assert.match(doc, /958\/958 is the\s*\n?\s*integrated count on the A73\/A74\/B34 successor/);
-  assert.match(doc, /200 commits ahead; 211 files changed,\s*\n?\s*\+46,934\/\u2212249/);
-  // Zero site delta since e423a40/388c1b1: A64..A74/B30-B33 ship nothing.
+  assert.match(doc, /updated A76 @ 8730207/);
+  assert.match(doc, /8730207e11d1410dda217fae1a13069e28cc8f36/);
+  assert.match(doc, /exact\s+successor-commit hash, to be filled in by the coordinator/);
+  assert.match(doc, /958\/958/);
+  assert.match(doc, /205 commits ahead; 213 files changed,\s*\n?\s*\+47,518\/\u2212249/);
+  // Zero site delta since e423a40/45979a4: A64..A76/B30-B34 ship nothing.
   assert.match(doc, /[Zz]ero `site\/` delta since `e423a40`/);
-  assert.match(doc, /None of\s*\n?\s*A64\/B30\/A65\/A66\/A68\/A69\/B31\/B32\/A70\/A71\/A72\/B33 ships/);
+  assert.match(doc, /None of\s*\n?\s*A64\/B30\/A65\/A66\/A68\/A69\/B31\/B32\/A70\/A71\/A72\/A73\/A74\/B33\/B34 ships/);
   // A70 B31 correction pointers now superseded by B32 buffers (flagged, not re-edited in A74 scope).
   // B33 seed-scoring decision pack: owner decision, fail-closed default.
   assert.match(doc, /B33's decision pack/);
   assert.match(doc, /recommend EXCLUDE from Brier N\/gates/);
   assert.match(doc, /no decision recorded = exclusion by/);
   assert.match(doc, /Mission003 same defect flagged separately/);
+  // B34 accounting complete: exact partition, gate-countable, decision open.
+  assert.match(doc, /67 records = 62 scorable \+ 1 source-ineligible UK-warmest-2026 \+/);
+  assert.match(doc, /4 refused-undecided \(S1\/S3\/S4\/Mission003\), eligible 66,/);
+  assert.match(doc, /gate-countable today 62, buffers unchanged/);
+  assert.match(doc, /decision is open before 2028-02-29 \(recommend EXCLUDE, not/);
   assert.match(doc, /dated correction pointers/);
   assert.match(doc, /now superseded\s*\n?\s*by B32 arithmetic/);
   // A66: expiry cannot clear DS-08 queue 60.
@@ -140,8 +144,8 @@ test("A74 deploy prep: current to 45979a4, go/no-go, steps, rollback, scans", ()
   assert.match(doc, /A59 live run BLOCKED/);
   assert.match(doc, /A61\s+no-browser verification only/);
   assert.match(doc, /NOT deployed/);
-  // Release audit actually run at 45979a4, pinned with its inventory.
-  assert.match(doc, /Release audit \(A74 actually run at 45979a4\)/);
+  // Release audit actually run at 8730207, pinned with its inventory.
+  assert.match(doc, /Release audit \(A76 actually run at 8730207\)/);
   assert.match(doc, /node tools\/release-audit\.js/);
   assert.match(doc, /PASS, 0 findings/);
   assert.match(doc, /55 precache entries, 21 HTML pages/);
@@ -167,14 +171,14 @@ test("A74 deploy prep: current to 45979a4, go/no-go, steps, rollback, scans", ()
   assert.match(doc, /531dd56/);
   assert.match(doc, /git revert -m 1 <merge-commit>/);
   assert.match(doc, /git revert <mirror-commit>/);
-  // A74 scan results actually run, pinned so they cannot silently rot.
-  assert.match(doc, /Secret \/ draft \/ Barrow scan \(A74 actually run/);
+  // A76 scan results actually run, pinned so they cannot silently rot.
+  assert.match(doc, /Secret \/ draft \/ Barrow scan \(A76 actually run/);
   assert.match(doc, /14 hits, all\s*\n?\s*accounted for/);
   assert.match(doc, /sig-001\u2013003 only/);
   assert.match(doc, /zero-byte diff vs `main`/);
-  assert.match(doc, /Barrow: zero references in `site\/` \(grep exit 1, A74\)/);
+  assert.match(doc, /Barrow: zero references in `site\/` \(grep exit 1, A76\)/);
   assert.match(doc, /543152154773aa67029b1e901f29f9060bccc8deb4514c225a9a77b113defa30/);
-  assert.match(doc, /[Ff]rozen grader unchanged \(verified A74\)/);
+  assert.match(doc, /[Ff]rozen grader unchanged \(verified A76\)/);
   assert.match(doc, /66 eligible hash-bound locked predictions,\s*\n?\s*resolved N=0/);
   assert.match(doc, /[Cc]ohort 51\/60,\s*\n?\s*queue 60 \u2014 counts only/);
   assert.match(doc, /48-minimum met/);
@@ -196,8 +200,8 @@ test("A74 deploy prep: current to 45979a4, go/no-go, steps, rollback, scans", ()
   assert.match(doc, /Pages vs Netlify/);
   // Stale snapshots must not reappear as current (e423a40/8e226f1 stay
   // as labelled history only, never as the deploy commit/current diff).
-  assert.doesNotMatch(doc, /updated A48|updated A58|updated A60|updated A63|updated A65|updated A68|updated A70|updated A71|735\/735|831\/831|870\/870|888\/888|912\/912|924\/924|932\/932|22 eligible locked|58 eligible hash-bound/);
-  assert.doesNotMatch(doc, /149 commits ahead; 175 files|156 commits ahead; 180 files|170 commits ahead; 189 files|177 commits ahead; 194 files|185 commits ahead; 203 files|190 commits ahead; 206 files|195 commits ahead; 208 files/);
-  assert.doesNotMatch(doc, /`e423a40` plus the A60|`8e226f1` plus the A58|`5ca481c` plus the A63|`cffd27b` plus the A65|`aee8db7` plus the A68|`4d6a0e5` plus the A70|`388c1b1` plus the A71/);
+  assert.doesNotMatch(doc, /updated A48|updated A58|updated A60|updated A63|updated A65|updated A68|updated A70|updated A71|updated A74|735\/735|831\/831|870\/870|888\/888|912\/912|924\/924|932\/932|22 eligible locked|58 eligible hash-bound/);
+  assert.doesNotMatch(doc, /149 commits ahead; 175 files|156 commits ahead; 180 files|170 commits ahead; 189 files|177 commits ahead; 194 files|185 commits ahead; 203 files|190 commits ahead; 206 files|195 commits ahead; 208 files|200 commits ahead; 211 files/);
+  assert.doesNotMatch(doc, /`45979a4` plus the A74|`e423a40` plus the A60|`8e226f1` plus the A58|`5ca481c` plus the A63|`cffd27b` plus the A65|`aee8db7` plus the A68|`4d6a0e5` plus the A70|`388c1b1` plus the A71/);
   assert.doesNotMatch(doc, /4\.5\/5 (achieved|reached|earned)/i);
 });
