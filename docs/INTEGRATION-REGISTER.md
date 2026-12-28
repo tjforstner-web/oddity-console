@@ -1,10 +1,17 @@
 # ApexVoidX Integration Register
 
-## Follow-up learning-kernel work (2026-12-28)
+## Current follow-up state (2026-12-28)
 
-- The specialist capture seam now indexes ACI investigation references only after its own local persistence returns true, and HODE decision references only after HODE SHA-256 trace verification. Both projections are metadata-only and neutral; claim text, URLs, evidence passages and claim digests are not copied.
-- ALK's provider memory gateway requires a registered native runtime provider identity, live permission state, AI-call and memory-read grants, plus explicit egress for remote providers. It returns read-only observations and audits each read; it does not expose canonical write/delete/promote/export methods. No live provider adapter is connected yet; this is a policy boundary, not a hard isolation layer for compromised same-origin JS.
-- Latest follow-up CI before the ACI/HODE reference adapter work: commit `376d615ad4a6c84bfaece0d7830019c1d6c55057` passed 236/236 Node tests and both CI jobs. A fresh current-head run is required after the specialist adapters and tests land.
+- Consolidation PR #1 was squash-merged into `main` at `39d5c614a5a0030549c1746f4fc9e4e4b5ae07aa`. The separate follow-up branch is `integration/learning-kernel-completion-2026-12-28`; `gh-pages` remains unchanged at `dc01353a5c617ae98ab4ba8ed78247e050fd2539`.
+- ALK v2 uses the existing native HODE SHA-256 implementation offline, preserves v1 data under its legacy key, uses bounded append-only storage, and fails closed if the hash dependency is missing.
+- The experience bridge writes each queued event to ALK before secondary CLR projection. Scanner retrieves ALK observations independently of validated CLR guidance and ACI claim-investigation planning; only validated/approved CLR lessons are surfaced as prevention guidance.
+- ACI investigation and owner-labelled outcome/correction/retraction references are indexed only after the ACI store and audit are reloaded and checked. HODE decision references are indexed only after the saved Vault entry is located and the HODE SHA-256 trace is re-verified. These are metadata-only neutral events; specialist records remain authoritative.
+- ALK's provider gateway checks runtime registry identity and current permissions. Remote provider reads require explicit egress; local providers must be marked local by the runtime registry. Reads are audited and read-only. No live provider adapter is connected, and browser same-origin code is not a hardened process boundary.
+- The Intelligence workspace has owner-triggered ALK export/import and manual local development/audit capture. Development capture is owner-entered, format-restricted, and not GitHub/CI-attested. No browser-stored GitHub token or external emitter was added.
+- GitHub Actions on integration head `980feb869f887fd2021fadc3d82e0092ac1dd04c` passed **245/245 Node tests** plus the specialist hash-manifest/production-copy job. New additional negative tests require a fresh current-head run. Browser acceptance remains outstanding.
+- Remaining gaps: complete specialist lifecycle adapters, provider adapter integration/switch/removal tests, unified cross-module candidate-lesson/held-out validation and reusable improvement lifecycle, automatic private GitHub/CI event ingestion, desktop/mobile browser/storage acceptance, and real-world learning-transfer/resource-efficiency evidence.
+- No deployment/publication authorization is implied. This follow-up branch is not yet ready for a production release.
+
 
 
 PR #1 was squash-merged into `main` at `39d5c614a5a0030549c1746f4fc9e4e4b5ae07aa`. A follow-up development branch `integration/learning-kernel-completion-2026-12-28` was created from that main commit. `gh-pages` remains unchanged at `dc01353a5c617ae98ab4ba8ed78247e050fd2539`.
