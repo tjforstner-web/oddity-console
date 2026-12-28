@@ -1628,7 +1628,7 @@
         var reason = "Verified export refused: " +
           String(error && error.message || error);
         lastPersistenceFailure = reason;
-        return { payload: null, text: null, count: 0, checksum: null,
+        return { payload: null, text: null, count: null, checksum: null,
           verified: false, reason: reason, preservationInventoryComplete: false,
           preservationArchiveCount: 0, capacityWarning: false };
       }
