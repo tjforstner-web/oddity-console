@@ -10,6 +10,9 @@ function scriptIndex(html, src) { return html.indexOf('src="' + src + '"'); }
 
 test("experience loop wiring: homepage loads resilience and bridge before Scanner", () => {
   const html = read("site/index.html");
+  assert.ok(scriptIndex(html, "assets/hode.js") >= 0);
+  assert.ok(scriptIndex(html, "assets/learning-kernel.js") >
+    scriptIndex(html, "assets/hode.js"));
   assert.ok(scriptIndex(html, "assets/resilience.js") >= 0);
   assert.ok(scriptIndex(html, "assets/learning-kernel.js") >
     scriptIndex(html, "assets/resilience.js"));
@@ -36,6 +39,9 @@ test("experience loop wiring: homepage loads resilience and bridge before Scanne
 
 test("experience loop wiring: Intelligence loads verifier before bridge consumers", () => {
   const html = read("site/intelligence/index.html");
+  assert.ok(scriptIndex(html, "../assets/hode.js") >= 0);
+  assert.ok(scriptIndex(html, "../assets/learning-kernel.js") >
+    scriptIndex(html, "../assets/hode.js"));
   assert.ok(scriptIndex(html, "../assets/resilience.js") >= 0);
   assert.ok(scriptIndex(html, "../assets/learning-kernel.js") >
     scriptIndex(html, "../assets/resilience.js"));
@@ -97,6 +103,21 @@ test("experience loop wiring: APEXVOIDX Learning Kernel owns first-party event i
   assert.match(intelligence, /APEXVOIDX Learning Kernel:/);
 });
 
+test("experience loop wiring: kernel integrity depends on preloaded native HODE SHA-256", () => {
+  const kernel = read("site/assets/learning-kernel.js");
+  const bridge = read("site/assets/experience-bridge.js");
+  const scanner = read("site/assets/console.js");
+  const intelligence = read("site/assets/intelligence.js");
+  assert.match(kernel, /alk-v2/);
+  assert.match(kernel, /ApexHODE/);
+  assert.match(kernel, /sha256Hex/);
+  assert.match(kernel, /SHA-256/);
+  assert.match(kernel, /fails closed/);
+  assert.match(bridge, /hode: options\.hode \|\| \(root && root\.ApexHODE\)/);
+  assert.match(scanner, /hode: window\.ApexHODE/);
+  assert.match(intelligence, /hode: window\.ApexHODE/);
+});
+
 test("experience loop wiring: owner can export and restore the operational index separately", () => {
   const html = read("site/intelligence/index.html");
   const intelligence = read("site/assets/intelligence.js");
@@ -110,6 +131,40 @@ test("experience loop wiring: owner can export and restore the operational index
   assert.match(intelligence, /learning kernel transfer/);
 });
 
+test("experience loop wiring: persisted ACI and verified HODE records feed only redacted references into ALK", () => {
+  const scanner = read("site/assets/console.js");
+  const bridge = read("site/assets/experience-bridge.js");
+  assert.match(scanner, /aciSpecialistRecord = aciStore\.captureInvestigation/);
+  assert.match(scanner, /aciSpecialistRecord\.persisted === true/);
+  assert.match(scanner, /apexvoidx-aci-investigation-recorded/);
+  assert.match(scanner, /verifyDecisionRecord\(entry\.decision\)/);
+  assert.match(scanner, /vaultPersisted && hodeTraceVerified/);
+  assert.match(scanner, /apexvoidx-hode-decision-recorded/);
+  assert.match(bridge, /function handleAciInvestigation\(event\)/);
+  assert.match(bridge, /function handleHodeDecision\(event\)/);
+  assert.match(bridge, /function verifyAciInvestigation\(/);
+  assert.match(bridge, /function verifyAciOutcome\(/);
+  assert.match(bridge, /function verifyStoredHodeDecision\(/);
+  assert.match(bridge, /apexvoidx-aci-investigation-recorded/);
+  assert.match(bridge, /apexvoidx-hode-decision-recorded/);
+  assert.match(bridge, /traceVerified !== true/);
+  assert.match(bridge, /oddity-intelligence-vault-v1/);
+  assert.match(bridge, /aci\.createStore\(storage\)/);
+});
+ 
+test("experience loop wiring: ACI outcome corrections and retractions feed ALK as owner-labelled observations", () => {
+  const learning = read("site/assets/learning.js");
+  const bridge = read("site/assets/experience-bridge.js");
+  assert.match(learning, /aciProjection = \{ state: "retracted"/);
+  assert.match(learning, /aciProjection = \{/);
+  assert.match(learning, /aciOutcome\.persisted === true/);
+  assert.match(learning, /apexvoidx-aci-outcome-recorded/);
+  assert.match(learning, /labelSource: "owner-entered-vault"/);
+  assert.match(bridge, /function handleAciOutcome\(event\)/);
+  assert.match(bridge, /label-source:owner-entered/);
+  assert.match(bridge, /outcome: "neutral"/);
+});
+ 
 test("experience loop wiring: manual development and audit capture uses sanitized local metadata", () => {
   const html = read("site/intelligence/index.html");
   const intelligence = read("site/assets/intelligence.js");
@@ -120,9 +175,23 @@ test("experience loop wiring: manual development and audit capture uses sanitize
   assert.match(html, /id="development-tests-passed"/);
   assert.match(html, /id="development-tests-failed"/);
   assert.match(html, /id="development-source-ref"/);
+  assert.match(html, /id="development-applied-lesson-id"/);
+  assert.match(html, /list="development-validated-lesson-list"/);
+  assert.match(html, /id="development-validated-lesson-list"/);
+  assert.match(html, /id="development-apply-validated-lesson"/);
+  assert.match(html, /owner-reported operational feedback/);
   assert.match(html, /Do not enter source code, claim text, raw logs/);
+  assert.match(intelligence, /development-validated-lesson-list/);
+  assert.match(intelligence, /lesson\.stage !== "validated"/);
+  assert.match(intelligence, /lesson\.stage !== "approved"/);
   assert.match(intelligence, /function bindDevelopmentTaskCapture\(\)/);
   assert.match(intelligence, /experienceBridge\.handleDevelopmentTask/);
+  assert.match(intelligence, /applyValidatedLesson:\s*!!/);
+  assert.match(intelligence, /result\.lessonApplication/);
+  assert.match(bridge, /recordValidatedLessonApplication/);
+  assert.match(bridge, /only an existing validated\/approved CLR lesson/);
+  assert.match(bridge, /different recorded application outcome/);
   assert.match(intelligence, /local-task-/);
   assert.match(bridge, /test counts must be whole numbers/);
+  assert.match(bridge, /URLs and free text are refused/);
 });

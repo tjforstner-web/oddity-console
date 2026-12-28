@@ -1328,13 +1328,39 @@
       }
       var opened = experienceBridge.initializeSession();
       if (!opened || opened.ok !== true) {
-        el.textContent = "Shared experience ledger refused to load: " +
+        var bridgeHealth = experienceBridge.status();
+        var kernelHealth = bridgeHealth.learningKernel || { available: false };
+        el.textContent = "";
+        el.appendChild(textElement("p", "signal-observation",
+          "APEXVOIDX Learning Kernel: " +
+          (kernelHealth.available
+            ? kernelHealth.events + " canonical experience record(s), " +
+              (kernelHealth.chainValid ? "integrity valid" : "integrity INVALID") +
+              "; provider-independent and AI not required."
+            : "unavailable — " + (kernelHealth.error || "status unavailable") + ".")));
+        el.appendChild(textElement("p", "signal-observation",
+          "CLR operational ledger unavailable: " +
           String(opened && opened.reason || "unknown persistence error") +
-          ". Original data is preserved; grading and Vault remain unaffected.";
+          ". Canonical APEXVOIDX memory is retained independently where its health above is valid. " +
+          "Original specialist data is preserved; grading and Vault remain unaffected."));
         return;
       }
       var ledger = opened.ledger;
       var restored = opened.restored === true;
+      var lessonList = document.getElementById("development-validated-lesson-list");
+      if (lessonList && typeof ledger._lessons === "function") {
+        lessonList.textContent = "";
+        var lessonIndex = ledger._lessons();
+        Object.keys(lessonIndex || {}).forEach(function (id) {
+          var lesson = lessonIndex[id];
+          if (!lesson || (lesson.stage !== "validated" &&
+              lesson.stage !== "approved")) return;
+          var option = document.createElement("option");
+          option.value = id;
+          option.label = String(lesson.title || id) + " (" + lesson.stage + ")";
+          lessonList.appendChild(option);
+        });
+      }
       var quarantined = false;
       var sup = clr.createSupervisor();
       sup.register("evidence-core", { critical: true });
@@ -1415,6 +1441,8 @@
         "-" + Math.random().toString(36).slice(2, 8);
       var componentInput = document.getElementById("development-component");
       var sourceInput = document.getElementById("development-source-ref");
+      var lessonInput = document.getElementById("development-applied-lesson-id");
+      var applyLessonInput = document.getElementById("development-apply-validated-lesson");
       var detail = {
         taskId: taskId,
         taskType: document.getElementById("development-task-type").value,
@@ -1422,19 +1450,37 @@
         component: componentInput ? componentInput.value.trim() : "",
         testsPassed: count("development-tests-passed"),
         testsFailed: count("development-tests-failed"),
-        sourceRef: sourceInput ? sourceInput.value.trim() : ""
+        sourceRef: sourceInput ? sourceInput.value.trim() : "",
+        appliedLessonId: lessonInput ? lessonInput.value.trim() : "",
+        applyValidatedLesson: !!(applyLessonInput && applyLessonInput.checked)
       };
       try {
         var result = experienceBridge.handleDevelopmentTask({ detail: detail });
         if (!result || result.ok !== true)
           throw new Error(result && result.reason || "event rejected");
         var kernel = result.learningKernel || {};
-        note.textContent = result.status === "committed"
+        var message = result.status === "committed"
           ? "Operation " + taskId + " committed to the local APEXVOIDX experience index and CLR projection."
           : "Operation " + taskId + " retained locally; CLR projection is queued for retry. " +
             (kernel.available
               ? "Learning Kernel currently holds " + kernel.events + " event(s)."
               : "Kernel health is unavailable; review storage status.");
+        if (result.lessonApplication) {
+          var application = result.lessonApplication;
+          if (application.ok === true) {
+            message += application.duplicate
+              ? " This task's lesson application was already recorded; no duplicate was added."
+              : " Validated lesson application saved in CLR" +
+                (application.indexCommitted
+                  ? " and indexed in APEXVOIDX memory."
+                  : "; its APEXVOIDX index projection is " +
+                    (application.indexStatus || "unavailable") + ".");
+          } else {
+            message += " The task was recorded, but its requested lesson application was NOT recorded: " +
+              String(application.reason || "unknown reason").slice(0, 160) + ".";
+          }
+        }
+        note.textContent = message;
         form.reset();
       } catch (error) {
         note.textContent = "Development operation not recorded: " +
@@ -1519,6 +1565,7 @@
       experienceBridge = window.ApexExperienceBridge.createBridge({
         storage: localStorage, eventTarget: window,
         resilience: window.ApexResilience,
+        hode: window.ApexHODE,
         requireKernel: true
       });
       experienceBridge.attach();

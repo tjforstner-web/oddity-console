@@ -16,6 +16,7 @@
       var scannerExperienceBridge = window.ApexExperienceBridge.createBridge({
         storage: localStorage, eventTarget: window,
         resilience: window.ApexResilience,
+        hode: window.ApexHODE,
         requireKernel: true
       });
       scannerExperienceBridge.attach();
@@ -265,6 +266,9 @@
        only; feeding them into scoring mixed performance systems and
        risked cohort label leakage. Formula and inputs unchanged. */
     var graded = window.OddityGrader.grade(input, null);
+    var aciSpecialistRecord = null;
+    var hodeTraceVerified = false;
+    var vaultPersisted = false;
     var entry = {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
       claim: claim, subject: subject, score: graded.score, band: graded.band,
@@ -370,9 +374,21 @@
                 ? lesson.similarity : null };
           }) : [];
         entry.aciAppliedStrategyIds = aciPlan.appliedStrategyIds;
-        aciStore.captureInvestigation({ id: entry.id, context: aciCtx,
-          action: aciPlan.action, score: graded.score,
+        aciSpecialistRecord = aciStore.captureInvestigation({
+          id: entry.id, context: aciCtx, action: aciPlan.action,
+          score: graded.score,
           appliedStrategyIds: aciPlan.appliedStrategyIds });
+        if (aciSpecialistRecord && aciSpecialistRecord.persisted === true &&
+            window.dispatchEvent && window.CustomEvent) {
+          window.dispatchEvent(new window.CustomEvent(
+            "apexvoidx-aci-investigation-recorded", { detail: {
+              recordId: entry.id, action: aciSpecialistRecord.action,
+              appliedStrategyCount: Array.isArray(
+                aciSpecialistRecord.appliedStrategyIds)
+                  ? aciSpecialistRecord.appliedStrategyIds.length : 0,
+              persisted: true, origin: "native-core"
+            } }));
+        }
       }
     } catch (error) {
       recordComponentFailure("aci", "investigation-capture", "module-exception");
@@ -398,6 +414,11 @@
             stance: "unknown", sourceRole: "unspecified",
             provenance: "operator-selected tier, not fetched, UNVERIFIED" }]
         });
+        if (entry.decision &&
+            typeof window.ApexHODE.verifyDecisionRecord === "function") {
+          var traceCheck = window.ApexHODE.verifyDecisionRecord(entry.decision);
+          hodeTraceVerified = !!(traceCheck && traceCheck.ok === true);
+        }
       }
     } catch (error) {
       recordComponentFailure("hode", "decision-record", "module-exception");
@@ -415,9 +436,21 @@
         terminal("Vault at " + vault.length + "/500 verdicts: export soon; no verdict will be silently deleted.", "WARN");
       }
       localStorage.setItem(VAULT_KEY, JSON.stringify(vault));
+      vaultPersisted = true;
     } catch (error) {
       recordComponentFailure("oddity-vault", "persist", "storage-write");
       terminal("Verdict graded but vault save failed: " + error.message, "WARN");
+    }
+    if (vaultPersisted && hodeTraceVerified && entry.decision &&
+        window.dispatchEvent && window.CustomEvent) {
+      window.dispatchEvent(new window.CustomEvent(
+        "apexvoidx-hode-decision-recorded", { detail: {
+          recordId: entry.id, decisionId: entry.decision.id,
+          traceSha256: entry.decision.traceSha256,
+          evidenceStatus: entry.decision.evidenceStatus,
+          counterEvidenceStatus: entry.decision.counterEvidenceStatus,
+          traceVerified: true, origin: "native-core"
+        } }));
     }
     return entry;
   }

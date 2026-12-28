@@ -2,6 +2,8 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const resilience = require("../site/assets/resilience.js");
+const hode = require("../site/assets/hode.js");
+const aciApi = require("../site/assets/aci.js");
 const bridgeApi = require("../site/assets/experience-bridge.js");
 const kernelApi = require("../site/assets/learning-kernel.js");
 
@@ -46,7 +48,7 @@ function readLedger(storage) {
 test("experience bridge: native kernel commits first and retains experience while CLR is offline", () => {
   const storage = memoryStorage();
   const target = eventTarget();
-  const kernel = kernelApi.createKernel({ storage, resilience });
+  const kernel = kernelApi.createKernel({ storage, resilience, hode });
   const offline = bridgeApi.createBridge({ storage, eventTarget: target,
     resilience: {}, learningKernel: kernel, requireKernel: true,
     CustomEvent: CustomEventMock });
@@ -72,7 +74,7 @@ test("experience bridge: native kernel commits first and retains experience whil
   assert.ok(preflight.kernel.matches.some(x =>
     x.event.id === "kernel-first-01"));
 
-  const onlineKernel = kernelApi.createKernel({ storage, resilience });
+  const onlineKernel = kernelApi.createKernel({ storage, resilience, hode });
   const online = bridgeApi.createBridge({ storage, eventTarget: target,
     resilience, learningKernel: onlineKernel, requireKernel: true,
     CustomEvent: CustomEventMock });
@@ -89,7 +91,7 @@ test("experience bridge: native kernel commits first and retains experience whil
 test("experience bridge: explicit malformed IDs, tags and outcomes are refused", () => {
   const storage = memoryStorage();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
-    resilience, CustomEvent: CustomEventMock });
+    resilience, hode, CustomEvent: CustomEventMock });
   const base = { category: "operation", title: "A bounded event",
     detail: "Only a minimal test observation.", component: "test" };
   assert.strictEqual(bridge.capture(Object.assign({}, base, { id: "" })).ok, false);
@@ -101,11 +103,205 @@ test("experience bridge: explicit malformed IDs, tags and outcomes are refused",
   assert.strictEqual(storage.getItem("apexvoidx-experience-bridge-v1"), null);
 });
 
+test("experience bridge: persisted ACI investigation is indexed by reference only", () => {
+  const storage = memoryStorage();
+  const aciStore = aciApi.createStore(storage);
+  aciStore.load();
+  const investigation = aciStore.captureInvestigation({
+    id: "claim-record-aci-1",
+    context: { claim: "private claim text", subject: "test subject",
+      sourceTier: "unknown", corroboration: 0, extraordinary: "ordinary",
+      flags: [], rawSources: null, independentSources: null,
+      counterSourceStatus: "absent-unrecorded",
+      evidenceStances: ["unknown"], contested: null },
+    action: "verify-source-independence", score: 61,
+    appliedStrategyIds: ["strategy-a", "strategy-b"]
+  });
+  assert.strictEqual(investigation.persisted, true);
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, aci: aciApi, requireKernel: true, CustomEvent: CustomEventMock });
+  const result = bridge.handleAciInvestigation({ detail: {
+    recordId: "claim-record-aci-1",
+    action: investigation.action,
+    appliedStrategyCount: investigation.appliedStrategyIds.length,
+    persisted: true, origin: "native-core",
+    claim: "private claim text", sourceUrl: "https://private.example"
+  } });
+  assert.strictEqual(result.ok, true);
+  const kernelState = JSON.parse(storage.getItem("apexvoidx-learning-kernel-v2"));
+  const record = kernelState.events.find(e =>
+    e.id === "aci-investigation:claim-record-aci-1");
+  assert.ok(record);
+  assert.strictEqual(record.component, "aci");
+  assert.strictEqual(record.outcome, "neutral");
+  assert.strictEqual(record.relatedId, "claim-record-aci-1");
+  assert.match(record.detail, /applied strategy count 2/);
+  assert.doesNotMatch(JSON.stringify(record),
+    /private claim text|private\.example|https:\/\//);
+  const clr = readLedger(storage).exportState().state;
+  assert.ok(clr.events.some(e => e.evidenceRef &&
+    e.evidenceRef.indexOf("experience-bridge:aci-investigation:claim-record-aci-1") === 0));
+});
+
+test("experience bridge: ACI reference is refused unless native capture is persisted and valid", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, requireKernel: true, CustomEvent: CustomEventMock });
+  assert.strictEqual(bridge.handleAciInvestigation({ detail: {
+    recordId: "not-saved", action: "routine", appliedStrategyCount: 0,
+    persisted: false, origin: "native-core"
+  } }).ok, false);
+  assert.strictEqual(bridge.handleAciInvestigation({ detail: {
+    recordId: "bad-action", action: "publish", appliedStrategyCount: 0,
+    persisted: true, origin: "native-core"
+  } }).ok, false);
+  assert.strictEqual(bridge.handleAciInvestigation({ detail: {
+    recordId: "forged-persisted", action: "routine",
+    appliedStrategyCount: 0, persisted: true, origin: "native-core"
+  } }).ok, false,
+    "caller-asserted persisted=true is insufficient without the ACI specialist record");
+  assert.strictEqual(storage.getItem("apexvoidx-learning-kernel-v2"), null);
+});
+
+test("experience bridge: HODE reference requires verified SHA-256 trace and indexes metadata only", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, requireKernel: true, CustomEvent: CustomEventMock });
+  const decision = hode.decisionRecord({
+    recordId: "claim-record-hode-1", claim: "private claim text",
+    filedAt: new Date().toISOString(), score: 71, band: "credible",
+    counterEvidenceStatus: "absent-unrecorded",
+    evidence: [{ label: "private source label", stance: "unknown",
+      provenance: "private source URL https://private.example" }]
+  });
+  assert.strictEqual(hode.verifyDecisionRecord(decision).ok, true);
+  storage.setItem("oddity-intelligence-vault-v1", JSON.stringify([{
+    id: "claim-record-hode-1", decision: decision
+  }]));
+  const result = bridge.handleHodeDecision({ detail: {
+    recordId: "claim-record-hode-1", decisionId: decision.id,
+    traceSha256: decision.traceSha256, evidenceStatus: decision.evidenceStatus,
+    counterEvidenceStatus: decision.counterEvidenceStatus,
+    traceVerified: true, origin: "native-core",
+    claim: "private claim text", sourceUrl: "https://private.example"
+  } });
+  assert.strictEqual(result.ok, true);
+  const kernelState = JSON.parse(storage.getItem("apexvoidx-learning-kernel-v2"));
+  const record = kernelState.events.find(e =>
+    e.id === "hode-decision:claim-record-hode-1");
+  assert.ok(record);
+  assert.strictEqual(record.component, "hode");
+  assert.strictEqual(record.outcome, "neutral");
+  assert.strictEqual(record.relatedId, "claim-record-hode-1");
+  assert.match(record.detail, /trace SHA-256/);
+  assert.doesNotMatch(JSON.stringify(record),
+    /private claim text|private source label|private\.example|https:\/\//);
+});
+
+test("experience bridge: ACI owner-labelled outcomes and corrections remain separate neutral references", () => {
+  const storage = memoryStorage();
+  const aciStore = aciApi.createStore(storage);
+  aciStore.load();
+  aciStore.captureInvestigation({
+    id: "claim-record-outcome-1",
+    context: { claim: "secret claim text", subject: "outcome test",
+      sourceTier: "unknown", corroboration: 0, extraordinary: "ordinary",
+      flags: [], rawSources: null, independentSources: null,
+      counterSourceStatus: "absent-unrecorded",
+      evidenceStances: ["unknown"], contested: null },
+    action: "verify-source-independence", score: 65,
+    appliedStrategyIds: ["strategy-a"]
+  });
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, aci: aciApi, requireKernel: true,
+    CustomEvent: CustomEventMock });
+  function projectOutcome(state, record) {
+    return bridge.handleAciOutcome({ detail: {
+      recordId: "claim-record-outcome-1", outcomeState: state,
+      neededAction: record.neededAction || null,
+      actionTaken: record.actionTaken || null,
+      signalCount: Array.isArray(record.signals) ? record.signals.length : 0,
+      appliedStrategyCount: Array.isArray(record.appliedStrategyIds)
+        ? record.appliedStrategyIds.length : 0,
+      persisted: true, origin: "native-core",
+      labelSource: "owner-entered-vault",
+      claim: "secret claim text", evidence: "secret evidence"
+    } });
+  }
+  const held = aciStore.captureOutcome({
+    id: "claim-record-outcome-1", outcome: true, score: 65
+  });
+  assert.strictEqual(held.persisted, true);
+  assert.strictEqual(projectOutcome("held", held).ok, true);
+  const failed = aciStore.captureOutcome({
+    id: "claim-record-outcome-1", outcome: false, score: 65
+  });
+  assert.strictEqual(failed.persisted, true);
+  assert.strictEqual(projectOutcome("failed", failed).ok, true);
+  const retracted = aciStore.retractOutcome("claim-record-outcome-1");
+  assert.strictEqual(retracted.retracted, true);
+  assert.strictEqual(retracted.persisted, true);
+  assert.strictEqual(projectOutcome("retracted", {
+    neededAction: null, actionTaken: null, signals: [],
+    appliedStrategyIds: retracted.reverted || []
+  }).ok, true);
+  const state = JSON.parse(storage.getItem("apexvoidx-learning-kernel-v2"));
+  const records = state.events.filter(e =>
+    e.component === "aci" && e.relatedId === "claim-record-outcome-1");
+  assert.strictEqual(records.length, 3,
+    "outcome correction and retraction append separate observations");
+  assert.deepStrictEqual(records.map(e => e.outcome), ["neutral", "neutral", "neutral"]);
+  assert.deepStrictEqual(records.map(e => e.tags.find(t =>
+    t.indexOf("label:") === 0)), [
+      "label:held", "label:failed", "label:retracted"
+    ]);
+  assert.ok(records.every(e => e.tags.includes("label-source:owner-entered")));
+  assert.doesNotMatch(JSON.stringify(records), /secret claim text|secret evidence/);
+});
+
+test("experience bridge: ACI outcome projection rejects non-owner and unpersisted labels", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, aci: aciApi, requireKernel: true, CustomEvent: CustomEventMock });
+  const base = { recordId: "untrusted-outcome", outcomeState: "held",
+    neededAction: "routine", actionTaken: "routine",
+    signalCount: 0, appliedStrategyCount: 0, persisted: true,
+    origin: "native-core", labelSource: "model-assertion" };
+  assert.strictEqual(bridge.handleAciOutcome({ detail: base }).ok, false);
+  assert.strictEqual(bridge.handleAciOutcome({ detail: Object.assign({}, base, {
+    labelSource: "owner-entered-vault", persisted: false
+  }) }).ok, false);
+  assert.strictEqual(bridge.handleAciOutcome({ detail: Object.assign({}, base, {
+    labelSource: "owner-entered-vault", persisted: true
+  }) }).ok, false,
+    "caller-asserted outcome persistence is insufficient without ACI's stored/audited outcome");
+  assert.strictEqual(storage.getItem("apexvoidx-learning-kernel-v2"), null);
+});
+
+test("experience bridge: HODE trace event rejects invalid hashes and unverified claims", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, requireKernel: true, CustomEvent: CustomEventMock });
+  const base = { recordId: "hode-bad", decisionId: "dec-bad",
+    traceSha256: "bad", evidenceStatus: "recorded",
+    counterEvidenceStatus: "absent-unrecorded",
+    traceVerified: true, origin: "native-core" };
+  assert.strictEqual(bridge.handleHodeDecision({ detail: base }).ok, false);
+  assert.strictEqual(bridge.handleHodeDecision({ detail: Object.assign({}, base, {
+    traceSha256: "a".repeat(64), traceVerified: false
+  }) }).ok, false);
+  assert.strictEqual(bridge.handleHodeDecision({ detail: Object.assign({}, base, {
+    traceSha256: "a".repeat(64), traceVerified: true
+  }) }).ok, false,
+    "a plausible digest and caller boolean are insufficient without a persisted Vault trace");
+  assert.strictEqual(storage.getItem("apexvoidx-learning-kernel-v2"), null);
+});
+
 test("experience bridge: redacted Vault outcome persists in CLR and refreshes panel", () => {
   const storage = memoryStorage();
   const target = eventTarget();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
-    resilience, CustomEvent: CustomEventMock });
+    resilience, hode, CustomEvent: CustomEventMock });
   assert.strictEqual(bridge.attach().attached, true);
   target.emit("apexvoidx-vault-outcome-recorded", {
     recordId: "case-123", outcome: "held", score: 73, aciSync: "synced"
@@ -129,7 +325,7 @@ test("experience bridge: Native Browsing task summary stays separate from claim 
       ledger.length === 1 && ledger[0].integrity === "verified"
   };
   const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
-    resilience, nativeBrowsing, CustomEvent: CustomEventMock });
+    resilience, hode, nativeBrowsing, CustomEvent: CustomEventMock });
   bridge.attach();
   storage.setItem("apexvoidx-native-browsing-v2", JSON.stringify({
     ledger: [{ kind: "task-summary", integrity: "verified",
@@ -154,7 +350,7 @@ test("experience bridge: corrupted or forked CLR state is quarantined, never ove
   const storage = memoryStorage();
   const target = eventTarget();
   const first = bridgeApi.createBridge({ storage, eventTarget: target,
-    resilience, CustomEvent: CustomEventMock });
+    resilience, hode, CustomEvent: CustomEventMock });
   first.handleVaultOutcome({ detail: { recordId: "case-1", outcome: "failed",
     score: 20, aciSync: "synced" } });
   const original = storage.getItem("apexvoidx-clr-ledger-v1");
@@ -163,7 +359,7 @@ test("experience bridge: corrupted or forked CLR state is quarantined, never ove
   storage.setItem("apexvoidx-clr-ledger-v1", JSON.stringify(tampered));
   const damaged = storage.getItem("apexvoidx-clr-ledger-v1");
   const second = bridgeApi.createBridge({ storage, eventTarget: target,
-    resilience, CustomEvent: CustomEventMock });
+    resilience, hode, CustomEvent: CustomEventMock });
   const result = second.handleVaultOutcome({ detail: {
     recordId: "case-2", outcome: "failed", score: 10, aciSync: "synced"
   } });
@@ -183,7 +379,7 @@ test("experience bridge: refused/no-task Native Browsing event is not misattribu
   const storage = memoryStorage();
   const target = eventTarget();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
-    resilience, nativeBrowsing: {
+    resilience, hode, nativeBrowsing: {
       migrateState: raw => ({ ok: true, state: raw }),
       chainValid: () => true
     }, CustomEvent: CustomEventMock });
@@ -209,7 +405,7 @@ test("experience bridge: interrupted two-key write recovers without losing prior
   };
   const target = eventTarget();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
-    resilience, CustomEvent: CustomEventMock });
+    resilience, hode, CustomEvent: CustomEventMock });
   const first = bridge.handleVaultOutcome({ detail: {
     recordId: "recover-1", outcome: "held", score: 61, aciSync: "synced"
   } });
@@ -240,7 +436,7 @@ test("experience bridge: tampered Native Browsing chain is refused", () => {
       taskSummary: { status: "completed", actionsRun: 99, newEvidence: 99 } }]
   }));
   const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
-    resilience, nativeBrowsing: {
+    resilience, hode, nativeBrowsing: {
       migrateState: raw => ({ ok: true, state: raw }),
       chainValid: () => false
     }, CustomEvent: CustomEventMock });
@@ -257,7 +453,7 @@ test("experience bridge: Scanner operation records only redacted metadata", () =
   const storage = memoryStorage();
   const target = eventTarget();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
-    resilience, CustomEvent: CustomEventMock });
+    resilience, hode, CustomEvent: CustomEventMock });
   const detail = {
     scanId: "scan-42", scannedAt: "2026-12-28T15:00:00.000Z",
     mode: "claim_check", resultCount: 1, historySaved: true,
@@ -281,7 +477,7 @@ test("experience bridge: unsaved or unknown Scanner events are refused", () => {
   const storage = memoryStorage();
   const target = eventTarget();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
-    resilience, CustomEvent: CustomEventMock });
+    resilience, hode, CustomEvent: CustomEventMock });
   assert.strictEqual(bridge.handleScannerOperation({ detail: {
     scanId: "scan-43", mode: "claim_check", resultCount: 1,
     historySaved: false
@@ -298,7 +494,7 @@ test("experience bridge: Native Store intake projects metadata, not claim conten
   const storage = memoryStorage();
   const target = eventTarget();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
-    resilience, CustomEvent: CustomEventMock });
+    resilience, hode, CustomEvent: CustomEventMock });
   const result = bridge.handleNativeStoreRecord({ detail: {
     recordId: "native-abc", source: "owner-entry",
     createdAt: "2026-12-28T15:10:00.000Z",
@@ -318,7 +514,7 @@ test("experience bridge: Native Store refuses records without native-core proven
   const storage = memoryStorage();
   const target = eventTarget();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
-    resilience, CustomEvent: CustomEventMock });
+    resilience, hode, CustomEvent: CustomEventMock });
   const result = bridge.handleNativeStoreRecord({ detail: {
     recordId: "native-bad", source: "import", origin: "external", aiUsed: false
   } });
@@ -331,7 +527,7 @@ test("experience bridge: retrieval is persisted before a related operation", () 
   const storage = memoryStorage();
   const target = eventTarget();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
-    resilience, CustomEvent: CustomEventMock });
+    resilience, hode, CustomEvent: CustomEventMock });
   const result = bridge.beginOperation({
     description: "Run hash manifest verification",
     component: "release-integrity", tags: ["hash", "manifest"]
@@ -350,7 +546,7 @@ test("experience bridge: Intelligence session initialization uses one recoverabl
   const storage = memoryStorage();
   const target = eventTarget();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
-    resilience, CustomEvent: CustomEventMock });
+    resilience, hode, CustomEvent: CustomEventMock });
   const first = bridge.initializeSession();
   assert.strictEqual(first.ok, true);
   const second = bridge.initializeSession();
@@ -359,14 +555,47 @@ test("experience bridge: Intelligence session initialization uses one recoverabl
     .filter(e => e.title === "Intelligence page session");
   assert.strictEqual(events.length, 1, "one session marker per UTC day");
   assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1-pending"), null);
+  const kernel = kernelApi.createKernel({ storage, resilience, hode });
+  const exported = kernel.exportState();
+  assert.strictEqual(exported.ok, true);
+  const sessionId = "intelligence-session:" +
+    new Date().toISOString().slice(0, 10);
+  assert.strictEqual(exported.export.events.filter(e =>
+    e.id === sessionId).length, 1,
+    "the same session is indexed once in APEXVOIDX canonical memory");
+  assert.strictEqual(kernel.verify().ok, true);
 });
 
+
+test("experience bridge: canonical session is retained when CLR is unavailable", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({
+    storage, eventTarget: eventTarget(),
+    resilience: {}, hode, requireKernel: true,
+    CustomEvent: CustomEventMock
+  });
+  const opened = bridge.initializeSession();
+  assert.strictEqual(opened.ok, false,
+    "the CLR projection correctly reports unavailable");
+  assert.strictEqual(opened.canonicalCommitted, true,
+    "the native session event is committed before CLR is accessed");
+  const kernel = kernelApi.createKernel({ storage, hode });
+  const exported = kernel.exportState();
+  assert.strictEqual(exported.ok, true);
+  const sessionId = "intelligence-session:" +
+    new Date().toISOString().slice(0, 10);
+  assert.strictEqual(exported.export.events.filter(e =>
+    e.id === sessionId).length, 1);
+  assert.strictEqual(kernel.verify().ok, true);
+  assert.strictEqual(bridge.status().pending, 1,
+    "the CLR projection remains queued for later recovery");
+});
 
 test("experience bridge: sanitized component failures are retained without raw errors", () => {
   const storage = memoryStorage();
   const target = eventTarget();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
-    resilience, CustomEvent: CustomEventMock });
+    resilience, hode, CustomEvent: CustomEventMock });
   const failed = bridge.handleComponentFailure({ detail: {
     component: "aci", phase: "investigation-capture",
     failureClass: "module-exception",
@@ -389,7 +618,7 @@ test("experience bridge: sanitized component failures are retained without raw e
 test("experience bridge: component failure event rejects unknown components/classes", () => {
   const storage = memoryStorage();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
-    resilience, CustomEvent: CustomEventMock });
+    resilience, hode, CustomEvent: CustomEventMock });
   assert.strictEqual(bridge.handleComponentFailure({ detail: {
     component: "unknown", phase: "test", failureClass: "module-exception"
   } }).ok, false);
@@ -403,7 +632,7 @@ test("experience bridge: component failure event rejects unknown components/clas
 test("experience bridge: bounded queue retains events while CLR is unavailable and drains later", () => {
   const storage = memoryStorage();
   const offline = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
-    resilience: {}, CustomEvent: CustomEventMock });
+    resilience: {}, hode, CustomEvent: CustomEventMock });
   const captured = offline.capture({
     id: "offline-event-1", category: "development",
     title: "Development operation recorded",
@@ -417,7 +646,7 @@ test("experience bridge: bounded queue retains events while CLR is unavailable a
   assert.strictEqual(offline.status().pending, 1);
 
   const online = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
-    resilience, CustomEvent: CustomEventMock });
+    resilience, hode, CustomEvent: CustomEventMock });
   const drained = online.drain();
   assert.strictEqual(drained.ok, true);
   assert.strictEqual(drained.status, "committed");
@@ -431,7 +660,7 @@ test("experience bridge: bounded queue retains events while CLR is unavailable a
 test("experience bridge: queue retry deduplicates an event already committed to CLR", () => {
   const storage = memoryStorage();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
-    resilience, CustomEvent: CustomEventMock });
+    resilience, hode, CustomEvent: CustomEventMock });
   const event = { id: "stable-queue-id", category: "bug",
     title: "Bounded bug observation", detail: "A test event.",
     component: "test", tags: ["bug"], outcome: "neutral" };
@@ -442,10 +671,52 @@ test("experience bridge: queue retry deduplicates an event already committed to 
   assert.strictEqual(events.length, 1);
 });
 
+
+test("experience bridge: queued events are committed before the same operation retrieves the kernel", () => {
+  const storage = memoryStorage();
+  const event = {
+    id: "preflight-order-1",
+    category: "bug",
+    title: "Earlier Scanner operation fault",
+    detail: "A sanitized fault was queued while the canonical runtime was unavailable.",
+    component: "oddity-scanner",
+    tags: ["preflight-order", "scanner"],
+    outcome: "failure",
+    relatedId: "scan-previous"
+  };
+  const offline = bridgeApi.createBridge({
+    storage, eventTarget: eventTarget(),
+    resilience: {}, learningKernel: {}, requireKernel: false,
+    hode, CustomEvent: CustomEventMock
+  });
+  const queued = offline.capture(event);
+  assert.strictEqual(queued.ok, true);
+  assert.strictEqual(queued.status, "queued");
+  assert.strictEqual(offline.status().pending, 1);
+
+  const online = bridgeApi.createBridge({
+    storage, eventTarget: eventTarget(),
+    resilience, requireKernel: true, hode,
+    CustomEvent: CustomEventMock
+  });
+  const prepared = online.prepareOperation({
+    description: "Investigate Scanner preflight-order failure",
+    component: "oddity-scanner",
+    tags: ["scanner", "preflight-order"]
+  });
+  assert.strictEqual(prepared.queue.ok, true);
+  assert.strictEqual(prepared.queue.remaining, 0);
+  assert.strictEqual(prepared.kernel.ok, true);
+  assert.ok(prepared.kernel.matches.some(match =>
+    match.event.id === "preflight-order-1"),
+    "the current operation must see the event drained at preflight");
+  assert.strictEqual(online.status().pending, 0);
+});
+
 test("experience bridge: prepareOperation retrieves CLR and ACI without mutating ACI", () => {
   const storage = memoryStorage();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
-    resilience, CustomEvent: CustomEventMock });
+    resilience, hode, CustomEvent: CustomEventMock });
   const calls = [];
   const ledger = { beginOperation: input => {
     calls.push(input);
@@ -476,7 +747,7 @@ test("experience bridge: prepareOperation retrieves CLR and ACI without mutating
 test("experience bridge: unvalidated lessons are retained as candidates but never surfaced as guidance", () => {
   const storage = memoryStorage();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
-    resilience, CustomEvent: CustomEventMock });
+    resilience, hode, CustomEvent: CustomEventMock });
   const result = bridge.prepareOperation({
     ledger: { beginOperation: () => ({
       ok: true,
@@ -504,7 +775,7 @@ test("experience bridge: unvalidated lessons are retained as candidates but neve
 test("experience bridge: prepareOperation isolates CLR failure from ACI and refuses fabricated ACI output", () => {
   const storage = memoryStorage();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
-    resilience, CustomEvent: CustomEventMock });
+    resilience, hode, CustomEvent: CustomEventMock });
   const result = bridge.prepareOperation({
     ledger: { beginOperation: () => { throw new Error("storage failure"); } },
     aci: { plan: () => ({ action: "verify", baselineAction: "verify" }) },
@@ -529,7 +800,7 @@ test("experience bridge: prepareOperation isolates CLR failure from ACI and refu
 test("experience bridge: integrated preflight records CLR retrieval and returns ACI plan together", () => {
   const storage = memoryStorage();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
-    resilience, CustomEvent: CustomEventMock });
+    resilience, hode, CustomEvent: CustomEventMock });
   const aciState = { quarantined: false, events: [], strategies: [] };
   const result = bridge.prepareOperation({
     description: "Assess scanner evidence and provenance",
@@ -553,7 +824,7 @@ test("experience bridge: integrated preflight records CLR retrieval and returns 
 test("experience bridge: development and bug-audit events are redacted and locally queued", () => {
   const storage = memoryStorage();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
-    resilience, CustomEvent: CustomEventMock });
+    resilience, hode, CustomEvent: CustomEventMock });
   const result = bridge.handleDevelopmentTask({ detail: {
     taskId: "audit-2026-12-28-01", taskType: "bug-scan",
     status: "failure", component: "integration-audit",
@@ -573,23 +844,150 @@ test("experience bridge: development and bug-audit events are redacted and local
   assert.doesNotMatch(JSON.stringify(event), /private source code|secret stack trace/);
 });
 
+test("experience bridge: validated lesson application records owner-reported outcome in CLR and ALK once", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, requireKernel: true, CustomEvent: CustomEventMock });
+  const input = {
+    lessonId: "lesson-stale-hash-2026-12-21",
+    taskId: "release-check-001", outcome: "success"
+  };
+  const result = bridge.recordValidatedLessonApplication(input);
+  assert.strictEqual(result.ok, true);
+  assert.strictEqual(result.persisted, true);
+  assert.strictEqual(result.indexCommitted, true);
+  const state = readLedger(storage).exportState().state;
+  const lesson = state.lessons[input.lessonId];
+  assert.strictEqual(lesson.stage, "validated");
+  assert.strictEqual(lesson.applications.length, 1);
+  assert.strictEqual(lesson.applications[0].success, true);
+  assert.match(lesson.applications[0].context, /owner-confirmed task:release-check-001/);
+  const kernel = kernelApi.createKernel({ storage, resilience, hode });
+  const indexed = kernel.exportState().export.events.filter(e =>
+    e.id === "lesson-application:" + input.lessonId + ":" + input.taskId);
+  assert.strictEqual(indexed.length, 1);
+  assert.strictEqual(indexed[0].outcome, "success");
+  assert.match(indexed[0].detail, /owner-reported operational outcome success/);
+
+  const duplicate = bridge.recordValidatedLessonApplication(input);
+  assert.strictEqual(duplicate.ok, true);
+  assert.strictEqual(duplicate.duplicate, true);
+  assert.strictEqual(readLedger(storage).exportState().state.lessons[
+    input.lessonId].applications.length, 1,
+    "same task and outcome cannot create a second application");
+});
+
+test("experience bridge: lesson application refuses unvalidated candidates and reused task IDs with changed outcomes", () => {
+  const storage = memoryStorage();
+  const candidateLedger = resilience.createLedger();
+  candidateLedger.seedHistorical();
+  const proposed = candidateLedger.proposeLesson({
+    id: "lesson-candidate-only",
+    title: "Candidate lesson",
+    component: "test",
+    tags: ["candidate"],
+    prevention: "Candidate guidance must not be applied."
+  });
+  assert.strictEqual(proposed.ok, true);
+  const exported = candidateLedger.exportState().state;
+  storage.setItem("apexvoidx-clr-ledger-v1", JSON.stringify(exported));
+  storage.setItem("apexvoidx-clr-pin-v1", JSON.stringify({
+    length: exported.length, head: exported.head,
+    lessonsDigest: exported.lessonsDigest
+  }));
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, requireKernel: true, CustomEvent: CustomEventMock });
+  const refused = bridge.recordValidatedLessonApplication({
+    lessonId: "lesson-candidate-only", taskId: "task-candidate-01",
+    outcome: "success"
+  });
+  assert.strictEqual(refused.ok, false);
+  assert.match(refused.reason, /validated\/approved/);
+  assert.strictEqual(readLedger(storage).exportState().state.lessons[
+    "lesson-candidate-only"].applications.length, 0);
+
+  const applicationStorage = memoryStorage();
+  const seeded = bridgeApi.createBridge({ storage: applicationStorage,
+    eventTarget: eventTarget(), resilience, hode,
+    requireKernel: true, CustomEvent: CustomEventMock });
+  const first = seeded.recordValidatedLessonApplication({
+    lessonId: "lesson-stale-hash-2026-12-21",
+    taskId: "task-fixed-outcome-01", outcome: "success"
+  });
+  assert.strictEqual(first.ok, true);
+  const changed = seeded.recordValidatedLessonApplication({
+    lessonId: "lesson-stale-hash-2026-12-21",
+    taskId: "task-fixed-outcome-01", outcome: "failure"
+  });
+  assert.strictEqual(changed.ok, false);
+  assert.match(changed.reason, /different recorded application outcome/);
+  assert.strictEqual(readLedger(applicationStorage).exportState().state
+    .lessons["lesson-stale-hash-2026-12-21"].applications.length, 1);
+});
+
+test("experience bridge: development handler records a lesson application only after explicit owner confirmation", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, requireKernel: true, CustomEvent: CustomEventMock });
+  const missing = bridge.handleDevelopmentTask({ detail: {
+    taskId: "task-apply-01", taskType: "bug-fix", status: "near-failure",
+    applyValidatedLesson: true,
+    appliedLessonId: "lesson-stale-hash-2026-12-21"
+  } });
+  assert.strictEqual(missing.ok, false,
+    "near-failure must not be converted into a boolean application outcome");
+  assert.strictEqual(storage.getItem("apexvoidx-experience-bridge-v1"), null);
+
+  const recorded = bridge.handleDevelopmentTask({ detail: {
+    taskId: "task-apply-02", taskType: "bug-fix", status: "success",
+    testsPassed: 10, testsFailed: 0,
+    applyValidatedLesson: true,
+    appliedLessonId: "lesson-stale-hash-2026-12-21"
+  } });
+  assert.strictEqual(recorded.ok, true);
+  assert.strictEqual(recorded.lessonApplication.ok, true);
+  const state = readLedger(storage).exportState().state;
+  assert.strictEqual(state.lessons["lesson-stale-hash-2026-12-21"]
+    .applications.length, 1);
+});
+
 test("experience bridge: development event adapter rejects invalid test counts", () => {
   const storage = memoryStorage();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
-    resilience, CustomEvent: CustomEventMock });
+    resilience, hode, CustomEvent: CustomEventMock });
   const result = bridge.handleDevelopmentTask({ detail: {
     taskId: "bad-count", taskType: "bug-scan", status: "success",
     testsPassed: -1, testsFailed: 0
   } });
   assert.strictEqual(result.ok, false);
-  assert.strictEqual(storage.getItem("apexvoidx-learning-kernel-v1"), null);
+  assert.strictEqual(storage.getItem("apexvoidx-learning-kernel-v2"), null);
   assert.strictEqual(storage.getItem("apexvoidx-experience-bridge-v1"), null);
+});
+
+test("experience bridge: development references reject URLs and free text identifiers", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, aci: aciApi, requireKernel: true,
+    CustomEvent: CustomEventMock });
+  const base = { taskId: "safe-task", taskType: "bug-scan",
+    status: "success", component: "learning-kernel",
+    testsPassed: 2, testsFailed: 0 };
+  assert.strictEqual(bridge.handleDevelopmentTask({ detail: Object.assign({}, base, {
+    sourceRef: "https://private.example/path"
+  }) }).ok, false);
+  assert.strictEqual(bridge.handleDevelopmentTask({ detail: Object.assign({}, base, {
+    taskId: "paste private claim text"
+  }) }).ok, false);
+  assert.strictEqual(bridge.handleDevelopmentTask({ detail: Object.assign({}, base, {
+    component: "component with private text"
+  }) }).ok, false);
+  assert.strictEqual(storage.getItem("apexvoidx-learning-kernel-v2"), null);
 });
 
 test("experience bridge: development event adapter rejects unknown task types", () => {
   const storage = memoryStorage();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
-    resilience, CustomEvent: CustomEventMock });
+    resilience, hode, CustomEvent: CustomEventMock });
   const result = bridge.handleDevelopmentTask({ detail: {
     taskId: "bad-task", taskType: "unknown", status: "success"
   } });
@@ -611,7 +1009,7 @@ test("experience bridge: full queue rejects new events visibly without overwriti
     }))
   }));
   const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
-    resilience, CustomEvent: CustomEventMock });
+    resilience, hode, CustomEvent: CustomEventMock });
   const result = bridge.capture({ category: "operation",
     title: "One more operation", detail: "Must not overwrite queue.",
     component: "test" });
@@ -626,7 +1024,7 @@ test("experience bridge: malformed queue is quarantined and not silently reset",
   const damaged = JSON.stringify({ version: "unknown", events: [] });
   storage.setItem("apexvoidx-experience-bridge-v1", damaged);
   const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
-    resilience, CustomEvent: CustomEventMock });
+    resilience, hode, CustomEvent: CustomEventMock });
   const result = bridge.capture({ category: "operation",
     title: "Must wait", detail: "Queue is corrupt.",
     component: "test" });

@@ -1,18 +1,20 @@
-/* APEXVOIDX Learning Kernel (ALK v1).
+/* APEXVOIDX Learning Kernel (ALK v2).
    Provider-independent owner of the shared operational experience index.
    Specialist stores remain authoritative for their own domains:
    ACI (claim-policy learning), CLR (operational lessons), Vault
    (owner-labelled claim outcomes), Native Browsing (task evidence).
    This kernel stores bounded, redacted event envelopes and references;
    it does not merge incompatible scores or assert claim truth.
-   Local hash chaining is tamper-evidence, not cryptographic proof.
+   Records use the native HODE SHA-256 implementation for synchronous
+   offline hashing. A hash chain is tamper-evident, not a signed identity.
    No AI provider, network, API key, or cloud account is required. */
 (function (root) {
   "use strict";
 
-  var KEY = "apexvoidx-learning-kernel-v1";
+  var KEY = "apexvoidx-learning-kernel-v2";
+  var LEGACY_KEY = "apexvoidx-learning-kernel-v1";
   var QUARANTINE = KEY + "-quarantine";
-  var VERSION = "alk-v1";
+  var VERSION = "alk-v2";
   var MAX_EVENTS = 2000;
   var MAX_TITLE = 240;
   var MAX_DETAIL = 1200;
@@ -39,14 +41,6 @@
       return JSON.stringify(k) + ":" + stable(v[k]);
     }).join(",") + "}";
   }
-  function hash(s) {
-    var h = 0x811c9dc5;
-    for (var i = 0; i < s.length; i++) {
-      h ^= s.charCodeAt(i);
-      h = Math.imul(h, 0x01000193) >>> 0;
-    }
-    return ("0000000" + h.toString(16)).slice(-8);
-  }
   function now() { return new Date().toISOString(); }
   function generatedId() {
     return "alk-" + Date.now().toString(36) + "-" +
@@ -59,11 +53,11 @@
   function createKernel(options) {
     options = isObject(options) ? options : {};
     var storage = options.storage || (root && root.localStorage);
-    var hashApi = options.resilience || (root && root.ApexResilience);
+    var hashApi = options.hode || (root && root.ApexHODE);
     var stableFn = hashApi && typeof hashApi.stableStringify === "function"
       ? hashApi.stableStringify : stable;
-    var hashFn = hashApi && typeof hashApi.hash === "function"
-      ? hashApi.hash : hash;
+    var hashFn = hashApi && typeof hashApi.sha256Hex === "function"
+      ? hashApi.sha256Hex : null;
 
     function initial() {
       return { version: VERSION, events: [], length: 0, head: "genesis" };
@@ -76,6 +70,8 @@
       ]));
     }
     function verifyState(state) {
+      if (typeof hashFn !== "function")
+        return refusal("native HODE SHA-256 unavailable; Learning Kernel fails closed");
       if (!isObject(state) || state.version !== VERSION ||
           !Array.isArray(state.events) || state.events.length > MAX_EVENTS ||
           state.length !== state.events.length ||
@@ -115,6 +111,8 @@
     }
     function load() {
       if (!storage) return refusal("learning-kernel storage unavailable");
+      if (typeof hashFn !== "function")
+        return refusal("native HODE SHA-256 unavailable; Learning Kernel fails closed without quarantining stored data");
       var raw;
       try { raw = storage.getItem(KEY); }
       catch (e) { return refusal("learning-kernel storage read failed"); }
@@ -288,6 +286,130 @@
         head: candidate.head } : saved;
     }
 
+    /* Provider access is a mediated, read-only projection. The caller
+       must provide a live permission getter so revocation is observed on
+       every request. Providers never receive the kernel object or a write,
+       delete, relabel, promotion or export capability. */
+    function createProviderAccess(config) {
+      config = isObject(config) ? config : {};
+      var runtimeApi = config.runtime || (root && root.ApexRuntime);
+      var provider = text(config.provider, 120);
+      var agent = config.agent === undefined || config.agent === null
+        ? null : text(config.agent, 120);
+      var registry = config.registry || null;
+      var getPermissions = typeof config.getPermissions === "function"
+        ? config.getPermissions : null;
+
+      function denied(reason) {
+        return refusal(reason, { access: "denied",
+          provider: provider || null, agent: agent });
+      }
+      function read(query) {
+        if (!provider || !registry || typeof registry.list !== "function" ||
+            !getPermissions || !runtimeApi ||
+            typeof runtimeApi.authorize !== "function")
+          return denied("provider memory access requires a registered provider, live permission getter and APEXVOIDX runtime");
+        var registered;
+        try { registered = registry.list(); }
+        catch (e) { return denied("provider registry unavailable; access refused"); }
+        if (!Array.isArray(registered))
+          return denied("provider registry invalid; access refused");
+        var descriptor = registered.filter(function (item) {
+          return isObject(item) && item.id === provider && item.kind === "ai";
+        })[0];
+        if (!descriptor)
+          return denied("provider is not currently registered as an AI provider");
+        var localProvider = descriptor.local === true;
+        var permissions;
+        try { permissions = getPermissions(); }
+        catch (e) { return denied("current permissions unavailable; access refused"); }
+        if (!isObject(permissions))
+          return denied("invalid current permissions; access refused");
+        var aiRequest = { action: "ai-call", provider: provider };
+        var memoryRequest = { action: "memory-read",
+          store: "learning-kernel" };
+        if (agent) {
+          aiRequest.agent = agent;
+          memoryRequest.agent = agent;
+        }
+        var aiAuth = runtimeApi.authorize(permissions, aiRequest);
+        if (!aiAuth || aiAuth.allowed !== true)
+          return denied("provider call is not authorized: " +
+            (aiAuth && aiAuth.reason || "permission refused"));
+        var memoryAuth = runtimeApi.authorize(permissions, memoryRequest);
+        if (!memoryAuth || memoryAuth.allowed !== true)
+          return denied("learning-kernel read is not authorized: " +
+            (memoryAuth && memoryAuth.reason || "permission refused"));
+        if (!localProvider) {
+          var egressRequest = { action: "egress" };
+          if (agent) egressRequest.agent = agent;
+          var egressAuth = runtimeApi.authorize(permissions, egressRequest);
+          if (!egressAuth || egressAuth.allowed !== true)
+            return denied("external provider memory egress is not authorized: " +
+              (egressAuth && egressAuth.reason || "egress permission refused"));
+        }
+
+        query = isObject(query) ? query : {};
+        var request = {
+          component: text(query.component, 120),
+          text: text(query.text, 500),
+          tags: Array.isArray(query.tags) ? query.tags
+            .map(function (tag) { return text(tag, 64); })
+            .filter(Boolean).slice(0, 12) : [],
+          limit: 5
+        };
+        var result = retrieve(request);
+        if (!result || result.ok !== true)
+          return denied(result && result.reason || "native retrieval failed");
+
+        var matches = result.matches.slice(0, 5).map(function (match) {
+          var e = match.event;
+          return { event: {
+              id: e.id, at: e.at, category: e.category,
+              title: e.title, detail: e.detail,
+              component: e.component, tags: e.tags.slice(),
+              outcome: e.outcome, relatedId: e.relatedId,
+              epistemic: e.epistemic
+            },
+            score: match.score,
+            classification: "recorded-observation-not-validated-guidance"
+          };
+        });
+        var audit = capture({
+          id: generatedId(),
+          category: "operation",
+          title: "Provider memory read authorized",
+          detail: "Provider " + provider +
+            (agent ? "; agent " + agent : "") +
+            "; returned " + matches.length +
+            " redacted operational observation(s). Query text is not retained.",
+          component: "learning-kernel-access",
+          tags: ["provider-memory-read", "provider:" + provider],
+          outcome: "neutral",
+          relatedId: null
+        });
+        if (!audit || audit.ok !== true)
+          return denied("provider memory read audit could not be committed; context withheld");
+        return { ok: true, access: "read-only", provider: provider,
+          agent: agent, localProvider: localProvider,
+          matches: matches, count: matches.length,
+          auditEventId: audit.id,
+          classification: "observations-only; not verified facts or validated guidance" };
+      }
+      function write() {
+        return denied("AI providers cannot write canonical memory; use the APEXVOIDX native proposal and validation path");
+      }
+      return {
+        read: read,
+        write: write,
+        capabilities: Object.freeze({
+          read: true, write: false, delete: false, relabel: false,
+          promote: false, publish: false, export: false,
+          network: false
+        })
+      };
+    }
+
     function status() {
       var opened = load();
       if (!opened.ok) return { version: VERSION, available: false,
@@ -297,21 +419,28 @@
         storage: "browser-local", events: opened.state.events.length,
         head: opened.state.head, chainValid: true,
         providerIndependent: true, aiProviderRequired: false,
-        maxEvents: MAX_EVENTS };
+        maxEvents: MAX_EVENTS,
+        hashAlgorithm: "SHA-256",
+        legacyV1Present: (function () {
+          try { return !!(storage && storage.getItem(LEGACY_KEY)); }
+          catch (e) { return null; }
+        })() };
     }
 
     return { SPEC: { version: VERSION, owner: "APEXVOIDX",
         providerIndependent: true, aiRequired: false,
         networkRequired: false, canonicalScope: "redacted-operational-experience-index",
         specialistStoresRemainAuthoritative: true,
-        hashStrength: "FNV-1a tamper-evidence; not cryptographic" },
+        hashStrength: "HODE SHA-256 chain; tamper-evident but not a digital signature",
+        hashProvider: "ApexHODE.sha256Hex; native and offline" },
       capture: capture, retrieve: retrieve, recordOutcome: recordOutcome,
       verify: function () {
         var opened = load();
         return opened.ok ? Object.assign({ ok: true }, verifyState(opened.state)) : opened;
       },
-      exportState: exportState, importState: importState, status: status,
-      keys: { state: KEY, quarantine: QUARANTINE } };
+      exportState: exportState, importState: importState,
+      createProviderAccess: createProviderAccess, status: status,
+      keys: { state: KEY, quarantine: QUARANTINE, legacyV1: LEGACY_KEY } };
   }
 
   var api = { VERSION: VERSION, createKernel: createKernel };

@@ -36,12 +36,15 @@
     var target = options.eventTarget || root;
     var resilience = options.resilience || (root && root.ApexResilience);
     var nativeBrowsing = options.nativeBrowsing || (root && root.ApexNativeBrowsing);
+    var aci = options.aci || (root && root.ApexACI);
+    var hode = options.hode || (root && root.ApexHODE);
     var EventCtor = options.CustomEvent || (root && root.CustomEvent);
     var learningKernel = options.learningKernel ||
       (root && root.ApexLearningKernel &&
        typeof root.ApexLearningKernel.createKernel === "function"
         ? root.ApexLearningKernel.createKernel({
-            storage: storage, resilience: resilience
+            storage: storage, resilience: resilience,
+            hode: options.hode || (root && root.ApexHODE)
           }) : null);
     var requireKernel = options.requireKernel === true;
     var attached = false;
@@ -342,7 +345,16 @@
     function prepareOperation(input) {
       var raw = isObject(input) ? input : {};
       var result = { ok: false, clr: null, aci: null, kernel: null,
+        queue: null,
         note: "Learning preflight is advisory; core operation remains authoritative." };
+      /* Drain durable pending events before querying the kernel so the
+         current operation can retrieve the newest committed experience. */
+      try {
+        result.queue = drainQueue(false);
+      } catch (e) {
+        result.queue = { ok: false,
+          reason: "pending experience drain unavailable" };
+      }
       if (learningKernel && typeof learningKernel.retrieve === "function") {
         try {
           result.kernel = learningKernel.retrieve({
@@ -359,7 +371,6 @@
       }
       if (raw.clr !== false) {
         try {
-          drainQueue(false);
           var ledger = raw.ledger && typeof raw.ledger.beginOperation === "function"
             ? raw.ledger : null;
           var internal = !ledger;
@@ -469,38 +480,82 @@
         },
         clrAvailable: clrReady,
         kernel: prepared.kernel || null,
+        queue: prepared.queue || null,
         saved: clrReady ? prepared.clr.saved : null };
     }
 
     function initializeSession() {
-      var opened = openLedger();
-      if (!opened.ok) return opened;
       var today = new Date().toISOString().slice(0, 10);
-      var alreadyToday = opened.ledger._events().some(function (ev) {
+      var sessionEvent = {
+        id: "intelligence-session:" + today,
+        category: "operation",
+        title: "Intelligence page session",
+        detail: "Session recorded through the APEXVOIDX-owned experience path; " +
+          "this is an operational observation, not a claim outcome.",
+        component: "intelligence-page",
+        tags: ["session"],
+        outcome: "neutral"
+      };
+
+      /* The canonical APEXVOIDX store is first. A broken CLR projection
+         must never prevent native experience from being retained. */
+      if (learningKernel && typeof learningKernel.capture === "function") {
+        var canonical = learningKernel.capture(sessionEvent);
+        if (!canonical || canonical.ok !== true)
+          return { ok: false, reason: canonical && canonical.reason ||
+            "APEXVOIDX session index refused" };
+      } else if (requireKernel) {
+        return { ok: false, reason: "APEXVOIDX Learning Kernel unavailable" };
+      }
+      var kernelStatus = learningKernel && learningKernel.status
+        ? learningKernel.status() : { available: false };
+      if (requireKernel && kernelStatus.available !== true)
+        return { ok: false, reason: kernelStatus.error ||
+          "APEXVOIDX Learning Kernel unavailable" };
+
+      /* Queue the specialist projection before attempting CLR access.
+         If CLR is damaged/offline, the canonical event remains indexed
+         and its secondary projection remains recoverable in the queue. */
+      var queuedSession = enqueue(sessionEvent);
+      if (!queuedSession || queuedSession.ok !== true)
+        return { ok: false, reason: queuedSession && queuedSession.reason ||
+          "Intelligence session could not be queued",
+          learningKernel: kernelStatus };
+
+      var opened = openLedger();
+      if (!opened.ok) return { ok: false,
+        reason: opened.reason || "CLR unavailable",
+        learningKernel: kernelStatus, canonicalCommitted: !!(canonical && canonical.ok),
+        pendingEvents: status().pending };
+      var priorSession = opened.ledger._events().some(function (ev) {
         return ev.title === "Intelligence page session" &&
           String(ev.at).slice(0, 10) === today;
       });
-      if (!alreadyToday) {
-        var result = opened.ledger.capture({
-          category: "operation",
-          title: "Intelligence page session",
-          detail: "Session captured by the shared experience ledger; " +
-            "historical lessons retrieved and chain verified.",
-          component: "intelligence-page",
-          tags: ["session"],
-          outcome: "neutral"
+      if (priorSession) {
+        /* Avoid a duplicate same-day CLR session; the ALK event above
+           still ensures that canonical native history is complete. */
+        var pendingQueue = readQueue();
+        if (!pendingQueue.ok)
+          return { ok: false, reason: pendingQueue.reason,
+            learningKernel: kernelStatus };
+        var withoutDuplicateSession = pendingQueue.events.filter(function (ev) {
+          return ev.id !== sessionEvent.id;
         });
-        if (!result || result.ok === false)
-          return { ok: false, reason: "CLR refused session event" };
-        var saved = persist(opened.ledger);
-        if (!saved.ok) return saved;
+        if (withoutDuplicateSession.length !== pendingQueue.events.length &&
+            !writeQueue(withoutDuplicateSession))
+          return { ok: false, reason: "Could not acknowledge duplicate CLR session projection",
+            learningKernel: kernelStatus };
       }
       var drained = drainQueue(false);
       var latest = openLedger();
-      if (!latest.ok) return latest;
+      if (!latest.ok) return { ok: false,
+        reason: latest.reason || "CLR unavailable after session capture",
+        learningKernel: kernelStatus };
       return { ok: true, ledger: latest.ledger,
-        restored: opened.restored, recovered: opened.recovered,
-        pendingEvents: drained.remaining || 0 };
+        restored: latest.restored, recovered: latest.recovered,
+        pendingEvents: drained.remaining || 0,
+        learningKernel: learningKernel && learningKernel.status
+          ? learningKernel.status() : { available: false } };
     }
 
     function capture(event) {
@@ -534,6 +589,75 @@
       };
     }
 
+    /* Owner-confirmed application of an existing validated CLR lesson.
+       This records an observed application only; it cannot validate,
+       approve, promote or alter the lesson or any production strategy. */
+    function recordValidatedLessonApplication(input) {
+      var raw = isObject(input) ? input : {};
+      var lessonId = boundedText(raw.lessonId, 120);
+      var taskId = boundedText(raw.taskId, 120);
+      var outcome = boundedText(raw.outcome, 40);
+      if (!lessonId || !/^[A-Za-z0-9._:-]{1,120}$/.test(lessonId) ||
+          !taskId || !/^[A-Za-z0-9._:-]{1,120}$/.test(taskId) ||
+          ["success", "failure"].indexOf(outcome) < 0)
+        return { ok: false,
+          reason: "lesson application requires valid lesson/task identifiers and a resolved success/failure outcome" };
+      var opened = openLedger();
+      if (!opened.ok)
+        return { ok: false, reason: opened.reason ||
+          "CLR unavailable; no lesson application was recorded" };
+      var lessons = opened.ledger._lessons();
+      var lesson = lessons && lessons[lessonId];
+      if (!lesson || (lesson.stage !== "validated" &&
+          lesson.stage !== "approved"))
+        return { ok: false,
+          reason: "only an existing validated/approved CLR lesson can be recorded as applied" };
+      var prefix = "owner-confirmed task:" + taskId + ";";
+      var prior = (Array.isArray(lesson.applications)
+        ? lesson.applications : []).filter(function (item) {
+          return item && typeof item.context === "string" &&
+            item.context.indexOf(prefix) === 0;
+        })[0] || null;
+      var context = prefix + " reported outcome:" + outcome;
+      if (prior) {
+        if (prior.context === context)
+          return { ok: true, duplicate: true, persisted: true,
+            indexCommitted: true, indexStatus: "already-recorded",
+            lessonId: lessonId, taskId: taskId };
+        return { ok: false,
+          reason: "task reference already has a different recorded application outcome; correction must be handled as a separate audited review" };
+      }
+      var applied = opened.ledger.recordApplication(lessonId, {
+        context: context, success: outcome === "success"
+      });
+      if (!applied || applied.ok !== true)
+        return { ok: false, reason: applied && applied.reason ||
+          "CLR refused lesson application" };
+      var saved = persist(opened.ledger);
+      if (!saved.ok)
+        return { ok: false, reason: saved.reason ||
+          "lesson application transaction could not be committed" };
+      var index = capture({
+        id: "lesson-application:" + lessonId + ":" + taskId,
+        relatedId: lessonId,
+        category: "evaluation",
+        title: "Validated lesson application recorded",
+        detail: "CLR lesson " + lessonId + "; owner-confirmed task " +
+          taskId + "; owner-reported operational outcome " + outcome +
+          ". The application remains in the CLR specialist record; this is not independent verification of an external claim.",
+        component: "learning-kernel",
+        tags: ["lesson-application", "owner-confirmed",
+          "lesson:" + lessonId, "status:" + outcome],
+        outcome: outcome
+      });
+      return { ok: true, persisted: true, duplicate: false,
+        indexCommitted: !!(index && index.committed === true),
+        indexStatus: index && index.status || "unavailable",
+        indexReason: index && index.reason || null,
+        lessonId: lessonId, taskId: taskId,
+        application: applied.application || null };
+    }
+
     function handleDevelopmentTask(event) {
       var d = isObject(event && event.detail) ? event.detail : {};
       var taskId = boundedText(d.taskId, 120);
@@ -544,10 +668,12 @@
         "bug-fix": "bug-fix", "security-audit": "security-audit",
         performance: "performance"
       };
-      if (!taskId || !categories[taskType] ||
-          OUTCOMES.indexOf(status) < 0)
-        return { ok: false, reason: "invalid development task event" };
+      if (!taskId || !/^[A-Za-z0-9._:-]{1,120}$/.test(taskId) ||
+          !categories[taskType] || OUTCOMES.indexOf(status) < 0)
+        return { ok: false, reason: "invalid development task event or reference format" };
       var component = boundedText(d.component, 80) || "development-workflow";
+      if (!/^[A-Za-z0-9._-]{1,80}$/.test(component))
+        return { ok: false, reason: "component must be a short identifier, not free text" };
       function readTestCount(value) {
         if (value === undefined || value === null || value === "") return 0;
         return Number.isSafeInteger(value) && value >= 0 && value <= 10000
@@ -558,7 +684,19 @@
       if (passed === null || failed === null)
         return { ok: false, reason: "test counts must be whole numbers from 0 to 10,000" };
       var sourceRef = boundedText(d.sourceRef, 80) || "not-supplied";
-      return capture({
+      if (sourceRef !== "not-supplied" &&
+          !/^[A-Za-z0-9._#:-]{1,80}$/.test(sourceRef))
+        return { ok: false, reason: "source reference must be a short commit, PR or issue identifier; URLs and free text are refused" };
+      var wantsApplication = d.applyValidatedLesson === true;
+      if (d.applyValidatedLesson !== undefined &&
+          typeof d.applyValidatedLesson !== "boolean")
+        return { ok: false, reason: "lesson application confirmation must be an explicit boolean" };
+      var lessonId = boundedText(d.appliedLessonId, 120);
+      if (wantsApplication && (!lessonId ||
+          !/^[A-Za-z0-9._:-]{1,120}$/.test(lessonId) ||
+          ["success", "failure"].indexOf(status) < 0))
+        return { ok: false, reason: "confirming lesson application requires a valid lesson ID and a resolved success/failure task outcome" };
+      var recorded = capture({
         id: "development-task:" + taskId,
         relatedId: sourceRef === "not-supplied" ? taskId : sourceRef,
         category: categories[taskType],
@@ -571,6 +709,145 @@
         tags: ["development-task", "capture:owner-entered",
           "type:" + taskType, "status:" + status],
         outcome: status
+      });
+      if (!recorded || recorded.ok !== true || !wantsApplication)
+        return recorded;
+      var application = recordValidatedLessonApplication({
+        lessonId: lessonId, taskId: taskId, outcome: status
+      });
+      return Object.assign({}, recorded, {
+        lessonApplication: application
+      });
+    }
+
+    function readAciState() {
+      if (!storage || !aci || typeof aci.createStore !== "function")
+        return null;
+      try {
+        var store = aci.createStore(storage);
+        var state = store.load();
+        if (!isObject(state) || state.quarantined === true ||
+            !Array.isArray(state.events) || !Array.isArray(state.audit))
+          return null;
+        return state;
+      } catch (e) { return null; }
+    }
+
+    function verifyAciInvestigation(recordId, action, strategyCount) {
+      var state = readAciState();
+      if (!state) return false;
+      var record = state.events.filter(function (item) {
+        return item && item.kind === "investigation" &&
+          item.id === recordId;
+      })[0];
+      return !!(record && record.action === action &&
+        Array.isArray(record.appliedStrategyIds) &&
+        record.appliedStrategyIds.length === strategyCount);
+    }
+
+    function verifyAciOutcome(recordId, outcomeState, neededAction,
+        actionTaken, signalCount, strategyCount) {
+      var state = readAciState();
+      if (!state) return false;
+      var record = state.events.filter(function (item) {
+        return item && item.kind === "outcome" && item.id === recordId;
+      })[0];
+      if (outcomeState === "retracted") {
+        return !record && state.audit.some(function (item) {
+          return item && item.action === "outcome-retracted" &&
+            item.detail === String(recordId);
+        });
+      }
+      var held = outcomeState === "held";
+      return !!(record && record.held === held &&
+        record.neededAction === neededAction &&
+        record.actionTaken === actionTaken &&
+        Array.isArray(record.signals) && record.signals.length === signalCount &&
+        Array.isArray(record.appliedStrategyIds) &&
+        record.appliedStrategyIds.length === strategyCount &&
+        state.audit.some(function (item) {
+          return item && item.action === "outcome" &&
+            String(item.detail).indexOf(String(recordId) + ":") === 0;
+        }));
+    }
+
+    function verifyStoredHodeDecision(recordId, decisionId, traceSha256,
+        evidenceStatus, counterStatus) {
+      if (!storage || !hode ||
+          typeof hode.verifyDecisionRecord !== "function") return false;
+      try {
+        var vault = JSON.parse(storage.getItem(
+          "oddity-intelligence-vault-v1") || "[]");
+        if (!Array.isArray(vault)) return false;
+        var entry = vault.filter(function (item) {
+          return item && item.id === recordId;
+        })[0];
+        var decision = entry && entry.decision;
+        if (!isObject(decision) || decision.id !== decisionId ||
+            decision.traceSha256 !== traceSha256 ||
+            decision.evidenceStatus !== evidenceStatus ||
+            decision.counterEvidenceStatus !== counterStatus)
+          return false;
+        var verified = hode.verifyDecisionRecord(decision);
+        return !!(verified && verified.ok === true);
+      } catch (e) { return false; }
+    }
+
+    function handleAciInvestigation(event) {
+      var d = isObject(event && event.detail) ? event.detail : {};
+      var recordId = boundedText(d.recordId, 120);
+      var action = boundedText(d.action, 80);
+      var count = d.appliedStrategyCount;
+      if (!recordId || d.persisted !== true || d.origin !== "native-core" ||
+          ["routine", "verify-source-independence",
+            "require-counter-evidence", "abstain-ungradeable"].indexOf(action) < 0 ||
+          !Number.isSafeInteger(count) || count < 0 || count > 1000 ||
+          !verifyAciInvestigation(recordId, action, count))
+        return { ok: false, reason: "ACI specialist record is missing, invalid, quarantined or not persisted" };
+      return capture({
+        id: "aci-investigation:" + recordId,
+        relatedId: recordId,
+        category: "investigation",
+        title: "ACI investigation reference recorded",
+        detail: "ACI investigation " + recordId + "; action " + action +
+          "; applied strategy count " + count +
+          "; persisted in the ACI specialist store. Claim text, context and strategy content remain in ACI.",
+        component: "aci",
+        tags: ["specialist-record", "aci-investigation", "action:" + action],
+        outcome: "neutral"
+      });
+    }
+
+    function handleHodeDecision(event) {
+      var d = isObject(event && event.detail) ? event.detail : {};
+      var recordId = boundedText(d.recordId, 120);
+      var decisionId = boundedText(d.decisionId, 120);
+      var trace = boundedText(d.traceSha256, 64);
+      var evidenceStatus = boundedText(d.evidenceStatus, 40);
+      var counterStatus = boundedText(d.counterEvidenceStatus, 40);
+      var allowedEvidence = ["recorded", "none-recorded"];
+      var allowedCounter = ["present", "absent-unrecorded",
+        "absent-acknowledged", "checked-agreeing"];
+      if (!recordId || !decisionId || !trace || !/^[a-f0-9]{64}$/i.test(trace) ||
+          d.traceVerified !== true || d.origin !== "native-core" ||
+          allowedEvidence.indexOf(evidenceStatus) < 0 ||
+          allowedCounter.indexOf(counterStatus) < 0 ||
+          !verifyStoredHodeDecision(recordId, decisionId, trace,
+            evidenceStatus, counterStatus))
+        return { ok: false, reason: "HODE decision trace is missing from Vault, invalid or unverified" };
+      return capture({
+        id: "hode-decision:" + recordId,
+        relatedId: recordId,
+        category: "investigation",
+        title: "HODE decision trace reference recorded",
+        detail: "HODE decision " + decisionId + "; trace SHA-256 " + trace +
+          "; evidence status " + evidenceStatus +
+          "; counter-evidence status " + counterStatus +
+          "; trace verified before indexing. Original claim and evidence remain in their specialist record.",
+        component: "hode",
+        tags: ["specialist-record", "hode-decision",
+          "evidence:" + evidenceStatus, "counter:" + counterStatus],
+        outcome: "neutral"
       });
     }
 
@@ -672,6 +949,44 @@
       });
     }
 
+    function handleAciOutcome(event) {
+      var d = isObject(event && event.detail) ? event.detail : {};
+      var recordId = boundedText(d.recordId, 120);
+      var state = boundedText(d.outcomeState, 40);
+      var actions = ["routine", "verify-source-independence",
+        "require-counter-evidence", "abstain-ungradeable"];
+      var needed = d.neededAction == null ? null : boundedText(d.neededAction, 80);
+      var taken = d.actionTaken == null ? null : boundedText(d.actionTaken, 80);
+      var signalCount = d.signalCount;
+      var strategyCount = d.appliedStrategyCount;
+      if (!recordId || ["held", "failed", "retracted"].indexOf(state) < 0 ||
+          d.persisted !== true || d.origin !== "native-core" ||
+          d.labelSource !== "owner-entered-vault" ||
+          (needed !== null && actions.indexOf(needed) < 0) ||
+          (taken !== null && actions.indexOf(taken) < 0) ||
+          !Number.isSafeInteger(signalCount) || signalCount < 0 || signalCount > 1000 ||
+          !Number.isSafeInteger(strategyCount) || strategyCount < 0 || strategyCount > 1000 ||
+          !verifyAciOutcome(recordId, state, needed, taken,
+            signalCount, strategyCount))
+        return { ok: false, reason: "ACI outcome reference is missing, quarantined, invalid or not persisted" };
+      return capture({
+        id: "aci-outcome:" + recordId + ":" + state,
+        relatedId: recordId,
+        category: "evaluation",
+        title: "ACI owner-labelled outcome reference recorded",
+        detail: "ACI record " + recordId + "; owner-entered Vault label " + state +
+          "; needed action " + (needed || "unavailable") +
+          "; action taken " + (taken || "unavailable") +
+          "; outcome signal count " + signalCount +
+          "; applied strategy count " + strategyCount +
+          ". This is an owner-entered label, not an independently verified claim fact; ACI remains authoritative for claim-learning semantics.",
+        component: "aci",
+        tags: ["specialist-record", "aci-outcome",
+          "label-source:owner-entered", "label:" + state],
+        outcome: "neutral"
+      });
+    }
+
     function handleNativeBrowsing(event) {
       var d = isObject(event && event.detail) ? event.detail : {};
       var eventStatus = boundedText(d.taskStatus, 40);
@@ -764,6 +1079,9 @@
       target.addEventListener("apexvoidx-scanner-operation-recorded", handleScannerOperation);
       target.addEventListener("apexvoidx-vault-outcome-recorded", handleVaultOutcome);
       target.addEventListener("apexvoidx-native-browsing-finalized", handleNativeBrowsing);
+      target.addEventListener("apexvoidx-aci-investigation-recorded", handleAciInvestigation);
+      target.addEventListener("apexvoidx-hode-decision-recorded", handleHodeDecision);
+      target.addEventListener("apexvoidx-aci-outcome-recorded", handleAciOutcome);
       attached = true;
       return { attached: true };
     }
@@ -772,11 +1090,15 @@
       prepareOperation: prepareOperation, initializeSession: initializeSession,
       capture: capture, drain: drainQueue, status: status,
       handleDevelopmentTask: handleDevelopmentTask,
+      recordValidatedLessonApplication: recordValidatedLessonApplication,
       handleComponentFailure: handleComponentFailure,
       handleNativeStoreRecord: handleNativeStoreRecord,
       handleScannerOperation: handleScannerOperation,
       handleVaultOutcome: handleVaultOutcome,
       handleNativeBrowsing: handleNativeBrowsing,
+      handleAciInvestigation: handleAciInvestigation,
+      handleHodeDecision: handleHodeDecision,
+      handleAciOutcome: handleAciOutcome,
       keys: { ledger: KEY, pin: PIN, pending: PENDING,
         quarantine: QUARANTINE, pendingQuarantine: PENDING_QUARANTINE,
         queue: QUEUE_KEY, queueQuarantine: QUEUE_QUARANTINE } };

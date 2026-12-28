@@ -1,17 +1,34 @@
 # ApexVoidX Experience Loop
 
 **Status snapshot:** 2026-12-28  
-**Branch:** `integration/recovery-2026-12-28`  
-**Purpose:** describe the verified claim-learning loop, distinguish specialist ledgers, and prevent documentation from overstating integration. ALK v1 now provides the first APEXVOIDX-owned event-index layer; it is not yet the complete Learning Kernel lifecycle required by the [APEXVOIDX Learning Ownership Contract](APEXVOIDX-LEARNING-OWNERSHIP.md).
+**Branch:** `integration/learning-kernel-completion-2026-12-28`  
+**Purpose:** describe the verified claim-learning loop, distinguish specialist ledgers, and prevent documentation from overstating integration. ALK v2 now provides the first APEXVOIDX-owned event-index layer; it is not yet the complete Learning Kernel lifecycle required by the [APEXVOIDX Learning Ownership Contract](APEXVOIDX-LEARNING-OWNERSHIP.md).
 
-## APEXVOIDX-owned event index (ALK v1)
+## APEXVOIDX-owned event index (ALK v2)
+
+### Specialist references now indexed
+
+- When Scanner files a claim-check, ACI's investigation capture must report `persisted === true` before a redacted reference event is sent to ALK. The event contains the record ID, allowed ACI action, and count of applied strategy IDs only; claim text, structural context and strategy content remain in ACI.
+- HODE decision references are projected only after `verifyDecisionRecord()` confirms the SHA-256 trace. ALK receives the record/decision identifiers, trace digest, evidence-status and counter-evidence-status labels. Claim text, claim digest, source labels, source URLs and evidence passages are excluded.
+- Both specialist reference events are neutral operational observations. They do not assert the claim was true, that the grade was correct, or that the underlying evidence was independently verified.
+- The two source records remain authoritative in their specialist stores. ALK is a discoverable index and provenance trail, not a replacement ledger.
+
+### Provider memory access boundary
+
+- ALK exposes an explicit provider gateway, not the raw kernel object. It requires a provider registered in the native runtime, a live permission getter, AI-call permission, and kernel memory-read permission. Remote providers also require explicit data-egress permission; the runtime registry's `local: true` descriptor is required to bypass network egress.
+- Reads return at most five redacted observations, labelled as observations and not validated guidance. Every successful read is recorded in ALK. The gateway has no provider write/delete/relabel/promote/publish/export capability.
+- This is a native policy check for trusted in-app adapters. It is not a hardened process boundary against compromised same-origin code, and no live model adapter is currently connected. Switching/removing a real provider and testing its data boundary remains an acceptance requirement.
+
+
 
 - `site/assets/learning-kernel.js` owns the shared local index of bounded operational experience envelopes. It has no AI-provider or network dependency. Specialist source records and policy remain in their domain-owned stores.
 - The experience bridge commits a normalized event to ALK before attempting CLR projection. If CLR is unavailable, the ALK record is retained and the bounded bridge queue remains available for later CLR projection; retry is idempotent.
 - Before Scanner operations, the shared coordinator retrieves ALK observations separately from CLR validated/approved operational lessons and ACI claim-investigation policy. ALK matches are labelled recorded observations and are never treated as validated guidance. Only eligible CLR lessons can be surfaced as prevention guidance.
 - The Intelligence resilience panel shows ALK event count, local chain health, and provider-independent / AI-not-required status. Owner-triggered export/import controls transfer the operational index only and refuse rollback/divergent histories; Vault, ACI, Native Browsing and other specialist records still need their own exports. Browser-local storage is scoped to the browser profile; it is not multi-device backup.
 - A manual development/audit form records task type, result state, component label, test counts, and an optional commit/PR/issue reference. It deliberately has no free-text task-body/raw-log field, GitHub token, network call, or automatic GitHub Actions emitter. These local observations are separate from claim truth and remain neutral/operational metadata.
-- ALK uses an FNV-1a chain for tamper-evidence, not cryptographic authenticity. It has bounded capacity and refuses overflow/corruption rather than silently deleting records.
+- The manual form can also record an explicitly owner-confirmed application of an existing CLR lesson, but only when that lesson is already `validated` or `approved` and the task outcome is a resolved success/failure. CLR records the application, ALK indexes a bounded reference, duplicate task/outcome entries are idempotent, and a changed outcome under the same task reference is refused rather than silently rewritten. These are owner-reported operational results, not independently verified claim outcomes; this path does not validate, approve, or promote lessons.
+- Intelligence session capture now commits the canonical ALK event before attempting the CLR projection. If CLR is unavailable, the ALK record remains and the CLR projection stays queued; the UI reports kernel and CLR health separately.
+- ALK v2 uses HODE's native, offline SHA-256 implementation for its integrity chain. This makes tampering detectable, but does not provide a digital signature or prove event truth. The v2 store uses a new versioned key; any old v1 local data is left untouched and is not silently reinterpreted.
 
 
 ## Canonical claim path
@@ -30,12 +47,14 @@
 - HODE: evidence-to-decision trace and cross-mission analysis.
 - Native Browsing: separate append-only operational evidence/task ledger with pre-registered task predictions and task-only outcome metrics. Those metrics are not claim grades or governed claim Brier. Its pinned source file remains unchanged by this integration.
 - CLR: the shared advisory resilience/operational ledger. `experience-bridge.js` receives redacted Scanner completions, Native Store intake metadata, Vault outcomes, and Native Browsing finalization events, then persists them through one chain- and pin-verified path. Scanner query text, claim text, source URLs, and evidence passages are omitted. Native Store claim/evidence content remains in its own store. Native Browsing summaries are read only after its own migration and hash-chain verification succeed, with matching event ledger length and status; its pinned source remains unchanged. Vault outcomes, Scanner completions, Native Store intake, and Native Browsing task summaries use `outcome: neutral`; sanitized module exceptions and storage-write failures use `failure`, while input-validation failures remain neutral. This avoids treating claim truth or task status as platform success. CLR session initialization and event writes now share the same recoverable transaction path; the Intelligence UI no longer writes the ledger directly. A bounded 300-event browser-local pending queue retains events when CLR is unavailable and retries with stable event-ID deduplication. Capture results distinguish `committed`, `queued`, `rejected`, and `quarantined`; full/corrupt queue health is shown in the Intelligence panel. Event envelopes preserve specialist record/source references without copying claim bodies.
-- The bridge also accepts a redacted development/bug-audit event (`apexvoidx-development-task-recorded`) with bounded task ID/type/status/test counts/source reference. This is an adapter contract only; no private GitHub/CI emitter is connected yet.
+- The Intelligence workspace includes a manual local development/audit form that captures bounded owner-entered task type/status/test counts/component/source identifier metadata through the bridge. IDs and component labels are format-restricted; URLs and free text are rejected. This is not CI-attested and is not an automatic GitHub/CI emitter. No GitHub token or network access is used.
 - Native Store, prediction ledger, stewardship, competitive engine, and unknowns register remain specialist modules with their own data contracts. Their presence on the Intelligence page does not by itself prove that every module participates in one shared learning loop.
 
 ## Verified in this integration
 
-- The Scanner records an ACI investigation for claim-check filings.
+- The Scanner records an ACI investigation for claim-check filings. The bridge reloads the ACI specialist store and confirms the investigation ID/action/applied-strategy count before ALK accepts its metadata-only reference.
+- The Scanner records HODE decision traces in the Vault. The bridge locates the corresponding saved Vault entry and independently re-runs HODE SHA-256 trace verification before indexing a metadata-only reference.
+- Owner-entered ACI claim outcomes are indexed only after ACI persistence; corrections and retractions append separate neutral, owner-labelled events. The ACI store/audit is checked rather than trusting a caller's `persisted` boolean. These labels are not promoted to independently verified claim truth.
 - Vault outcome marking now synchronizes to the matching ACI investigation from the shared learning API.
 - A correction replaces the matching ACI outcome; reset retracts it.
 - The Intelligence UI delegates synchronization to the shared learning API and starts the advisory ACI cycle after a saved non-null outcome.
@@ -43,7 +62,7 @@
 - Intelligence session initialization and all bridge writes use the same recoverable CLR transaction owner; interrupted two-key writes replay from a verified pending envelope.
 - CLR persistence verifies its chain and pinned head before appending; corrupt/forked state is preserved in quarantine rather than overwritten. A pending transaction envelope makes interrupted two-key local-storage writes recoverable on the next operation.
 - Regression coverage exercises ACI capture/correction/retraction, shared CLR/ACI preflight and failure isolation, redacted Scanner and Native Store event capture, sanitized component failures, bounded queue retention/retry/deduplication/full rejection/quarantine, development/bug-audit event validation, Native Browsing chain verification, CLR tamper quarantine, interrupted-write recovery, and single-writer session initialization. Repository-wide JavaScript module syntax and JSON parsing checks also pass.
-- GitHub Actions on integration commit `e154f8726aba7e848916f9932b9d3f95663adcd0` passed **229/229 Node tests** and the specialist hash-manifest/production-copy job. These are automated tests; they do not establish browser end-to-end correctness or real-world learning improvement.
+- GitHub Actions on follow-up integration commit `3c9b8b7c927db1de3d17939cc41c4d452230a2a3` passed **246/246 Node tests** and the specialist hash-manifest/production-copy job. These are automated tests; they do not establish browser end-to-end correctness or real-world learning improvement.
 
 ## Remaining work before claiming a fully unified platform
 
@@ -52,7 +71,7 @@
 3. **Native Store relationship:** decide whether it is a user-facing case notebook, a separate evidence store, or a migration source. Do not silently merge its records into ACI or CLR.
 4. **Experience retrieval/application:** ALK observations now retrieve before related Scanner work but remain contextual observations only. Determine how validated specialist lessons can be applied across relevant modules with inspectable provenance and reversible influence; do not duplicate ACI claim-policy learning or treat operational metrics as claim truth.
 5. **Real-world validation:** measure learning transfer, evidence coverage, error reduction, and resource savings on properly held-out real tasks. Synthetic tests are mechanism checks only.
-6. **Release review:** resolve remaining architecture/security issues and obtain owner approval before marking the PR ready, merging to `main`, or deploying to `gh-pages`.
+6. **Release review:** resolve remaining architecture/security issues and obtain owner approval before opening/merging the follow-up PR into `main` or deploying to `gh-pages`. The first consolidation PR is already merged into `main`; this follow-up branch is still development-only.
 
 ## Invariants
 

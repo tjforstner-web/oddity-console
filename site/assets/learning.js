@@ -140,6 +140,7 @@
        untouched; ACI receives the observed owner-marked outcome only.
        Re-marking replaces the prior outcome; clearing it retracts it. */
     var aciSync = "not-available";
+    var aciProjection = null;
     try {
       var aciApi = typeof window !== "undefined" ? window.ApexACI
         : (typeof globalThis !== "undefined" ? globalThis.ApexACI : null);
@@ -155,6 +156,13 @@
             var retracted = aciStore.retractOutcome(entry.id);
             aciSync = retracted && retracted.persisted === false
               ? "retraction-not-persisted" : "retracted";
+            if (retracted && retracted.retracted === true &&
+                retracted.persisted === true) {
+              aciProjection = { state: "retracted", persisted: true,
+                neededAction: null, actionTaken: null,
+                signalCount: 0, appliedStrategyCount: Array.isArray(
+                  retracted.reverted) ? retracted.reverted.length : 0 };
+            }
           } else {
             var aciOutcome = aciStore.captureOutcome({
               id: entry.id, outcome: outcome,
@@ -162,6 +170,19 @@
             });
             aciSync = aciOutcome && aciOutcome.persisted === false
               ? "not-persisted" : "synced";
+            if (aciOutcome && aciOutcome.persisted === true) {
+              aciProjection = {
+                state: outcome === true ? "held" : "failed",
+                persisted: true,
+                neededAction: aciOutcome.neededAction || null,
+                actionTaken: aciOutcome.actionTaken || null,
+                signalCount: Array.isArray(aciOutcome.signals)
+                  ? aciOutcome.signals.length : 0,
+                appliedStrategyCount: Array.isArray(
+                  aciOutcome.appliedStrategyIds)
+                    ? aciOutcome.appliedStrategyIds.length : 0
+              };
+            }
           }
         }
       }
@@ -186,6 +207,26 @@
           } }));
       }
     } catch (eventError) { /* operational trace is best-effort */ }
+    /* Project only a persisted ACI outcome label and bounded policy metadata.
+       The owner-entered label is not represented as an independently verified fact. */
+    try {
+      if (aciProjection && aciProjection.persisted === true &&
+          typeof window !== "undefined" &&
+          typeof window.dispatchEvent === "function" &&
+          typeof window.CustomEvent === "function") {
+        window.dispatchEvent(new window.CustomEvent(
+          "apexvoidx-aci-outcome-recorded", { detail: {
+            recordId: entry.id,
+            outcomeState: aciProjection.state,
+            neededAction: aciProjection.neededAction,
+            actionTaken: aciProjection.actionTaken,
+            signalCount: aciProjection.signalCount,
+            appliedStrategyCount: aciProjection.appliedStrategyCount,
+            persisted: true, origin: "native-core",
+            labelSource: "owner-entered-vault"
+          } }));
+      }
+    } catch (aciEventError) { /* specialist projection is best-effort */ }
     return entry;
   }
 
