@@ -558,6 +558,54 @@
  *                  explicit type), 91 labels, 94
  *                  controls (20 form-owned); clean,
  *                  empty known-legacy pin set.
+ *   attribute-applicability
+ *                  A124: attribute-applicability audit
+ *                  over every site HTML page, rules in
+ *                  tools/attribute-applicability-audit.js
+ *                  (one inapplicable rule per
+ *                  element-specific attribute in its
+ *                  applicability table — autocomplete
+ *                  only form/input/select/textarea,
+ *                  href only a/area/base/link, src/alt
+ *                  only their media elements, for only
+ *                  label/output, colspan/rowspan only
+ *                  td/th, selected only option, and so
+ *                  on — narrowed by input type state
+ *                  where the spec narrows it: checked
+ *                  only checkbox/radio, pattern/
+ *                  placeholder/min/max/step/readonly/
+ *                  required/multiple/accept only their
+ *                  applicable states; plus unknown-
+ *                  attribute for an attribute that is
+ *                  neither global, data-/aria-
+ *                  prefixed, an on* handler, nor in
+ *                  the table, so a new attribute
+ *                  fails closed until classified).
+ *                  A122 judged attribute values where
+ *                  they apply and left applicability
+ *                  out of scope, noting autocomplete
+ *                  on five buttons and one pre element
+ *                  where browsers ignore it; A124 owns
+ *                  whether the attribute applies at
+ *                  all. Global/data/aria attributes
+ *                  and custom-element attributes are
+ *                  counted, not judged; SVG/MathML
+ *                  foreign content is skipped.
+ *                  Findings carry page + rule + counts
+ *                  only; values are never echoed.
+ *                  Measured b5af5f3 tree: 21 pages,
+ *                  3199 elements, 4182 attributes (67
+ *                  distinct, 2122 applicability-
+ *                  checked); the six autocomplete
+ *                  cases on the intelligence page are
+ *                  pinned exactly as known-legacy
+ *                  (marker-scoped to the human-audit
+ *                  panel markup, so synthetic shell
+ *                  pages at that path do not trip a
+ *                  stale pin), never hand-edited
+ *                  around, and no other inapplicable
+ *                  or unknown
+ *                  attribute exists in the tree.
  *   asset-weight   A92: shipped-asset weight + orphan audit.
  *                  Every file under site/ is inventoried (bytes,
  *                  referenced vs unreferenced, precached vs not;
@@ -695,9 +743,17 @@
  * value/validity state, submission and autofill
  * behaviour, and physical-device behaviour (owner item
  * A8) are unproven; template contents are audited as
- * markup, general attribute applicability and aria-*
- * semantics beyond A87 naming are out of scope, and
- * date-family step alignment is not judged.
+ * markup, general attribute applicability (now A124)
+ * and aria-* semantics beyond A87 naming are out of
+ * scope, and date-family step alignment is not judged.
+ * A124 attribute-applicability is static markup only:
+ * its table is a defensible local subset of the HTML
+ * attribute index, not the index itself, so an
+ * unclassified attribute fails closed as unknown until
+ * classified; JS-set attributes, custom-element
+ * property semantics, shadow DOM, aria applicability,
+ * and runtime/physical-device behaviour (owner item
+ * A8) are unproven.
  * A104 json-data checks shape, not truth: text content, link
  * liveness (never fetched), claim accuracy, and the seed's
  * deep nested payload below container types are unverified;
@@ -736,6 +792,8 @@ const fontLoadingAudit = require("./font-loading-audit.js");
 const storageKeyAudit = require("./storage-key-audit.js");
 const networkSurfaceAudit = require("./network-surface-audit.js");
 const formInputAudit = require("./form-input-audit.js");
+const attributeApplicabilityAudit =
+  require("./attribute-applicability-audit.js");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -2577,6 +2635,21 @@ function audit(rootDir) {
   for (const finding of formInput.findings)
     add("form-input", finding.path, finding.detail);
 
+  /* ---- attribute-applicability (A124) ----
+   * Attribute applicability over shipped HTML; an
+   * attribute browsers ignore on that element (or in
+   * that input type state), and any unclassified
+   * attribute, fail closed. The six pinned autocomplete
+   * cases live in the audit tool. */
+  const attributeApplicability =
+    attributeApplicabilityAudit.auditTree(root);
+  for (const key of Object.keys(
+      attributeApplicability.summary))
+    summary[key] = attributeApplicability.summary[key];
+  for (const finding of attributeApplicability.findings)
+    add("attribute-applicability", finding.path,
+      finding.detail);
+
   findings.sort((a, b) =>
     a.check < b.check ? -1 : a.check > b.check ? 1
     : a.path < b.path ? -1 : a.path > b.path ? 1
@@ -2884,6 +2957,24 @@ function main(argv) {
       "; pattern attrs " + s.fiPatternAttrs +
       "; known-legacy pinned occurrences: " +
       s.fiKnownLegacy);
+    console.log("  attribute-applicability: " +
+      s.aaPages + " pages; elements " + s.aaElements +
+      "; attributes " + s.aaAttributes +
+      " (" + s.aaDistinctAttributes + " distinct, " +
+      s.aaCheckedAttributes +
+      " applicability-checked, " +
+      s.aaGlobalAttributes + " global, " +
+      s.aaDataAttributes + " data-*, " +
+      s.aaAriaAttributes + " aria-*, " +
+      s.aaEventHandlerAttributes + " on*, " +
+      s.aaCustomElementAttributes +
+      " custom-element)" +
+      "; foreign elements skipped " +
+      s.aaForeignElements +
+      "; inapplicable " + s.aaInapplicableAttributes +
+      " (unknown " + s.aaUnknownAttributes + ")" +
+      "; known-legacy pinned occurrences: " +
+      s.aaKnownLegacy);
     console.log("  assets: " + s.assetFiles + " files, " +
       s.assetTotalBytes + " bytes total (budget " +
       ASSET_TOTAL_BUDGET_BYTES + "); largest " +
