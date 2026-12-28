@@ -6,6 +6,8 @@ const path = require("node:path");
 
 const backing = new Map();
 global.localStorage = {
+  get length() { return backing.size; },
+  key(index) { return Array.from(backing.keys())[index] || null; },
   getItem(key) { return backing.has(key) ? backing.get(key) : null; },
   setItem(key, value) { backing.set(key, String(value)); },
   removeItem(key) { backing.delete(key); }
@@ -53,4 +55,31 @@ test("Scanner vault append path blocks malformed state and verifies successful w
   assert.match(source, /Vault append was blocked/);
   assert.match(source, /Vault write read-back mismatch/);
   assert.doesNotMatch(source, /if\s*\(!Array\.isArray\(vault\)\)\s*vault\s*=\s*\[\]/);
+});
+
+test("unified backup inventories and restores quarantine archives byte-for-byte", () => {
+  backing.clear();
+  const archives = [
+    ["oddity-intelligence-vault-v1.quarantine.20261228120000", "{vault bytes}"],
+    ["apexvoidx.aci.v1.corrupt-backup", "{aci bytes}"],
+    ["apexvoidx.native-store.v1.corrupt", "{native marker bytes}"],
+    ["apexvoidx-learning-kernel-v2-quarantine", "{kernel bytes}"],
+    ["apexvoidx-learning-governance-v1-quarantine", "{governance bytes}"],
+    ["apexvoidx-clr-ledger-v1-quarantine", "{clr bytes}"],
+    ["apexvoidx-experience-bridge-v1-quarantine", "{queue bytes}"]
+  ];
+  archives.forEach(([key, raw]) => backing.set(key, raw));
+
+  const exported = learning.exportState();
+  assert.equal(exported.preservation.inventoryComplete, true);
+  assert.deepEqual(
+    exported.preservation.archives.map((item) => item.key).sort(),
+    archives.map(([key]) => key).sort()
+  );
+
+  archives.forEach(([key]) => backing.delete(key));
+  const imported = learning.importState(exported);
+  assert.equal(imported.importedPreservationArchives, archives.length);
+  assert.equal(imported.preservationInventoryComplete, true);
+  archives.forEach(([key, raw]) => assert.equal(backing.get(key), raw));
 });
