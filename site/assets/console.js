@@ -321,7 +321,7 @@
     catch (error) {
       return { ok: false, reason: "Vault storage could not be read: " + error.message };
     }
-    if (raw === null || raw === undefined) return { ok: true, entries: [] };
+    if (raw === null || raw === undefined) return { ok: true, entries: [], raw: null };
     var parsed;
     try { parsed = JSON.parse(raw); }
     catch (error) {
