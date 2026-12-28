@@ -1230,13 +1230,18 @@ test("experience bridge: failed manual lesson validation is persisted and case I
       control: lessonCases("weak-control", 4, 8)
     }
   });
-  assert.strictEqual(weak.ok, false);
+  assert.strictEqual(weak.ok, true,
+    "a failed validation attempt is still durably recorded");
   assert.strictEqual(weak.persisted, true);
+  assert.strictEqual(weak.validated, false);
   assert.strictEqual(weak.lesson.stage, "proposed");
   assert.strictEqual(weak.validation.validated, false);
   assert.strictEqual(weak.validation.attempts, 1);
-  assert.strictEqual(readLedger(storage).exportState().state.lessons[
-    "lesson-audit-control"].attempts, 1);
+  const restarted = bridgeApi.createBridge({ storage,
+    eventTarget: eventTarget(), resilience, hode,
+    requireKernel: true, CustomEvent: CustomEventMock });
+  assert.strictEqual(restarted.lessonInventory().lessons.find(item =>
+    item.id === "lesson-audit-control").attempts, 1);
   const replay = bridge.validateOperationalLesson({
     id: "lesson-audit-control",
     evidence: {
@@ -1247,8 +1252,8 @@ test("experience bridge: failed manual lesson validation is persisted and case I
   assert.strictEqual(replay.ok, false);
   assert.strictEqual(replay.validation, undefined);
   assert.match(replay.reason, /fresh per attempt/);
-  assert.strictEqual(readLedger(storage).exportState().state.lessons[
-    "lesson-audit-control"].attempts, 1);
+  assert.strictEqual(restarted.lessonInventory().lessons.find(item =>
+    item.id === "lesson-audit-control").attempts, 1);
 });
 
 test("experience bridge: owner approval and validation fail closed on missing explicit inputs", () => {
