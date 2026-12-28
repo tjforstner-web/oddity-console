@@ -567,6 +567,30 @@ test("experience bridge: Intelligence session initialization uses one recoverabl
 });
 
 
+test("experience bridge: canonical session is retained when CLR is unavailable", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({
+    storage, eventTarget: eventTarget(),
+    resilience: {}, hode, requireKernel: true,
+    CustomEvent: CustomEventMock
+  });
+  const opened = bridge.initializeSession();
+  assert.strictEqual(opened.ok, false,
+    "the CLR projection correctly reports unavailable");
+  assert.strictEqual(opened.canonicalCommitted, true,
+    "the native session event is committed before CLR is accessed");
+  const kernel = kernelApi.createKernel({ storage, hode });
+  const exported = kernel.exportState();
+  assert.strictEqual(exported.ok, true);
+  const sessionId = "intelligence-session:" +
+    new Date().toISOString().slice(0, 10);
+  assert.strictEqual(exported.export.events.filter(e =>
+    e.id === sessionId).length, 1);
+  assert.strictEqual(kernel.verify().ok, true);
+  assert.strictEqual(bridge.status().pending, 1,
+    "the CLR projection remains queued for later recovery");
+});
+
 test("experience bridge: sanitized component failures are retained without raw errors", () => {
   const storage = memoryStorage();
   const target = eventTarget();
