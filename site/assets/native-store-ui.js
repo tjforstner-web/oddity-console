@@ -207,7 +207,10 @@
       var confirmed = adapter.confirmRecoveryExport(recoveryExportId);
       recoveryConfirmationId = confirmed.id;
       updateRecoveryRunAvailability();
-      recoveryStatus("Export confirmed for this exact stored snapshot. Choose a recovery package or healthy backup. If the stored bytes change, export and confirm again.");
+      var emptyAvailable = recoveryStartEmptyButton && !recoveryStartEmptyButton.hidden;
+      recoveryStatus(emptyAvailable
+        ? "Export confirmed for this exact snapshot. No usable backup is selected. You may choose a recovery file or explicitly Start empty (0 records)."
+        : "Export confirmed for this exact snapshot. Review the selected file's record count and replacement warning before recovering. If the stored bytes change, export and confirm again.");
     } catch (e) {
       recoveryConfirmationId = null;
       updateRecoveryRunAvailability();
@@ -271,13 +274,24 @@
       recoveryStatus("Recovery requires a non-empty, validated record set and explicit confirmation that the original recovery package was saved.");
       return;
     }
+    var restoredCount = preparedRecoveryRecords.length;
+    var sourceName = recoverySourceFileName || "selected recovery file";
+    var dateWarning = recoverySourceExportedAt
+      ? " Its export timestamp is " + recoverySourceExportedAt + "."
+      : "";
+    var confirmMessage =
+      "Restore " + restoredCount + " record(s) from " + sourceName + "?" + dateWarning +
+      "\n\nThis replaces the entire active Native Store. Records added after this backup was created may not be in the selected file. Keep the recovery package you just exported; it preserves the current damaged bytes and quarantine archives. Continue?";
+    if (!window.confirm(confirmMessage)) return;
     try {
       adapter.recover(preparedRecoveryRecords, { exportConfirmationId: recoveryConfirmationId });
-      var restoredCount = preparedRecoveryRecords.length;
       recoveryExportId = null;
       recoveryConfirmationId = null;
       recoveryCandidateRecords = null;
       preparedRecoveryRecords = null;
+      recoveryFileKind = null;
+      recoverySourceFileName = "";
+      recoverySourceExportedAt = null;
       if (recoveryConfirmButton) recoveryConfirmButton.disabled = true;
       recoveryRunButton.disabled = true;
       recoveryFileInput.value = "";
@@ -285,8 +299,44 @@
       recoveryPreviewStatus("");
       recoveryStatus("Recovery completed: " + restoredCount + " reviewed record(s) restored. The exported original recovery package remains your external preservation copy.");
       render("Native Store recovered with " + restoredCount + " record(s).");
+      updateRecoveryRunAvailability();
     } catch (e) {
       recoveryStatus("Recovery refused: " + e.message + ". The exported recovery package remains unchanged.");
+    }
+  });
+  if (recoveryStartEmptyButton) recoveryStartEmptyButton.addEventListener("click", function () {
+    if (!recoveryConfirmationId || preparedRecoveryRecords) {
+      recoveryStatus("Start empty is available only after the recovery export is confirmed and no usable backup is selected.");
+      return;
+    }
+    var confirmed = window.confirm(
+      "Start the Native Store empty with 0 records?\n\nThis replaces the damaged active store with []. The existing records will not be restored. Continue only because you have downloaded and confirmed the recovery package outside this browser. Keep that file: it is the only complete preservation copy if no usable backup exists."
+    );
+    if (!confirmed) return;
+    try {
+      var result = adapter.startEmpty({
+        exportConfirmationId: recoveryConfirmationId,
+        ownerConfirmedEmpty: true
+      });
+      recoveryExportId = null;
+      recoveryConfirmationId = null;
+      recoveryCandidateRecords = null;
+      preparedRecoveryRecords = null;
+      recoveryFileKind = null;
+      recoverySourceFileName = "";
+      recoverySourceExportedAt = null;
+      if (recoveryConfirmButton) recoveryConfirmButton.disabled = true;
+      recoveryRunButton.disabled = true;
+      recoveryStartEmptyButton.hidden = true;
+      recoveryStartEmptyButton.disabled = true;
+      if (recoveryFileInput) recoveryFileInput.value = "";
+      showRecoveryReview(false, false);
+      recoveryPreviewStatus("");
+      recoveryStatus("Native Store started empty with " + result.count + " records. Your confirmed recovery package remains the external copy of the damaged records.");
+      render("Native Store started empty. Original data remains only in the confirmed recovery package and any quarantine archives.");
+    } catch (e) {
+      recoveryStatus("Start empty refused: " + e.message + ". The exported recovery package remains unchanged.");
+      updateRecoveryRunAvailability();
     }
   });
   render();
