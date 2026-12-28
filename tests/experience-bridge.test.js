@@ -1019,6 +1019,237 @@ test("experience bridge: full queue rejects new events visibly without overwriti
   assert.strictEqual(JSON.parse(storage.getItem("apexvoidx-experience-bridge-v1")).events.length, 300);
 });
 
+
+function lessonCases(prefix, wins, total) {
+  return Array.from({ length: total }, (_, index) => ({
+    caseId: prefix + "-" + String(index + 1).padStart(2, "0"),
+    success: index < wins
+  }));
+}
+
+test("experience bridge: candidate lesson follows ALK failure evidence through validation, owner approval and retrieval", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage,
+    eventTarget: eventTarget(), resilience, hode,
+    requireKernel: true, CustomEvent: CustomEventMock });
+  const first = bridge.capture({
+    id: "scanner-failure-observation-001",
+    category: "bug", title: "Scanner persistence failure",
+    detail: "A sanitized Scanner storage failure was observed.",
+    component: "scanner-runtime", tags: ["scanner", "storage"],
+    outcome: "failure"
+  });
+  const second = bridge.capture({
+    id: "scanner-failure-observation-002",
+    category: "bug", title: "Scanner retry failure",
+    detail: "A second sanitized Scanner retry failure was observed.",
+    component: "scanner-runtime", tags: ["scanner", "retry"],
+    outcome: "near-failure"
+  });
+  assert.strictEqual(first.ok, true);
+  assert.strictEqual(second.ok, true);
+
+  const proposed = bridge.proposeOperationalLesson({
+    id: "lesson-scanner-retry-hardening",
+    title: "Verify Scanner persistence before retry",
+    component: "scanner-runtime",
+    rootCause: "Persistence state was not verified before retry.",
+    correction: "Verify the durable record before retrying.",
+    prevention: "Run the persistence integrity precheck before a retry.",
+    tags: ["scanner", "storage", "precheck"],
+    sourceEventIds: [
+      "scanner-failure-observation-001",
+      "scanner-failure-observation-002"
+    ]
+  });
+  assert.strictEqual(proposed.ok, true);
+  assert.strictEqual(proposed.persisted, true);
+  assert.strictEqual(proposed.lesson.stage, "proposed");
+  assert.strictEqual(proposed.indexCommitted, true);
+
+  const beforeValidation = bridge.prepareOperation({
+    description: "Run Scanner persistence precheck",
+    component: "scanner-runtime",
+    tags: ["scanner", "storage", "precheck"]
+  });
+  assert.strictEqual(beforeValidation.clr.preventionSuggested, false);
+  assert.ok(!beforeValidation.clr.lessons.some(item =>
+    item.lesson && item.lesson.id === "lesson-scanner-retry-hardening"));
+  assert.ok(beforeValidation.clr.candidateLessons.some(item =>
+    item.id === "lesson-scanner-retry-hardening"),
+    "proposed lesson remains visible as a candidate but is not prevention guidance");
+
+  const evidence = {
+    treatment: lessonCases("treatment-run-01", 8, 8),
+    control: lessonCases("control-run-01", 4, 8)
+  };
+  const validation = bridge.validateOperationalLesson({
+    id: "lesson-scanner-retry-hardening", evidence
+  });
+  assert.strictEqual(validation.ok, true);
+  assert.strictEqual(validation.persisted, true);
+  assert.strictEqual(validation.lesson.stage, "validated");
+  assert.strictEqual(validation.validation.validated, true);
+  assert.strictEqual(validation.validation.caseProvenance,
+    "caller-supplied cases");
+  assert.strictEqual(validation.validation.improvement, 0.5);
+  assert.strictEqual(validation.indexCommitted, true);
+
+  const validatedGuidance = bridge.prepareOperation({
+    description: "Run Scanner persistence precheck",
+    component: "scanner-runtime",
+    tags: ["scanner", "storage", "precheck"]
+  });
+  assert.ok(validatedGuidance.clr.lessons.some(item =>
+    item.lesson && item.lesson.id === "lesson-scanner-retry-hardening"),
+    "validated lesson can be retrieved as bounded operational guidance");
+
+  const refusedApproval = bridge.approveOperationalLesson({
+    id: "lesson-scanner-retry-hardening", ownerConfirmed: false
+  });
+  assert.strictEqual(refusedApproval.ok, false);
+  const approved = bridge.approveOperationalLesson({
+    id: "lesson-scanner-retry-hardening", ownerConfirmed: true
+  });
+  assert.strictEqual(approved.ok, true);
+  assert.strictEqual(approved.persisted, true);
+  assert.strictEqual(approved.lesson.stage, "approved");
+  assert.strictEqual(approved.indexCommitted, true);
+
+  const inventory = bridge.lessonInventory();
+  assert.strictEqual(inventory.ok, true);
+  assert.ok(inventory.lessons.some(item =>
+    item.id === "lesson-scanner-retry-hardening" &&
+    item.stage === "approved"));
+  const final = readLedger(storage).exportState().state;
+  assert.strictEqual(final.lessons["lesson-scanner-retry-hardening"].stage,
+    "approved");
+  assert.ok(final.events.some(event =>
+    event.title === "Lesson validation passed: Verify Scanner persistence before retry"));
+  assert.ok(final.events.some(event =>
+    event.title === "Lesson approved by owner: Verify Scanner persistence before retry"));
+  const kernel = kernelApi.createKernel({ storage, resilience, hode });
+  const index = kernel.exportState().export.events;
+  assert.ok(index.some(event =>
+    event.id === "clr-lesson-proposed:lesson-scanner-retry-hardening"));
+  assert.ok(index.some(event =>
+    event.id === "clr-lesson-validation:lesson-scanner-retry-hardening:1"));
+  assert.ok(index.some(event =>
+    event.id === "clr-lesson-approved:lesson-scanner-retry-hardening"));
+});
+
+test("experience bridge: candidate lesson proposal requires retained same-component ALK failure evidence", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage,
+    eventTarget: eventTarget(), resilience, hode,
+    requireKernel: true, CustomEvent: CustomEventMock });
+  bridge.capture({
+    id: "native-store-success-001", category: "operation",
+    title: "Native Store saved", detail: "Saved.", component: "native-store",
+    tags: ["save"], outcome: "success"
+  });
+  const base = {
+    id: "lesson-unsupported-01", title: "Unsupported prevention",
+    component: "native-store", rootCause: "Cause.",
+    correction: "Correction.", prevention: "Prevention.",
+    tags: ["storage"]
+  };
+  const successOnly = bridge.proposeOperationalLesson(Object.assign({}, base,
+    { sourceEventIds: ["native-store-success-001"] }));
+  assert.strictEqual(successOnly.ok, false);
+  assert.match(successOnly.reason, /failure\/near-failure/);
+
+  bridge.capture({
+    id: "native-store-failure-001", category: "failure",
+    title: "Native Store write failed", detail: "Storage failure.",
+    component: "native-store", tags: ["storage"], outcome: "failure"
+  });
+  const wrongComponent = bridge.proposeOperationalLesson(Object.assign({}, base,
+    { sourceEventIds: ["native-store-failure-001"],
+      component: "oddity-scanner" }));
+  assert.strictEqual(wrongComponent.ok, false);
+  assert.match(wrongComponent.reason, /same component/);
+
+  const forged = bridge.proposeOperationalLesson(Object.assign({}, base,
+    { sourceEventIds: ["event-does-not-exist"] }));
+  assert.strictEqual(forged.ok, false);
+  assert.match(forged.reason, /same component/);
+  assert.strictEqual(readLedger(storage).exportState().state.lessons[
+    "lesson-unsupported-01"], undefined);
+});
+
+test("experience bridge: failed manual lesson validation is persisted and case IDs cannot be replayed", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage,
+    eventTarget: eventTarget(), resilience, hode,
+    requireKernel: true, CustomEvent: CustomEventMock });
+  bridge.capture({
+    id: "audit-failure-for-validation", category: "security-audit",
+    title: "Audit validation failure", detail: "Sanitized audit failure.",
+    component: "security-audit", tags: ["audit"], outcome: "failure"
+  });
+  const proposed = bridge.proposeOperationalLesson({
+    id: "lesson-audit-control", title: "Use a security-audit control",
+    component: "security-audit",
+    rootCause: "Control check missing.",
+    correction: "Add the control check.",
+    prevention: "Run the control check before audit completion.",
+    tags: ["audit", "control"],
+    sourceEventIds: ["audit-failure-for-validation"]
+  });
+  assert.strictEqual(proposed.ok, true);
+  const weak = bridge.validateOperationalLesson({
+    id: "lesson-audit-control",
+    evidence: {
+      treatment: lessonCases("weak-treatment", 4, 8),
+      control: lessonCases("weak-control", 4, 8)
+    }
+  });
+  assert.strictEqual(weak.ok, false);
+  assert.strictEqual(weak.persisted, true);
+  assert.strictEqual(weak.lesson.stage, "proposed");
+  assert.strictEqual(weak.validation.validated, false);
+  assert.strictEqual(weak.validation.attempts, 1);
+  assert.strictEqual(readLedger(storage).exportState().state.lessons[
+    "lesson-audit-control"].attempts, 1);
+  const replay = bridge.validateOperationalLesson({
+    id: "lesson-audit-control",
+    evidence: {
+      treatment: lessonCases("weak-treatment", 8, 8),
+      control: lessonCases("weak-control", 8, 8)
+    }
+  });
+  assert.strictEqual(replay.ok, false);
+  assert.strictEqual(replay.validation, undefined);
+  assert.match(replay.reason, /fresh per attempt/);
+  assert.strictEqual(readLedger(storage).exportState().state.lessons[
+    "lesson-audit-control"].attempts, 1);
+});
+
+test("experience bridge: owner approval and validation fail closed on missing explicit inputs", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage,
+    eventTarget: eventTarget(), resilience, hode,
+    requireKernel: true, CustomEvent: CustomEventMock });
+  const invalidProposal = bridge.proposeOperationalLesson({
+    id: "lesson-no-source", title: "No source",
+    component: "test", rootCause: "cause", correction: "fix",
+    prevention: "prevent", tags: ["test"], sourceEventIds: []
+  });
+  assert.strictEqual(invalidProposal.ok, false);
+  assert.strictEqual(bridge.validateOperationalLesson({
+    id: "lesson-does-not-exist", evidence: {
+      treatment: lessonCases("t1", 8, 8),
+      control: lessonCases("c1", 4, 8)
+    }
+  }).ok, false);
+  assert.strictEqual(bridge.approveOperationalLesson({
+    id: "lesson-does-not-exist", ownerConfirmed: true
+  }).ok, false);
+  assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1"), null);
+});
+
+
 test("experience bridge: malformed queue is quarantined and not silently reset", () => {
   const storage = memoryStorage();
   const damaged = JSON.stringify({ version: "unknown", events: [] });
