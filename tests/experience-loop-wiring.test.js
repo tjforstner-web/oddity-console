@@ -175,9 +175,17 @@ test("experience loop wiring: manual development and audit capture uses sanitize
   assert.match(html, /id="development-tests-passed"/);
   assert.match(html, /id="development-tests-failed"/);
   assert.match(html, /id="development-source-ref"/);
+  assert.match(html, /id="development-applied-lesson-id"/);
+  assert.match(html, /id="development-apply-validated-lesson"/);
+  assert.match(html, /owner-reported operational feedback/);
   assert.match(html, /Do not enter source code, claim text, raw logs/);
   assert.match(intelligence, /function bindDevelopmentTaskCapture\(\)/);
   assert.match(intelligence, /experienceBridge\.handleDevelopmentTask/);
+  assert.match(intelligence, /applyValidatedLesson:\s*!!/);
+  assert.match(intelligence, /result\.lessonApplication/);
+  assert.match(bridge, /recordValidatedLessonApplication/);
+  assert.match(bridge, /only an existing validated\/approved CLR lesson/);
+  assert.match(bridge, /different recorded application outcome/);
   assert.match(intelligence, /local-task-/);
   assert.match(bridge, /test counts must be whole numbers/);
   assert.match(bridge, /URLs and free text are refused/);
