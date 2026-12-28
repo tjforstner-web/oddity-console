@@ -146,6 +146,23 @@
       }
     }
 
+    function beginOperation(input) {
+      var opened = openLedger();
+      if (!opened.ok) return opened;
+      if (!input || typeof input !== "object")
+        return { ok: false, reason: "operation context missing" };
+      var operation = opened.ledger.beginOperation(input);
+      if (!operation || operation.ok !== true)
+        return { ok: false, reason: "CLR refused operation preflight" };
+      var saved = persist(opened.ledger);
+      if (!saved.ok) return saved;
+      try {
+        if (target && typeof target.dispatchEvent === "function" && EventCtor)
+          target.dispatchEvent(new EventCtor("apexvoidx-clr-updated"));
+      } catch (e) {}
+      return { ok: true, operation: operation, saved: saved };
+    }
+
     function capture(event) {
       var opened = openLedger();
       if (!opened.ok) return opened;
@@ -298,7 +315,7 @@
       return { attached: true };
     }
 
-    return { attach: attach, capture: capture,
+    return { attach: attach, beginOperation: beginOperation, capture: capture,
       handleNativeStoreRecord: handleNativeStoreRecord,
       handleScannerOperation: handleScannerOperation,
       handleVaultOutcome: handleVaultOutcome,
