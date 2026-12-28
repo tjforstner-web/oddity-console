@@ -585,6 +585,16 @@
       });
     }
 
+    function status() {
+      var queue = readQueue();
+      return { version: QUEUE_VERSION,
+        pending: queue.ok ? queue.events.length : null,
+        maxPending: MAX_QUEUE_EVENTS,
+        storage: storage ? "browser-local" : "unavailable",
+        queueValid: queue.ok,
+        error: queue.ok ? null : queue.reason };
+    }
+
     function attach() {
       if (attached || !target || typeof target.addEventListener !== "function")
         return { attached: attached };
@@ -598,14 +608,16 @@
     }
 
     return { attach: attach, beginOperation: beginOperation,
-      initializeSession: initializeSession, capture: capture,
+      prepareOperation: prepareOperation, initializeSession: initializeSession,
+      capture: capture, drain: drainQueue, status: status,
       handleComponentFailure: handleComponentFailure,
       handleNativeStoreRecord: handleNativeStoreRecord,
       handleScannerOperation: handleScannerOperation,
       handleVaultOutcome: handleVaultOutcome,
       handleNativeBrowsing: handleNativeBrowsing,
       keys: { ledger: KEY, pin: PIN, pending: PENDING,
-        quarantine: QUARANTINE, pendingQuarantine: PENDING_QUARANTINE } };
+        quarantine: QUARANTINE, pendingQuarantine: PENDING_QUARANTINE,
+        queue: QUEUE_KEY, queueQuarantine: QUEUE_QUARANTINE } };
   }
 
   var api = { createBridge: createBridge };
