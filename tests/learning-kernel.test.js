@@ -185,6 +185,10 @@ test("Learning Kernel: provider gateway requires both AI-call and memory-read pe
   assert.strictEqual(access.read({ component: "oddity-scanner" }).ok, false,
     "remote provider memory reads also require explicit data egress");
   permissions = runtime.grant(permissions, { kind: "dataEgress" }).state;
+  permissions = runtime.grant(permissions, {
+    kind: "memoryWrite", store: "learning-kernel"
+  }).state;
+  permissions = runtime.grant(permissions, { kind: "aiLearning" }).state;
   const result = access.read({ component: "oddity-scanner",
     tags: ["failure"], text: "scanner fault" });
   assert.strictEqual(result.ok, true);
