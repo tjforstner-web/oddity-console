@@ -6,7 +6,7 @@ The static site source is `site/`; GitHub Pages serves the root of the `gh-pages
 
 ## Homepage scanner
 
-The homepage at `site/index.html` contains the Oddity Scanner drawer. `site/assets/console.js` implements its four modes, local telemetry, status-log lookup, and browser-local history. History can be exported to or imported from JSON and cleared from the drawer.
+The homepage at `site/index.html` contains the Oddity Scanner drawer. `site/assets/console.js` implements its five modes, local telemetry, status-log lookup, and browser-local history. History can be exported to or imported from JSON and cleared from the drawer.
 
 X modes create public X search links; they do not scrape X or claim access to private data. Copycat checks compare text only with the bundled `site/data/status-log.json` records. Neither feature verifies tokens, contracts, or investment claims. **$STILLCOMP has not launched and no contract exists.**
 
@@ -18,6 +18,12 @@ The dedicated `site/intelligence/` page displays Signals, Narratives, and Watchl
 
 Use the Intelligence page's Add Signal form to capture a topic, observation, source URL, strength, category, and tags. New records default to Draft / unpublished and are stored in this browser's localStorage. Promote to Published is also a local change. Export JSON to review and replace `site/data/intelligence-signals.json` when ready to publish; importing JSON merges records into the local collection. GitHub Pages cannot write back to repository files from a visitor's browser.
 
+## APEXVOIDX-owned learning
+
+The native `site/assets/learning-kernel.js` (ALK v1) owns a browser-local index of bounded, redacted operational experience records. It requires no AI provider, API key, network connection, or paid service. The shared `experience-bridge.js` writes each captured experience to this kernel before attempting its secondary CLR operational-ledger projection. Scanner preflight can retrieve prior experience observations; these are clearly separated from validated CLR prevention lessons and ACI claim-investigation policies.
+
+This is the first operational layer, **not yet the complete learning system**. ACI, CLR, HODE, Vault/calibration, and Native Browsing retain their specialist records and scoring semantics. Not every specialist store, external development task, code review, or CI event is yet connected through a common lifecycle. The Intelligence page offers an export/import control for the operational index; specialist source records must be backed up separately. The index is browser-profile-local, and its FNV-1a chain is tamper-evidence rather than cryptographic authenticity. No provider owns or stores APEXVOIDX canonical learning.
+
 ## Site files
 
 | Path | Purpose |
@@ -25,6 +31,8 @@ Use the Intelligence page's Add Signal form to capture a topic, observation, sou
 | `site/index.html` | Homepage, hero, scanner drawer, and navigation |
 | `site/assets/console.css` | Homepage and scanner styles |
 | `site/assets/console.js` | Navigation, scanner modes, telemetry, and history |
+| `site/assets/learning-kernel.js` | Provider-independent APEXVOIDX operational experience index (ALK v1) |
+| `site/assets/experience-bridge.js`, `site/assets/resilience.js` | Redacted event capture, local queue/recovery, and specialist CLR projection |
 | `site/data/status-log.json` | Searchable public status-log records |
 | `site/intelligence/` | Oddity Intelligence (Beta) research workspace |
 | `site/domains/` | Domain-independent research domains overview |
@@ -53,4 +61,4 @@ Run the existing story-counter check with `node scripts/test-counter.mjs`. Check
 
 `site/` is the canonical source. To update the current GitHub Pages deployment, mirror its contents to the root of `gh-pages` and confirm the Pages build-and-deployment Actions run succeeds. Keep the two trees in sync; the repository-root `index.html` is not the Pages entry point.
 
-Never publish private keys, recovery phrases, or full user wallet addresses. Do not promise token prices or returns. Meme coins have no utility, and buyers may lose their entire purchase.
+Never publish private keys, recovery phrases, or full user wallet addresses. Do not promise token prices or returns. Optional asset-related research is informational only, not investment advice; individual projects may lack durable utility, and buyers may lose their entire purchase.
