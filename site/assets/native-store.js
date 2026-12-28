@@ -76,33 +76,120 @@
     });
   }
   function storageAdapter(storage) {
+    var QUARANTINE_KEY = KEY + ".quarantine.v1";
+    var LOCK_KEY = KEY + ".quarantine-lock.v1";
+
+    function fail(message, cause) {
+      var error = new Error(message);
+      if (cause) error.cause = cause;
+      return error;
+    }
+    function locked() {
+      var marker;
+      try { marker = storage.getItem(LOCK_KEY); }
+      catch (e) { throw fail("native store storage is unreadable; writes are blocked", e); }
+      if (marker) {
+        var detail = {};
+        try { detail = JSON.parse(marker) || {}; } catch (ignore) {}
+        throw fail("native store is quarantined (" + (detail.reason || "recovery required") +
+          "); writes are blocked until explicit recovery");
+      }
+    }
+    function quarantine(raw, reason) {
+      var archiveKey = QUARANTINE_KEY, suffix = 0;
+      try {
+        while (storage.getItem(archiveKey) !== null) {
+          suffix++;
+          archiveKey = QUARANTINE_KEY + "." + suffix;
+        }
+        storage.setItem(archiveKey, JSON.stringify({
+          version: 1, quarantinedAt: new Date().toISOString(),
+          reason: reason, raw: raw
+        }));
+        storage.setItem(LOCK_KEY, JSON.stringify({
+          quarantineKey: archiveKey, reason: reason,
+          quarantinedAt: new Date().toISOString()
+        }));
+      } catch (e) {
+        // The original KEY has not been modified. A later save must re-read it
+        // and will fail validation again rather than replacing it.
+        throw fail("native store corruption detected; original bytes remain in place, " +
+          "but quarantine could not be written and all writes are blocked", e);
+      }
+      throw fail("native store corruption detected; original bytes quarantined at " +
+        archiveKey + "; writes are blocked until explicit recovery");
+    }
+    function inspectStored() {
+      locked();
+      var raw;
+      try { raw = storage.getItem(KEY); }
+      catch (e) { throw fail("native store read failed; refusing to overwrite existing data", e); }
+      if (raw === null || raw === undefined) return [];
+      var parsed;
+      try { parsed = JSON.parse(raw); }
+      catch (e) { quarantine(raw, "stored JSON is unreadable"); }
+      if (!Array.isArray(parsed)) quarantine(raw, "stored value is not a record array");
+      var invalidIndex = parsed.findIndex(function (r) { return !verifyRecord(r); });
+      if (invalidIndex >= 0) quarantine(raw, "record " + invalidIndex + " failed integrity verification");
+      return parsed;
+    }
+    function validateRecords(records, label) {
+      if (!Array.isArray(records)) throw fail(label + " must be an array");
+      records.forEach(function (r, i) {
+        if (!verifyRecord(r))
+          throw fail(label + " contains a record failing integrity at index " + i +
+            " (" + (r && r.id || "unknown") + ")");
+      });
+    }
     return {
       load: function () {
-        try { var raw = storage.getItem(KEY); var parsed = raw ? JSON.parse(raw) : [];
-          return Array.isArray(parsed) ? parsed.filter(verifyRecord) : []; }
-        catch (e) { return []; }
+        return inspectStored();
       },
       save: function (records) {
-        (records || []).forEach(function (r) {
-          if (!verifyRecord(r)) throw new Error("refusing to store record failing integrity: " + (r && r.id));
-        });
-        storage.setItem(KEY, JSON.stringify(records || []));
+        // Never use a caller-supplied subset to overwrite bytes that have not
+        // first been read and verified from the authoritative store.
+        inspectStored();
+        validateRecords(records, "records to save");
+        var serialized = JSON.stringify(records);
+        try { storage.setItem(KEY, serialized); }
+        catch (e) { throw fail("native store write failed; existing data was not intentionally replaced", e); }
+        return records;
+      },
+      recover: function (records) {
+        var marker;
+        try { marker = storage.getItem(LOCK_KEY); }
+        catch (e) { throw fail("native store recovery state is unreadable", e); }
+        if (!marker) throw fail("native store has no active quarantine to recover");
+        validateRecords(records, "recovery records");
+        var serialized = JSON.stringify(records);
+        // Keep the quarantined original bytes as an archive. Recovery writes
+        // a verified replacement first; the lock is cleared only afterwards.
+        try {
+          storage.setItem(KEY, serialized);
+          if (storage.getItem(KEY) !== serialized)
+            throw new Error("recovered bytes did not verify after storage write");
+          if (typeof storage.removeItem !== "function")
+            throw new Error("storage adapter does not support clearing the recovery lock");
+          storage.removeItem(LOCK_KEY);
+        } catch (e) {
+          throw fail("native store recovery failed; quarantine remains and writes stay blocked", e);
+        }
         return records;
       },
       exportJson: function (records) {
+        validateRecords(records || [], "records to export");
         return JSON.stringify({ version: VERSION, exportedAt: new Date().toISOString(),
           records: records || [] }, null, 2);
       },
       importJson: function (json) {
         var parsed = JSON.parse(json);
         var records = Array.isArray(parsed) ? parsed : parsed.records;
-        if (!Array.isArray(records) || records.some(function (r) { return !verifyRecord(r); }))
-          throw new Error("import refused: invalid or tampered native records");
+        validateRecords(records, "import");
         return records;
       }
     };
   }
-  var api = { VERSION: VERSION, KEY: KEY, createRecord: createRecord,
+  var api = { VERSION: VERSION, KEY: KEY, QUARANTINE_KEY: KEY + ".quarantine.v1", createRecord: createRecord,
     verifyRecord: verifyRecord, addInvestigationStep: addInvestigationStep,
     recordOutcome: recordOutcome, retrieve: retrieve, storageAdapter: storageAdapter };
   root.ApexNativeStore = api;
