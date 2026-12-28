@@ -372,10 +372,90 @@ async function main() {
       event.id === "development-task:" + outageTask),
       "secondary CLR projection remains queued for recovery");
 
+
+    // Native Store recovery UI: a damaged record remains exportable while
+    // locked; recovery is blocked until the browser download and an explicit
+    // owner confirmation, then restores only from a separately selected backup.
+    const recoveryPage = await context.newPage();
+    recoveryPage.on("pageerror", error => pageErrors.push(String(error.message || error)));
+    recoveryPage.on("request", request => {
+      const url = new URL(request.url());
+      if (url.origin !== origin && !["data:", "blob:"].includes(url.protocol))
+        externalRequests.push(request.url());
+    });
+    await recoveryPage.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    const damagedNativeStore = await recoveryPage.evaluate(() => {
+      const record = window.ApexNativeStore.createRecord({
+        title: "Browser recovery source",
+        claim: "Original integrity-valid claim before the deliberate edit"
+      });
+      record.claim = "Deliberately altered claim that fails the stored integrity check";
+      const raw = JSON.stringify([record]);
+      localStorage.setItem(window.ApexNativeStore.KEY, raw);
+      return { key: window.ApexNativeStore.KEY, raw: raw };
+    });
+    await recoveryPage.reload({ waitUntil: "networkidle" });
+    await recoveryPage.waitForFunction(() =>
+      (document.querySelector("#native-store-output") || {}).textContent
+        .includes("Native Store unavailable"));
+    const [recoveryDownload] = await Promise.all([
+      recoveryPage.waitForEvent("download"),
+      recoveryPage.locator("#native-store-recovery-export").click()
+    ]);
+    assert.strictEqual(recoveryDownload.suggestedFilename(),
+      "apexvoidx-native-store-recovery.json");
+    const recoveryStream = await recoveryDownload.createReadStream();
+    const recoveryChunks = [];
+    for await (const chunk of recoveryStream) recoveryChunks.push(chunk);
+    const recoveryPackage = JSON.parse(Buffer.concat(recoveryChunks).toString("utf8"));
+    assert.strictEqual(recoveryPackage.original.raw, damagedNativeStore.raw,
+      "download includes the exact original damaged localStorage value");
+    assert.ok(recoveryPackage.quarantine.length >= 1,
+      "download includes the quarantine archive created while loading");
+    assert.ok(recoveryPackage.lock.raw,
+      "download includes the quarantine lock marker");
+    assert.strictEqual(await recoveryPage.evaluate(key => localStorage.getItem(key),
+      damagedNativeStore.key), damagedNativeStore.raw,
+      "downloading the recovery copy must not change the original value");
+
+    const trustedBackupJson = await recoveryPage.evaluate(() => {
+      const record = window.ApexNativeStore.createRecord({
+        title: "Browser trusted backup",
+        claim: "A separately selected trusted backup can restore the store"
+      });
+      return JSON.stringify({ version: window.ApexNativeStore.VERSION, records: [record] });
+    });
+    await recoveryPage.locator("#native-store-recovery-import").setInputFiles({
+      name: "native-store-trusted-backup.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(trustedBackupJson)
+    });
+    recoveryPage.once("dialog", dialog => dialog.accept());
+    await recoveryPage.locator("#native-store-recovery-confirm").click();
+    await recoveryPage.waitForFunction(() =>
+      (document.querySelector("#native-store-recovery-note") || {}).textContent
+        .includes("Export confirmed"));
+    await recoveryPage.locator("#native-store-recovery-run").click();
+    await recoveryPage.waitForFunction(() =>
+      (document.querySelector("#native-store-recovery-note") || {}).textContent
+        .includes("Recovery completed"));
+    const restoredNativeStore = await recoveryPage.evaluate(key => ({
+      records: JSON.parse(localStorage.getItem(key)),
+      quarantine: localStorage.getItem(key + ".quarantine.v1"),
+      lock: localStorage.getItem(key + ".quarantine-lock.v1")
+    }), damagedNativeStore.key);
+    assert.strictEqual(restoredNativeStore.records.length, 1);
+    assert.strictEqual(restoredNativeStore.records[0].title, "Browser trusted backup");
+    assert.ok(restoredNativeStore.quarantine,
+      "the original in-browser quarantine archive remains after recovery");
+    assert.strictEqual(restoredNativeStore.lock, null,
+      "successful recovery clears the active lock");
+    await recoveryPage.close();
+
     assert.deepStrictEqual(pageErrors, [], "no uncaught browser runtime errors");
     assert.deepStrictEqual(externalRequests, [],
       "smoke tests must not cause external data egress");
-    console.log("Browser smoke passed: homepage, Scanner, Intelligence, validated lesson application, reload, and CLR-outage isolation.");
+    console.log("Browser smoke passed: homepage, Scanner, Intelligence, learning reload, CLR-outage isolation, and Native Store export-confirm-recovery.");
   } finally {
     if (browser) await browser.close();
     await new Promise(resolve => server.close(resolve));
