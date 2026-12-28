@@ -104,10 +104,16 @@
       return { ok: true, length: state.events.length, head: prev };
     }
     function quarantine(raw) {
+      var key = QUARANTINE, suffix = 0;
       try {
-        if (storage && !storage.getItem(QUARANTINE))
-          storage.setItem(QUARANTINE, raw);
-      } catch (e) { /* original remains untouched */ }
+        if (!storage) return false;
+        while (storage.getItem(key) !== null) {
+          suffix++;
+          key = QUARANTINE + "." + suffix;
+        }
+        storage.setItem(key, raw);
+        return storage.getItem(key) === raw;
+      } catch (e) { return false; }
     }
     function load() {
       if (!storage) return refusal("learning-kernel storage unavailable");
@@ -116,7 +122,7 @@
       var raw;
       try { raw = storage.getItem(KEY); }
       catch (e) { return refusal("learning-kernel storage read failed"); }
-      if (!raw) return { ok: true, state: initial(), restored: false };
+      if (raw === null || raw === undefined) return { ok: true, state: initial(), restored: false };
       var parsed;
       try { parsed = JSON.parse(raw); }
       catch (e) {
