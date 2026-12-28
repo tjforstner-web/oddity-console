@@ -1,5 +1,6 @@
 "use strict";
-/* ApexVoidX B35: Gate B readiness/calendar (pure Node, read-only,
+/* ApexVoidX B35 (B40 arithmetic refresh): Gate B readiness/calendar
+ * (pure Node, read-only,
  * deterministic, fail-closed).
  *
  * Computes, from supplied ledger record METADATA only (ids, dates,
@@ -335,11 +336,87 @@ function scenario(records, countable, asOfMs, extra) {
       !inWindow(r)).length,
     resolvedN,
     voidTieExcludedFromSupply: gross.length - effective.length,
+    voidTieOutsideJanJun2027: gross.filter((r) => !inWindow(r) &&
+      (r.resolution === "void" || r.resolution === "tie")).length,
     overdueUnresolved: effective.filter((r) =>
       r.resolution === "unresolved" && r.deadlineMs <= asOfMs).length,
     gate20: gate(20, gate20Supply),
     gate50: gate(50, effective.filter(inWindow).length),
   }, extra || {});
+}
+
+/* B40 fail-closed arithmetic invariants: a partition or scenario
+ * whose own numbers do not reconcile is refused, never emitted.
+ * Exported so tests can prove the refusal path directly. */
+function assertPartitionArithmetic(partition) {
+  const fields = ["total", "scorable", "refusedUndecided",
+    "sourceIneligible", "ownerExcluded", "eligible"];
+  for (const f of fields)
+    if (!Number.isInteger(partition[f]) || partition[f] < 0)
+      refuse("partition." + f + " must be a non-negative integer");
+  if (partition.scorable + partition.refusedUndecided +
+      partition.sourceIneligible + partition.ownerExcluded !==
+      partition.total)
+    refuse("partition does not sum to total (" +
+      partition.scorable + "+" + partition.refusedUndecided + "+" +
+      partition.sourceIneligible + "+" + partition.ownerExcluded +
+      " != " + partition.total + ")");
+  if (partition.eligible !== partition.scorable +
+      partition.refusedUndecided + partition.ownerExcluded)
+    refuse("partition.eligible does not equal scorable + " +
+      "refusedUndecided + ownerExcluded");
+  if (partition.eligible > partition.total)
+    refuse("partition.eligible exceeds total");
+  return true;
+}
+function assertScenarioArithmetic(sc) {
+  const monthlySum = MONTHS.reduce((a, m) => a + sc.monthlyDue[m], 0);
+  if (monthlySum !== sc.totalDueJanJun2027)
+    refuse("scenario monthlyDue does not sum to totalDueJanJun2027");
+  const effSum = MONTHS.reduce((a, m) =>
+    a + sc.monthlyEffectiveSupply[m], 0);
+  if (effSum !== sc.effectiveSupplyJanJun2027 ||
+      sc.cumulativeEffectiveSupply["2027-06"] !==
+        sc.effectiveSupplyJanJun2027)
+    refuse("scenario effective supply does not reconcile " +
+      "(monthly/cumulative/total disagree)");
+  let running = 0;
+  for (const m of MONTHS) {
+    running += sc.monthlyEffectiveSupply[m];
+    if (sc.cumulativeEffectiveSupply[m] !== running)
+      refuse("scenario cumulativeEffectiveSupply[" + m +
+        "] is inconsistent");
+    if (sc.monthlyEffectiveSupply[m] > sc.monthlyDue[m])
+      refuse("effective supply exceeds due in " + m +
+        " (voids/ties must never inflate supply)");
+  }
+  if (sc.effectiveSupplyJanJun2027 > sc.totalDueJanJun2027 ||
+      sc.voidTieExcludedFromSupply !==
+        (sc.totalDueJanJun2027 - sc.effectiveSupplyJanJun2027) +
+          sc.voidTieOutsideJanJun2027)
+    refuse("scenario void/tie exclusion arithmetic inconsistent");
+  if (sc.effectiveSupplyOnOrBefore2027_03_17 >
+      sc.effectiveSupplyJanJun2027)
+    refuse("gate20-window supply exceeds Jan-Jun supply");
+  for (const [gate, supply] of [[sc.gate20,
+      sc.effectiveSupplyOnOrBefore2027_03_17],
+      [sc.gate50, sc.effectiveSupplyJanJun2027]]) {
+    if (gate.supplyInWindow !== supply ||
+        gate.voidBuffer !== supply - gate.target ||
+        gate.shortfall !== Math.max(0, gate.target - supply))
+      refuse("gate buffer arithmetic inconsistent for target " +
+        gate.target);
+    if (gate.resolvedN > sc.effectiveSupplyJanJun2027 +
+        sc.countableOutsideJanJun2027 -
+        sc.voidTieOutsideJanJun2027)
+      refuse("resolved N exceeds effective supply (locked != " +
+        "resolved; voids never inflate N)");
+    if (gate.remainingToTarget !==
+        Math.max(0, gate.target - gate.resolvedN) ||
+        gate.resolvedTargetMet !== (gate.resolvedN >= gate.target))
+      refuse("gate resolved-N arithmetic inconsistent");
+  }
+  return true;
 }
 
 function computeGateBCalendar(records, opts) {
@@ -377,10 +454,13 @@ function computeGateBCalendar(records, opts) {
   partition.sumsToTotal = partition.scorable +
     partition.refusedUndecided + partition.sourceIneligible +
     partition.ownerExcluded === partition.total;
+  assertPartitionArithmetic(partition);
+  if (!partition.sumsToTotal)
+    refuse("internal partition does not sum to total");
   const nonCountable = normalized.filter((r) =>
     r.category === "source-ineligible" ||
     r.category === "owner-excluded");
-  return {
+  const report = {
     ok: true,
     asOf: iso(asOfMs),
     window: {
@@ -445,6 +525,9 @@ function computeGateBCalendar(records, opts) {
         "check, meets no gate and moves no rating (3.8/5 frozen)",
     ],
   };
+  for (const sc of Object.values(report.scenarios))
+    assertScenarioArithmetic(sc);
+  return report;
 }
 
 function readRecordsFile(file) {
@@ -500,4 +583,5 @@ function main(argv) {
 }
 
 if (require.main === module) process.exitCode = main(process.argv);
-module.exports = { computeGateBCalendar, parseIsoStrict, MONTHS };
+module.exports = { computeGateBCalendar, parseIsoStrict, MONTHS,
+  assertPartitionArithmetic, assertScenarioArithmetic };

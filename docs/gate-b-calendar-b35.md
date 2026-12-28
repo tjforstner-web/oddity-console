@@ -1,5 +1,13 @@
 # B35 — Gate B readiness/calendar (both seed scenarios, exact dates)
 
+> **SUPERSEDED NUMBERS (B40):** the §2 partition/calendar figures
+> below are pre-B39 history (67 records, buffers 5/12 and 8/15).
+> Current post-B39 accounting (74 records; calendar buffers 12/19
+> today, 15/22 hypothetical; comparator-gate Option A buffers
+> 8/14) is in `docs/gate-supply-refresh-b40.md`. Definitions and
+> the §4 discrepancy analysis below stand; historical tables are
+> unchanged.
+
 Status: **IMPLEMENTED-UNVERIFIED** (same-model work; zero VERIFIED
 rows until independently checked — same-model agreement is not
 independent verification). Rating remains **3.8/5 frozen**; frozen

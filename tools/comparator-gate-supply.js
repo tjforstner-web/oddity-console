@@ -1,5 +1,6 @@
 "use strict";
-/* ApexVoidX B38: comparator-gate-countable supply under B37 Option A
+/* ApexVoidX B38 (B40 arithmetic refresh): comparator-gate-countable
+ * supply under B37 Option A
  * (pure Node, read-only, deterministic, fail-closed).
  *
  * B36 found 5 earliest locked records with comparator exactly 0.50
@@ -74,7 +75,8 @@
  */
 const fs = require("node:fs");
 const path = require("node:path");
-const { computeGateBCalendar, parseIsoStrict } =
+const { computeGateBCalendar, parseIsoStrict,
+  assertPartitionArithmetic, assertScenarioArithmetic } =
   require("./gate-b-calendar.js");
 
 const METADATA_FIELDS = ["id", "deadline", "dueAt", "lockedAt",
@@ -136,6 +138,54 @@ function resolutionOf(meta) {
       meta.outcome === false || meta.status === "resolved")
     return "resolved";
   return "unresolved";
+}
+
+/* B40 fail-closed arithmetic invariants for the refined partition
+ * and every scenario decomposition. Exported so tests can prove
+ * the refusal path directly; computeComparatorGateSupply runs
+ * them before emitting any report. */
+function assertSupplyArithmetic(partition, scenarios) {
+  assertPartitionArithmetic(partition);
+  if (partition.scorableNotFlagged +
+      partition.flaggedUndocumented050 !== partition.scorable)
+    refuse("refined partition inconsistent: scorableNotFlagged + " +
+      "flaggedUndocumented050 != scorable");
+  if (partition.scorableNotFlagged < 0 ||
+      partition.flaggedUndocumented050 < 0)
+    refuse("refined partition has a negative component");
+  for (const sc of Object.values(scenarios)) {
+    assertScenarioArithmetic(sc);
+    const d = sc.decomposition;
+    if (d.countableTotal !== d.documentedScorableCounted +
+        d.flaggedCounted + d.seedsCounted)
+      refuse("scenario decomposition does not sum to countableTotal");
+    if (d.gateCountableTotal > d.countableTotal ||
+        d.strawmanOnlyCounted !==
+          d.countableTotal - d.gateCountableTotal)
+      refuse("scenario gate-countable/strawman split inconsistent");
+    if (d.flaggedCounted + d.flaggedNotCounted !==
+        partition.flaggedUndocumented050)
+      refuse("scenario flagged counted/not-counted does not " +
+        "reconcile with the flagged set");
+    if (d.seedsCounted + d.seedsNotCounted !==
+        partition.refusedUndecided)
+      refuse("scenario seeds counted/not-counted does not " +
+        "reconcile with refused-undecided partition");
+    if (d.neverCountable !== partition.sourceIneligible +
+        partition.ownerExcluded)
+      refuse("scenario neverCountable does not reconcile");
+    if (d.documentedScorableCounted > partition.scorableNotFlagged)
+      refuse("scenario counts more documented records than exist");
+    if (sc.resolvedN > d.gateCountableTotal ||
+        sc.resolvedNArithmeticIncludingStrawman < sc.resolvedN ||
+        sc.resolvedNArithmeticIncludingStrawman > d.countableTotal)
+      refuse("scenario resolved N inconsistent (locked != " +
+        "resolved; strawman resolutions earn no gate credit)");
+    if (sc.gate20.resolvedN !== sc.resolvedN ||
+        sc.gate50.resolvedN !== sc.resolvedN)
+      refuse("gate resolved N disagrees with scenario resolved N");
+  }
+  return true;
 }
 
 function computeComparatorGateSupply(records, opts) {
@@ -321,7 +371,9 @@ function computeComparatorGateSupply(records, opts) {
       effectiveSupplyOnOrBefore2027_03_17:
         cal.effectiveSupplyOnOrBefore2027_03_17,
       countableOutsideJanJun2027: cal.countableOutsideJanJun2027,
+      countableTotal: cal.countableTotal,
       voidTieExcludedFromSupply: cal.voidTieExcludedFromSupply,
+      voidTieOutsideJanJun2027: cal.voidTieOutsideJanJun2027,
       overdueUnresolved: cal.overdueUnresolved,
       resolvedN: gateResolvedN,
       resolvedNArithmeticIncludingStrawman: arithmeticResolvedN,
@@ -473,6 +525,7 @@ function computeComparatorGateSupply(records, opts) {
     };
   }
 
+  assertSupplyArithmetic(partition, scenarios);
   return {
     ok: true,
     tool: "comparator-gate-supply-b38",
@@ -585,4 +638,5 @@ function main(argv) {
 }
 
 if (require.main === module) process.exitCode = main(process.argv);
-module.exports = { computeComparatorGateSupply };
+module.exports = { computeComparatorGateSupply,
+  assertSupplyArithmetic };

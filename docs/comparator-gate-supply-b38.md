@@ -1,5 +1,13 @@
 # B38 — Comparator-gate-countable supply under B37 Option A
 
+> **SUPERSEDED NUMBERS (B40):** the §2–3 supply figures below are
+> pre-B39 history (67 records; Option A supply 57, buffers 1/7).
+> B39's 7 Jan–Mar locks restored the buffers; current post-B39
+> accounting (74 records; Option A supply 64, buffers 8/14,
+> earliest 20th 2027-03-13, earliest 50th 2027-06-03) is in
+> `docs/gate-supply-refresh-b40.md`. Definitions below stand;
+> historical tables are unchanged.
+
 Status: **IMPLEMENTED-UNVERIFIED** (same-model work; zero VERIFIED
 rows until independently checked — same-model agreement is not
 independent verification). Rating remains **3.8/5 frozen**; frozen
