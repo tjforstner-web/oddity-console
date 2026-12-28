@@ -488,3 +488,43 @@ test("experience bridge: development event adapter rejects unknown task types", 
   assert.strictEqual(result.ok, false);
   assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1"), null);
 });
+
+
+test("experience bridge: full queue rejects new events visibly without overwriting pending work", () => {
+  const storage = memoryStorage();
+  const now = new Date().toISOString();
+  storage.setItem("apexvoidx-experience-bridge-v1", JSON.stringify({
+    version: "seb-v2",
+    events: Array.from({ length: 300 }, (_, i) => ({
+      id: "pending-" + i, category: "operation",
+      title: "Pending operation", detail: "Awaiting CLR.",
+      component: "test", tags: [], outcome: "neutral",
+      relatedId: null, at: now
+    }))
+  }));
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, CustomEvent: CustomEventMock });
+  const result = bridge.capture({ category: "operation",
+    title: "One more operation", detail: "Must not overwrite queue.",
+    component: "test" });
+  assert.strictEqual(result.ok, false);
+  assert.strictEqual(result.status, "rejected");
+  assert.strictEqual(bridge.status().full, true);
+  assert.strictEqual(JSON.parse(storage.getItem("apexvoidx-experience-bridge-v1")).events.length, 300);
+});
+
+test("experience bridge: malformed queue is quarantined and not silently reset", () => {
+  const storage = memoryStorage();
+  const damaged = JSON.stringify({ version: "unknown", events: [] });
+  storage.setItem("apexvoidx-experience-bridge-v1", damaged);
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, CustomEvent: CustomEventMock });
+  const result = bridge.capture({ category: "operation",
+    title: "Must wait", detail: "Queue is corrupt.",
+    component: "test" });
+  assert.strictEqual(result.ok, false);
+  assert.strictEqual(result.status, "quarantined");
+  assert.strictEqual(storage.getItem("apexvoidx-experience-bridge-v1"), damaged);
+  assert.strictEqual(storage.getItem("apexvoidx-experience-bridge-v1-quarantine"), damaged);
+  assert.strictEqual(bridge.status().queueValid, false);
+});
