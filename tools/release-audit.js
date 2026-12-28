@@ -179,6 +179,30 @@
  *                  rule name + counts only. The seven compiled
  *                  legacy SSR pages carry one pinned known-legacy
  *                  img-empty-alt each; any other count fails.
+ *   html-structure A100: every site HTML page passes the
+ *                  structure rules in
+ *                  tools/html-structure-audit.js (exactly one
+ *                  non-legacy doctype first; no duplicate
+ *                  attributes; no unclosed/mismatched/stray
+ *                  tags, honouring optional end tags and their
+ *                  implied closes; no self-closing syntax on
+ *                  non-void HTML elements; no interactive
+ *                  content nested in <a>/<button>; no nested
+ *                  form, invalid form method, or _blank form
+ *                  target without noopener+noreferrer; iframe
+ *                  title present; no second head/body; no
+ *                  malformed or unterminated markup). Coverage
+ *                  already owned elsewhere is not repeated:
+ *                  duplicate ids/html lang are A87, dangerous
+ *                  schemes/_blank anchors A86, and A49 remains
+ *                  stricter on iframes (banned outright) and
+ *                  form action (banned outright). Findings
+ *                  carry page + rule + counts only, values
+ *                  never echoed. The measured e1c5bd8 tree is
+ *                  clean on all 21 pages including the seven
+ *                  compiled legacy pages, so the known-legacy
+ *                  pin set is empty and any defect there is a
+ *                  new-class finding, never hand-edited around.
  *   asset-weight   A92: shipped-asset weight + orphan audit.
  *                  Every file under site/ is inventoried (bytes,
  *                  referenced vs unreferenced, precached vs not;
@@ -247,6 +271,11 @@
  * list is a pin, not provenance proof (a new page is treated as
  * hand-written and must be listed or pinned, fail-closed).
  * Search-engine treatment of any of this is never verified.
+ * A100 html-structure is a hand-rolled static tokenizer, not a
+ * spec-complete parser: no adoption-agency or foster-parenting
+ * reconstruction, template contents checked only for balanced
+ * tags, noscript audited as markup although scripting browsers
+ * treat it as raw text, and JS-built/repaired DOM is invisible.
  * External link liveness is never fetched. The _blank rel rule
  * covers anchors only (<area>/<form> targets are out of scope; A49
  * pins no <base> and inventories forms). Same-model tooling is
@@ -259,6 +288,7 @@
  */
 const crypto = require("node:crypto");
 const staticA11y = require("./static-a11y-audit.js");
+const htmlStructure = require("./html-structure-audit.js");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -575,6 +605,8 @@ function audit(rootDir) {
     blankTargetAnchors: 0, externalRefs: 0, protocolRelativeRefs: 0,
     a11yImages: 0, a11yButtons: 0, a11yFormControls: 0,
     a11yHeadings: 0, a11yKnownLegacy: 0,
+    hsElements: 0, hsForms: 0, hsIframes: 0,
+    hsInteractive: 0, hsKnownLegacy: 0,
     assetFiles: 0, assetTotalBytes: 0, assetLargestBytes: 0,
     assetLargestPath: null, assetReferencedFiles: 0,
     assetUnreferencedFiles: 0, assetUnreferencedBytes: 0,
@@ -785,6 +817,19 @@ function audit(rootDir) {
     for (const finding of applied.findings)
       add("static-a11y", "site/" + rel,
         staticA11y.formatDetail(finding));
+    /* A100 html-structure: same page bytes, rules and (empty)
+     * known-legacy pins live in tools/html-structure-audit.js. */
+    const structure = htmlStructure.auditPage(html);
+    summary.hsElements += structure.counts.elements;
+    summary.hsForms += structure.counts.forms;
+    summary.hsIframes += structure.counts.iframes;
+    summary.hsInteractive += structure.counts.interactive;
+    const hsApplied = htmlStructure.applyKnownLegacy("site/" + rel,
+      structure.violations);
+    summary.hsKnownLegacy += hsApplied.knownLegacy;
+    for (const finding of hsApplied.findings)
+      add("html-structure", "site/" + rel,
+        htmlStructure.formatDetail(finding));
     const body = markup(html);
     for (const tag of body.match(/<[a-z][^>]*>/gi) || []) {
       const handler = tag.match(/\s(on[a-z]+)\s*=/i);
@@ -1976,6 +2021,11 @@ function main(argv) {
       "; form controls: " + s.a11yFormControls +
       "; headings: " + s.a11yHeadings +
       "; known-legacy pinned occurrences: " + s.a11yKnownLegacy);
+    console.log("  html-structure: " + s.hsElements +
+      " elements; forms " + s.hsForms +
+      "; iframes " + s.hsIframes +
+      "; interactive elements " + s.hsInteractive +
+      "; known-legacy pinned occurrences: " + s.hsKnownLegacy);
     console.log("  assets: " + s.assetFiles + " files, " +
       s.assetTotalBytes + " bytes total (budget " +
       ASSET_TOTAL_BUDGET_BYTES + "); largest " +
