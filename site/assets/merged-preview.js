@@ -115,6 +115,12 @@ document.addEventListener("keydown",function(e){
  }
  var open=document.querySelector(".dd.open");
  if(!open)return;
+ if(e.key==="Escape"){
+  e.preventDefault();
+  var closeApi=window.ApexNavDisclosures;
+  if(closeApi)closeApi.closeAll(null,true);
+  return;
+ }
  var items=[].slice.call(open.querySelectorAll(".dd-menu a,.dd-menu button"));
  var i=items.indexOf(document.activeElement);
  if(i<0)return;
@@ -123,10 +129,6 @@ document.addEventListener("keydown",function(e){
   var n=e.key==="Home"?0:e.key==="End"?items.length-1:
    e.key==="ArrowDown"?(i+1)%items.length:(i-1+items.length)%items.length;
   if(items[n])items[n].focus();
- }else if(e.key==="Escape"){
-  e.preventDefault();
-  var api=window.ApexNavDisclosures;
-  if(api)api.closeAll(null,true);
  }
 });
 })();
