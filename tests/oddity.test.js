@@ -187,3 +187,46 @@ test("learning: owner-marked vault outcomes close and retract the ACI loop", () 
   assert.ok(!reloaded.state.events.some(e => e.kind === "outcome" && e.id === id),
     "clearing the vault outcome retracts the ACI learning event");
 });
+
+test("learning: owner outcome refuses a Vault revision changed after the initial read", () => {
+  const id = "stale-revision-case";
+  seedVault([{
+    id, claim: "A sufficiently detailed test claim about a product release.",
+    subject: "technology", sourceUrl: "https://example.test/report",
+    score: 60, originalScore: 60, band: "Unresolved", outcome: null,
+    filedAt: "2026-12-28T10:00:00.000Z",
+    checks: [
+      { key: "base:technology", label: "Base rate", points: 52, base: true },
+      { key: "source:reporting", label: "Reporting source", points: 8 },
+      { key: "corr:0", label: "No independent corroboration", points: -8 }
+    ],
+    history: [{ type: "filed", at: "2026-12-28T10:00:00.000Z", score: 60 }]
+  }]);
+  const key = "oddity-intelligence-vault-v1";
+  let concurrentRaw = null;
+  const originalSetItem = global.localStorage.setItem;
+  let injected = false;
+  global.localStorage.setItem = (k, v) => {
+    if (!injected && k === "apexvoidx-learning.vault-learn.write-lease.v1") {
+      injected = true;
+      const competitor = JSON.parse(store.get(key));
+      competitor[0].history.push({
+        type: "concurrent-tab-update",
+        at: "2026-12-28T10:01:00.000Z"
+      });
+      concurrentRaw = JSON.stringify(competitor);
+      store.set(key, concurrentRaw);
+    }
+    originalSetItem(k, v);
+  };
+  try {
+    const result = learning.recordOutcome(id, true);
+    assert.strictEqual(result, null,
+      "outcome must not commit on top of a revision changed after it was read");
+    assert.strictEqual(store.get(key), concurrentRaw,
+      "the competing tab's newer bytes must remain authoritative");
+    assert.match(learning.persistenceStatus().reason, /changed since read|concurrent write conflict/i);
+  } finally {
+    global.localStorage.setItem = originalSetItem;
+  }
+});
