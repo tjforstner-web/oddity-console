@@ -11,7 +11,7 @@
       out.textContent = (message ? message + "\n" : "") +
         "Native Store unavailable: " + e.message +
         "\nNo stored records were discarded. Writes are blocked until recovery. " +
-        "Preserve the quarantine archive and recover from a trusted backup.";
+        "Use Download original bytes + quarantine, save the recovery package, confirm the copy, then recover from a trusted backup.";
       return;
     }
     out.textContent = (message ? message + "\n" : "") + (records.length ?
