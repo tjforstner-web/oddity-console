@@ -487,6 +487,43 @@
  *                  / 1 compiled, direct-write sites
  *                  23; clean, legacy session key the
  *                  only known-legacy shape pin.
+ *   network-surface
+ *                  A120: network-surface audit over
+ *                  every site JS file and inline
+ *                  script, rules in
+ *                  tools/network-surface-audit.js
+ *                  (fetch/XHR/WebSocket/EventSource/
+ *                  sendBeacon/importScripts/Worker/
+ *                  Request/RTC/WebTransport and
+ *                  service-worker register/ref sites
+ *                  pinned per module, call-site
+ *                  targets classified same-origin/
+ *                  allowlisted/other/scheme/dynamic,
+ *                  absolute and protocol-relative URL
+ *                  literals pinned per module per
+ *                  origin with the six native-
+ *                  browsing allowlisted origins as
+ *                  the only legitimate external
+ *                  fetch destinations, allowlist
+ *                  array drift, credential URLs,
+ *                  obfuscated API-name strings,
+ *                  compiled bundles count/pin only).
+ *                  A49 owns sinks/CSP, A37 connect-src
+ *                  pins, A86 external anchors, A110/
+ *                  A116 script/font origins; none
+ *                  inventoried network APIs or URL
+ *                  literals in shipped JS. Findings
+ *                  carry path + rule + counts only;
+ *                  URLs and origins are never
+ *                  echoed. Measured 3612fb8 tree: 63
+ *                  JS files (53 hand-written, 10
+ *                  compiled), 6 modules with an API
+ *                  surface, API sites 15, targets
+ *                  same-origin 5 / dynamic 2 / other
+ *                  0, URL literals 95 (allowlisted
+ *                  13, other 65), 21 distinct
+ *                  origins; clean, empty known-legacy
+ *                  pin set.
  *   asset-weight   A92: shipped-asset weight + orphan audit.
  *                  Every file under site/ is inventoried (bytes,
  *                  referenced vs unreferenced, precached vs not;
@@ -611,6 +648,14 @@
  * is classified by receiver shape not provenance, and
  * storage reached through renamed-method aliases is
  * invisible.
+ * A120 network-surface is static only: nothing is
+ * fetched and no browser runs, so runtime network
+ * behaviour (redirects, CORS, CSP enforcement, dynamic
+ * target resolution) and physical-device behaviour
+ * (owner item A8) are unproven; URL-literal inventory
+ * covers literals starting with a scheme or //, relative
+ * literals are classified only in call-site target
+ * position, and renamed-alias calls are invisible.
  * A104 json-data checks shape, not truth: text content, link
  * liveness (never fetched), claim accuracy, and the seed's
  * deep nested payload below container types are unverified;
@@ -647,6 +692,7 @@ const jsSyntaxAudit = require("./js-syntax-audit.js");
 const pwaManifestAudit = require("./pwa-manifest-audit.js");
 const fontLoadingAudit = require("./font-loading-audit.js");
 const storageKeyAudit = require("./storage-key-audit.js");
+const networkSurfaceAudit = require("./network-surface-audit.js");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -2466,6 +2512,16 @@ function audit(rootDir) {
   for (const finding of storageKey.findings)
     add("storage-key", finding.path, finding.detail);
 
+  /* ---- network-surface (A120) ----
+   * Network API + URL-literal inventory over shipped JS
+   * and inline scripts; per-module API/target/origin
+   * pins in tools/network-surface-audit.js. */
+  const networkSurface = networkSurfaceAudit.auditTree(root);
+  for (const key of Object.keys(networkSurface.summary))
+    summary[key] = networkSurface.summary[key];
+  for (const finding of networkSurface.findings)
+    add("network-surface", finding.path, finding.detail);
+
   findings.sort((a, b) =>
     a.check < b.check ? -1 : a.check > b.check ? 1
     : a.path < b.path ? -1 : a.path > b.path ? 1
@@ -2708,6 +2764,45 @@ function main(argv) {
       s.storageQuarantineRegexes +
       "; known-legacy pinned occurrences: " +
       s.storageKnownLegacy);
+    console.log("  network-surface: " + s.netJsFiles +
+      " js files (" + s.netHandWrittenFiles +
+      " hand-written, " + s.netCompiledFiles +
+      " compiled), inline scripts " + s.netInlineScripts +
+      "; modules with api " + s.netModulesWithApi +
+      ", with url literals " + s.netModulesWithUrlLiterals +
+      "; api sites " + s.netApiSites +
+      " (fetch call/member/ref " + s.netFetchCall + "/" +
+      s.netFetchMember + "/" + s.netFetchRef +
+      ", xhr " + s.netXhr + ", xhr-open " + s.netXhrOpen +
+      ", websocket " + s.netWebSocket +
+      ", eventsource " + s.netEventSource +
+      ", send-beacon " + s.netSendBeacon +
+      ", import-scripts " + s.netImportScripts +
+      ", worker " + s.netWorker +
+      ", request " + s.netRequest +
+      ", rtc " + s.netRtc +
+      ", web-transport " + s.netWebTransport +
+      ", sw-register " + s.netSwRegister +
+      ", service-worker-ref " + s.netServiceWorkerRef +
+      "); targets same-origin " + s.netTargetSameOrigin +
+      ", allowlisted " + s.netTargetAllowlisted +
+      ", other " + s.netTargetOther +
+      ", scheme " + s.netTargetScheme +
+      ", dynamic " + s.netTargetDynamic +
+      "; url literals " + s.netUrlLiterals +
+      " (same-origin " + s.netLiteralSameOrigin +
+      ", allowlisted " + s.netLiteralAllowlisted +
+      ", other " + s.netLiteralOther +
+      ", pattern " + s.netPatternLiterals +
+      ", scheme " + s.netSchemeLiterals +
+      "); distinct origins " + s.netDistinctOrigins +
+      " (allowlisted " + s.netDistinctAllowlistedOrigins +
+      ", other " + s.netDistinctOtherOrigins +
+      "); allowlist origins " + s.netAllowlistOrigins +
+      "; api-name strings " + s.netApiStrings +
+      "; credential urls " + s.netCredentialUrls +
+      "; known-legacy pinned occurrences: " +
+      s.netKnownLegacy);
     console.log("  assets: " + s.assetFiles + " files, " +
       s.assetTotalBytes + " bytes total (budget " +
       ASSET_TOTAL_BUDGET_BYTES + "); largest " +
