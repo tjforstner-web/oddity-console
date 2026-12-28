@@ -460,9 +460,20 @@
 <button type="button" class="button button-secondary" id="native-store-recovery-export">Download original bytes + quarantine</button></p>
 <p id="native-store-recovery-note" class="signal-storage-note" role="status" aria-live="polite">The recovery package preserves the raw browser-storage value and every available quarantine archive, including while ordinary storage operations are locked.</p>
 <p class="ce-actions"><button type="button" class="button button-secondary" id="native-store-recovery-confirm" disabled>Confirm recovery copy saved</button>
-<label class="button button-secondary" for="native-store-recovery-import">Choose trusted backup</label>
+<label class="button button-secondary" for="native-store-recovery-import">Choose recovery package or healthy backup</label>
 <input id="native-store-recovery-import" type="file" accept="application/json,.json" hidden>
-<button type="button" class="button button-secondary" id="native-store-recovery-run" disabled>Recover from confirmed backup</button></p>
+<button type="button" class="button button-secondary" id="native-store-recovery-run" disabled>Recover reviewed records</button></p>
+<div id="native-store-recovery-review" hidden>
+  <p id="native-store-recovery-preview" class="signal-storage-note" role="status" aria-live="polite"></p>
+  <label for="native-store-recovery-records">Recovery records (review and correct damaged fields before preparing)</label>
+  <textarea id="native-store-recovery-records" rows="10" spellcheck="false" autocomplete="off"></textarea>
+  <div id="native-store-recovery-attestation" hidden>
+    <label for="native-store-recovery-review-note">Independent verification note for damaged records</label>
+    <textarea id="native-store-recovery-review-note" rows="3" maxlength="1000" placeholder="Describe the trusted source used to verify or correct every damaged record."></textarea>
+    <label for="native-store-recovery-reviewed"><input type="checkbox" id="native-store-recovery-reviewed"> I have reviewed every damaged record against trusted evidence and confirm the displayed values are correct.</label>
+  </div>
+  <p class="ce-actions"><button type="button" class="button button-secondary" id="native-store-recovery-prepare">Validate and prepare recovery records</button></p>
+</div>
 <label for="native-search-input">Retrieve</label><input id="native-search-input" type="search" maxlength="120" placeholder="Search stored investigations">
 <pre id="native-store-output" role="status" aria-live="polite">No native investigations stored yet.</pre>
 <h3>Stewardship safeguards (AVX-ASC-01)</h3>
