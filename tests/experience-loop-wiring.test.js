@@ -10,6 +10,9 @@ function scriptIndex(html, src) { return html.indexOf('src="' + src + '"'); }
 
 test("experience loop wiring: homepage loads resilience and bridge before Scanner", () => {
   const html = read("site/index.html");
+  assert.ok(scriptIndex(html, "assets/hode.js") >= 0);
+  assert.ok(scriptIndex(html, "assets/learning-kernel.js") >
+    scriptIndex(html, "assets/hode.js"));
   assert.ok(scriptIndex(html, "assets/resilience.js") >= 0);
   assert.ok(scriptIndex(html, "assets/learning-kernel.js") >
     scriptIndex(html, "assets/resilience.js"));
@@ -36,6 +39,9 @@ test("experience loop wiring: homepage loads resilience and bridge before Scanne
 
 test("experience loop wiring: Intelligence loads verifier before bridge consumers", () => {
   const html = read("site/intelligence/index.html");
+  assert.ok(scriptIndex(html, "../assets/hode.js") >= 0);
+  assert.ok(scriptIndex(html, "../assets/learning-kernel.js") >
+    scriptIndex(html, "../assets/hode.js"));
   assert.ok(scriptIndex(html, "../assets/resilience.js") >= 0);
   assert.ok(scriptIndex(html, "../assets/learning-kernel.js") >
     scriptIndex(html, "../assets/resilience.js"));
@@ -95,6 +101,21 @@ test("experience loop wiring: APEXVOIDX Learning Kernel owns first-party event i
   assert.match(scanner, /requireKernel: true/);
   assert.match(intelligence, /requireKernel: true/);
   assert.match(intelligence, /APEXVOIDX Learning Kernel:/);
+});
+
+test("experience loop wiring: kernel integrity depends on preloaded native HODE SHA-256", () => {
+  const kernel = read("site/assets/learning-kernel.js");
+  const bridge = read("site/assets/experience-bridge.js");
+  const scanner = read("site/assets/console.js");
+  const intelligence = read("site/assets/intelligence.js");
+  assert.match(kernel, /alk-v2/);
+  assert.match(kernel, /ApexHODE/);
+  assert.match(kernel, /sha256Hex/);
+  assert.match(kernel, /SHA-256/);
+  assert.match(kernel, /fails closed/);
+  assert.match(bridge, /hode: options\.hode \|\| \(root && root\.ApexHODE\)/);
+  assert.match(scanner, /hode: window\.ApexHODE/);
+  assert.match(intelligence, /hode: window\.ApexHODE/);
 });
 
 test("experience loop wiring: owner can export and restore the operational index separately", () => {
