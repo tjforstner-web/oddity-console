@@ -940,6 +940,77 @@
  *                  zero known-legacy pins, no site/
  *                  bytes changed, and no compiled
  *                  file hand-edited.
+ *   landmark-nav   A138: landmark/navigation semantics
+ *                  audit over every site HTML page,
+ *                  rules in
+ *                  tools/landmark-nav-audit.js
+ *                  (visible landmark map from
+ *                  explicit-or-implicit roles with
+ *                  header/footer scoping and named-
+ *                  section/form classification;
+ *                  main missing beside other
+ *                  landmarks; duplicate banner/main/
+ *                  contentinfo; banner/contentinfo/
+ *                  main not top-level; nested
+ *                  navigation and landmarks inside
+ *                  navigation; navigation/
+ *                  complementary/region/form naming
+ *                  with aria-labelledby resolution,
+ *                  duplicated search naming, role-
+ *                  word names, and one name shared
+ *                  across roles; aria-hidden and
+ *                  empty landmarks; navigation
+ *                  without links, search without a
+ *                  search control, form landmark
+ *                  without controls; breadcrumb and
+ *                  pagination naming plus exactly
+ *                  one aria-current=page, breadcrumb
+ *                  current last; duplicate current
+ *                  in one nav and current=page
+ *                  outside navigation; skip link
+ *                  landing on main; landmark role
+ *                  on a control; banner/main/
+ *                  contentinfo document order).
+ *                  A87 owns control naming, A126
+ *                  aria grammars, dangling
+ *                  references, and same-role
+ *                  landmark name duplicates, A130
+ *                  skip-link target resolution and
+ *                  focusability; A138 owns the
+ *                  landmark map, split so no defect
+ *                  is double-counted. Landmark
+ *                  absence alone is not a finding
+ *                  (the scanner moved stub carries
+ *                  none); the real-tree presence
+ *                  inventory is pinned in the A138
+ *                  tests. Custom elements are
+ *                  counted, not judged; SVG/MathML
+ *                  foreign content is skipped.
+ *                  Findings carry page + rule +
+ *                  counts only; values, ids, class
+ *                  names, and accessible names are
+ *                  never echoed. Measured 39251db
+ *                  tree: 21 pages, 3199 elements,
+ *                  135 visible landmarks (banner
+ *                  20, contentinfo 20, main 20,
+ *                  navigation 23, complementary 1,
+ *                  region 51, search 0, form 0),
+ *                  75 named, 5 hidden, 2 breadcrumb
+ *                  navs, 16 aria-current=page, 12
+ *                  skip links, 20/21 pages with
+ *                  main/banner/contentinfo/
+ *                  navigation; pinned exactly as
+ *                  known-legacy (marker-scoped):
+ *                  each of the seven compiled
+ *                  legacy directory pages has a skip
+ *                  link landing on a div, not main,
+ *                  and the research main plus two
+ *                  visible navs are empty static
+ *                  shells populated by script; no
+ *                  other landmark defect exists in
+ *                  the tree, zero site/ bytes
+ *                  changed, and no compiled file
+ *                  hand-edited.
  *   asset-weight   A92: shipped-asset weight + orphan audit.
  *                  Every file under site/ is inventoried (bytes,
  *                  referenced vs unreferenced, precached vs not;
@@ -1148,6 +1219,19 @@
  * with a <title> child also trips A87's exactly-one-
  * title rule until that audit is taught foreign
  * content (aria-label naming does not).
+ * A138 landmark-nav is static markup only: no DOM is
+ * built and no CSS cascade is resolved, so JS-created
+ * or JS-populated landmarks (including the pinned
+ * research shells filling at runtime), runtime hidden/
+ * aria-hidden toggling, class- or stylesheet-based
+ * hiding, shadow DOM, custom-element internals,
+ * whether an aria-current link points at its own page,
+ * name meaning beyond the role-word and pattern-word
+ * checks, screen-reader landmark announcement, and
+ * physical-device behaviour (owner item A8) are
+ * unproven; landmark absence alone is inventory-pinned
+ * in the tests, not a finding, so a landmark-free shell
+ * page passes this check by design.
  * A104 json-data checks shape, not truth: text content, link
  * liveness (never fetched), claim accuracy, and the seed's
  * deep nested payload below container types are unverified;
@@ -1200,6 +1284,8 @@ const disclosureDialogAudit =
   require("./disclosure-dialog-audit.js");
 const svgSemanticsAudit =
   require("./svg-semantics-audit.js");
+const landmarkNavAudit =
+  require("./landmark-nav-audit.js");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -3162,6 +3248,28 @@ function audit(rootDir) {
   for (const finding of svgSemantics.findings)
     add("svg-semantics", finding.path, finding.detail);
 
+  /* ---- landmark-nav (A138) ----
+   * Landmark/navigation semantics over shipped HTML;
+   * main missing beside other landmarks, duplicate or
+   * nested banner/main/contentinfo, nested navigation,
+   * landmarks inside navigation, unnamed navigation/
+   * complementary/region/form landmarks, duplicated
+   * unnamed search, role-word names, one name shared
+   * across roles, aria-hidden/empty landmarks,
+   * navigation without links, search without a search
+   * control, form landmark without controls, breadcrumb/
+   * pagination naming and current-page coherence,
+   * duplicate aria-current in one nav, current=page
+   * outside navigation, skip links landing off main,
+   * landmark roles on controls, and top-level landmark
+   * order defects fail closed. The ten pinned compiled-
+   * page/research cases live in the audit tool. */
+  const landmarkNav = landmarkNavAudit.auditTree(root);
+  for (const key of Object.keys(landmarkNav.summary))
+    summary[key] = landmarkNav.summary[key];
+  for (const finding of landmarkNav.findings)
+    add("landmark-nav", finding.path, finding.detail);
+
   findings.sort((a, b) =>
     a.check < b.check ? -1 : a.check > b.check ? 1
     : a.path < b.path ? -1 : a.path > b.path ? 1
@@ -3628,6 +3736,49 @@ function main(argv) {
       "; math elements skipped " + s.svMathElements +
       "; known-legacy pinned occurrences: " +
       s.svKnownLegacy);
+    console.log("  landmark-nav: " +
+      s.lmPages + " pages; elements " + s.lmElements +
+      "; visible landmarks " + s.lmLandmarks +
+      " (banner " + s.lmBanner +
+      ", contentinfo " + s.lmContentinfo +
+      ", main " + s.lmMain +
+      ", navigation " + s.lmNavigation +
+      ", complementary " + s.lmComplementary +
+      ", region " + s.lmRegion +
+      ", search " + s.lmSearch +
+      ", form " + s.lmForm + ")" +
+      "; named " + s.lmNamedLandmarks +
+      ", unnamed " + s.lmUnnamedLandmarks +
+      "; hidden landmarks " + s.lmHiddenLandmarks +
+      "; aria-hidden landmarks " +
+      s.lmAriaHiddenLandmarks +
+      "; explicit landmark roles " +
+      s.lmExplicitLandmarkRoles +
+      "; headers " + s.lmHeaders +
+      " (scoped " + s.lmScopedHeaders + ")" +
+      "; footers " + s.lmFooters +
+      " (scoped " + s.lmScopedFooters + ")" +
+      "; nav elements " + s.lmNavElements +
+      "; aside elements " + s.lmAsideElements +
+      "; main elements " + s.lmMainElements +
+      "; sections " + s.lmSections +
+      " (named " + s.lmNamedSections + ")" +
+      "; forms " + s.lmForms +
+      " (named " + s.lmNamedForms + ")" +
+      "; breadcrumb navs " + s.lmBreadcrumbNavs +
+      "; pagination navs " + s.lmPaginationNavs +
+      "; aria-current=page " + s.lmAriaCurrentPage +
+      "; skip links " + s.lmSkipLinks +
+      "; pages with main/banner/contentinfo/" +
+      "navigation " + s.lmPagesWithMain + "/" +
+      s.lmPagesWithBanner + "/" +
+      s.lmPagesWithContentinfo + "/" +
+      s.lmPagesWithNavigation +
+      "; foreign elements skipped " +
+      s.lmForeignElements +
+      "; custom elements " + s.lmCustomElements +
+      "; known-legacy pinned occurrences: " +
+      s.lmKnownLegacy);
     console.log("  assets: " + s.assetFiles + " files, " +
       s.assetTotalBytes + " bytes total (budget " +
       ASSET_TOTAL_BUDGET_BYTES + "); largest " +
