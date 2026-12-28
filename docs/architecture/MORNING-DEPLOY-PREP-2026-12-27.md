@@ -1,9 +1,9 @@
-# Morning deploy prep — 2026-12-27 (NOT deployed, updated A113 @ 1acb18b)
+# Morning deploy prep — 2026-12-27 (NOT deployed, updated A115 @ 43a91a7)
 
 Tyson: "Deploy — in the morning when all's completed." This file is the
 pre-flight evidence and exact deploy/rollback procedure. Nothing here has
 been deployed; production `main c72a207` / `gh-pages 531dd56` untouched
-(local refs verified A113; remote unverifiable — remote-confirm gate below).
+(local refs verified A115; remote unverifiable — remote-confirm gate below).
 Rating **3.8/5 frozen**; Gate A CONDITIONAL FAIL, Gate B FAIL/BLOCKED
 (cohort 51/60 counts-only, resolved predictions N=0, independent
 labellers unsecured). Deploying the branch does not change the rating or
@@ -14,15 +14,15 @@ either gate, publish any signal, or change frozen scoring.
 **GO only when all of these hold, in this order:**
 1. Tyson gives an explicit go naming the exact successor commit to
    deploy: **`<SUCCESSOR-COMMIT — integrator fills>`** (the integrated
-   successor with A113 merged and registered, measured base `1acb18b`
-   `1acb18bf7dcf403c8982a5703057b2523e676294`). Until the integrator
+   successor with A115 merged and registered, measured base `43a91a7`
+   `43a91a79878e1e1fdae161047c6a3b7074ea481c`). Until the integrator
    fills that placeholder with the exact successor hash, this gate
    is closed and no go can name the deploy commit. A go naming only
-   `1acb18b` (or only `700d1ca`, or only `71b511e`, or only `966fdf9`, or only `63b8941`, or only `9780eac`, or only `5cd650b`, or only `e1c5bd8`, or only `3f641cd`, or only `78461ad`, or only `9454ad1`, or only `200bbeb`, or only "A113") does not cover the
+   `43a91a7` (or only `1acb18b`, or only `700d1ca`, or only `71b511e`, or only `966fdf9`, or only `63b8941`, or only `9780eac`, or only `5cd650b`, or only `e1c5bd8`, or only `3f641cd`, or only `78461ad`, or only `9454ad1`, or only `200bbeb`, or only "A115") does not cover the
    successor. If HEAD has moved beyond the filled successor, the go
    must name that exact newer successor after re-prep; a general
    "deploy" does not name a commit, and silence is not a go.
-2. Full suite re-run green at that commit (1334/1334 at `1acb18b`, see below).
+2. Full suite re-run green at that commit (1360/1360 at `43a91a7`, see below).
 3. `node tools/release-audit.js` re-run PASS (0 findings) plus the
    secret/draft/Barrow scan and public-JSON check re-run clean on the
    final diff vs `main`.
@@ -37,7 +37,24 @@ the scan finds a real secret, draft, queue data, or Barrow reference in
 differs from the pinned value below. On stop: report plainly, change
 nothing in production, wait for Tyson. Silence is not a go.
 
-Known limits Tyson is accepting on a go (not hidden ones): A112
+Known limits Tyson is accepting on a go (not hidden ones): A114
+pins the PWA/manifest state (21 pages, manifest files 0,
+links 0, absence pinned 1, CSP manifest-src 'none' 21/21,
+icon links 36 on 20 pages with declared sizes matching
+pixels, theme-color 12 metas / 2 values with minority 3
+pinned, apple-meta-without-icon x7 compiled pinned exact,
+58 rules) in the release gate without changing any `site/`
+byte — static only, no browser ran, and with no manifest
+shipped the site is not installable as a PWA today;
+install prompts and physical installability unverified
+(checklist item 29) — and B54 is a synthetic three-role
+decorrelation dry run only (mean raw agreement 106/135,
+mean kappa 77/135, error phi 0.375, effective votes 12/7,
+verifier error 2/10 Wilson [0.0567, 0.5098], same-family/
+mirror caps at CONDITIONAL-SYNTHETIC-ONLY, best verdict
+SYNTHETIC-ONLY, verified/independence/rating-change pinned
+false): it measures no real decorrelation, labellers
+unsecured, resolved N=0 (checklist item 30); A112
 pins the JS syntax/module-graph state (63 JS files,
 2,347,843 bytes, 53 classic-expected / 10 module-expected
 compiled hashed bundles, all parseable under the goal they
@@ -168,20 +185,75 @@ it live; if Tyson wants the A59 headless-browser pass before deploy
 instead, approving that browser download is a pre-deploy step to order,
 not assume.
 
-## Branch state (A113 refresh, supersedes the A111 700d1ca snapshot)
-- `improve/competitive-engine-2026-12-26` @ **`1acb18b`**
-  (`1acb18bf7dcf403c8982a5703057b2523e676294`, "A111/A112/B53 register
-  (1334/1334 integrated, no deploy)").
-  A113 itself is a doc + test-pin refresh only, on
-  `milestone/a113-deploy-prep` off `1acb18b`; it touches no `site/`
+## Branch state (A115 refresh, supersedes the A113 1acb18b snapshot)
+- `improve/competitive-engine-2026-12-26` @ **`43a91a7`**
+  (`43a91a79878e1e1fdae161047c6a3b7074ea481c`, "A113/A114/B54 register
+  (1360/1360 integrated, no deploy)").
+  A115 itself is a doc + test-pin refresh only, on
+  `milestone/a115-deploy-prep` off `43a91a7`; it touches no `site/`
   files, so the shipped `site/` bytes are identical whether Tyson
-  deploys `1acb18b` or the successor with A113 merged. The
+  deploys `43a91a7` or the successor with A115 merged. The
   exact-commit rule still applies: Tyson's go must name the exact
   successor commit `<SUCCESSOR-COMMIT — integrator fills>` once the
-  integrator fills it. A go naming only `1acb18b` or only `700d1ca` or only `71b511e` or only `966fdf9` or only `63b8941` or only `9780eac` or only `5cd650b` or only `e1c5bd8` or only `3f641cd`
+  integrator fills it. A go naming only `43a91a7` or only `1acb18b` or only `700d1ca` or only `71b511e` or only `966fdf9` or only `63b8941` or only `9780eac` or only `5cd650b` or only `e1c5bd8` or only `3f641cd`
   or only `78461ad` or only `9454ad1` or only `200bbeb` does not cover that successor, and silence is
   not a go.
-- **A111/A112/B53 on top of A109/A110/B52 (re-verified A113):** A111 was
+- **A113/A114/B54 on top of A111/A112/B53 (re-verified A115):** A113 was
+  the deploy-prep refresh at `1acb18b` (doc + test pin only,
+  successor placeholder). A114 added PWA/manifest +
+  installability checks to the release gate (tool/doc/tests
+  only, no `site/` bytes, no cache-version bump): 21 pages,
+  manifest files 0, manifest links 0 on 0 pages, absence
+  pinned 1 (never a silent pass), CSP manifest-src 'none'
+  on 21/21 pages, icon links 36 on 20 pages (rel icon 28,
+  apple-touch 8, mask 0) over 5 targets, 8 declared icon
+  sizes all matching actual pixels, apple-touch 8 all one
+  180x180 target, theme-color metas 12 on 12 pages with
+  2 values and minority 3 pinned hand-written pages,
+  icon-without-theme 8 / theme-without-icon 0, apple
+  title/status/capable metas 7/7/0; 58 rules covering
+  manifest link/member/URL/display/colour/icon policy
+  (fail-closed stricter than spec minimum if a manifest
+  is ever shipped), theme-color and icon-link coherence;
+  two fixture trees were aligned and no assertion was
+  weakened; findings carry path+rule+counts only, values
+  never echoed. One defect class is pinned, not fixed:
+  apple-meta-without-icon x7, one on each compiled legacy
+  SSR page (known-legacy pinned occurrences 7) — growth,
+  shrinkage or a fix without a pin update is a stale-pin
+  finding, and compiled files are never hand-edited
+  (checklist item 29). Static only: no browser ran, colour
+  validation is shape-only, JS/header-injected tags are
+  invisible, and with no manifest shipped the site is not
+  installable as a PWA today — install prompts, splash
+  rendering and physical installability (A8) are
+  unverified. B54 is a synthetic three-role decorrelation
+  measurement dry run (tool/doc/tests only, does not
+  ship, numeric codes/hashes/counts only, no real records
+  opened): it rehearses the discoverer/investigator/
+  verifier decorrelation measurement in strict step order
+  (verify-seals, actor separation, agreement/kappa, error
+  phi/effective votes, human-audit Wilson, verdict),
+  refusing same-actor roles, auditor-as-actor, selective
+  exclusion, content-bearing fields, out-of-order seals,
+  tamper and any VERIFIED/independent/pass claim, with a
+  claimed-metric mismatch reported as FAIL-DISCREPANCY
+  showing both numbers; hand-verified mean raw agreement
+  106/135, mean kappa 77/135, error phi 0.375, effective
+  votes 12/7, verifier error 2/10 with Wilson interval
+  [0.0567, 0.5098], 15/15 scenarios. Same model family in
+  two roles or mirror risk (agreement >=0.98 with audit
+  coverage <0.20) caps the verdict at
+  CONDITIONAL-SYNTHETIC-ONLY with independent:false, and
+  its best verdict is SYNTHETIC-ONLY — verified,
+  independence and rating-change are pinned false, so it
+  can never yield VERIFIED, established independence, a
+  Gate B pass or a rating change. No real decorrelation
+  was measured; cohort 51/60, labellers unsecured, nobody
+  was contacted, resolved N=0 (checklist item 30).
+  Integrated suite **1360/1360** (1334/1334 at `1acb18b` +
+  12 A114 + 14 B54), release-audit PASS 0 findings (below).
+- **A111/A112/B53 on top of A109/A110/B52 (re-verified A115):** A111 was
   the deploy-prep refresh at `700d1ca` (doc + test pin only,
   successor placeholder). A112 added JS syntax + module-graph
   checks to the release gate (tool/doc/tests only, no `site/`
@@ -226,7 +298,7 @@ not assume.
   nobody was contacted, resolved N=0 (checklist item 28).
   Integrated suite **1334/1334** (1306/1306 at `700d1ca` +
   16 A112 + 12 B53), release-audit PASS 0 findings (below).
-- **A109/A110/B52 on top of A107/A108/B51 (re-verified A113):** A109 was
+- **A109/A110/B52 on top of A107/A108/B51 (re-verified A115):** A109 was
   the deploy-prep refresh at `71b511e` (doc + test pin only,
   successor placeholder). A110 added script/resource-loading
   checks to the release gate (tool/doc/tests only, no `site/`
@@ -273,7 +345,7 @@ not assume.
   contacted, resolved N=0 (checklist item 26). Integrated
   suite **1306/1306** (1277/1277 at `71b511e` + 18 A110 +
   11 B52), release-audit PASS 0 findings (below).
-- **A107/A108/B51 on top of A105/A106/B50 (re-verified A113):** A107 was
+- **A107/A108/B51 on top of A105/A106/B50 (re-verified A115):** A107 was
   the deploy-prep refresh at `966fdf9` (doc + test pin only,
   successor placeholder). A108 added text-file encoding checks
   to the release gate (tool/doc/tests only, no `site/` bytes, no
@@ -317,7 +389,7 @@ not assume.
   (checklist item 24). Integrated suite **1277/1277**
   (1254/1254 at `966fdf9` + 13 A108 + 10 B51), release-audit
   PASS 0 findings (below).
-- **A105/A106/B50 on top of A103/A104/B49 (re-verified A113):** A105 was
+- **A105/A106/B50 on top of A103/A104/B49 (re-verified A115):** A105 was
   the deploy-prep refresh at `63b8941` (doc + test pin only,
   successor placeholder). A106 added image/media asset checks to
   the release gate (tool/doc/tests only, no `site/` bytes, no
@@ -366,7 +438,7 @@ not assume.
   contacted, resolved N=0 (checklist item 22). Integrated
   suite **1254/1254** (1229/1229 at `63b8941` + 11 A106 +
   14 B50), release-audit PASS 0 findings (below).
-- **A103/A104/B49 on top of A101/A102/B48 (re-verified A113):** A103 was
+- **A103/A104/B49 on top of A101/A102/B48 (re-verified A115):** A103 was
   the deploy-prep refresh at `9780eac` (doc + test pin only,
   successor placeholder). A104 added public JSON/data checks to
   the release gate (tool/doc/tests only, no `site/` bytes, no
@@ -401,7 +473,7 @@ not assume.
   resolved N=0 (checklist item 20). Integrated suite
   **1229/1229** (1203/1203 at `9780eac` + 14 A104 + 12 B49),
   release-audit PASS 0 findings (below).
-- **A101/A102/B48 on top of A99/A100/B47 (re-verified A113):** A101 was
+- **A101/A102/B48 on top of A99/A100/B47 (re-verified A115):** A101 was
   the deploy-prep refresh at `5cd650b` (doc + test pin only,
   successor placeholder). A102 added CSS checks to the release
   gate (tool/doc/tests only, no `site/` bytes, no cache-version
@@ -427,7 +499,7 @@ not assume.
   early, resolved N=0 (checklist item 18). Integrated suite
   **1203/1203** (1181/1181 at `5cd650b` + 13 A102 + 9 B48),
   release-audit PASS 0 findings (below).
-- **A99/A100/B47 on top of A97/A98/B46 (re-verified A113):** A99 was
+- **A99/A100/B47 on top of A97/A98/B46 (re-verified A115):** A99 was
   the deploy-prep refresh at `e1c5bd8` (doc + test pin only,
   successor placeholder). A100 added HTML structure checks to
   the release gate (tool/doc/tests only, no `site/` bytes, no
@@ -458,7 +530,7 @@ not assume.
   (checklist item 16). Integrated suite **1181/1181**
   (1162/1162 at `e1c5bd8` + 11 A100 + 8 B47), release-audit
   PASS 0 findings (below).
-- **A97/A98/B46 on top of A95/A96/B45 (re-verified A113):** A97 was
+- **A97/A98/B46 on top of A95/A96/B45 (re-verified A115):** A97 was
   the deploy-prep refresh at `3f641cd` (doc + test pin only,
   successor placeholder). A98 added structured-data/JSON-LD +
   hreflang/robots-meta consistency checks to the release gate
@@ -484,7 +556,7 @@ not assume.
   (checklist item 14), and it cannot move Gate B or the rating.
   Integrated suite **1162/1162** (1142/1142 at `3f641cd` + 11 A98
   + 9 B46), release-audit PASS 0 findings (below).
-- **A95/A96/B45 on top of A93/A94/B44 (re-verified A113):** A95 was
+- **A95/A96/B45 on top of A93/A94/B44 (re-verified A115):** A95 was
   the deploy-prep refresh at `78461ad` (doc + test pin only,
   successor placeholder). A96 added meta/social consistency
   checks to the release gate (tool/doc/tests only, no `site/`
@@ -512,7 +584,7 @@ not assume.
   the rating. Integrated suite **1142/1142** (1119/1119 at
   `78461ad` + 10 A96 + 13 B45), release-audit PASS 0 findings
   (below).
-- **A93/A94/B44 on top of A92/B43 (re-verified A113):** A93 was the
+- **A93/A94/B44 on top of A92/B43 (re-verified A115):** A93 was the
   deploy-prep refresh at `9454ad1` (doc + test pin only, checklist
   items 10–11, successor placeholder). A94 added sitemap/robots/
   canonical consistency checks to the release gate (tool/doc/tests
@@ -539,7 +611,7 @@ not assume.
   refused); readiness is not resolution, nothing is resolved
   early, resolved N=0. Integrated suite **1119/1119**,
   release-audit PASS 0 findings (below).
-- **A92/B43 on top of A91 (re-verified A113):** A92 added shipped-asset
+- **A92/B43 on top of A91 (re-verified A115):** A92 added shipped-asset
   weight + orphan checks to the release gate (tool/doc/tests only, no
   `site/` bytes, no cache-version bump): 156 files, 7,368,351 bytes,
   zero-headroom budgets (total 7,368,351 B; largest file 444,179 B),
@@ -556,24 +628,24 @@ not assume.
   move Gate B or the rating (checklist item 11). Integrated suite
   was **1103/1103** at `9454ad1`, release-audit PASS 0 findings.
 - **A90/B42 on top of A89 (integrator update, re-verified A91):** A90 bumped `site/sw.js` `CACHE_VERSION` `a57-v1` -> `a90-v1` because A87 changed precached `intelligence/` bytes without a bump (offline fallback could serve the pre-A87 shell; other A87 files runtime-cached), and added a precached-content SHA-256 pin so future precached-byte edits fail the suite until the version bumps. Site delta vs `e423a40` is 7 files (the 6 A87 files + `site/sw.js`, +33/-33), unchanged at `71b511e`. B42 added a fail-closed declared-cluster metadata sidecar validator (tool/doc/tests only, no real sidecar, B41 UNKNOWN stands; does not ship). Integrated suite was **1081/1081** at `200bbeb`, release-audit PASS 0 findings. A90 purge has no new browser run (relies on A54/A55 lifecycle evidence + pins); physical/live still A8.
-- **Diff vs `main` at `1acb18b`: 328 commits ahead; 307 files changed,
-  +85,556/−277** (66 `site/`, 128 `tests/`, 75 `docs/`, 35 `tools/`,
-  1 `scripts/`, `netlify.toml`, `SHA256SUMS`; re-measured by A113).
-  A113 edits only this
+- **Diff vs `main` at `43a91a7`: 335 commits ahead; 313 files changed,
+  +89,599/−277** (66 `site/`, 130 `tests/`, 77 `docs/`, 37 `tools/`,
+  1 `scripts/`, `netlify.toml`, `SHA256SUMS`; re-measured by A115).
+  A115 edits only this
   doc and `tests/a48-seo-deploy-prep.test.js`, both already in that
   file set, so the file count does not grow (insertion count shifts
-  by A113's own edits — re-measure on any successor).
-- Full suite **1334/1334** at `1acb18b` (`node --test tests/*.test.js`,
-  baseline verified at `1acb18b` and re-run by A113 in its worktree
-  with the A113 doc + pin edits 2026-12-28, 0 fail; 1306/1306 at
-  `700d1ca` + 16 A112 + 12 B53).
-  A113 extends the existing deploy-prep pin in place (same test count),
-  so 1334/1334 remains the expected integrated count on the A113
+  by A115's own edits — re-measure on any successor).
+- Full suite **1360/1360** at `43a91a7` (`node --test tests/*.test.js`,
+  baseline verified at `43a91a7` and re-run by A115 in its worktree
+  with the A115 doc + pin edits 2026-12-28, 0 fail; 1334/1334 at
+  `1acb18b` + 12 A114 + 14 B54).
+  A115 extends the existing deploy-prep pin in place (same test count),
+  so 1360/1360 remains the expected integrated count on the A115
   successor — re-run before deploy; any failure is a stop.
 - **`site/` delta since `e423a40` has resumed (A87, plus A90's
   `site/sw.js` bump) — the A85
-  zero-delta claim no longer holds.** A113 verified
-  `git diff e423a40..1acb18b -- site/`: **7 files, +33/−33** — the
+  zero-delta claim no longer holds.** A115 verified
+  `git diff e423a40..43a91a7 -- site/`: **7 files, +33/−33** — the
   6 A87 files (+31/−31) plus `site/sw.js` (+2/−2, `CACHE_VERSION`
   `a57-v1` → `a90-v1` and its comment). The A87 six are all
   appearance-preserving by
@@ -587,44 +659,47 @@ not assume.
   `.update-item h2` with the former size/family/spacing restated so
   rendered appearance is unchanged. No script, layout, or content
   change in the A87 six; root `site/index.html` is still
-  byte-identical to `e423a40` (A113 diff, 0 bytes), and `site/sw.js`
+  byte-identical to `e423a40` (A115 diff, 0 bytes), and `site/sw.js`
   differs only by the A90 cache-version bump above. Caveat: these
   seven files have **no new browser pass** — A87 is a static audit
   and A90 relies on A54/A55 lifecycle evidence + pins (browser
-  evidence section below). **`site/` delta vs `700d1ca` is zero**
-  (A113 verified `git diff 700d1ca..1acb18b -- site/`: 0 files,
+  evidence section below). **`site/` delta vs `1acb18b` is zero**
+  (A115 verified `git diff 1acb18b..43a91a7 -- site/`: 0 files,
+  0 bytes — A113/A114/B54 and the register touched no `site/` files),
+  **`site/` delta vs `700d1ca` is zero**
+  (A115 verified `git diff 700d1ca..43a91a7 -- site/`: 0 files,
   0 bytes — A111/A112/B53 and the register touched no `site/` files),
   **`site/` delta vs `71b511e` is zero**
-  (A113 verified `git diff 71b511e..1acb18b -- site/`: 0 files,
+  (A115 verified `git diff 71b511e..43a91a7 -- site/`: 0 files,
   0 bytes),
   **`site/` delta vs `966fdf9` is zero**
-  (A113 verified `git diff 966fdf9..1acb18b -- site/`: 0 files,
+  (A115 verified `git diff 966fdf9..43a91a7 -- site/`: 0 files,
   0 bytes),
   **`site/` delta vs `63b8941` is zero**
-  (A113 verified `git diff 63b8941..1acb18b -- site/`: 0 files,
+  (A115 verified `git diff 63b8941..43a91a7 -- site/`: 0 files,
   0 bytes),
   **`site/` delta vs `9780eac` is zero**
-  (A113 verified `git diff 9780eac..1acb18b -- site/`: 0 files,
+  (A115 verified `git diff 9780eac..43a91a7 -- site/`: 0 files,
   0 bytes),
   **`site/` delta vs `5cd650b` is zero**
-  (A113 verified `git diff 5cd650b..1acb18b -- site/`: 0 files,
+  (A115 verified `git diff 5cd650b..43a91a7 -- site/`: 0 files,
   0 bytes),
   **`site/` delta vs `e1c5bd8` is zero**
-  (A113 verified `git diff e1c5bd8..1acb18b -- site/`: 0 files,
+  (A115 verified `git diff e1c5bd8..43a91a7 -- site/`: 0 files,
   0 bytes),
   **`site/` delta vs `3f641cd` is zero**
-  (A113 verified `git diff 3f641cd..1acb18b -- site/`: 0 files,
+  (A115 verified `git diff 3f641cd..43a91a7 -- site/`: 0 files,
   0 bytes),
   **`site/` delta vs `78461ad` is zero**
-  (A113 verified `git diff 78461ad..1acb18b -- site/`: 0 files,
+  (A115 verified `git diff 78461ad..43a91a7 -- site/`: 0 files,
   0 bytes),
   **`site/` delta vs `9454ad1` is zero**
-  (A113 verified `git diff 9454ad1..1acb18b -- site/`: 0 files,
+  (A115 verified `git diff 9454ad1..43a91a7 -- site/`: 0 files,
   0 bytes),
-  and **`site/` delta vs `200bbeb` is zero** (A113 verified
-  `git diff 200bbeb..1acb18b -- site/`: 0 files, 0 bytes), so the
+  and **`site/` delta vs `200bbeb` is zero** (A115 verified
+  `git diff 200bbeb..43a91a7 -- site/`: 0 files, 0 bytes), so the
   shipped bytes are exactly the `200bbeb` bytes and no
-  cache-version bump is needed for A92/B43/A93/A94/B44/A95/A96/B45/A97/A98/B46/A99/A100/B47/A101/A102/B48/A103/A104/B49/A105/A106/B50/A107/A108/B51/A109/A110/B52/A111/A112/B53/A113). A87 also adds
+  cache-version bump is needed for A92/B43/A93/A94/B44/A95/A96/B45/A97/A98/B46/A99/A100/B47/A101/A102/B48/A103/A104/B49/A105/A106/B50/A107/A108/B51/A109/A110/B52/A111/A112/B53/A113/A114/B54/A115). A87 also adds
   `tools/static-a11y-audit.js` wired into the release gate
   (fail-closed: lang/title/viewport, img alt + explicit decorative
   marker, duplicate ids, heading skips, form-control labels, button
@@ -694,7 +769,7 @@ not assume.
   decision, and B36 awards no rating. It does not ship (tool/doc/test
   only) and does not change the frozen grader or Gate B.
   **None of
-  A64/B30/A65/A66/A68/A69/B31/B32/A70/A71/A72/A73/A74/B33/B34/A75/A76/B35/A77/A78/B36/A79/A80/B37/A81/A82/B38/A83/A84/B39/A85/A86/B40/A88/B41/A89/B42/A91/A92/B43/A93/A94/B44/A95/A96/B45/A97/A98/B46/A99/A100/B47/A101/A102/B48/A103/A104/B49/A105/A106/B50/A107/A108/B51/A109/A110/B52/A111/A112/B53/A113 ships, and of A87 only its six `site/` source fixes ship and of A90 only its `site/sw.js` cache-version bump ships** (their tool/test/doc do not): only `site/` is
+  A64/B30/A65/A66/A68/A69/B31/B32/A70/A71/A72/A73/A74/B33/B34/A75/A76/B35/A77/A78/B36/A79/A80/B37/A81/A82/B38/A83/A84/B39/A85/A86/B40/A88/B41/A89/B42/A91/A92/B43/A93/A94/B44/A95/A96/B45/A97/A98/B46/A99/A100/B47/A101/A102/B48/A103/A104/B49/A105/A106/B50/A107/A108/B51/A109/A110/B52/A111/A112/B53/A113/A114/B54/A115 ships, and of A87 only its six `site/` source fixes ship and of A90 only its `site/sw.js` cache-version bump ships** (their tool/test/doc do not): only `site/` is
   mirrored to gh-pages, and the queue/labeller/ledger/calendar/
   provenance tools and records are operator tooling / workspace-only.
   A64/A66 are counts-only (queue 60 pending, protected 57/60, expiry candidates
@@ -766,7 +841,7 @@ not assume.
   backdating); it adds nothing to either 2027 buffer under any
   option. A70's dated correction pointers in five current-facing
   docs quote superseded B31 buffers, now superseded by B32/B35/B38/B39
-  arithmetic above; A113 scope is this doc + test pin only, so those
+  arithmetic above; A115 scope is this doc + test pin only, so those
   pointers were not re-edited here — integrator/owner to refresh
   them separately if wanted. Historical milestone records were
   left unchanged.
@@ -798,13 +873,15 @@ not assume.
   A110's script-loading gate and B52's owner-decision ledger
   likewise change none of them. A112's JS syntax gate and
   B53's synthetic reproduction dry run likewise change
+  none of them. A114's PWA/manifest gate and B54's
+  synthetic decorrelation dry run likewise change
   none of them.
-- **Remote-confirm gate:** A113 ran one read-only
+- **Remote-confirm gate:** A115 ran one read-only
   `git ls-remote origin HEAD main gh-pages`
-  attempt 2026-12-28 ~03:11 ET with strict host-key checking
+  attempt 2026-12-28 ~03:24 ET with strict host-key checking
   (`StrictHostKeyChecking=yes`, batch mode; one attempt only, no
   retry loop) — same failure as
-  A43/A48/A58/A60/A63/A65/A68/A70/A71/A74/A76/A78/A80/A81/A83/A85/A89/A91/A93/A95/A97/A99/A101/A103/A105/A107/A109/A111:
+  A43/A48/A58/A60/A63/A65/A68/A70/A71/A74/A76/A78/A80/A81/A83/A85/A89/A91/A93/A95/A97/A99/A101/A103/A105/A107/A109/A111/A113:
   `kex_exchange_identification:
   read: Connection reset by peer` via proxy 198.19.0.1:3128 (exit 128).
   Strict SSH host-key checking was not bypassed, and nothing was
@@ -815,12 +892,12 @@ not assume.
   remote-confirm stays a hard pre-merge gate (procedure step 3).**
   Local `main` = `c72a20708adc…`, local `gh-pages`
   = `531dd56979b0…`, and local `origin/main` / `origin/gh-pages`
-  tracking refs match them exactly (verified A113). Local `origin/improve/competitive-engine-2026-12-26` is `b72d7ff`, so the branch head past that may be local-only. Deploy step 3 must
+  tracking refs match them exactly (verified A115). Local `origin/improve/competitive-engine-2026-12-26` is `b72d7ff`, so the branch head past that may be local-only. Deploy step 3 must
   confirm the remote before any merge; if the remote has moved, stop
   and reconcile — never merge over unknown production.
 
-## Release audit (A113 actually run at 1acb18b)
-`node tools/release-audit.js` 2026-12-28 ~03:11 ET: **PASS, 0 findings,
+## Release audit (A115 actually run at 43a91a7)
+`node tools/release-audit.js` 2026-12-28 ~03:24 ET: **PASS, 0 findings,
 exit 0** — 9 SHA256SUMS entries, 55 precache entries, 21 HTML pages
 (CSP), 53 source JS, 11 sitemap URLs, 446 internal refs, 124
 `_blank` anchors, 145 external refs, 0 protocol-relative refs
@@ -870,7 +947,15 @@ re-exports 0, dynamic 8 (literal 8, unknown 0), local
 specifiers 20, resolved 20, import.meta 3, exported
 names 14, require() calls 20, inline scripts 14 (classic
 14, module 0), data blocks 1, known-legacy pinned
-occurrences 0; signals
+occurrences 0; pwa-manifest
+(A114) 21 pages, manifest files 0, links 0 on 0 pages,
+absence pinned 1, manifest icons 0, theme-color metas 12
+on 12 pages, values 2, minority pages 3 (pinned 3), icon
+links 36 on 20 pages, targets 5, apple-touch 8 on 8
+pages, mask 0, sizes declared 8, dimensions checked 8,
+apple title/status/capable 7/7/0, mobile capable 0,
+msapplication 0, CSP manifest-src none/self/other
+21/0/0, known-legacy pinned occurrences 7; signals
 sig-001–003 only, Barrow zero in `site/`, grader hash matches frozen
 pin (below). Limits (tool header): static/regex inventory — a sink or
 URL assembled purely at runtime can evade it, CSP is the runtime
@@ -906,7 +991,10 @@ reuse/browser hash behaviour unverified, render-blocking
 known-legacy pins totalling 7); A112 is parse-only static
 checks (code compiled, never executed; runtime behaviour
 and browser/physical execution unverified, known-legacy
-pin empty); A92 JS reference extraction is mark-only
+pin empty); A114 is static only (no browser ran, colour
+validation shape-only, JS/header-injected tags invisible,
+no manifest shipped so not installable as a PWA today,
+apple-meta known-legacy pins totalling 7); A92 JS reference extraction is mark-only
 (runtime-concatenated paths can be missed, a literal merely
 mentioning a path can over-mark; byte counts are uncompressed);
 same-model tooling is not independent
@@ -914,8 +1002,8 @@ verification. Re-run on the final deploy commit (procedure step 2);
 any finding is a stop, and a grader-hash mismatch means investigate —
 never re-pin to make the audit pass.
 
-## Secret / draft / Barrow scan (A113 actually run, diff vs main at 1acb18b)
-Run 2026-12-28 ~03:11 ET in the A113 worktree; re-run on the final
+## Secret / draft / Barrow scan (A115 actually run, diff vs main at 43a91a7)
+Run 2026-12-28 ~03:24 ET in the A115 worktree; re-run on the final
 deploy commit before merging (procedure step 2).
 - Filenames in the diff: no `.env`, key, credential, archive/zip,
   draft-named, or backup-data files. The only "queue"-named files are
@@ -926,47 +1014,51 @@ deploy commit before merging (procedure step 2).
   backup-inventory/restore *tests* (`tests/*backup*.test.js`).
 - Added-line secret-pattern scan (broader substring grep
   `ghp_|github_pat_|sk-[A-Za-z0-9]|AKIA[0-9A-Z]|BEGIN [A-Z ]*PRIVATE
-  KEY|xox[baprs]-|AIza` on added diff lines): 14 hits, all
-  accounted for — four fake private-key fixtures and one
-  corrupt-store fixture in secret-scan tests, two test constructions
-  of fake token prefixes, three secret-pattern regex definitions
-  (release-audit / tests), one CSS `mask-image` false positive, and
-  three lines of this doc quoting the patterns/fixtures
-  (unchanged since A74; A86/B40/A87/A88/B41/A89/A90/B42/A91/A92/B43/A93/A94/B44/A95/A96/B45/A97/A98/B46/A99/A100/B47/A101/A102/B48/A103/A104/B49/A105/A106/B50/A107/A108/B51/A109/A110/B52/A111/A112/B53/A113
-  new docs/tools/tests added no hits — A113 recount is identical: 14).
+  KEY|xox[baprs]-|AIza` on added diff lines): 29 hits, all
+  accounted for — the 14 from A113 (four fake private-key
+  fixtures and one corrupt-store fixture in secret-scan
+  tests, two test constructions of fake token prefixes,
+  three secret-pattern regex definitions (release-audit /
+  tests), one CSS mask-image false positive, and three
+  lines of this doc quoting the patterns/fixtures) plus
+  15 new word-boundary false positives from A114/B54:
+  fourteen inside mask- words (A114 tool 8, A114 tests 4,
+  A114 doc 1, release-audit PWA wiring 1) and one inside
+  a risk- word in the B54 tool. A115 recount: 29, every
+  hit in those classes, no real secret shape among them.
   No real keys or tokens found;
   values were never printed. (Recount on any successor: this
   doc's own quoted patterns are part of the diff.)
-- Shipped-tree scan of `site/` itself (A113, same broad pattern,
+- Shipped-tree scan of `site/` itself (A115, same broad pattern,
   text files): 58 occurrences in 13 files, every hit accounted for —
   31 inside `task-` words, 17 inside `mask-` words, 10 inside
   `risk-` words; zero word-boundary secret shapes (private-key
   block, GitHub/Slack/AWS/Google token shapes, long API-key shape)
   and zero secret-shaped filenames. No real keys or tokens in
   `site/`; values never printed.
-- Public `site/data/intelligence-signals.json`: parsed by A113 —
+- Public `site/data/intelligence-signals.json`: parsed by A115 —
   `schemaVersion 2`, exactly 3 signals: **sig-001–003 only**, each
   `published:true`, and the file has a **zero-byte diff vs `main`**
   (unchanged by the branch; `site/data/` as a whole has zero diff vs
   `main`). No `sig-004`+ anywhere in `site/`, no `"status": "draft"`
   in `site/data/`. Nothing newly published; nothing auto-publishes in
   this deploy.
-- Barrow: zero references in `site/` (grep exit 1, A113). Barrow
+- Barrow: zero references in `site/` (grep exit 1, A115). Barrow
   mentions in added diff lines are only in the register, this prep
-  doc, the A106/A108/A110/A112 audit docs, the release-audit and
-  media-asset tools' Barrow checks, and tests pinning
+  doc, the A106/A108/A110/A112/A114 audit docs, the release-audit
+  and media-asset tools' Barrow checks, and tests pinning
   those checks — none in `site/`. $BARROW stays unattached to ApexVoidX.
-- **Frozen grader unchanged (verified A113):** `site/assets/grader.js`
+- **Frozen grader unchanged (verified A115):** `site/assets/grader.js`
   SHA-256
   `543152154773aa67029b1e901f29f9060bccc8deb4514c225a9a77b113defa30`
-  — identical at `1acb18b` and on `main`, zero-byte diff, matching the
+  — identical at `43a91a7` and on `main`, zero-byte diff, matching the
   pinned baseline in `docs/avx-m45-baseline-and-evidence.md` and the
   release-audit pin. No scoring change anywhere in the branch; no
   compiled/minified file hand-edited.
 
 ## Front-door verification summary
-- Identity (A113 static check of the exact bytes that would ship;
-  `site/` byte-identical to `700d1ca`, `71b511e`, `966fdf9`, `63b8941`, `9780eac`, `5cd650b`, `e1c5bd8`, `3f641cd`, `78461ad`, `9454ad1` and `200bbeb`
+- Identity (A115 static check of the exact bytes that would ship;
+  `site/` byte-identical to `1acb18b`, `700d1ca`, `71b511e`, `966fdf9`, `63b8941`, `9780eac`, `5cd650b`, `e1c5bd8`, `3f641cd`, `78461ad`, `9454ad1` and `200bbeb`
   (zero delta vs each);
   root page byte-identical to `e423a40`, the only `site/` changes
   since are A87's six appearance-preserving files and A90's
@@ -974,7 +1066,7 @@ deploy commit before merging (procedure step 2).
   title "ApexVoidX — Oddity
   Intelligence Engine"; hero/meta/JSON-LD lead with "domain-independent
   intelligence engine — not a crypto project", crypto as one supported
-  domain (A113 grep, case-insensitive: 9 `domain-independent`
+  domain (A115 grep, case-insensitive: 9 `domain-independent`
   hits, 4 `not a crypto project`, 4 `3.8/5`, 2 `N=0` on the root
   page; hero identity precedes the first `$STILLCOMP` mention);
   worked example and honest N=0 labels per A25.
@@ -985,7 +1077,7 @@ deploy commit before merging (procedure step 2).
   shell.
 - **Root → crypto record in one click: YES.** Hero status strip and
   Domains section link `Crypto record →` to `#merged-story` on the root
-  page (A113 grep: two such links plus "The story", three
+  page (A115 grep: two such links plus "The story", three
   `#merged-story` hrefs total); the root links `domains/` (relative),
   and `/domains/` links onward via `crypto/` to `/domains/crypto/`
   and the crypto shell links back via `../../#merged-story` (shell
@@ -993,8 +1085,8 @@ deploy commit before merging (procedure step 2).
   Old bookmarks still land on the record; no URL breaks.
 - **Moved crypto page / `<base href>`: NOT APPLICABLE** — the record was
   not moved; `/domains/crypto/` is a shell that points back to it. A38
-  link audit: 605 local refs, 0 unresolvable; A113 release-audit
-  re-checked 446 internal refs in HTML at `1acb18b`, 0 findings;
+  link audit: 605 local refs, 0 unresolvable; A115 release-audit
+  re-checked 446 internal refs in HTML at `43a91a7`, 0 findings;
   A41/A42: JS-constructed local URLs audited/pinned (compiled-bundle
   head literals `/favicon.svg`, `/__grok/*` pinned known-broken, not
   hand-edited per rule 6).
@@ -1019,8 +1111,8 @@ deploy commit before merging (procedure step 2).
   `tests/a48-seo-deploy-prep.test.js` (A98 now also gates
   structured-data/hreflang/robots-meta consistency, A100
   HTML structure, A102 CSS, A104 JSON/data, A106 media,
-  A108 text-encoding, A110 script-loading and A112
-  js-syntax in the release
+  A108 text-encoding, A110 script-loading, A112
+  js-syntax and A114 pwa-manifest in the release
   audit — branch-state bullet above). Limits: static audit only — no
   live crawler, social-card preview, or search-console check (site not
   deployed); duplicate `.html` vs `/` route pairs remain an owner
@@ -1038,8 +1130,8 @@ The A87 changes are appearance-preserving by
 construction (`aria-hidden` on decorative marks; heading level
 with CSS size/family/spacing restated), but that is a static
 argument, not a browser verification — stated plainly, not
-assumed. A92/B43/A93/A94/B44/A95/A96/B45/A97/A98/B46/A99/A100/B47/A101/A102/B48/A103/A104/B49/A105/A106/B50/A107/A108/B51/A109/A110/B52/A111/A112/B53/A113 changed no `site/` bytes (zero
-delta vs `700d1ca`, vs `71b511e`, vs `966fdf9`, vs `63b8941`, vs `9780eac`, vs `5cd650b`, vs `e1c5bd8`, vs `3f641cd`, vs `78461ad`, vs `9454ad1` and vs `200bbeb`) and ran no new browser pass
+assumed. A92/B43/A93/A94/B44/A95/A96/B45/A97/A98/B46/A99/A100/B47/A101/A102/B48/A103/A104/B49/A105/A106/B50/A107/A108/B51/A109/A110/B52/A111/A112/B53/A113/A114/B54/A115 changed no `site/` bytes (zero
+delta vs `1acb18b`, vs `700d1ca`, vs `71b511e`, vs `966fdf9`, vs `63b8941`, vs `9780eac`, vs `5cd650b`, vs `e1c5bd8`, vs `3f641cd`, vs `78461ad`, vs `9454ad1` and vs `200bbeb`) and ran no new browser pass
 (tool/doc/test only).
 A59 remains BLOCKED (below) — flagged limit, not a pass.
 - Front door A44: 36/36 PASS; A42 head-link retest 102/102; A47
@@ -1058,11 +1150,11 @@ A59 remains BLOCKED (below) — flagged limit, not a pass.
 ## Owner decision checklist (one page — each item independent)
 
 Tyson: answer any subset; silence on an item = the "no decision"
-column, never consent. Deploying decides none of items 2–28.
+column, never consent. Deploying decides none of items 2–30.
 
 | # | Decision | Choices | Consequence of choosing | No decision |
 |---|---|---|---|---|
-| 1 | **Deploy go** | Go naming exact successor commit `<SUCCESSOR-COMMIT — integrator fills>` / hold | Go: procedure below runs (remote-confirm hard gate first; merge main + mirror `site/` to gh-pages; rating 3.8/5, gates, sig-001–003 unchanged; rollback = revert both). Hold: production stays `c72a207`/`531dd56` | No deploy. Silence is not a go; placeholder unfilled = gate closed; a go naming only `1acb18b` or only `700d1ca` or only `71b511e` or only `966fdf9` or only `63b8941` or only `9780eac` or only `5cd650b` or only `e1c5bd8` or only `3f641cd` or only `78461ad` or only `9454ad1` or only `200bbeb` does not cover the successor |
+| 1 | **Deploy go** | Go naming exact successor commit `<SUCCESSOR-COMMIT — integrator fills>` / hold | Go: procedure below runs (remote-confirm hard gate first; merge main + mirror `site/` to gh-pages; rating 3.8/5, gates, sig-001–003 unchanged; rollback = revert both). Hold: production stays `c72a207`/`531dd56` | No deploy. Silence is not a go; placeholder unfilled = gate closed; a go naming only `43a91a7` or only `1acb18b` or only `700d1ca` or only `71b511e` or only `966fdf9` or only `63b8941` or only `9780eac` or only `5cd650b` or only `e1c5bd8` or only `3f641cd` or only `78461ad` or only `9454ad1` or only `200bbeb` does not cover the successor |
 | 2 | **A6 routes / React #418** (A46 pack; A94 pins the duplicates in the release gate, not fixed) | 1a static replacement, `/` form survives / 1b static, `.html` survives / accept #418 documented | 1a/1b: removes #418 + 6 duplicate pairs, needs owner-approved content merge, redirect stubs, link/sitemap rewrites, guard/CSP cleanup and A94 pin updates in the same change as separate approved steps; deletion only if explicitly approved. Accept: Gate A item closes by acceptance, console error stays | 7 legacy routes keep contained #418 (guards stay), duplicates/canonical split stay pinned by A94, Gate A stays CONDITIONAL FAIL on A6. Deploy ships them as-is |
 | 3 | **A7 ledger anchoring** (B25 pack) | Pushed git manifest / OpenTimestamps / public digest post / signed tag / combination / none | Anchors manifest hash+counts externally from that moment (no retroactive proof of `lockedAt`, no truth/completeness proof); each method's trust/exposure per B25 table; the anchoring act needs its own explicit authorization | Ledger stays self-attested hash chain; Gate A stays CONDITIONAL FAIL on A7; later anchoring proves less (gap grows) |
 | 4 | **A8 physical UAT** | Tyson tests phone/Chrome/Edge + screen reader (pre- or post-deploy) / waive for now | Real-device verdict on layout/SW/CSP; failures become fix-or-rollback items. Post-deploy, Tyson's screen is the verdict (step 7) | Physical behaviour stays UNVERIFIED; headless evidence only; Gate A stays CONDITIONAL FAIL on A8 |
@@ -1092,6 +1184,8 @@ column, never consent. Deploying decides none of items 2–28.
 | 26 | **B52 owner-decision ledger** (counts/metadata consistency done; verdict BLOCKED) | Accept the 14-item ledger as the current blocker state (11 owner-only / 0 agent-unblocked / 3 time-bound, 14 open / 0 decided) / separately act on an item (items 2–9, 11, 21) | Accept: B52 proved only that the owner items, clocks and B51 counts agree (next deadline B37 strictly before 2027-01-18T15:00:00Z, seed deadlines 2027-02-28 / 2027-03-17 x2 / 2028-02-29, cohort bound 2026-12-29, gate20 bound 2027-03-13, gate50 bound 2027-06-03; bounds not forecasts, no rate or probability; even an all-decided/all-clear synthetic earns only COUNTS-CONSISTENT-ONLY, never a pass). Acting on an item is its own owner decision under its item; B52 itself decides, resolves, labels and scores nothing and a decision hash proves shape/timing only | Ledger stays BLOCKED with 14 open items, Gate A BLOCKED, Gate B FAIL/BLOCKED, cohort 51/60 unsealed, labellers unsecured, resolved N=0, rating 3.8/5 frozen. Deploy decides nothing and B52 alone moves nothing |
 | 27 | **A112 JS syntax gate** (release-gate pin done; no `site/` byte changed) | Keep pinned state (63 JS files, 2,347,843 bytes, 53 classic-expected / 10 module-expected compiled bundles, 12 static + 8 literal dynamic imports all local/resolved, 14 inline classic parseable, known-legacy pin empty) / separately approve a browser runtime-execution pass | Keep: current JS ships as-is and the gate fails closed on unparseable code, wrong-goal syntax, unresolved/bare specifiers, duplicate exports or non-literal dynamic import, including a first compiled-bundle defect as a new-class finding never hand-edited around. Approve: a real-browser runtime pass is its own approved step and still is not physical UAT (item 4); A112 proved parse-only static checks — code never executed, no runtime behaviour claim | Current JS syntax/module-graph state ships as-is; parse-only limits stand. Deploy changes no script and A112 alone moves nothing |
 | 28 | **B53 independent reproduction** (synthetic dry run done; real reproduction not started) | Secure an independent reviewer and authorize the rehearsed protocol on a real sealed packet when Gate B evidence exists / hold | Authorize: still needs a sealed cohort (items 7/11), resolved records, and a reviewer who is not the implementer or a same-model agent; discrepancies are reported as FAIL-DISCREPANCY with both numbers, never averaged away. B53 proved synthetic plumbing only (kappa 0.85, Brier 0.17 vs comparator 0.178 fixture; best verdict SYNTHETIC-ARITHMETIC-MATCH-ONLY) — it can never yield VERIFIED, a B7 pass or a rating change | B7 stays BLOCKED on evidence, cohort 51/60 unsealed, labellers/reviewer unsecured, resolved N=0, rating 3.8/5 frozen. Deploy reproduces nothing and B53 alone moves nothing |
+| 29 | **A114 PWA manifest gate** (release-gate pin done; no `site/` byte changed, no manifest shipped) | Keep pinned absence (manifest files 0, links 0, absence pinned 1, CSP manifest-src 'none' 21/21, icon links 36 on 20 pages sizes matching pixels, theme-color 12 metas / 2 values minority 3 pinned, apple-meta-without-icon x7 compiled known-legacy exact) / separately approve adopting a web app manifest | Keep: current icon/theme state ships as-is, the site stays not installable as a PWA today, and the gate fails closed on an unlinked manifest, a CSP-blocked manifest link, member/URL/display/colour/icon defects or theme/icon drift, including apple-meta pin growth/shrinkage never hand-edited around. Approve: a manifest ships only as its own approved change — linked, member-valid, CSP manifest-src updated on linking pages, A114/A92/A108 pins updated together, release-audit re-run PASS — and installability still needs a browser/physical pass (item 4); A114 proved static shape only, no install prompt claim | Current PWA/manifest state ships as-is; static limits stand, JS/header-injected tags invisible. Deploy adds no manifest and A114 alone moves nothing |
+| 30 | **B54 three-role decorrelation** (synthetic dry run done; real measurement not started) | Secure human labellers and authorize the rehearsed measurement on real sealed stage outcomes when they exist / hold | Authorize: still needs real sealed discoverer/investigator/verifier outcomes plus secured human labels (items 7/11); same model family in two roles or mirror risk caps any verdict with independent:false, and discrepancies are reported as FAIL-DISCREPANCY with both numbers. B54 proved synthetic plumbing only (mean kappa 77/135, error phi 0.375, effective votes 12/7, verifier error 2/10 Wilson [0.0567, 0.5098] fixture; best verdict SYNTHETIC-ONLY) — it can never yield VERIFIED, established independence or a rating change | No real decorrelation measured, cohort 51/60 unsealed, labellers unsecured, resolved N=0, rating 3.8/5 frozen. Deploy measures nothing and B54 alone moves nothing |
 
 Also still open, not on this page: B19 pre-registration approval,
 CE prior/base-rate methodology, Pages vs Netlify (procedure assumes
@@ -1105,7 +1199,7 @@ Pages/gh-pages). None blocks a deploy go; each blocks only itself.
 1. In `~/workspace/oddity-console-repo`: `git status` clean on
    `improve/competitive-engine-2026-12-26`; `git rev-parse HEAD`
    matches the approved commit; re-run `node --test tests/*.test.js`,
-   confirm **1334/1334** (1334/1334 at `1acb18b`; A113 pin refresh
+   confirm **1360/1360** (1360/1360 at `43a91a7`; A115 pin refresh
    keeps the count), 0 fail — or the re-prepped count on a newer
    named successor.
 2. Re-run `node tools/release-audit.js` (must PASS, 0 findings) and the
@@ -1171,13 +1265,14 @@ Pre-deploy production: `main c72a207`, `gh-pages 531dd56`.
 - **Gate A CONDITIONAL FAIL:** A6 legacy React #418 / duplicate routes,
   A7 external ledger anchoring, A8 physical-device UAT, and the A59
   browser-download approval remain owner-blocked (below).
-  Integration evidence is strong (1334/1334 at `1acb18b`,
+  Integration evidence is strong (1360/1360 at `43a91a7`,
   release-audit PASS incl. A92 asset/orphan, A94
   sitemap/robots/canonical, A96 meta/social, A98
   structured-data, A100 HTML structure, A102 CSS, A104
   JSON/data, A106 media, A108 text-encoding, A110
-  script-loading and A112 js-syntax gates, headless browser
-  passes on the pre-A87 bytes; `site/` zero delta vs `700d1ca`, vs `71b511e`, vs `966fdf9`, vs `63b8941`, vs `9780eac`, vs `5cd650b`, vs `e1c5bd8`,
+  script-loading, A112 js-syntax and A114 pwa-manifest
+  gates, headless browser
+  passes on the pre-A87 bytes; `site/` zero delta vs `1acb18b`, vs `700d1ca`, vs `71b511e`, vs `966fdf9`, vs `63b8941`, vs `9780eac`, vs `5cd650b`, vs `e1c5bd8`,
   vs `3f641cd`, vs `78461ad`, vs `9454ad1` and vs `200bbeb`;
   A87's six `site/` files static-audit only, A90 `site/sw.js` bump
   pins only)
@@ -1208,7 +1303,9 @@ Pre-deploy production: `main c72a207`, `gh-pages 531dd56`.
   B52 owner-decision ledger proves counts/metadata
   consistency only, verdict BLOCKED, and decides nothing;
   B53 synthetic reproduction dry run reproduces nothing
-  real and B7 stays BLOCKED.
+  real and B7 stays BLOCKED; B54 synthetic decorrelation
+  dry run measures no real decorrelation and establishes
+  no independence.
   Rating stays 3.8/5
   until the cohort beats fixed+sham or ≥20 eligible predictions
   resolve beating base-rate; synthetic tests never move it.
@@ -1217,7 +1314,7 @@ Pre-deploy production: `main c72a207`, `gh-pages 531dd56`.
 1. Deploy go itself: explicit go naming the exact successor commit
    `<SUCCESSOR-COMMIT — integrator fills>` once filled —
    silence is not a go, and a go naming only
-   `1acb18b`/`700d1ca`/`71b511e`/`966fdf9`/`63b8941`/`9780eac`/`5cd650b`/`e1c5bd8`/`3f641cd`/`78461ad`/`9454ad1`/`200bbeb`
+   `43a91a7`/`1acb18b`/`700d1ca`/`71b511e`/`966fdf9`/`63b8941`/`9780eac`/`5cd650b`/`e1c5bd8`/`3f641cd`/`78461ad`/`9454ad1`/`200bbeb`
    does not cover the successor. See the one-page checklist above.
 2. A59 browser download approval, if Tyson wants a real-browser
    due-queue pass before deploy rather than accepting A61 no-browser
@@ -1262,7 +1359,7 @@ Pre-deploy production: `main c72a207`, `gh-pages 531dd56`.
     files, 894,535 B, ship as-is; pruning the six media/icon files
     (584,812 B) needs Tyson's explicit approval naming the files,
     with pins/budgets/doc updated in the same change. Nothing was
-    deleted, moved, or relinked by A92/A93/A94/B44/A95/A96/B45/A97/A98/B46/A99/A100/B47/A101/A102/B48/A103/A104/B49/A105/A106/B50/A107/A108/B51/A109/A110/B52/A111/A112/B53/A113.
+    deleted, moved, or relinked by A92/A93/A94/B44/A95/A96/B45/A97/A98/B46/A99/A100/B47/A101/A102/B48/A103/A104/B49/A105/A106/B50/A107/A108/B51/A109/A110/B52/A111/A112/B53/A113/A114/B54/A115.
 14. B43 real cohort sealing (checklist item 11): synthetic dry run
     only — real sealing still needs cohort 60, blind extension
     check, owner extension decision if triggered, two independent
@@ -1379,5 +1476,21 @@ Pre-deploy production: `main c72a207`, `gh-pages 531dd56`.
     SYNTHETIC-ARITHMETIC-MATCH-ONLY, never VERIFIED or
     a B7 pass; B7 stays BLOCKED, resolved N=0, and B53
     cannot move Gate B or the rating.
+32. A114 PWA manifest gate (checklist item 29): current
+    state pinned in the release gate (manifest files 0,
+    links 0, absence pinned 1, CSP manifest-src 'none'
+    21/21, icon links 36, theme-color 12 metas / 2
+    values, apple-meta-without-icon x7 compiled
+    known-legacy exact); static only, no browser ran,
+    site not installable as a PWA today, physical
+    installability unverified, compiled files never
+    hand-edited. Deploy adds no manifest.
+33. B54 three-role decorrelation (checklist item 30):
+    synthetic dry run only — real measurement still
+    needs sealed stage outcomes and secured human
+    labellers; best verdict SYNTHETIC-ONLY, never
+    VERIFIED or established independence; same-family/
+    mirror caps keep independent:false, resolved N=0,
+    and B54 cannot move Gate B or the rating.
 Gate B evidence remains time-bound (cohort 51/60 → 60, prediction
 resolutions Jan–Jun 2027, N=0 until executed checks run).
