@@ -90,6 +90,7 @@ test("native-store recovery requires verified replacement and keeps the quaranti
   assert.throws(() => adapter.load(), /quarantin|corrupt/i);
   const archiveBytes = backing[ns.QUARANTINE_KEY];
   const recoveryExport = adapter.exportRecoveryPackage();
+  assert.throws(() => adapter.confirmRecoveryExport(recoveryExport.id), /downloaded before it can be confirmed/i);
   adapter.noteRecoveryExportStarted(recoveryExport.id);
   adapter.confirmRecoveryExport(recoveryExport.id);
 
@@ -159,6 +160,7 @@ test("locked Native Store recovery export preserves original bytes and every qua
   const generatedArchive = backing[ns.QUARANTINE_KEY + ".2"];
   const lockRaw = backing[ns.KEY + ".quarantine-lock.v1"];
   const recoveryExport = adapter.exportRecoveryPackage();
+  assert.throws(() => adapter.confirmRecoveryExport(recoveryExport.id), /downloaded before it can be confirmed/i);
   const pkg = JSON.parse(recoveryExport.json);
 
   assert.strictEqual(pkg.format, "apexvoidx-native-store-recovery-v1");
@@ -176,7 +178,6 @@ test("locked Native Store recovery export preserves original bytes and every qua
   assert.strictEqual(pkg.quarantine.find(x => x.key === ns.QUARANTINE_KEY + ".2").raw,
     generatedArchive);
   assert.strictEqual(backing[ns.KEY], originalRaw, "export must not alter the authoritative value");
-  assert.strictEqual(adapter.load instanceof Function, true);
 });
 
 test("recovery after quarantine quota failure requires exported copy and explicit confirmation", () => {
