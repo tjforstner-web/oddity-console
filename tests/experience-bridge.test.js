@@ -40,7 +40,13 @@ function readLedger(storage) {
   const ledger = resilience.createLedger();
   const raw = storage.getItem("apexvoidx-clr-ledger-v1");
   assert.ok(raw, "CLR state persisted");
-  assert.strictEqual(ledger.importState(JSON.parse(raw)).ok, true);
+  const state = JSON.parse(raw);
+  const pinRaw = storage.getItem("apexvoidx-clr-pin-v1");
+  const pin = pinRaw ? JSON.parse(pinRaw) : null;
+  const restored = pin && typeof ledger.restoreLocalState === "function"
+    ? ledger.restoreLocalState(state, pin)
+    : ledger.importState(state);
+  assert.strictEqual(restored.ok, true, restored.reason || "CLR state restores");
   return ledger;
 }
 
