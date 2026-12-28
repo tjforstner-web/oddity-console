@@ -186,8 +186,10 @@ test("experience loop wiring: manual development and audit capture uses sanitize
   assert.match(html, /owner-reported operational feedback/);
   assert.match(html, /Do not enter source code, claim text, raw logs/);
   assert.match(intelligence, /development-validated-lesson-list/);
-  assert.match(intelligence, /lesson\.stage !== "validated"/);
-  assert.match(intelligence, /lesson\.stage !== "approved"/);
+  assert.match(intelligence, /var native = lesson\.store === "apexvoidx-native"/);
+  assert.match(intelligence, /lesson\.stage === "validated"/);
+  assert.match(intelligence, /lesson\.stage === "approved"/);
+  assert.match(intelligence, /applicationList\.appendChild\(item\)/);
   assert.match(intelligence, /function bindDevelopmentTaskCapture\(\)/);
   assert.match(intelligence, /experienceBridge\.handleDevelopmentTask/);
   assert.match(intelligence, /applyValidatedLesson:\s*!!/);
