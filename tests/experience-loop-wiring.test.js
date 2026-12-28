@@ -19,6 +19,7 @@ test("experience loop wiring: homepage loads resilience and bridge before Scanne
   assert.match(scanner, /apexvoidx-scanner-operation-recorded/);
   assert.match(scanner, /historySaved:\s*true/);
   assert.match(scanner, /scannerExperienceBridge\.beginOperation/);
+  assert.match(scanner, /scannerExperienceBridge\.prepareOperation/);
   assert.match(scanner, /Operational memory checked before scan/);
   assert.match(scanner, /recordComponentFailure\("aci"/);
   assert.match(scanner, /recordComponentFailure\("hode"/);
