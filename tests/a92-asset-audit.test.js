@@ -38,11 +38,17 @@ const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; " +
   "manifest-src 'self'; object-src 'none'; base-uri 'self'; " +
   "form-action 'none'";
 
+/* A96: unique title + description per page (meta/social gate). */
+let pageSeq = 0;
 function page(body, headExtra) {
+  pageSeq += 1;
   return "<!DOCTYPE html>\n<html lang=\"en\"><head>" +
     "<meta http-equiv=\"Content-Security-Policy\" content=\"" + CSP + "\">" +
     "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
-    "<title>Fixture</title>" + (headExtra || "") +
+    "<title>Fixture " + pageSeq + "</title>" +
+    "<meta name=\"description\" content=\"Fixture page " + pageSeq +
+    " description for release-audit tests.\">" +
+    (headExtra || "") +
     "</head><body>" + body + "</body></html>\n";
 }
 
@@ -64,6 +70,12 @@ function buildFixture() {
     "<a href=\"intelligence/\">Intelligence</a>" +
     "<script src=\"assets/grader.js\"></script>" +
     "<script src=\"assets/console.js\"></script>",
+    /* A96: og:image implies the full og trio + twitter:card. */
+    "<meta property=\"og:title\" content=\"Fixture home\">" +
+    "<meta property=\"og:description\" content=\"Fixture home " +
+    "description for the og trio.\">" +
+    "<meta property=\"og:type\" content=\"website\">" +
+    "<meta name=\"twitter:card\" content=\"summary\">" +
     "<meta property=\"og:image\" content=\"https://tjforstner-web" +
     ".github.io/oddity-console/images/og.jpg\">" +
     "<link rel=\"manifest\" href=\"manifest.webmanifest\">"));
@@ -295,10 +307,12 @@ test("A92 pinned orphan present-but-unreferenced passes; relinked is stale-pin",
   const writeStub = (dir) => {
     fs.mkdirSync(path.join(dir, "site/scanner"), { recursive: true });
     fs.writeFileSync(path.join(dir, "site/scanner/index.html"),
+      /* A96: the real stub is the pinned no-description page. */
       page("<p>Moved.</p>",
         "<meta name=\"robots\" content=\"noindex, nofollow\">" +
         "<link rel=\"canonical\" href=\"https://tjforstner-web" +
-        ".github.io/oddity-console/\">"));
+        ".github.io/oddity-console/\">")
+        .replace(/<meta name="description"[^>]*>/, ""));
   };
   const clean = withFixture(writeStub);
   assert.deepEqual(clean.findings, [],

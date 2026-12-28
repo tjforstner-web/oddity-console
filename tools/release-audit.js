@@ -92,6 +92,42 @@
  *                  finding ("where present" scope); the real
  *                  tree's exact canonical set is pinned in
  *                  tests/a94-sitemap-canonical-audit.test.js.
+ *   meta-social    A96: title / meta description / Open Graph /
+ *                  Twitter card consistency over every site HTML
+ *                  page. Exactly one non-empty <title> per page;
+ *                  a meta description present and non-empty on
+ *                  every indexable page (the one noindex
+ *                  exception, the scanner moved stub, is pinned
+ *                  below; an unpinned noindex page without a
+ *                  description fails closed); at most one
+ *                  description. Where any og:* tag exists,
+ *                  og:title + og:description + og:type are
+ *                  all-or-none, each exactly once and non-empty
+ *                  (the seven compiled legacy pages carry
+ *                  og:title only — pinned exactly below, never
+ *                  hand-edited; any other shape at those paths
+ *                  is a stale-pin finding). Where any twitter:*
+ *                  tag exists, or og tags exist, exactly one
+ *                  non-empty twitter:card with a known card
+ *                  value; twitter:title/description at most
+ *                  once. Duplicate (entity-decoded, whitespace-
+ *                  collapsed, case-folded) titles or
+ *                  descriptions across pages are findings,
+ *                  except the one pinned known-legacy duplicate
+ *                  group: the seven compiled pages share one
+ *                  title and one description, pinned by exact
+ *                  page set + normalized length, so growth,
+ *                  shrinkage, or a value change fails, and
+ *                  fixing all seven without updating the pin is
+ *                  a stale-pin finding. Length sanity bounds
+ *                  (normalized lengths): title-like fields
+ *                  (title, og:title, twitter:title) 3-70 chars,
+ *                  description-like fields (description,
+ *                  og:description, twitter:description)
+ *                  20-320 chars — truncation/emptiness sanity,
+ *                  not an SEO prescription. Findings carry page
+ *                  + rule + counts/lengths only, never meta
+ *                  content values.
  *   internal-link  every local href/src in site HTML resolves to a
  *                  file in site/ (directory -> index.html,
  *                  extensionless -> <name>.html or <name>/index.html,
@@ -158,6 +194,10 @@
  * extensionless HTML ref marks the <name>.html candidate first
  * (resolveLocal order), so a directory twin needs its own ref or
  * sitemap entry to count as referenced.
+ * A96 meta/social is static markup only: tags injected by JS or
+ * served via response headers are invisible, duplicate detection
+ * is exact-after-normalization (near-duplicates pass), and no
+ * search/social crawler treatment is verified.
  * A94 classification is static markup only: a robots/canonical
  * tag injected by JS, an X-Robots-Tag response header, or host
  * redirect rules are invisible here, and the compiled-legacy page
@@ -271,6 +311,58 @@ const PINNED_SITEMAP_EXCLUSIONS = {
  * form) is a finding until pinned here by owner decision. */
 const PINNED_CANONICAL_CONSOLIDATIONS = {
   "scanner/index.html": SELF_ORIGIN + "/",
+};
+/* A96 meta/social pins, measured on the 78461ad tree (21 HTML
+ * pages, 21 titles, 20 descriptions, 19 og pages of which 12
+ * complete + 7 pinned-incomplete, 19 twitter cards). No
+ * hand-written page defect was found, so no site/ bytes change
+ * and no CACHE_VERSION bump is required. The compiled legacy
+ * defects are pinned exactly, never hand-edited; regeneration
+ * that fixes them must update these pins in the same change
+ * (stale-pin findings enforce that). A pinned page absent from
+ * the tree does not trip its pin (synthetic fixtures); the A96
+ * tests assert every pinned page exists in the real tree. */
+const META_TITLE_MIN = 3;
+const META_TITLE_MAX = 70;
+const META_DESCRIPTION_MIN = 20;
+const META_DESCRIPTION_MAX = 320;
+const TWITTER_CARD_VALUES = new Set(
+  ["summary", "summary_large_image", "app", "player"]);
+/* Noindex pages allowed to carry no meta description, with the
+ * reason. A present pinned page that gains a description or
+ * becomes indexable is a stale-pin finding. */
+const PINNED_NO_DESCRIPTION = {
+  "scanner/index.html":
+    "noindex moved stub; canonical consolidates to home, " +
+    "nothing to describe for search/social",
+};
+/* The seven compiled legacy pages share one <title> (normalized
+ * length 26) and one meta description (normalized length 103),
+ * and each carries og:title as its only og:* tag. Pinned by
+ * exact page set + normalized length: a duplicate group that
+ * grows, shrinks, or changes value is a finding. */
+const PINNED_META_LEGACY = {
+  duplicateTitle: {
+    pages: [
+      "annexation/index.html", "disclosure/index.html",
+      "faq/index.html", "gallery/index.html", "log/index.html",
+      "projects/index.html", "story/index.html",
+    ],
+    length: 26,
+  },
+  duplicateDescription: {
+    pages: [
+      "annexation/index.html", "disclosure/index.html",
+      "faq/index.html", "gallery/index.html", "log/index.html",
+      "projects/index.html", "story/index.html",
+    ],
+    length: 103,
+  },
+  ogIncompletePages: [
+    "annexation/index.html", "disclosure/index.html",
+    "faq/index.html", "gallery/index.html", "log/index.html",
+    "projects/index.html", "story/index.html",
+  ],
 };
 const TEXT_EXTS = new Set([".html", ".js", ".css", ".json", ".xml",
   ".txt", ".svg", ".md", ""]);
@@ -415,6 +507,12 @@ function audit(rootDir) {
     indexablePages: 0, noindexPages: 0, sitemapCoveredPages: 0,
     sitemapPinnedExcludedPages: 0, canonicalLinks: 0,
     robotsSitemapDirectives: 0,
+    metaTitles: 0, metaDescriptions: 0, metaOgPages: 0,
+    metaOgCompletePages: 0, metaOgPinnedIncompletePages: 0,
+    metaTwitterPages: 0, metaTwitterCards: 0,
+    metaPinnedDuplicateTitlePages: 0,
+    metaPinnedDuplicateDescriptionPages: 0,
+    metaPinnedNoDescriptionPages: 0,
     graderSha256: null, graderPinnedSha256: GRADER_SHA256,
   };
 
@@ -870,6 +968,7 @@ function audit(rootDir) {
   /* Per-page indexability, sitemap coverage, and canonicals.
    * Indexable = no noindex/none token in a robots meta. More than
    * one robots meta is ambiguous and fails closed. */
+  const pageNoindex = new Map();
   const selfUrl = (rel) => rel === "index.html" ? SELF_ORIGIN + "/"
     : rel.endsWith("/index.html")
       ? SELF_ORIGIN + "/" + rel.slice(0, -"index.html".length)
@@ -897,6 +996,7 @@ function audit(rootDir) {
     if (robotsMetas > 1)
       add("robots", "site/" + rel,
         "expected at most one robots meta, found " + robotsMetas);
+    pageNoindex.set(rel, noindex);
     if (noindex) summary.noindexPages += 1;
     else summary.indexablePages += 1;
 
@@ -1003,6 +1103,249 @@ function audit(rootDir) {
     }
   }
 
+
+  /* ---- meta-social (A96) ---- */
+  {
+    const normalizeMeta = (value) => decodeEntities(String(value))
+      .replace(/\s+/g, " ").trim();
+    const duplicateKey = (value) => normalizeMeta(value).toLowerCase();
+    const presentPages = new Set(htmlFiles.map((f) => siteRel(f)));
+    const titleGroups = new Map(); /* key -> [{rel, length}] */
+    const descriptionGroups = new Map();
+    const groupAdd = (groups, value, rel) => {
+      const key = duplicateKey(value);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push({ rel, length: normalizeMeta(value).length });
+    };
+    const lengthCheck = (rel, rule, label, value, min, max) => {
+      const length = normalizeMeta(value).length;
+      if (length < min || length > max)
+        add("meta-social", "site/" + rel,
+          rule + ": " + label + " normalized length " + length +
+          " outside sanity bounds " + min + "-" + max +
+          " (value withheld)");
+      return length;
+    };
+    for (const file of htmlFiles) {
+      const rel = siteRel(file);
+      const html = readText(file);
+      if (html === null) continue; /* inventory already named it */
+      const body = markup(html);
+      const noindex = pageNoindex.get(rel) === true;
+      /* Titles: opening-tag count must match closed elements so
+       * an unclosed second title cannot hide. */
+      const titleOpenings = (body.match(/<title\b/gi) || []).length;
+      const titles = [...body.matchAll(
+        /<title\b[^>]*>([\s\S]*?)<\/title>/gi)].map((m) => m[1]);
+      summary.metaTitles += titles.length;
+      if (titles.length !== 1 || titleOpenings !== titles.length)
+        add("meta-social", "site/" + rel,
+          "meta/title-count: expected exactly 1 title element, " +
+          "found " + titles.length + " closed / " + titleOpenings +
+          " opening (value withheld)");
+      for (const title of titles) {
+        if (!normalizeMeta(title))
+          add("meta-social", "site/" + rel,
+            "meta/title-empty: title is empty or whitespace only");
+        else
+          lengthCheck(rel, "meta/title-length", "title", title,
+            META_TITLE_MIN, META_TITLE_MAX);
+      }
+      if (titles.length === 1 && normalizeMeta(titles[0]))
+        groupAdd(titleGroups, titles[0], rel);
+
+      /* Meta tags by name/property key, first attribute wins and
+       * values entity-decoded via parseAttrs, as browsers read
+       * them. A repeated key is counted, never merged. */
+      const metas = new Map(); /* key -> [content, ...] */
+      for (const tag of body.match(
+          /<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi) || []) {
+        const attrs = parseAttrs(tag);
+        const key = (attrs.get("name") ?? attrs.get("property") ?? "")
+          .trim().toLowerCase();
+        if (!key) continue;
+        if (!metas.has(key)) metas.set(key, []);
+        metas.get(key).push(attrs.get("content") ?? "");
+      }
+      const values = (key) => metas.get(key) ?? [];
+      const singleCheck = (key, rule, label, min, max) => {
+        const found = values(key);
+        if (found.length > 1)
+          add("meta-social", "site/" + rel,
+            rule + ": expected at most 1 " + label + ", found " +
+            found.length + " (values withheld)");
+        for (const value of found) {
+          if (!normalizeMeta(value))
+            add("meta-social", "site/" + rel,
+              rule + ": " + label + " is empty or whitespace only");
+          else if (min !== null)
+            lengthCheck(rel, rule, label, value, min, max);
+        }
+        return found;
+      };
+
+      /* Description: required on indexable pages; a noindex page
+       * without one must be the pinned exception. */
+      const descriptions = values("description");
+      summary.metaDescriptions += descriptions.length;
+      const noDescPin = Object.prototype.hasOwnProperty.call(
+        PINNED_NO_DESCRIPTION, rel) ? PINNED_NO_DESCRIPTION[rel] : null;
+      if (descriptions.length === 0) {
+        if (noDescPin !== null && noindex)
+          summary.metaPinnedNoDescriptionPages += 1;
+        else if (noDescPin !== null)
+          add("meta-social", "site/" + rel,
+            "meta/description-pin-stale: pinned no-description " +
+            "page is now indexable; update PINNED_NO_DESCRIPTION " +
+            "(pinned reason: " + noDescPin + ")");
+        else
+          add("meta-social", "site/" + rel,
+            "meta/description-missing: " +
+            (noindex ? "noindex" : "indexable") +
+            " page has 0 meta descriptions and no pinned " +
+            "exception");
+      } else {
+        if (noDescPin !== null)
+          add("meta-social", "site/" + rel,
+            "meta/description-pin-stale: pinned no-description " +
+            "page now carries " + descriptions.length +
+            " description(s); update PINNED_NO_DESCRIPTION " +
+            "(pinned reason: " + noDescPin + ")");
+        singleCheck("description", "meta/description",
+          "meta description", META_DESCRIPTION_MIN,
+          META_DESCRIPTION_MAX);
+        if (descriptions.length === 1 &&
+            normalizeMeta(descriptions[0]))
+          groupAdd(descriptionGroups, descriptions[0], rel);
+      }
+
+      /* Open Graph: all-or-none trio where any og:* exists. The
+       * pinned compiled shape is og:title only, exactly one og
+       * tag total; any other shape at a pinned path is stale. */
+      const ogKeys = [...metas.keys()].filter((k) =>
+        k.startsWith("og:"));
+      const ogTagCount = ogKeys.reduce(
+        (n, k) => n + values(k).length, 0);
+      if (ogTagCount > 0) summary.metaOgPages += 1;
+      const ogPinned = PINNED_META_LEGACY.ogIncompletePages
+        .includes(rel);
+      const ogTitle = values("og:title");
+      const ogDescription = values("og:description");
+      const ogType = values("og:type");
+      if (ogPinned) {
+        if (ogTagCount === 1 && ogTitle.length === 1 &&
+            normalizeMeta(ogTitle[0])) {
+          summary.metaOgPinnedIncompletePages += 1;
+          lengthCheck(rel, "meta/og-length", "og:title",
+            ogTitle[0], META_TITLE_MIN, META_TITLE_MAX);
+        } else {
+          add("meta-social", "site/" + rel,
+            "meta/og-pin-stale: pinned compiled-legacy page no " +
+            "longer carries exactly 1 og tag (og:title only); " +
+            "found " + ogTagCount + " og tag(s): og:title " +
+            ogTitle.length + ", og:description " +
+            ogDescription.length + ", og:type " + ogType.length +
+            "; update PINNED_META_LEGACY (values withheld)");
+        }
+      } else if (ogTagCount > 0) {
+        const trio = [["og:title", ogTitle],
+          ["og:description", ogDescription], ["og:type", ogType]];
+        const missing = trio.filter(([, v]) => v.length === 0)
+          .map(([k]) => k);
+        if (missing.length > 0)
+          add("meta-social", "site/" + rel,
+            "meta/og-incomplete: " + ogTagCount + " og tag(s) " +
+            "present but missing " + missing.join(", ") +
+            " (all-or-none; values withheld)");
+        else
+          summary.metaOgCompletePages += 1;
+        singleCheck("og:title", "meta/og-title", "og:title",
+          META_TITLE_MIN, META_TITLE_MAX);
+        singleCheck("og:description", "meta/og-description",
+          "og:description", META_DESCRIPTION_MIN,
+          META_DESCRIPTION_MAX);
+        singleCheck("og:type", "meta/og-type", "og:type",
+          null, null);
+      }
+
+      /* Twitter: a card is required wherever twitter:* or og:*
+       * exists, exactly once, with a known card value. */
+      const twitterKeys = [...metas.keys()].filter((k) =>
+        k.startsWith("twitter:"));
+      const twitterTagCount = twitterKeys.reduce(
+        (n, k) => n + values(k).length, 0);
+      if (twitterTagCount > 0) summary.metaTwitterPages += 1;
+      const cards = values("twitter:card");
+      summary.metaTwitterCards += cards.length;
+      if (twitterTagCount > 0 || ogTagCount > 0) {
+        if (cards.length !== 1)
+          add("meta-social", "site/" + rel,
+            "meta/twitter-card-count: expected exactly 1 " +
+            "twitter:card where " +
+            (twitterTagCount > 0 ? "twitter" : "og") +
+            " tags exist, found " + cards.length +
+            " (values withheld)");
+        for (const card of cards)
+          if (!TWITTER_CARD_VALUES.has(
+              normalizeMeta(card).toLowerCase()))
+            add("meta-social", "site/" + rel,
+              "meta/twitter-card-value: twitter:card value is " +
+              "not a known card type (normalized length " +
+              normalizeMeta(card).length + "; value withheld)");
+      }
+      singleCheck("twitter:title", "meta/twitter-title",
+        "twitter:title", META_TITLE_MIN, META_TITLE_MAX);
+      singleCheck("twitter:description", "meta/twitter-description",
+        "twitter:description", META_DESCRIPTION_MIN,
+        META_DESCRIPTION_MAX);
+    }
+
+    /* Duplicate titles/descriptions across pages, with the one
+     * pinned known-legacy group allowed only at its exact page
+     * set + normalized length. */
+    const duplicateCheck = (groups, pin, rule, label, summaryKey) => {
+      let exactPinSeen = false;
+      let pinnedGroupSeen = false;
+      for (const members of groups.values()) {
+        if (members.length < 2) continue;
+        const pages = members.map((m) => m.rel).sort();
+        const length = members[0].length;
+        const pinnedMembers = pages.filter((p) =>
+          pin.pages.includes(p)).length;
+        if (pinnedMembers >= 2) pinnedGroupSeen = true;
+        const exactPin = pages.length === pin.pages.length &&
+          pages.every((p, i) => p === [...pin.pages].sort()[i]) &&
+          length === pin.length;
+        if (exactPin) {
+          exactPinSeen = true;
+          summary[summaryKey] += pages.length;
+          continue;
+        }
+        add("meta-social", "site/" + pages[0],
+          rule + ": " + label + " shared by " + pages.length +
+          " pages (normalized length " + length + "): " +
+          pages.map((p) => "site/" + p).join(", ") +
+          " (value withheld)");
+      }
+      const pinnedPresent = pin.pages.filter((p) =>
+        presentPages.has(p)).length;
+      if (pinnedPresent === pin.pages.length && !exactPinSeen &&
+          !pinnedGroupSeen)
+        add("meta-social", "site/" + pin.pages[0],
+          rule + "-pin-stale: all " + pin.pages.length +
+          " pinned known-legacy pages are present but the pinned " +
+          "duplicate " + label + " group (normalized length " +
+          pin.length + ") no longer exists; update " +
+          "PINNED_META_LEGACY");
+    };
+    duplicateCheck(titleGroups, PINNED_META_LEGACY.duplicateTitle,
+      "meta/duplicate-title", "title",
+      "metaPinnedDuplicateTitlePages");
+    duplicateCheck(descriptionGroups,
+      PINNED_META_LEGACY.duplicateDescription,
+      "meta/duplicate-description", "meta description",
+      "metaPinnedDuplicateDescriptionPages");
+  }
 
   /* ---- asset-weight + asset-orphan (A92) ---- */
   const assetRows = [];
@@ -1278,6 +1621,17 @@ function main(argv) {
       ", pinned-excluded " + s.sitemapPinnedExcludedPages +
       "; canonical links " + s.canonicalLinks +
       "; robots Sitemap directives " + s.robotsSitemapDirectives);
+    console.log("  meta/social: " + s.metaTitles + " titles, " +
+      s.metaDescriptions + " descriptions; og pages " +
+      s.metaOgPages + " (" + s.metaOgCompletePages + " complete, " +
+      s.metaOgPinnedIncompletePages + " pinned-incomplete); " +
+      "twitter pages " + s.metaTwitterPages + ", cards " +
+      s.metaTwitterCards + "; pinned duplicate title pages " +
+      s.metaPinnedDuplicateTitlePages +
+      ", duplicate description pages " +
+      s.metaPinnedDuplicateDescriptionPages +
+      ", pinned no-description pages " +
+      s.metaPinnedNoDescriptionPages);
     console.log("  grader " + GRADER_PATH + " sha256: " +
       (s.graderSha256 || "(missing)") +
       (s.graderSha256 === s.graderPinnedSha256 ? " (matches frozen pin)"
@@ -1294,4 +1648,7 @@ module.exports = { audit, GRADER_PATH, GRADER_SHA256,
   EXPECTED_SIGNAL_IDS, ASSET_TOTAL_BUDGET_BYTES,
   ASSET_LARGEST_BUDGET_BYTES, PINNED_UNREFERENCED,
   COMPILED_LEGACY_PAGES, PINNED_SITEMAP_EXCLUSIONS,
-  PINNED_CANONICAL_CONSOLIDATIONS };
+  PINNED_CANONICAL_CONSOLIDATIONS, PINNED_NO_DESCRIPTION,
+  PINNED_META_LEGACY, META_TITLE_MIN, META_TITLE_MAX,
+  META_DESCRIPTION_MIN, META_DESCRIPTION_MAX,
+  TWITTER_CARD_VALUES };
