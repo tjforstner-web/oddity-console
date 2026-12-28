@@ -1347,20 +1347,9 @@
       }
       var ledger = opened.ledger;
       var restored = opened.restored === true;
-      var lessonList = document.getElementById("development-validated-lesson-list");
-      if (lessonList && typeof ledger._lessons === "function") {
-        lessonList.textContent = "";
-        var lessonIndex = ledger._lessons();
-        Object.keys(lessonIndex || {}).forEach(function (id) {
-          var lesson = lessonIndex[id];
-          if (!lesson || (lesson.stage !== "validated" &&
-              lesson.stage !== "approved")) return;
-          var option = document.createElement("option");
-          option.value = id;
-          option.label = String(lesson.title || id) + " (" + lesson.stage + ")";
-          lessonList.appendChild(option);
-        });
-      }
+      /* The APEXVOIDX governance binder owns the lesson picker and
+         merges native lessons with explicitly labelled legacy CLR entries.
+         Do not clear or repopulate it from this CLR-only panel. */
       var quarantined = false;
       var sup = clr.createSupervisor();
       sup.register("evidence-core", { critical: true });
