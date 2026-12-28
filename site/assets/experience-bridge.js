@@ -99,7 +99,7 @@
     }
 
     function validQueuedEvent(event) {
-      return isObject(event) && boundedText(event.id, 180) === event.id &&
+      return isObject(event) && boundedText(event.id, 120) === event.id &&
         CATEGORIES.indexOf(event.category) >= 0 &&
         boundedText(event.title, 240) === event.title &&
         boundedText(event.detail, MAX_QUEUE_DETAIL) === event.detail &&
@@ -110,7 +110,7 @@
         }) && OUTCOMES.indexOf(event.outcome) >= 0 &&
         boundedText(event.at, 40) === event.at &&
         isFinite(Date.parse(event.at)) &&
-        (event.relatedId === null || boundedText(event.relatedId, 180) === event.relatedId);
+        (event.relatedId === null || boundedText(event.relatedId, 120) === event.relatedId);
     }
 
     function readQueue() {
@@ -159,11 +159,11 @@
         .map(function (tag) { return boundedText(tag, 64); })
         .filter(Boolean) : [];
       return {
-        id: boundedText(raw.id, 180) || queueEventId(),
+        id: boundedText(raw.id, 120) || queueEventId(),
         category: raw.category, title: title, detail: detail,
         component: component, tags: tags,
         outcome: OUTCOMES.indexOf(raw.outcome) >= 0 ? raw.outcome : "neutral",
-        relatedId: boundedText(raw.relatedId, 180) || null,
+        relatedId: boundedText(raw.relatedId, 120) || null,
         at: new Date().toISOString()
       };
     }
