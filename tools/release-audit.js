@@ -824,6 +824,68 @@
  *                  changed); the compiled legacy
  *                  lists are clean and no other
  *                  list defect exists in the tree.
+ *   disclosure-dialog
+ *                  A134: disclosure/dialog semantics
+ *                  audit over every site HTML page,
+ *                  rules in
+ *                  tools/disclosure-dialog-audit.js
+ *                  (summary parent, presence,
+ *                  multiplicity, and first-child
+ *                  position in details; empty
+ *                  summary and interactive content
+ *                  inside summary; empty details
+ *                  content; details/dialog open
+ *                  boolean-value traps; exclusive-
+ *                  accordion name groups empty or
+ *                  holding more than one open
+ *                  member; empty and unnamed
+ *                  dialogs; popover value grammar
+ *                  and empty popovers; popovertarget
+ *                  resolution to a popover element
+ *                  and popovertargetaction grammar
+ *                  and pairing; commandfor
+ *                  resolution, command value
+ *                  grammar, command/target-kind
+ *                  coherence, and command/commandfor
+ *                  pairing; aria-expanded on summary
+ *                  agreeing with the native open
+ *                  state; disclosure-family role
+ *                  coherence; form method="dialog"
+ *                  and formmethod="dialog" only
+ *                  inside a dialog). A87 owns
+ *                  button/control naming and
+ *                  duplicate ids, A100 tag balance,
+ *                  A122 the method value grammar,
+ *                  A124 whether disclosure
+ *                  attributes apply, A126 aria
+ *                  grammars, redundant roles, and
+ *                  dangling aria references, A130
+ *                  focus semantics; A134 owns the
+ *                  native disclosure/dialog content
+ *                  model and invoker coherence,
+ *                  split so no defect is double-
+ *                  counted. Custom-element
+ *                  attributes and SVG/MathML foreign
+ *                  content are counted, not judged.
+ *                  Findings carry page + rule +
+ *                  counts only; values, ids, and
+ *                  label text are never echoed.
+ *                  Measured 363841e tree: 21 pages,
+ *                  3199 elements, 12 details, 12
+ *                  summaries, 1 dialog, 1 open
+ *                  details, 0 popover/invoker/
+ *                  command attributes; pinned
+ *                  exactly as known-legacy (marker-
+ *                  scoped): the research sheet
+ *                  dialog is empty in static markup
+ *                  and populated by script at
+ *                  runtime (owner cleanup, no site/
+ *                  bytes changed); the hand-written
+ *                  FAQ disclosures are clean, no
+ *                  compiled legacy page carries
+ *                  disclosure markup, and no other
+ *                  disclosure/dialog defect exists
+ *                  in the tree.
  *   asset-weight   A92: shipped-asset weight + orphan audit.
  *                  Every file under site/ is inventoried (bytes,
  *                  referenced vs unreferenced, precached vs not;
@@ -1008,6 +1070,17 @@
  * A8) are unproven; stray list content is judged
  * where written, not where browser repair would move
  * it, and item meaning is not judged.
+ * A134 disclosure-dialog is static markup only: no
+ * DOM is built, so JS-created or JS-populated
+ * disclosure content (including the pinned sheet
+ * dialog filling at runtime), runtime open/popover/
+ * modal state, shadow DOM, custom-element internals,
+ * keyboard and screen-reader announcement of expanded
+ * state, and physical-device behaviour (owner item
+ * A8) are unproven; stray disclosure content is
+ * judged where written, not where browser repair
+ * would move it, a form= association into a dialog is
+ * not modelled, and label meaning is not judged.
  * A104 json-data checks shape, not truth: text content, link
  * liveness (never fetched), claim accuracy, and the seed's
  * deep nested payload below container types are unverified;
@@ -1056,6 +1129,8 @@ const focusSemanticsAudit =
   require("./focus-semantics-audit.js");
 const listSemanticsAudit =
   require("./list-semantics-audit.js");
+const disclosureDialogAudit =
+  require("./disclosure-dialog-audit.js");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -2978,6 +3053,26 @@ function audit(rootDir) {
   for (const finding of listSemantics.findings)
     add("list-semantics", finding.path, finding.detail);
 
+  /* ---- disclosure-dialog (A134) ----
+   * Native disclosure/dialog content model and invoker
+   * coherence over shipped HTML; orphan/misplaced/
+   * duplicate summaries, empty summary/details/dialog/
+   * popover shells, open boolean-value traps, broken
+   * exclusive-accordion name groups, unnamed dialogs,
+   * popover/command invokers resolving nowhere or to
+   * the wrong kind of target, aria-expanded
+   * contradicting the native open state, disclosure
+   * role incoherence, and dialog-method forms outside
+   * a dialog fail closed. The one pinned research
+   * sheet-dialog case lives in the audit tool. */
+  const disclosureDialog =
+    disclosureDialogAudit.auditTree(root);
+  for (const key of Object.keys(disclosureDialog.summary))
+    summary[key] = disclosureDialog.summary[key];
+  for (const finding of disclosureDialog.findings)
+    add("disclosure-dialog", finding.path,
+      finding.detail);
+
   findings.sort((a, b) =>
     a.check < b.check ? -1 : a.check > b.check ? 1
     : a.path < b.path ? -1 : a.path > b.path ? 1
@@ -3390,6 +3485,32 @@ function main(argv) {
       "; custom elements " + s.lsCustomElements +
       "; known-legacy pinned occurrences: " +
       s.lsKnownLegacy);
+    console.log("  disclosure-dialog: " +
+      s.dcPages + " pages; elements " + s.dcElements +
+      "; details " + s.dcDetails +
+      "; summaries " + s.dcSummaries +
+      "; dialogs " + s.dcDialogs +
+      "; popovers " + s.dcPopovers +
+      "; open details " + s.dcOpenDetails +
+      "; open dialogs " + s.dcOpenDialogs +
+      "; named details " + s.dcNamedDetails +
+      " (" + s.dcNameGroups + " name groups)" +
+      "; popovertarget invokers " +
+      s.dcPopovertargetInvokers +
+      "; popovertargetaction attributes " +
+      s.dcPopovertargetactionAttributes +
+      "; command invokers " + s.dcCommandInvokers +
+      "; commandfor attributes " +
+      s.dcCommandforAttributes +
+      "; aria-expanded summaries " +
+      s.dcAriaExpandedSummaries +
+      "; dialog form methods " + s.dcDialogFormMethods +
+      "; role=dialog/alertdialog " + s.dcRoleDialog +
+      "; foreign elements skipped " +
+      s.dcForeignElements +
+      "; custom elements " + s.dcCustomElements +
+      "; known-legacy pinned occurrences: " +
+      s.dcKnownLegacy);
     console.log("  assets: " + s.assetFiles + " files, " +
       s.assetTotalBytes + " bytes total (budget " +
       ASSET_TOTAL_BUDGET_BYTES + "); largest " +

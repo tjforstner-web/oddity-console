@@ -225,10 +225,16 @@ test("A100 synthetic clean fixture passes with exact counts", () => {
 
   /* Valid form shapes pass: method dialog, _blank with both rel
    * tokens, titled iframe (A49 bans both outright in the real
-   * tree; this is the gate floor). */
+   * tree; this is the gate floor). The dialog-method form sits
+   * inside a named dialog so the fixture also stays clean under
+   * the A134 disclosure-dialog check; the form shape is the
+   * thing under test here. */
   const valid = withFixture(addToBody(
+    "<dialog aria-label=\"Fixture dialog\">" +
     "<form method=\"dialog\" target=\"_blank\" " +
-    "rel=\"noopener noreferrer\"></form>" +
+    "rel=\"noopener noreferrer\">" +
+    "<button type=\"submit\">Close</button></form>" +
+    "</dialog>" +
     "<iframe title=\"Fixture frame\"></iframe>"));
   assert.deepEqual(valid.findings, []);
   assert.equal(valid.summary.hsForms, 2);
