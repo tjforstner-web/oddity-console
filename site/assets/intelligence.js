@@ -1541,17 +1541,21 @@
         sourceSelect.appendChild(item);
       });
       (inventory.lessons || []).forEach(function (lesson) {
-        var label = lesson.title + " [" + lesson.stage + "]";
-        if (lesson.stage === "proposed" || lesson.stage === "recorded")
+        var native = lesson.store === "apexvoidx-native";
+        var label = lesson.title + " [" + lesson.stage + "; " +
+          (native ? "APEXVOIDX" : "legacy CLR") + "]";
+        if (native &&
+            (lesson.stage === "proposed" || lesson.stage === "recorded"))
           option(validationSelect, lesson.id, label);
-        if (lesson.stage === "validated")
+        if (native && lesson.stage === "validated")
           option(approvalSelect, lesson.id, label);
         if (applicationList &&
             (lesson.stage === "validated" || lesson.stage === "approved")) {
           var item = document.createElement("option");
           item.value = lesson.id;
           item.label = String(lesson.title || lesson.id) +
-            " (" + lesson.stage + ")";
+            " (" + lesson.stage + "; " +
+            (native ? "APEXVOIDX" : "legacy CLR") + ")";
           applicationList.appendChild(item);
         }
       });
