@@ -67,5 +67,88 @@
         "\nThe underlying store was not changed; recover from the preserved quarantine archive.";
     }
   });
+
+  var recoveryExportId = null;
+  var recoveryConfirmationId = null;
+  var recoveryFileInput = document.getElementById("native-store-recovery-import");
+  var recoveryNote = document.getElementById("native-store-recovery-note");
+  var recoveryConfirmButton = document.getElementById("native-store-recovery-confirm");
+  var recoveryRunButton = document.getElementById("native-store-recovery-run");
+  function recoveryStatus(message) {
+    if (recoveryNote) recoveryNote.textContent = message;
+  }
+  var recoveryExportButton = document.getElementById("native-store-recovery-export");
+  if (recoveryExportButton) recoveryExportButton.addEventListener("click", function () {
+    try {
+      var packageData = adapter.exportRecoveryPackage();
+      var blob = new Blob([packageData.json], { type: "application/json" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = packageData.fileName;
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(a.href);
+      adapter.noteRecoveryExportStarted(packageData.id);
+      recoveryExportId = packageData.id;
+      recoveryConfirmationId = null;
+      if (recoveryConfirmButton) recoveryConfirmButton.disabled = false;
+      if (recoveryRunButton) recoveryRunButton.disabled = true;
+      recoveryStatus("Recovery package download requested. Check that the file was saved, then separately confirm below. Do not confirm if the download failed or was blocked.");
+    } catch (e) {
+      recoveryExportId = null;
+      recoveryConfirmationId = null;
+      if (recoveryConfirmButton) recoveryConfirmButton.disabled = true;
+      if (recoveryRunButton) recoveryRunButton.disabled = true;
+      recoveryStatus("Recovery export failed: " + e.message + ". The original store was not intentionally changed.");
+    }
+  });
+  if (recoveryConfirmButton) recoveryConfirmButton.addEventListener("click", function () {
+    if (!recoveryExportId) {
+      recoveryStatus("Download a recovery package before confirming.");
+      return;
+    }
+    if (!window.confirm("Confirm only after you have saved apexvoidx-native-store-recovery.json somewhere outside this browser. It contains the original stored value and any quarantine archives. Continue?"))
+      return;
+    try {
+      var confirmed = adapter.confirmRecoveryExport(recoveryExportId);
+      recoveryConfirmationId = confirmed.id;
+      if (recoveryRunButton) recoveryRunButton.disabled = !(recoveryFileInput && recoveryFileInput.files && recoveryFileInput.files[0]);
+      recoveryStatus("Export confirmed for this exact stored snapshot. Choose a trusted Native Store backup, then run recovery. If the stored bytes change, export and confirm again.");
+    } catch (e) {
+      recoveryConfirmationId = null;
+      if (recoveryRunButton) recoveryRunButton.disabled = true;
+      recoveryStatus("Export confirmation refused: " + e.message);
+    }
+  });
+  if (recoveryFileInput) recoveryFileInput.addEventListener("change", function () {
+    var selected = recoveryFileInput.files && recoveryFileInput.files[0];
+    if (!selected) {
+      if (recoveryRunButton) recoveryRunButton.disabled = true;
+      return;
+    }
+    if (recoveryRunButton) recoveryRunButton.disabled = !recoveryConfirmationId;
+    recoveryStatus(recoveryConfirmationId
+      ? "Trusted backup selected. Recovery will replace the damaged active value only after validating every record."
+      : "Trusted backup selected. Download and confirm the original recovery package before recovery is enabled.");
+  });
+  if (recoveryRunButton) recoveryRunButton.addEventListener("click", function () {
+    var selected = recoveryFileInput && recoveryFileInput.files && recoveryFileInput.files[0];
+    if (!selected || !recoveryConfirmationId) {
+      recoveryStatus("Recovery requires a selected trusted backup and a confirmed export of the original bytes.");
+      return;
+    }
+    selected.text().then(function (json) {
+      var records = adapter.importJson(json);
+      adapter.recover(records, { exportConfirmationId: recoveryConfirmationId });
+      recoveryExportId = null;
+      recoveryConfirmationId = null;
+      if (recoveryConfirmButton) recoveryConfirmButton.disabled = true;
+      recoveryRunButton.disabled = true;
+      recoveryFileInput.value = "";
+      recoveryStatus("Recovery completed. The trusted backup passed record validation; the original recovery package remains your external preservation copy.");
+      render("Native Store recovered from the selected trusted backup.");
+    }).catch(function (e) {
+      recoveryStatus("Recovery refused: " + e.message + ". The exported recovery package remains unchanged.");
+    });
+  });
   render();
 })();
