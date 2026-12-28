@@ -43,7 +43,7 @@
 - Intelligence session initialization and all bridge writes use the same recoverable CLR transaction owner; interrupted two-key writes replay from a verified pending envelope.
 - CLR persistence verifies its chain and pinned head before appending; corrupt/forked state is preserved in quarantine rather than overwritten. A pending transaction envelope makes interrupted two-key local-storage writes recoverable on the next operation.
 - Regression coverage exercises ACI capture/correction/retraction, shared CLR/ACI preflight and failure isolation, redacted Scanner and Native Store event capture, sanitized component failures, bounded queue retention/retry/deduplication/full rejection/quarantine, development/bug-audit event validation, Native Browsing chain verification, CLR tamper quarantine, interrupted-write recovery, and single-writer session initialization. Repository-wide JavaScript module syntax and JSON parsing checks also pass.
-- GitHub Actions on integration commit `6b546a473d26ce97d34dca03ab7c35a3741332cc` reported 223/223 Node tests passing and the ACI hash-manifest job passing. Later ALK schema validation changes require a fresh CI run before treating that count as the current head result.
+- GitHub Actions on integration commit `e154f8726aba7e848916f9932b9d3f95663adcd0` passed **229/229 Node tests** and the specialist hash-manifest/production-copy job. These are automated tests; they do not establish browser end-to-end correctness or real-world learning improvement.
 
 ## Remaining work before claiming a fully unified platform
 
