@@ -11,8 +11,10 @@ function scriptIndex(html, src) { return html.indexOf('src="' + src + '"'); }
 test("experience loop wiring: homepage loads resilience and bridge before Scanner", () => {
   const html = read("site/index.html");
   assert.ok(scriptIndex(html, "assets/resilience.js") >= 0);
-  assert.ok(scriptIndex(html, "assets/experience-bridge.js") >
+  assert.ok(scriptIndex(html, "assets/learning-kernel.js") >
     scriptIndex(html, "assets/resilience.js"));
+  assert.ok(scriptIndex(html, "assets/experience-bridge.js") >
+    scriptIndex(html, "assets/learning-kernel.js"));
   assert.ok(scriptIndex(html, "assets/console.js") >
     scriptIndex(html, "assets/experience-bridge.js"));
   const scanner = read("site/assets/console.js");
@@ -33,8 +35,10 @@ test("experience loop wiring: homepage loads resilience and bridge before Scanne
 test("experience loop wiring: Intelligence loads verifier before bridge consumers", () => {
   const html = read("site/intelligence/index.html");
   assert.ok(scriptIndex(html, "../assets/resilience.js") >= 0);
-  assert.ok(scriptIndex(html, "../assets/experience-bridge.js") >
+  assert.ok(scriptIndex(html, "../assets/learning-kernel.js") >
     scriptIndex(html, "../assets/resilience.js"));
+  assert.ok(scriptIndex(html, "../assets/experience-bridge.js") >
+    scriptIndex(html, "../assets/learning-kernel.js"));
   assert.ok(scriptIndex(html, "../assets/native-browsing.js") >
     scriptIndex(html, "../assets/experience-bridge.js"));
   assert.ok(scriptIndex(html, "../assets/intelligence.js") >
@@ -74,4 +78,19 @@ test("experience loop wiring: Scanner and Native Store event payloads omit claim
   assert.doesNotMatch(storeEvent, /claim:|evidence:/);
   assert.match(nativeStore, /apexvoidx-component-failure/);
   assert.match(nativeStore, /failureClass/);
+});
+
+test("experience loop wiring: APEXVOIDX Learning Kernel owns first-party event indexing", () => {
+  const kernel = read("site/assets/learning-kernel.js");
+  const bridge = read("site/assets/experience-bridge.js");
+  const scanner = read("site/assets/console.js");
+  const intelligence = read("site/assets/intelligence.js");
+  assert.match(kernel, /owner: "APEXVOIDX"/);
+  assert.match(kernel, /providerIndependent: true/);
+  assert.match(kernel, /aiRequired: false/);
+  assert.match(bridge, /learningKernel\.capture\(event\)/);
+  assert.match(bridge, /learningKernel\.retrieve\(/);
+  assert.match(scanner, /requireKernel: true/);
+  assert.match(intelligence, /requireKernel: true/);
+  assert.match(intelligence, /APEXVOIDX Learning Kernel:/);
 });
