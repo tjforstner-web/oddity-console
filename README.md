@@ -1,6 +1,8 @@
-# Oddity Console
+# ApexVoidX™ — Oddity Console
 
-Oddity Console is the public record for ApexVoidX. The static site source is `site/`; GitHub Pages serves the root of the `gh-pages` branch. The current published site is mirrored from `site/`, with no build step.
+ApexVoidX is being developed as a domain-independent intelligence and evidence platform. Oddity Console is its public-facing web experience and research record. The platform's governing method is to define claims precisely, trace evidence and provenance, seek independent support and contradiction, preserve uncertainty, and evaluate outcomes without manufacturing certainty.
+
+The static site source is `site/`; GitHub Pages serves the root of the `gh-pages` branch. The documented publishing model mirrors `site/` to `gh-pages` with no build step. This repository includes capabilities at different maturity levels; documentation or a user interface does not by itself prove production readiness or real-world effectiveness.
 
 ## Homepage scanner
 
@@ -24,7 +26,7 @@ Use the Intelligence page's Add Signal form to capture a topic, observation, sou
 | `site/assets/console.css` | Homepage and scanner styles |
 | `site/assets/console.js` | Navigation, scanner modes, telemetry, and history |
 | `site/data/status-log.json` | Searchable public status-log records |
-| `site/intelligence/` | Oddity Intelligence (Beta) page |
+| `site/intelligence/` | Oddity Intelligence (Beta) research workspace |\n| `site/domains/` | Domain-independent research domains overview |
 | `site/data/intelligence-signals.json` | JSON-backed Signals, Narratives, and Watchlist entries |
 | `site/assets/intelligence.js`, `site/assets/intelligence.css` | Intelligence data rendering and page styles |
 | `site/scanner/index.html` | Redirect to the homepage scanner |
