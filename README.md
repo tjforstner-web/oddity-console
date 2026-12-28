@@ -20,7 +20,7 @@ Use the Intelligence page's Add Signal form to capture a topic, observation, sou
 
 ## APEXVOIDX-owned learning
 
-The native `site/assets/learning-kernel.js` (ALK v1) owns a browser-local index of bounded, redacted operational experience records. It requires no AI provider, API key, network connection, or paid service. The shared `experience-bridge.js` writes each captured experience to this kernel before attempting its secondary CLR operational-ledger projection. Scanner preflight can retrieve prior experience observations; these are clearly separated from validated CLR prevention lessons and ACI claim-investigation policies.
+The native `site/assets/learning-kernel.js` (ALK v2) owns a browser-local index of bounded, redacted operational experience records. It requires no AI provider, API key, network connection, or paid service. The shared `experience-bridge.js` writes each captured experience to this kernel before attempting its secondary CLR operational-ledger projection. Scanner preflight can retrieve prior experience observations; these are clearly separated from validated CLR prevention lessons and ACI claim-investigation policies.
 
 The Intelligence workspace also provides a manual, browser-local development/audit capture form for bounded owner-reported task metadata; those entries are not automatically attested by GitHub Actions. This is the first operational layer, **not yet the complete learning system**. ACI, CLR, HODE, Vault/calibration, and Native Browsing retain their specialist records and scoring semantics. Not every specialist store, external development task, code review, or CI event is yet connected through a common lifecycle. The Intelligence page offers an export/import control for the operational index; specialist source records must be backed up separately. The index is browser-profile-local, and its FNV-1a chain is tamper-evidence rather than cryptographic authenticity. No provider owns or stores APEXVOIDX canonical learning.
 
@@ -31,7 +31,7 @@ The Intelligence workspace also provides a manual, browser-local development/aud
 | `site/index.html` | Homepage, hero, scanner drawer, and navigation |
 | `site/assets/console.css` | Homepage and scanner styles |
 | `site/assets/console.js` | Navigation, scanner modes, telemetry, and history |
-| `site/assets/learning-kernel.js` | Provider-independent APEXVOIDX operational experience index (ALK v1) |
+| `site/assets/learning-kernel.js` | Provider-independent APEXVOIDX operational experience index (ALK v2) |
 | `site/assets/experience-bridge.js`, `site/assets/resilience.js` | Redacted event capture, local queue/recovery, and specialist CLR projection |
 | `site/data/status-log.json` | Searchable public status-log records |
 | `site/intelligence/` | Oddity Intelligence (Beta) research workspace |
