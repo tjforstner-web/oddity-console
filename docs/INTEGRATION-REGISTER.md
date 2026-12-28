@@ -122,7 +122,7 @@ This is a path/content inventory, not proof that every module has been browser-t
 
 ## Verification status and limitations
 
-This register is based on repository metadata, branch comparisons, selected file inspections, and GitHub Actions runs on the integration branch. The latest verified test commit `d5252de7dfe5edb228a2b1189cf4bdb56cc50956` completed 188/188 Node tests; the ACI hash-manifest and production byte-identity checks also passed. These automated checks do **not** establish browser end-to-end correctness, live deployment equivalence, a complete security audit, or real-world learning improvement. Those require separate, recorded checks; the PR remains draft.
+This register is based on repository metadata, branch comparisons, selected file inspections, and GitHub Actions runs on the integration branch. The latest verified test commit `c37900344cd69bf351596fdb68bd54d28130c9b2` completed 189/189 Node tests; the ACI hash-manifest and production byte-identity checks also passed. These automated checks do **not** establish browser end-to-end correctness, live deployment equivalence, a complete security audit, or real-world learning improvement. Those require separate, recorded checks; the PR remains draft.
 
 ## Change log
 
@@ -131,4 +131,4 @@ This register is based on repository metadata, branch comparisons, selected file
 
 - 2026-12-28: Closed the Scanner/Vault-to-ACI claim outcome synchronization gap; added capture/flip/retraction regression coverage and documented the loop. GitHub Actions passed 185/185 Node tests plus the ACI hash-manifest check. Browser and real-world learning validation remain open.
 
-- 2026-12-28: Added a redacted CLR event bridge for owner-marked Vault outcomes and Native Browsing task summaries. Preserved the pinned Native Browsing source unchanged; hash-manifest and byte-identity checks passed. Regression suite passed 188/188. Browser verification remains open.
+- 2026-12-28: Added a redacted CLR event bridge for owner-marked Vault outcomes and Native Browsing task summaries. Preserved the pinned Native Browsing source unchanged; hash-manifest and byte-identity checks passed. Regression suite passed 189/189. Browser verification remains open.
