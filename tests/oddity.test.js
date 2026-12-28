@@ -282,7 +282,7 @@ test("learning: owner conflict review keeps existing and creates a separate unre
 test("learning: owner can append a keep-existing resolution without changing the Vault record", () => {
   store.clear();
   const input = { claim: "A specified bridge opening will occur by 2027",
-    subject: "infrastructure", source: "reporting", corroboration: 0,
+    subject: "technology", source: "reporting", corroboration: 0,
     extraordinary: "ordinary", flags: [] };
   const grade = grader.grade(input, null);
   const id = "conflict-keep-current";
