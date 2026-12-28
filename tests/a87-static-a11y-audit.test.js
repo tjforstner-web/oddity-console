@@ -236,7 +236,10 @@ test("A87 script/comment strings cannot pose as markup", () => {
 /* Minimal release-audit fixture (same shape as A62's) so seeded
  * defects are proven through the release gate itself, not only
  * the standalone tool. */
-const CSP = "default-src 'self'; script-src 'self'; style-src 'self'";
+/* font-src 'none': the fixture loads no @font-face CSS,
+ * and A116 fails an allowed-but-unused font source. */
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; " +
+  "font-src 'none'";
 function buildFixture() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "avx-a87-"));
   const write = (rel, content) => {

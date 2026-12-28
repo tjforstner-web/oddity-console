@@ -33,8 +33,10 @@ const TOOL = path.join(ROOT, "tools", "release-audit.js");
 const { audit, COMPILED_LEGACY_PAGES, PINNED_SITEMAP_EXCLUSIONS,
   PINNED_CANONICAL_CONSOLIDATIONS } = require(TOOL);
 const BASE = "https://tjforstner-web.github.io/oddity-console";
+/* font-src 'none': the fixture loads no @font-face CSS,
+ * and A116 fails an allowed-but-unused font source. */
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; " +
-  "img-src 'self'; font-src 'self'; connect-src 'self'; " +
+  "img-src 'self'; font-src 'none'; connect-src 'self'; " +
   "worker-src 'self'; frame-src 'none'; media-src 'none'; " +
   "manifest-src 'self'; object-src 'none'; base-uri 'self'; " +
   "form-action 'none'";
