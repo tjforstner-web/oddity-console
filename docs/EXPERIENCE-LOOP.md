@@ -45,12 +45,14 @@
 - HODE: evidence-to-decision trace and cross-mission analysis.
 - Native Browsing: separate append-only operational evidence/task ledger with pre-registered task predictions and task-only outcome metrics. Those metrics are not claim grades or governed claim Brier. Its pinned source file remains unchanged by this integration.
 - CLR: the shared advisory resilience/operational ledger. `experience-bridge.js` receives redacted Scanner completions, Native Store intake metadata, Vault outcomes, and Native Browsing finalization events, then persists them through one chain- and pin-verified path. Scanner query text, claim text, source URLs, and evidence passages are omitted. Native Store claim/evidence content remains in its own store. Native Browsing summaries are read only after its own migration and hash-chain verification succeed, with matching event ledger length and status; its pinned source remains unchanged. Vault outcomes, Scanner completions, Native Store intake, and Native Browsing task summaries use `outcome: neutral`; sanitized module exceptions and storage-write failures use `failure`, while input-validation failures remain neutral. This avoids treating claim truth or task status as platform success. CLR session initialization and event writes now share the same recoverable transaction path; the Intelligence UI no longer writes the ledger directly. A bounded 300-event browser-local pending queue retains events when CLR is unavailable and retries with stable event-ID deduplication. Capture results distinguish `committed`, `queued`, `rejected`, and `quarantined`; full/corrupt queue health is shown in the Intelligence panel. Event envelopes preserve specialist record/source references without copying claim bodies.
-- The bridge also accepts a redacted development/bug-audit event (`apexvoidx-development-task-recorded`) with bounded task ID/type/status/test counts/source reference. This is an adapter contract only; no private GitHub/CI emitter is connected yet.
+- The Intelligence workspace includes a manual local development/audit form that captures bounded owner-entered task type/status/test counts/component/source identifier metadata through the bridge. IDs and component labels are format-restricted; URLs and free text are rejected. This is not CI-attested and is not an automatic GitHub/CI emitter. No GitHub token or network access is used.
 - Native Store, prediction ledger, stewardship, competitive engine, and unknowns register remain specialist modules with their own data contracts. Their presence on the Intelligence page does not by itself prove that every module participates in one shared learning loop.
 
 ## Verified in this integration
 
-- The Scanner records an ACI investigation for claim-check filings.
+- The Scanner records an ACI investigation for claim-check filings. The bridge reloads the ACI specialist store and confirms the investigation ID/action/applied-strategy count before ALK accepts its metadata-only reference.
+- The Scanner records HODE decision traces in the Vault. The bridge locates the corresponding saved Vault entry and independently re-runs HODE SHA-256 trace verification before indexing a metadata-only reference.
+- Owner-entered ACI claim outcomes are indexed only after ACI persistence; corrections and retractions append separate neutral, owner-labelled events. The ACI store/audit is checked rather than trusting a caller's `persisted` boolean. These labels are not promoted to independently verified claim truth.
 - Vault outcome marking now synchronizes to the matching ACI investigation from the shared learning API.
 - A correction replaces the matching ACI outcome; reset retracts it.
 - The Intelligence UI delegates synchronization to the shared learning API and starts the advisory ACI cycle after a saved non-null outcome.
@@ -58,7 +60,7 @@
 - Intelligence session initialization and all bridge writes use the same recoverable CLR transaction owner; interrupted two-key writes replay from a verified pending envelope.
 - CLR persistence verifies its chain and pinned head before appending; corrupt/forked state is preserved in quarantine rather than overwritten. A pending transaction envelope makes interrupted two-key local-storage writes recoverable on the next operation.
 - Regression coverage exercises ACI capture/correction/retraction, shared CLR/ACI preflight and failure isolation, redacted Scanner and Native Store event capture, sanitized component failures, bounded queue retention/retry/deduplication/full rejection/quarantine, development/bug-audit event validation, Native Browsing chain verification, CLR tamper quarantine, interrupted-write recovery, and single-writer session initialization. Repository-wide JavaScript module syntax and JSON parsing checks also pass.
-- GitHub Actions on integration commit `e154f8726aba7e848916f9932b9d3f95663adcd0` passed **229/229 Node tests** and the specialist hash-manifest/production-copy job. These are automated tests; they do not establish browser end-to-end correctness or real-world learning improvement.
+- GitHub Actions on follow-up integration commit `980feb869f887fd2021fadc3d82e0092ac1dd04c` passed **245/245 Node tests** and the specialist hash-manifest/production-copy job. Additional negative tests for forged specialist-persistence assertions were added immediately afterward; the current head requires its own fresh CI result. These are automated tests; they do not establish browser end-to-end correctness or real-world learning improvement.
 
 ## Remaining work before claiming a fully unified platform
 
@@ -67,7 +69,7 @@
 3. **Native Store relationship:** decide whether it is a user-facing case notebook, a separate evidence store, or a migration source. Do not silently merge its records into ACI or CLR.
 4. **Experience retrieval/application:** ALK observations now retrieve before related Scanner work but remain contextual observations only. Determine how validated specialist lessons can be applied across relevant modules with inspectable provenance and reversible influence; do not duplicate ACI claim-policy learning or treat operational metrics as claim truth.
 5. **Real-world validation:** measure learning transfer, evidence coverage, error reduction, and resource savings on properly held-out real tasks. Synthetic tests are mechanism checks only.
-6. **Release review:** resolve remaining architecture/security issues and obtain owner approval before marking the PR ready, merging to `main`, or deploying to `gh-pages`.
+6. **Release review:** resolve remaining architecture/security issues and obtain owner approval before opening/merging the follow-up PR into `main` or deploying to `gh-pages`. The first consolidation PR is already merged into `main`; this follow-up branch is still development-only.
 
 ## Invariants
 
