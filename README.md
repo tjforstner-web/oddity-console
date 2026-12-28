@@ -64,6 +64,21 @@ Open <http://localhost:8080/>. The scanner loads its status data from the relati
 
 Run the existing story-counter check with `node scripts/test-counter.mjs`. Check scanner JavaScript syntax with `node --check site/assets/console.js` and validate the status data with `python3 -m json.tool site/data/status-log.json`.
 
+## Development toolchain and CI
+
+The repository uses Node.js 22 or newer for development and automated tests. The default local version line is 26 (see `.nvmrc`). CI runs the full Node test suite on Node.js 22, 24, and 26; these are supported LTS release lines at the time of this update. The browser acceptance workflow uses Node.js 26 and a lockfile-pinned Playwright dependency.
+
+From the repository root:
+
+```sh
+npm ci
+npm test
+npx playwright install chromium
+npm run test:browser
+```
+
+The browser acceptance test serves the candidate `site/` directory locally and uses isolated browser storage and synthetic fixtures. It does not publish the site or write to the owner's browser profile. GitHub Actions dependencies are pinned to immutable commit SHAs, and Dependabot checks npm and GitHub Actions updates weekly. Review update pull requests and require the full regression/browser checks before merging.
+
 ## Publishing
 
 `site/` is the canonical source. To update the current GitHub Pages deployment, mirror its contents to the root of `gh-pages` and confirm the Pages build-and-deployment Actions run succeeds. Keep the two trees in sync; the repository-root `index.html` is not the Pages entry point.

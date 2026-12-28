@@ -36,8 +36,8 @@
   var RETRY_BACKOFF_MS = { "rate-limited": 60000, timeout: 5000, "server-error": 15000, network: 10000 };
   var SOURCES = [
     { id: "hn", domain: "technology", url: "https://hn.algolia.com/api/v1/search_by_date?tags=story&hitsPerPage=10", extractor: "hn-story" },
-    { id: "openalex", domain: "science", url: "https://api.openalex.org/works?sort=publication_date:desc&per-page=10", extractor: "openalex-work" },
-    { id: "crossref", domain: "science", url: "https://api.crossref.org/works?sort=published&order=desc&rows=10", extractor: "crossref-work" },
+    { id: "openalex", domain: "science", url: "https://api.openalex.org/works?sort=publication_date:desc&per_page=10", extractor: "openalex-work" },
+    { id: "crossref", domain: "science", url: "https://api.crossref.org/v1/works?sort=published&order=desc&rows=10", extractor: "crossref-work" },
     { id: "usgs", domain: "earth", url: "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson", extractor: "usgs-event" },
     { id: "wikipedia", domain: "knowledge", url: "https://en.wikipedia.org/w/api.php?action=query&list=recentchanges&rcprop=title|timestamp&format=json&origin=*&rclimit=10", extractor: "wikipedia-change" },
     { id: "dexscreener", domain: "crypto", url: "https://api.dexscreener.com/token-profiles/latest/v1", extractor: "dexscreener-profile" }

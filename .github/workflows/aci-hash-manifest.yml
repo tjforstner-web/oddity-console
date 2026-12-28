@@ -1,8 +1,5 @@
 name: ACI + HODE + ODI + ACS + IME + PEL + UR + CLR hash manifest
-# Enforces that canonical aci.js, hode.js, beyond-frontier.js, superstructure.js and multiplication.js + possibility.js + runtime.js + resilience.js in site/ and on
-# gh-pages stay byte-identical to the pinned SHA256SUMS hashes.
-# The third copies (app-v2, outside this repo) are bound to the
-# same hashes by oddity-intelligence/oic-2026-12-22/check-hashes.sh.
+# Verify specialist production-copy integrity and run the test suite on supported LTS Node lines.
 permissions:
   contents: read
 on:
@@ -14,15 +11,19 @@ on:
 jobs:
   aci-hash:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - name: Verify site aci.js + hode.js + beyond-frontier.js + superstructure.js + multiplication.js + possibility.js + runtime.js + resilience.js against pinned manifest
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify site specialist assets against pinned manifest
         run: sha256sum -c SHA256SUMS
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: gh-pages
           path: gh-pages-check
-      - name: Verify gh-pages aci.js + hode.js + beyond-frontier.js + superstructure.js + multiplication.js + possibility.js + runtime.js + resilience.js byte-identical to site copies
+          persist-credentials: false
+      - name: Verify gh-pages specialist assets match site copies
         run: |
           cmp site/assets/aci.js gh-pages-check/assets/aci.js
           cmp site/assets/hode.js gh-pages-check/assets/hode.js
@@ -38,11 +39,23 @@ jobs:
           done < SHA256SUMS
 
   tests:
+    name: Node.js ${{ matrix.node-version }} regression suite
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [22, 24, 26]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: "22"
-      - name: Run repo test suites
-        run: node --test tests/*.test.js
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node-version }}
+          check-latest: true
+          cache: npm
+      - name: Install locked development dependencies
+        run: npm ci
+      - name: Run repository test suites
+        run: npm test
