@@ -289,3 +289,41 @@ test("experience bridge: Intelligence session initialization uses one recoverabl
   assert.strictEqual(events.length, 1, "one session marker per UTC day");
   assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1-pending"), null);
 });
+
+
+test("experience bridge: sanitized component failures are retained without raw errors", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, CustomEvent: CustomEventMock });
+  const failed = bridge.handleComponentFailure({ detail: {
+    component: "aci", phase: "investigation-capture",
+    failureClass: "module-exception",
+    error: "private claim text and stack trace"
+  } });
+  assert.strictEqual(failed.ok, true);
+  const neutral = bridge.handleComponentFailure({ detail: {
+    component: "oddity-scanner", phase: "execute-scan",
+    failureClass: "input-validation", mode: "claim_check"
+  } });
+  assert.strictEqual(neutral.ok, true);
+  const events = readLedger(storage).exportState().state.events;
+  const failure = events.find(e => e.component === "aci");
+  const validation = events.find(e => e.component === "oddity-scanner");
+  assert.strictEqual(failure.outcome, "failure");
+  assert.strictEqual(validation.outcome, "neutral");
+  assert.doesNotMatch(JSON.stringify(events), /private claim text|stack trace/);
+});
+
+test("experience bridge: component failure event rejects unknown components/classes", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, CustomEvent: CustomEventMock });
+  assert.strictEqual(bridge.handleComponentFailure({ detail: {
+    component: "unknown", phase: "test", failureClass: "module-exception"
+  } }).ok, false);
+  assert.strictEqual(bridge.handleComponentFailure({ detail: {
+    component: "aci", phase: "test", failureClass: "untrusted"
+  } }).ok, false);
+  assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1"), null);
+});
