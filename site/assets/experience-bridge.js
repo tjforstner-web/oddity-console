@@ -127,6 +127,9 @@
 
     function handleNativeBrowsing(event) {
       var d = isObject(event && event.detail) ? event.detail : {};
+      var eventStatus = boundedText(d.taskStatus, 40);
+      if (!eventStatus)
+        return { ok: false, reason: "no finalized native task in event" };
       var ledgerLength = boundedCount(d.ledgerLength);
       var taskId = boundedText(d.taskId, 120);
       var taskSummary = null;
@@ -153,7 +156,7 @@
         } catch (e) { /* no summary available; fail closed below */ }
       }
       if (!taskId) return { ok: false, reason: "matching native task summary unavailable" };
-      var status = boundedText(d.taskStatus, 40) ||
+      var status = eventStatus ||
         boundedText(taskSummary && taskSummary.status, 40) || "unknown";
       var actions = Number.isSafeInteger(d.actionsRun)
         ? boundedCount(d.actionsRun) : boundedCount(taskSummary && taskSummary.actionsRun);
