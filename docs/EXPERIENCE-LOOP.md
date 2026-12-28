@@ -6,7 +6,7 @@
 
 ## Canonical claim path
 
-1. **Capture — Oddity Scanner.** A claim-check filing creates a Vault entry. The frozen grader produces the initial estimate. Evidence Foundation records the claim and explicitly leaves uncaptured sources, passages, and counter-searches unknown. ACI stores a structural investigation signature and hashes; HODE stores a decision trace. ACI is advisory and does not change the grade.
+1. **Capture — Oddity Scanner.** Before each valid Scanner operation, the shared CLR ledger retrieves related operational lessons and records a preflight; this is advisory and does not change the selected mode or grade. After local history is saved, a redacted completion event records mode and result count without query text. A claim-check filing creates a Vault entry. The frozen grader produces the initial estimate. Evidence Foundation records the claim and explicitly leaves uncaptured sources, passages, and counter-searches unknown. ACI stores a structural investigation signature and hashes; HODE stores a decision trace. ACI is advisory and does not change the grade.
 2. **Owner outcome — Oddity Intelligence.** The owner marks the Vault entry held, failed, or reset. `OddityLearning.recordOutcome` first saves the Vault and calibration state. It then finds the matching ACI investigation by exact record ID. It sends the original score and observed outcome to ACI, or retracts the ACI outcome on reset. It does not create an ACI outcome when no matching investigation exists.
 3. **Learning — ACI.** ACI derives outcome signals and labels from the retained investigation and owner-marked result. A corrected outcome replaces the prior outcome and triggers strategy-support re-evaluation. Retraction removes the outcome and re-evaluates affected applied strategies.
 4. **Validation — ACI cycle.** After a successfully saved non-null outcome, the Intelligence UI runs the ACI cycle. It uses retained labelled cases, requires sufficient training and fresh holdout data, compares candidate behavior with fixed and sham policies, and applies only strategies that pass its gates. Insufficient data defers application. Harm monitoring and outcome retraction can revert strategies.
@@ -19,7 +19,7 @@
 - Evidence Foundation: structured claim/evidence record; it does not turn missing source capture into corroboration.
 - HODE: evidence-to-decision trace and cross-mission analysis.
 - Native Browsing: separate append-only operational evidence/task ledger with pre-registered task predictions and task-only outcome metrics. Those metrics are not claim grades or governed claim Brier. Its pinned source file remains unchanged by this integration.
-- CLR: separate advisory resilience/operational ledger. The new `experience-bridge.js` receives redacted Vault outcome events and Native Browsing finalization events, then persists them through the existing CLR chain and pinned-head checks. The Vault projection omits claim text and evidence passages. The Native Browsing bridge reads the task summary from same-browser local storage only after the Native Browsing module's own migration and hash-chain verification succeed, and the event's ledger length and status match. It does not alter the pinned Native Browsing module. All CLR projections use `outcome: neutral` so claim truth or task status is not misrepresented as platform success.
+- CLR: the shared advisory resilience/operational ledger. `experience-bridge.js` receives redacted Scanner completions, Native Store intake metadata, Vault outcomes, and Native Browsing finalization events, then persists them through one chain- and pin-verified path. Scanner query text, claim text, source URLs, and evidence passages are omitted. Native Store claim/evidence content remains in its own store. Native Browsing summaries are read only after its own migration and hash-chain verification succeed, with matching event ledger length and status; its pinned source remains unchanged. All projections use `outcome: neutral` so claim truth or task status is not misrepresented as platform success. CLR session initialization and event writes now share the same recoverable transaction path; the Intelligence UI no longer writes the ledger directly.
 - Native Store, prediction ledger, stewardship, competitive engine, and unknowns register remain specialist modules with their own data contracts. Their presence on the Intelligence page does not by itself prove that every module participates in one shared learning loop.
 
 ## Verified in this integration
@@ -28,10 +28,11 @@
 - Vault outcome marking now synchronizes to the matching ACI investigation from the shared learning API.
 - A correction replaces the matching ACI outcome; reset retracts it.
 - The Intelligence UI delegates synchronization to the shared learning API and starts the advisory ACI cycle after a saved non-null outcome.
-- Redacted Vault and Native Browsing summaries are projected into the existing CLR ledger; the pinned Native Browsing source remains byte-identical to its production counterpart.
+- Redacted Scanner completion, Native Store intake, Vault outcome, and Native Browsing summaries are projected into the existing CLR ledger; Scanner retrieves related lessons before each valid operation. The pinned Native Browsing source remains byte-identical to its production counterpart.
+- Intelligence session initialization and all bridge writes use the same recoverable CLR transaction owner; interrupted two-key writes replay from a verified pending envelope.
 - CLR persistence verifies its chain and pinned head before appending; corrupt/forked state is preserved in quarantine rather than overwritten. A pending transaction envelope makes interrupted two-key local-storage writes recoverable on the next operation.
-- Regression coverage exercises ACI capture/correction/retraction, redacted CLR event capture, Native Browsing summary recovery, and CLR tamper quarantine.
-- GitHub Actions on the latest verified source/test commit reports 191/191 Node tests passing and the ACI hash-manifest check passing.
+- Regression coverage exercises ACI capture/correction/retraction, redacted Scanner and Native Store event capture, retrieval-before-operation, Native Browsing chain verification, CLR tamper quarantine, interrupted-write recovery, and single-writer session initialization.
+- GitHub Actions on the latest verified source/test commit reports 201/201 Node tests passing and the ACI hash-manifest check passing.
 
 ## Remaining work before claiming a fully unified platform
 
