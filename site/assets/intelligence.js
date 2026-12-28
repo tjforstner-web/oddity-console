@@ -1420,6 +1420,27 @@
         " (grading and vault unaffected).";
     }
   }
+  /* One local operational bridge projects redacted Vault outcomes and
+     Native Browsing task summaries into the existing CLR ledger. ACI
+     retains claim-learning ownership; Native Browsing retains evidence
+     and task metrics. */
+  var experienceBridge = null;
+  try {
+    if (window.ApexExperienceBridge) {
+      experienceBridge = window.ApexExperienceBridge.createBridge({
+        storage: localStorage, eventTarget: window,
+        resilience: window.ApexResilience
+      });
+      experienceBridge.attach();
+    }
+  } catch (bridgeError) {
+    initErrors.push("experience bridge: " +
+      String(bridgeError && bridgeError.message || bridgeError));
+  }
+  if (window.addEventListener)
+    window.addEventListener("apexvoidx-clr-updated", function () {
+      safeStep("resilience refresh", renderResilience);
+    });
   [["vault controls", bindVaultControls],
    ["runtime controls", bindRuntimeControls],
    ["resilience panel", renderResilience],
