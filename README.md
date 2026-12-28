@@ -26,9 +26,12 @@ Use the Intelligence page's Add Signal form to capture a topic, observation, sou
 | `site/assets/console.css` | Homepage and scanner styles |
 | `site/assets/console.js` | Navigation, scanner modes, telemetry, and history |
 | `site/data/status-log.json` | Searchable public status-log records |
-| `site/intelligence/` | Oddity Intelligence (Beta) research workspace |\n| `site/domains/` | Domain-independent research domains overview |
+| `site/intelligence/` | Oddity Intelligence (Beta) research workspace |
+| `site/domains/` | Domain-independent research domains overview |
 | `site/data/intelligence-signals.json` | JSON-backed Signals, Narratives, and Watchlist entries |
-| `site/assets/intelligence.js`, `site/assets/intelligence.css` | Intelligence data rendering and page styles |\n| `site/assets/competitive-engine.js`, `site/assets/unknowns-register.js` | Claim/evidence analysis and explicit unknown tracking |\n| `site/assets/prediction-ledger.js`, `site/assets/stewardship.js` | Lock-before-resolution records and owner-governed continuity safeguards |
+| `site/assets/intelligence.js`, `site/assets/intelligence.css` | Intelligence data rendering and page styles |
+| `site/assets/competitive-engine.js`, `site/assets/unknowns-register.js` | Claim/evidence analysis and explicit unknown tracking |
+| `site/assets/prediction-ledger.js`, `site/assets/stewardship.js` | Lock-before-resolution records and owner-governed continuity safeguards |
 | `site/scanner/index.html` | Redirect to the homepage scanner |
 | `site/media/` | ApexVoidX marks and hero art |
 | `site/log/`, `site/story/`, `site/disclosure/`, `site/faq/`, `site/projects/` | Static site sections |
