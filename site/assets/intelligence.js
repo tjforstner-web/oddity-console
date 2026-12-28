@@ -676,6 +676,76 @@
         card.appendChild(textElement("p", "signal-observation",
           "Decision trace: none — filed before traces existed; evidence and policy version unrecorded (not backfilled)."));
       }
+      var conflictEvents = (entry.history || []).filter(function (item) {
+        return item && item.type === "import-conflict" &&
+          typeof item.fingerprint === "string";
+      });
+      conflictEvents.forEach(function (conflict) {
+        var resolution = (entry.history || []).find(function (item) {
+          return item && item.type === "import-conflict-resolution" &&
+            item.fingerprint === conflict.fingerprint;
+        });
+        if (resolution) {
+          card.appendChild(textElement("p", "signal-observation",
+            "Import conflict reviewed: " +
+            (resolution.decision === "owner-kept-existing"
+              ? "owner kept this record."
+              : resolution.decision === "owner-created-separate-draft"
+                ? "owner created separate unresolved draft " +
+                  (resolution.alternateId || "with ID unavailable") + "."
+                : "owner decision recorded.") +
+            " The original conflict remains in append-only history."));
+          return;
+        }
+        var incoming = conflict.incoming && typeof conflict.incoming === "object"
+          ? conflict.incoming : null;
+        card.appendChild(textElement("p", "risk-notice",
+          "Import conflict pending owner review. This Vault record remains unchanged. " +
+          (incoming
+            ? "Incoming alternate: " + String(incoming.claim || "(claim unavailable)").slice(0, 220) +
+              " · score " + String(incoming.score) +
+              " · outcome " + (incoming.outcome === true ? "held" :
+                incoming.outcome === false ? "failed" : "unresolved") + "."
+            : "The full incoming record was not retained (size cap); only its fingerprint and bounded summary remain.") +
+          " Nothing is automatically promoted or overwritten."));
+        var reviewActions = document.createElement("div");
+        reviewActions.className = "signal-tags";
+        var keepButton = document.createElement("button");
+        keepButton.type = "button";
+        keepButton.className = "button button-secondary signal-promote";
+        keepButton.textContent = "Keep current record";
+        keepButton.addEventListener("click", function () {
+          var result = window.OddityLearning.resolveImportConflict(
+            entry.id, conflict.fingerprint, "keep-existing");
+          var transferNote = document.getElementById("vault-transfer-note");
+          if (transferNote) transferNote.textContent = result && result.ok
+            ? "Owner review recorded: current Vault record retained; incoming conflict remains in append-only history."
+            : "Conflict review was not saved: " +
+              (result && result.reason || "persistence was not confirmed.");
+          renderVault();
+        });
+        reviewActions.appendChild(keepButton);
+        if (incoming) {
+          var alternateButton = document.createElement("button");
+          alternateButton.type = "button";
+          alternateButton.className = "button button-secondary signal-promote";
+          alternateButton.textContent = "Create separate unresolved draft";
+          alternateButton.addEventListener("click", function () {
+            if (!window.confirm("Create the preserved incoming version as a separate unresolved draft? The current record will remain unchanged. The imported outcome will be kept in history, not adopted as an active owner label.")) return;
+            var result = window.OddityLearning.resolveImportConflict(
+              entry.id, conflict.fingerprint, "create-alternate-draft");
+            var transferNote = document.getElementById("vault-transfer-note");
+            if (transferNote) transferNote.textContent = result && result.ok
+              ? "Separate unresolved draft created: " + result.alternateId +
+                ". The current record was retained; imported outcome remains historical only."
+              : "Alternate draft was not created: " +
+                (result && result.reason || "persistence was not confirmed.");
+            renderVault();
+          });
+          reviewActions.appendChild(alternateButton);
+        }
+        card.appendChild(reviewActions);
+      });
       var actions = document.createElement("div");
       actions.className = "signal-tags";
       [["Held true", true], ["Failed", false], ["Reset", null]].forEach(function (pair) {
