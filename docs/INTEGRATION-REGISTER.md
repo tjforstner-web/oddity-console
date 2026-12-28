@@ -122,7 +122,7 @@ This is a path/content inventory, not proof that every module has been browser-t
 
 ## Verification status and limitations
 
-This register is based on repository metadata, branch comparisons, selected file inspections, and GitHub Actions runs on the integration branch. The latest verified test commit `9579e9f1730e040170e8f1c43cf3744505b43b7c` completed 203/203 Node tests; the ACI hash-manifest and production byte-identity checks also passed. These automated checks do **not** establish browser end-to-end correctness, live deployment equivalence, a complete security audit, or real-world learning improvement. Those require separate, recorded checks; the PR remains draft.
+This register is based on repository metadata, branch comparisons, selected file inspections, and GitHub Actions runs on the integration branch. The latest verified test commit `e2f7659e55b9200f9d65a839f3607fe1bb3851b9` completed 205/205 Node tests; the ACI hash-manifest and production byte-identity checks also passed. These automated checks do **not** establish browser end-to-end correctness, live deployment equivalence, a complete security audit, or real-world learning improvement. Those require separate, recorded checks; the PR remains draft.
 
 ## Change log
 
@@ -131,8 +131,10 @@ This register is based on repository metadata, branch comparisons, selected file
 
 - 2026-12-28: Closed the Scanner/Vault-to-ACI claim outcome synchronization gap; added capture/flip/retraction regression coverage and documented the loop. GitHub Actions passed 185/185 Node tests plus the ACI hash-manifest check. Browser and real-world learning validation remain open.
 
-- 2026-12-28: Added a redacted CLR event bridge for owner-marked Vault outcomes and Native Browsing task summaries. Verified Native Browsing's hash chain before CLR projection; added recoverable CLR pending transactions. Preserved the pinned Native Browsing source unchanged; hash-manifest and byte-identity checks passed. Regression suite passed 203/203. Browser verification remains open.
+- 2026-12-28: Added a redacted CLR event bridge for owner-marked Vault outcomes and Native Browsing task summaries. Verified Native Browsing's hash chain before CLR projection; added recoverable CLR pending transactions. Preserved the pinned Native Browsing source unchanged; hash-manifest and byte-identity checks passed. Regression suite passed 205/205; repository-wide JavaScript module syntax and JSON parsing checks passed. Browser verification remains open.
 
 - 2026-12-28: Connected Scanner pre-operation retrieval and redacted completion events, plus Native Store intake metadata, to the shared CLR operational ledger. Removed the Intelligence page's independent direct CLR writer. Latest automated verification: 201/201 Node tests; ACI hash-manifest check passed. Browser verification remains open.
 
 - 2026-12-28: Added sanitized component failure capture for Scanner, Vault, Evidence Foundation, ACI, HODE, and Native Store. Input validation is recorded neutrally; execution/module/storage failures are recorded as failures without raw error or claim text. Latest verified suite: 203/203 passing.
+
+- Remaining experience-loop gap: development work, GitHub code reviews, bug scans and CI outcomes are external to the browser-local CLR runtime. Do not claim universal capture until a private, owner-controlled event source and contract are defined.
