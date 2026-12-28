@@ -148,7 +148,8 @@
       var title = text(raw.title, MAX_TITLE);
       var detail = text(raw.detail, MAX_DETAIL);
       var component = text(raw.component, 120);
-      var id = text(raw.id, 120) || generatedId();
+      var id = raw.id === undefined || raw.id === null
+        ? generatedId() : text(raw.id, 120);
       if (!title || !detail || !component || !id) return null;
       var tags = Array.isArray(raw.tags) ? raw.tags.slice(0, 12)
         .map(function (tag) { return text(tag, 64); }) : [];
