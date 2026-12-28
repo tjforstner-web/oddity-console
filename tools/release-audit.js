@@ -303,6 +303,42 @@
  *                  hashed JS bundles, seed.json) pinned
  *                  exactly in the tool as known-legacy,
  *                  never hand-edited.
+ *   script-loading A110: script/resource-loading audit
+ *                  over every site HTML page, rules in
+ *                  tools/script-loading-audit.js (external
+ *                  or scheme script srcs against the
+ *                  'self'+hashes script-src policy, inline
+ *                  scripts vs CSP hashes including stale/
+ *                  duplicate hash tokens, duplicate script
+ *                  loads per page, async/defer/module/
+ *                  nomodule coherence, render-blocking
+ *                  head scripts, preload as/type/target
+ *                  coherence and dangling preloads,
+ *                  modulepreload reachability from the
+ *                  page's module scripts, preconnect/
+ *                  dns-prefetch origin form, dangling
+ *                  origins, and crossorigin fetch-mode
+ *                  coherence — Google Fonts stylesheet vs
+ *                  font origin — plus integrity format/
+ *                  mismatch on local targets). The `csp`
+ *                  check above proves one meta with no
+ *                  unsafe tokens and A37 pins exact CSP
+ *                  text in tests; A110 derives the
+ *                  expectation from each page's own
+ *                  scripts/hints, so loading defects on a
+ *                  page no allowlist has seen still fail.
+ *                  Findings carry page + rule + counts
+ *                  only; URLs, bodies, hashes and CSP
+ *                  tokens are never echoed. Measured
+ *                  71b511e tree: 21 pages, 98 scripts (83
+ *                  local src, 0 external, 14 inline
+ *                  executable, 1 inline data), 45 hints
+ *                  (15 preload, 16 modulepreload, 14
+ *                  preconnect); the head-link guard
+ *                  render-blocking head script on each of
+ *                  the seven compiled legacy pages is
+ *                  pinned exactly in the tool as
+ *                  known-legacy, never hand-edited.
  *   asset-weight   A92: shipped-asset weight + orphan audit.
  *                  Every file under site/ is inventoried (bytes,
  *                  referenced vs unreferenced, precached vs not;
@@ -379,6 +415,13 @@
  * is semantically wrong (mojibake, wrong declared charset,
  * C1 controls encoded as valid UTF-8) passes, and binary
  * exclusion trusts its extension/magic tables.
+ * A110 script-loading is static markup only: JS-injected
+ * scripts/hints, runtime-assembled import specifiers, and
+ * header CSP are invisible, basename-mention usage can
+ * over-credit a comment/string mention, and actual load
+ * order/timing/cache reuse and physical-device behaviour
+ * (owner item A8) are unproven; external targets are
+ * never fetched.
  * A104 json-data checks shape, not truth: text content, link
  * liveness (never fetched), claim accuracy, and the seed's
  * deep nested payload below container types are unverified;
@@ -410,6 +453,7 @@ const cssAudit = require("./css-audit.js");
 const jsonDataAudit = require("./json-data-audit.js");
 const mediaAssetAudit = require("./media-asset-audit.js");
 const textEncodingAudit = require("./text-encoding-audit.js");
+const scriptLoadingAudit = require("./script-loading-audit.js");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -754,6 +798,14 @@ function audit(rootDir) {
     textEmptyFiles: 0, textBinaryExcluded: 0,
     textLfFiles: 0, textCrlfFiles: 0, textNoLineEndingFiles: 0,
     textKnownLegacy: 0,
+    slPages: 0, slScripts: 0, slScriptSrcLocal: 0,
+    slScriptSrcExternal: 0, slInlineExecutable: 0,
+    slInlineData: 0, slModuleScripts: 0, slDeferScripts: 0,
+    slAsyncScripts: 0, slNomoduleScripts: 0,
+    slHeadScripts: 0, slRenderBlockingHead: 0,
+    slBodyClassicScripts: 0, slHints: 0, slPreload: 0,
+    slModulepreload: 0, slPreconnect: 0, slDnsPrefetch: 0,
+    slCspHashes: 0, slInlineHashed: 0, slKnownLegacy: 0,
     assetFiles: 0, assetTotalBytes: 0, assetLargestBytes: 0,
     assetLargestPath: null, assetReferencedFiles: 0,
     assetUnreferencedFiles: 0, assetUnreferencedBytes: 0,
@@ -2170,6 +2222,17 @@ function audit(rootDir) {
   for (const finding of textEncoding.findings)
     add("text-encoding", finding.path, finding.detail);
 
+  /* ---- script-loading (A110) ----
+   * How each page's scripts and resource hints load,
+   * derived from the page's own markup and CSP; target
+   * resolution deliberately overlaps internal-link so the
+   * loading consequence is named here too. */
+  const scriptLoading = scriptLoadingAudit.auditTree(root);
+  for (const key of Object.keys(scriptLoading.summary))
+    summary[key] = scriptLoading.summary[key];
+  for (const finding of scriptLoading.findings)
+    add("script-loading", finding.path, finding.detail);
+
   findings.sort((a, b) =>
     a.check < b.check ? -1 : a.check > b.check ? 1
     : a.path < b.path ? -1 : a.path > b.path ? 1
@@ -2266,6 +2329,25 @@ function main(argv) {
       ", none " + s.textNoLineEndingFiles +
       "; known-legacy pinned occurrences: " +
       s.textKnownLegacy);
+    console.log("  script-loading: " + s.slPages +
+      " pages; scripts " + s.slScripts + " (" +
+      s.slScriptSrcLocal + " local src, " +
+      s.slScriptSrcExternal + " external, " +
+      s.slInlineExecutable + " inline executable, " +
+      s.slInlineData + " inline data); module " +
+      s.slModuleScripts + ", defer " + s.slDeferScripts +
+      ", async " + s.slAsyncScripts + ", nomodule " +
+      s.slNomoduleScripts + "; head scripts " +
+      s.slHeadScripts + " (" + s.slRenderBlockingHead +
+      " render-blocking), body classic " +
+      s.slBodyClassicScripts + "; hints " + s.slHints +
+      " (" + s.slPreload + " preload, " +
+      s.slModulepreload + " modulepreload, " +
+      s.slPreconnect + " preconnect, " + s.slDnsPrefetch +
+      " dns-prefetch); CSP hashes " + s.slCspHashes +
+      ", inline hashed " + s.slInlineHashed +
+      "; known-legacy pinned occurrences: " +
+      s.slKnownLegacy);
     console.log("  assets: " + s.assetFiles + " files, " +
       s.assetTotalBytes + " bytes total (budget " +
       ASSET_TOTAL_BUDGET_BYTES + "); largest " +
