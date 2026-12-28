@@ -1358,6 +1358,15 @@
         st.byStage.approved + " approved), chain " +
         (st.chainValid ? "valid" : "INVALID") + ", head " +
         st.head + "; " + queueText + "."));
+      var kernelStatus = queueStatus.learningKernel || { available: false };
+      el.appendChild(textElement("p", "signal-observation",
+        "APEXVOIDX Learning Kernel: " +
+        (kernelStatus.available
+          ? kernelStatus.events + " canonical experience records, chain " +
+            (kernelStatus.chainValid ? "valid" : "INVALID") +
+            "; provider-independent, AI not required"
+          : "unavailable — " + (kernelStatus.error || "not initialized")) +
+        ". Specialist ledgers remain authoritative for their own learning."));
       el.appendChild(textElement("p", "signal-observation",
         "Acceptance recomputed live: remembered " +
         demo.rememberedDefects + " historical defects, weakness " +
