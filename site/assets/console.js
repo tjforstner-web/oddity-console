@@ -487,7 +487,7 @@
           var clrLessons = Array.isArray(coordinated.clr.lessons)
             ? coordinated.clr.lessons : [];
           terminal("Claim-check preflight retrieved " + clrLessons.length +
-            " validated CLR lesson(s); ACI planning remains advisory.", "MEMORY");
+            " locally control-tested CLR lesson(s) based on caller-supplied cases (not independently authenticated); ACI planning remains advisory.", "MEMORY");
           clrLessons.forEach(function (item) {
             var lesson = item && item.lesson;
             if (!lesson) return;
