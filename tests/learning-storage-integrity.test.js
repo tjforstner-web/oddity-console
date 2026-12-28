@@ -8,6 +8,8 @@ const backing = new Map();
 global.localStorage = {
   get length() { return backing.size; },
   key(index) { return Array.from(backing.keys())[index] || null; },
+  get length() { return backing.size; },
+  key(index) { return Array.from(backing.keys())[index] || null; },
   getItem(key) { return backing.has(key) ? backing.get(key) : null; },
   setItem(key, value) { backing.set(key, String(value)); },
   removeItem(key) { backing.delete(key); }
