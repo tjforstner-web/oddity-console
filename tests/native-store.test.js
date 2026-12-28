@@ -71,3 +71,32 @@ test("damaged native-store records are quarantined and cannot be erased by a lat
   assert.strictEqual(backing[ns.KEY], damagedBytes,
     "a save must not erase the damaged record");
 });
+
+test("native-store recovery requires verified replacement and keeps the quarantined original", () => {
+  const backing = {};
+  const storage = {
+    getItem(k) { return Object.prototype.hasOwnProperty.call(backing, k) ? backing[k] : null; },
+    setItem(k, v) { backing[k] = String(v); },
+    removeItem(k) { delete backing[k]; }
+  };
+  const adapter = ns.storageAdapter(storage);
+  const original = ns.createRecord({ title: "Recovery source record",
+    claim: "Original source record survives corruption" }, { now: "2026-12-27T11:00:00Z" });
+  const recovered = ns.createRecord({ title: "Recovered second record",
+    claim: "Second record restored from owner verified backup" }, { now: "2026-12-27T11:01:00Z" });
+  adapter.save([original]);
+  backing[ns.KEY] = "{ damaged";
+  const damagedBytes = backing[ns.KEY];
+  assert.throws(() => adapter.load(), /quarantin|corrupt/i);
+  const archiveBytes = backing[ns.QUARANTINE_KEY];
+
+  assert.throws(() => adapter.recover([{ id: "invalid" }]), /recovery records.*integrity/i);
+  assert.strictEqual(backing[ns.KEY], damagedBytes, "invalid recovery data must not replace the source");
+  assert.strictEqual(backing[ns.QUARANTINE_KEY], archiveBytes, "quarantine must remain intact");
+
+  adapter.recover([original, recovered]);
+  assert.strictEqual(backing[ns.KEY], JSON.stringify([original, recovered]));
+  assert.strictEqual(backing[ns.QUARANTINE_KEY], archiveBytes,
+    "successful recovery must retain the original damaged bytes as an archive");
+  assert.strictEqual(adapter.load().length, 2);
+});
