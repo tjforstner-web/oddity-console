@@ -596,8 +596,26 @@
       try { renderOic([], null); } catch (ignored) {}
       return;
     }
+    function unresolvedImportConflicts(entry) {
+      var history = Array.isArray(entry && entry.history) ? entry.history : [];
+      var resolved = new Set(history.filter(function (item) {
+        return item && item.type === "import-conflict-resolution" &&
+          typeof item.fingerprint === "string";
+      }).map(function (item) { return item.fingerprint; }));
+      return history.filter(function (item) {
+        return item && item.type === "import-conflict" &&
+          typeof item.fingerprint === "string" &&
+          !resolved.has(item.fingerprint);
+      });
+    }
+    var reviewRequired = entries.reduce(function (total, entry) {
+      return total + unresolvedImportConflicts(entry).length;
+    }, 0);
     countEl.textContent = entries.length + (entries.length === 1 ? " verdict" : " verdicts")
       + " · unresolved first, by investigation priority (not a grade)"
+      + (reviewRequired
+        ? " · " + reviewRequired + " import conflict(s) require owner review and are prioritized below"
+        : "")
       + (window.OddityLearning.vaultCapacity && window.OddityLearning.vaultCapacity().warning
         ? " — at/over 450: export a verified backup; nothing will be silently deleted at 500"
         : "");
@@ -641,7 +659,10 @@
     /* Unresolved first by investigation priority (see
        sortVaultEntries); the 30-card cap therefore shows the
        highest-priority unresolved verdicts, not the oldest filed. */
-    sortVaultEntries(entries).slice(0, 30).forEach(function (entry) {
+    sortVaultEntries(entries).sort(function (a, b) {
+      return unresolvedImportConflicts(b).length -
+        unresolvedImportConflicts(a).length;
+    }).slice(0, 30).forEach(function (entry) {
       var card = document.createElement("article");
       card.className = "signal-card";
       var meta = document.createElement("div");
