@@ -203,6 +203,29 @@
  *                  compiled legacy pages, so the known-legacy
  *                  pin set is empty and any defect there is a
  *                  new-class finding, never hand-edited around.
+ *   css            A102: every CSS file under site/ and every
+ *                  inline <style> block passes the CSS rules
+ *                  in tools/css-audit.js (tokenizer-aware
+ *                  brace/paren/bracket/comment/string
+ *                  balance, empty rules, @charset/@import
+ *                  position and duplication, url()/@import
+ *                  target classification — external,
+ *                  protocol-relative, data: and dangerous or
+ *                  unknown schemes are findings because CSP
+ *                  is 'self'-only — and local targets
+ *                  resolving relative to the CSS file or
+ *                  page). Findings carry path + rule + counts
+ *                  only, values never echoed. A92 already
+ *                  regex-extracts CSS refs for referenced-
+ *                  marking and A49 bans @import outright in
+ *                  shipped CSS (stricter, stays authority);
+ *                  A102 is the tokenizer-confirmed gate
+ *                  floor. The measured 5cd650b tree is clean:
+ *                  11 CSS files including the two compiled
+ *                  hashed bundles, 0 inline blocks, so the
+ *                  known-legacy pin set is empty and any
+ *                  defect in a compiled bundle is a new-class
+ *                  finding, never hand-edited around.
  *   asset-weight   A92: shipped-asset weight + orphan audit.
  *                  Every file under site/ is inventoried (bytes,
  *                  referenced vs unreferenced, precached vs not;
@@ -271,6 +294,11 @@
  * list is a pin, not provenance proof (a new page is treated as
  * hand-written and must be listed or pinned, fail-closed).
  * Search-engine treatment of any of this is never verified.
+ * A102 css is a hand-rolled static tokenizer, not a spec-
+ * complete CSS parser: selectors/declaration values are not
+ * validated, and cascade/computed style/browser rendering are
+ * unproven (physical-device check is owner item A8). JS-
+ * injected CSS is invisible.
  * A100 html-structure is a hand-rolled static tokenizer, not a
  * spec-complete parser: no adoption-agency or foster-parenting
  * reconstruction, template contents checked only for balanced
@@ -289,6 +317,7 @@
 const crypto = require("node:crypto");
 const staticA11y = require("./static-a11y-audit.js");
 const htmlStructure = require("./html-structure-audit.js");
+const cssAudit = require("./css-audit.js");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -607,6 +636,9 @@ function audit(rootDir) {
     a11yHeadings: 0, a11yKnownLegacy: 0,
     hsElements: 0, hsForms: 0, hsIframes: 0,
     hsInteractive: 0, hsKnownLegacy: 0,
+    cssFiles: 0, cssInlineBlocks: 0, cssBlocks: 0,
+    cssUrlRefs: 0, cssLocalUrls: 0, cssFragmentUrls: 0,
+    cssImports: 0, cssCharsets: 0, cssKnownLegacy: 0,
     assetFiles: 0, assetTotalBytes: 0, assetLargestBytes: 0,
     assetLargestPath: null, assetReferencedFiles: 0,
     assetUnreferencedFiles: 0, assetUnreferencedBytes: 0,
@@ -902,6 +934,20 @@ function audit(rootDir) {
           resolved.error);
     }
   }
+
+  /* ---- css (A102) ---- */
+  const css = cssAudit.auditTree(root);
+  summary.cssFiles = css.summary.cssFiles;
+  summary.cssInlineBlocks = css.summary.inlineBlocks;
+  summary.cssBlocks = css.summary.blocks;
+  summary.cssUrlRefs = css.summary.urlRefs;
+  summary.cssLocalUrls = css.summary.localUrls;
+  summary.cssFragmentUrls = css.summary.fragmentUrls;
+  summary.cssImports = css.summary.imports;
+  summary.cssCharsets = css.summary.charsets;
+  summary.cssKnownLegacy = css.summary.knownLegacy;
+  for (const finding of css.findings)
+    add("css", finding.path, finding.detail);
 
   /* ---- eval-sink (hand-written source JS only) ---- */
   const sourceJs = siteFiles.filter((p) => p.endsWith(".js") &&
@@ -2026,6 +2072,13 @@ function main(argv) {
       "; iframes " + s.hsIframes +
       "; interactive elements " + s.hsInteractive +
       "; known-legacy pinned occurrences: " + s.hsKnownLegacy);
+    console.log("  css: " + s.cssFiles + " files, " +
+      s.cssInlineBlocks + " inline style blocks, " +
+      s.cssBlocks + " blocks; url() refs " + s.cssUrlRefs +
+      " (local " + s.cssLocalUrls + ", fragment " +
+      s.cssFragmentUrls + "); @imports " + s.cssImports +
+      "; @charsets " + s.cssCharsets +
+      "; known-legacy pinned occurrences: " + s.cssKnownLegacy);
     console.log("  assets: " + s.assetFiles + " files, " +
       s.assetTotalBytes + " bytes total (budget " +
       ASSET_TOTAL_BUDGET_BYTES + "); largest " +
