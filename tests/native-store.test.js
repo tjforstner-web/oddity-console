@@ -438,3 +438,38 @@ test("start-empty preserves any existing quarantine archive and refuses healthy 
     "existing quarantine is retained when starting empty");
 });
 
+
+test("legacy native-store corruption marker is included in every recovery export", () => {
+  const backing = {};
+  const storage = {
+    getItem(k) { return Object.prototype.hasOwnProperty.call(backing, k) ? backing[k] : null; },
+    setItem(k, v) { backing[k] = String(v); },
+    removeItem(k) { delete backing[k]; }
+  };
+  const adapter = ns.storageAdapter(storage);
+  const marker = "{legacy corruption bytes}";
+  backing[ns.CORRUPT_KEY] = marker;
+  const exported = adapter.exportRecoveryPackage();
+  const pkg = JSON.parse(exported.json);
+  assert.deepStrictEqual(pkg.corruptMarker, { key: ns.CORRUPT_KEY, raw: marker });
+  assert.ok(pkg.quarantine.some(item => item.key === ns.CORRUPT_KEY && item.raw === marker));
+  const inspected = adapter.inspectRecoveryPackage(pkg);
+  assert.strictEqual(inspected.corruptMarkerRaw, marker);
+});
+
+test("native-store save refuses a silent storage drop", () => {
+  const backing = {};
+  let dropWrites = false;
+  const storage = {
+    getItem(k) { return Object.prototype.hasOwnProperty.call(backing, k) ? backing[k] : null; },
+    setItem(k, v) { if (!dropWrites || k !== ns.KEY) backing[k] = String(v); }
+  };
+  const adapter = ns.storageAdapter(storage);
+  const record = ns.createRecord({
+    title: "Write verification test",
+    claim: "Native Store must confirm every persisted record."
+  }, { now: "2026-12-28T12:00:00Z" });
+  dropWrites = true;
+  assert.throws(() => adapter.save([record]), /read-back mismatch|could not be verified/i);
+  assert.strictEqual(backing[ns.KEY], undefined);
+});
