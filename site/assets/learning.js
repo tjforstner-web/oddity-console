@@ -1419,6 +1419,29 @@
           !validDateValue(payload.exportedAt)) {
         throw new Error("Vault export exportedAt is invalid; import rejected.");
       }
+      var preservationArchives = [];
+      var preservationInventoryComplete = false;
+      if (payload.preservation !== undefined) {
+        if (!isPlainObject(payload.preservation) ||
+            payload.preservation.format !== "apexvoidx-preservation-supplement-v1" ||
+            typeof payload.preservation.inventoryComplete !== "boolean" ||
+            !Array.isArray(payload.preservation.archives) ||
+            payload.preservation.archives.length > 10000) {
+          throw new Error("Preservation archive inventory is invalid; import rejected.");
+        }
+        preservationInventoryComplete = payload.preservation.inventoryComplete === true;
+        var archiveKeysSeen = new Set();
+        payload.preservation.archives.forEach(function (archive) {
+          if (!isPlainObject(archive) ||
+              !isPreservationArchiveKey(archive.key) ||
+              typeof archive.raw !== "string" ||
+              archiveKeysSeen.has(archive.key)) {
+            throw new Error("Preservation archive entry is invalid or duplicated; import rejected.");
+          }
+          archiveKeysSeen.add(archive.key);
+          preservationArchives.push({ key: archive.key, raw: archive.raw });
+        });
+      }
       /* Basic shape first, then duplicate ids / check keys, then
          full grader-shape validation — duplicate errors keep their
          specific messages. Nothing is written until every record
@@ -1678,6 +1701,23 @@
         else pendingAci = null;
       }
 
+      /* Preserve imported quarantine/corruption bytes without replacing
+         a different local archive. Collisions get a unique imported suffix. */
+      var preservationWrites = [];
+      preservationArchives.forEach(function (archive) {
+        var targetKey = archive.key, existingRaw = localStorage.getItem(targetKey);
+        if (existingRaw === archive.raw) return;
+        if (existingRaw !== null && existingRaw !== undefined) {
+          var suffix = 1, candidate = targetKey + ".imported." + suffix;
+          while (localStorage.getItem(candidate) !== null) {
+            suffix += 1;
+            candidate = targetKey + ".imported." + suffix;
+          }
+          targetKey = candidate;
+        }
+        preservationWrites.push({ key: targetKey, raw: archive.raw });
+      });
+
       /* All-or-nothing save with snapshot rollback. */
       var writes = [{ key: VAULT_KEY, raw: JSON.stringify(merged) }];
       if (pendingLearning) {
@@ -1687,7 +1727,10 @@
         writes.push({ key: "apexvoidx.aci.v1",
                       raw: JSON.stringify(pendingAci) });
       }
-      var snapshot = snapshotKeys([VAULT_KEY, LEARN_KEY, "apexvoidx.aci.v1"]);
+      preservationWrites.forEach(function (item) { writes.push(item); });
+      var snapshotKeysToRestore = [VAULT_KEY, LEARN_KEY, "apexvoidx.aci.v1"]
+        .concat(preservationWrites.map(function (item) { return item.key; }));
+      var snapshot = snapshotKeys(snapshotKeysToRestore);
       var saveFailed = writes.some(function (w) {
         return !writeRawVerified(w.key, w.raw);
       });
@@ -1705,6 +1748,8 @@
                weightsAdopted: false, eventsAdopted: false,
                adoptedAci: !!pendingAci,
                quarantined: quarantined,
+               importedPreservationArchives: preservationWrites.length,
+               preservationInventoryComplete: preservationInventoryComplete,
                droppedExistingInvalid: existing.dropped };
     }
   };
