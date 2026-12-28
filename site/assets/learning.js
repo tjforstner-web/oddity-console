@@ -126,9 +126,10 @@
     var seen = new Set();
     for (var i = 0; i < v.length; i++) {
       if (!isPlainObject(v[i]) || typeof v[i].id !== "string" ||
-          !v[i].id || seen.has(v[i].id))
+          !v[i].id || seen.has(v[i].id) ||
+          (v[i].schemaVersion !== undefined && v[i].schemaVersion !== 1))
         preserveCorrupt(VAULT_KEY, localStorage.getItem(VAULT_KEY),
-          "malformed entry or duplicate record ID");
+          "malformed entry, duplicate record ID, or unsupported record schema");
       seen.add(v[i].id);
     }
     return v;
