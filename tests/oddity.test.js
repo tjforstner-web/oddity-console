@@ -278,3 +278,35 @@ test("learning: owner conflict review keeps existing and creates a separate unre
     "re-import/re-click cannot create duplicate alternate drafts");
   assert.equal(learning.vault().length, 2);
 });
+
+test("learning: owner can append a keep-existing resolution without changing the Vault record", () => {
+  store.clear();
+  const input = { claim: "A specified bridge opening will occur by 2027",
+    subject: "infrastructure", source: "reporting", corroboration: 0,
+    extraordinary: "ordinary", flags: [] };
+  const grade = grader.grade(input, null);
+  const id = "conflict-keep-current";
+  const existing = { id, claim: input.claim, subject: input.subject,
+    score: grade.score, band: grade.band, checks: grade.checks,
+    filedAt: "2026-12-28T10:00:00.000Z", outcome: null,
+    originalScore: grade.score, history: [] };
+  seedVault([existing]);
+  const incoming = JSON.parse(JSON.stringify(existing));
+  incoming.outcome = true;
+  const imported = learning.importState({
+    schemaVersion: 1, exportedAt: "2026-12-28T11:00:00.000Z",
+    vault: [incoming]
+  });
+  const fingerprint = imported.conflicts[0].fingerprint;
+  const result = learning.resolveImportConflict(id, fingerprint, "keep-existing");
+  assert.equal(result.ok, true);
+  assert.equal(result.persisted, true);
+  assert.equal(result.alternateId, null);
+  const records = learning.vault();
+  assert.equal(records.length, 1);
+  assert.equal(records[0].outcome, null);
+  assert.ok(records[0].history.some(h =>
+    h.type === "import-conflict-resolution" &&
+    h.fingerprint === fingerprint &&
+    h.decision === "owner-kept-existing"));
+});
