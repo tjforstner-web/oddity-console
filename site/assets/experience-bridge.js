@@ -10,6 +10,16 @@
   var QUARANTINE = KEY + "-quarantine";
   var PENDING = KEY + "-pending";
   var PENDING_QUARANTINE = KEY + "-pending-quarantine";
+  var QUEUE_KEY = "apexvoidx-experience-bridge-v1";
+  var QUEUE_QUARANTINE = QUEUE_KEY + "-quarantine";
+  var QUEUE_VERSION = "seb-v2";
+  var MAX_QUEUE_EVENTS = 300;
+  var MAX_QUEUE_DETAIL = 1200;
+  var CATEGORIES = ["scan", "investigation", "development", "bug",
+    "bug-fix", "security-audit", "performance", "failure", "success",
+    "user-correction", "evaluation", "audio", "offline", "near-failure",
+    "recovery", "operation"];
+  var OUTCOMES = ["success", "failure", "near-failure", "neutral"];
 
   function isObject(v) { return v !== null && typeof v === "object" && !Array.isArray(v); }
   function boundedText(v, max) {
@@ -81,6 +91,103 @@
         return { ok: false, reason: "CLR transaction recovery deferred: " +
           String(e && e.message || e).slice(0, 100) };
       }
+    }
+
+    function queueEventId() {
+      return "exp-" + Date.now().toString(36) + "-" +
+        Math.random().toString(36).slice(2, 10);
+    }
+
+    function validQueuedEvent(event) {
+      return isObject(event) && boundedText(event.id, 180) === event.id &&
+        CATEGORIES.indexOf(event.category) >= 0 &&
+        boundedText(event.title, 240) === event.title &&
+        boundedText(event.detail, MAX_QUEUE_DETAIL) === event.detail &&
+        boundedText(event.component, 120) === event.component &&
+        Array.isArray(event.tags) && event.tags.length <= 12 &&
+        event.tags.every(function (tag) {
+          return boundedText(tag, 64) === tag;
+        }) && OUTCOMES.indexOf(event.outcome) >= 0 &&
+        boundedText(event.at, 40) === event.at &&
+        isFinite(Date.parse(event.at)) &&
+        (event.relatedId === null || boundedText(event.relatedId, 180) === event.relatedId);
+    }
+
+    function readQueue() {
+      if (!storage) return { ok: false, reason: "experience queue storage unavailable", events: [] };
+      var raw;
+      try { raw = storage.getItem(QUEUE_KEY); }
+      catch (e) { return { ok: false, reason: "experience queue read failed", events: [] }; }
+      if (!raw) return { ok: true, events: [] };
+      try {
+        var parsed = JSON.parse(raw);
+        if (!isObject(parsed) || parsed.version !== QUEUE_VERSION ||
+            !Array.isArray(parsed.events) ||
+            parsed.events.length > MAX_QUEUE_EVENTS ||
+            !parsed.events.every(validQueuedEvent))
+          throw new Error("invalid queue envelope");
+        return { ok: true, events: parsed.events };
+      } catch (e) {
+        try {
+          if (!storage.getItem(QUEUE_QUARANTINE))
+            storage.setItem(QUEUE_QUARANTINE, raw);
+        } catch (ignored) {}
+        return { ok: false, reason: "experience queue invalid; original preserved in quarantine", events: [] };
+      }
+    }
+
+    function writeQueue(events) {
+      if (!storage || !Array.isArray(events) || events.length > MAX_QUEUE_EVENTS)
+        return false;
+      try {
+        if (!events.length) storage.removeItem(QUEUE_KEY);
+        else storage.setItem(QUEUE_KEY, JSON.stringify({
+          version: QUEUE_VERSION, events: events
+        }));
+        return true;
+      } catch (e) { return false; }
+    }
+
+    function normalizeQueueEvent(raw) {
+      if (!isObject(raw) || CATEGORIES.indexOf(raw.category) < 0)
+        return null;
+      var title = boundedText(raw.title, 240);
+      var detail = boundedText(raw.detail, MAX_QUEUE_DETAIL);
+      var component = boundedText(raw.component, 120);
+      if (!title || !detail || !component) return null;
+      var tags = Array.isArray(raw.tags) ? raw.tags.slice(0, 12)
+        .map(function (tag) { return boundedText(tag, 64); })
+        .filter(Boolean) : [];
+      return {
+        id: boundedText(raw.id, 180) || queueEventId(),
+        category: raw.category, title: title, detail: detail,
+        component: component, tags: tags,
+        outcome: OUTCOMES.indexOf(raw.outcome) >= 0 ? raw.outcome : "neutral",
+        relatedId: boundedText(raw.relatedId, 180) || null,
+        at: new Date().toISOString()
+      };
+    }
+
+    function enqueue(raw) {
+      var event = normalizeQueueEvent(raw);
+      if (!event) return { ok: false, reason: "invalid or oversized experience event" };
+      var queue = readQueue();
+      if (!queue.ok) return queue;
+      if (queue.events.some(function (existing) { return existing.id === event.id; }))
+        return { ok: true, duplicate: true, queued: false };
+      if (queue.events.length >= MAX_QUEUE_EVENTS)
+        return { ok: false, reason: "experience queue full; drain before adding more" };
+      queue.events.push(event);
+      if (!writeQueue(queue.events))
+        return { ok: false, reason: "experience queue persistence failed" };
+      return { ok: true, queued: true, id: event.id };
+    }
+
+    function dispatchLedgerUpdated() {
+      try {
+        if (target && typeof target.dispatchEvent === "function" && EventCtor)
+          target.dispatchEvent(new EventCtor("apexvoidx-clr-updated"));
+      } catch (e) { /* persistence is authoritative; refresh is best-effort */ }
     }
 
     function openLedger() {
