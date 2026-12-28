@@ -51,6 +51,9 @@ test("legacy learning-state corruption blocks reads that could lead to writes", 
 test("Scanner vault append path blocks malformed state and verifies successful writes", () => {
   const source = fs.readFileSync(path.join(__dirname, "../site/assets/console.js"), "utf8");
   assert.match(source, /function readVaultForAppend\(\)/);
+  assert.match(source, /historyCorrupt/);
+  assert.match(source, /concurrent write conflict/);
+  assert.match(source, /historyBaseRaw/);
   assert.match(source, /function saveVaultVerified\(entries\)/);
   assert.match(source, /Vault append was blocked/);
   assert.match(source, /Vault write read-back mismatch/);
