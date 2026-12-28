@@ -106,3 +106,17 @@ test("experience bridge: corrupted or forked CLR state is quarantined, never ove
   assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1-quarantine"), damaged);
   assert.notStrictEqual(original, damaged);
 });
+
+
+test("experience bridge: refused/no-task Native Browsing event is not misattributed", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, CustomEvent: CustomEventMock });
+  const result = bridge.handleNativeBrowsing({ detail: {
+    taskStatus: null, ledgerLength: 0
+  } });
+  assert.strictEqual(result.ok, false);
+  assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1"), null,
+    "no prior task summary is copied as if it were a new task");
+});
