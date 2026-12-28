@@ -100,7 +100,8 @@
     if (recoveryRunButton)
       recoveryRunButton.disabled = !(recoveryConfirmationId && prepared);
     var selected = !!(recoveryFileInput && recoveryFileInput.files && recoveryFileInput.files[0]);
-    var noUsableBackupSelected = !selected || recoveryFileKind === "no-usable-backup";
+    var noUsableBackupSelected = !selected || recoveryFileKind === "no-usable-backup" ||
+      (recoveryFileKind === "preservation-package" && !prepared);
     var storeNeedsRecovery = false;
     if (recoveryConfirmationId && noUsableBackupSelected && !prepared) {
       try { storeNeedsRecovery = adapter.recoveryRequired(); }
