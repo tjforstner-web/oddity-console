@@ -161,6 +161,28 @@
       return { ok: true, saved: saved, event: result.event || null };
     }
 
+    function handleScannerOperation(event) {
+      var d = isObject(event && event.detail) ? event.detail : {};
+      var id = boundedText(d.scanId, 120);
+      var mode = boundedText(d.mode, 40);
+      var allowedModes = ["x_high_profile", "x_trending_phrase",
+        "copycat_check", "log_lookup", "claim_check"];
+      if (!id || allowedModes.indexOf(mode) < 0 || d.historySaved !== true)
+        return { ok: false, reason: "invalid or unsaved Scanner operation" };
+      var count = boundedCount(d.resultCount);
+      var at = boundedText(d.scannedAt, 40) || "unknown";
+      return capture({
+        category: "scan",
+        title: "Scanner operation recorded",
+        detail: "Scan " + id + "; mode " + mode + "; result count " +
+          count + "; local history saved at " + at +
+          ". Query text, claim text, URLs and result contents are intentionally omitted.",
+        component: "oddity-scanner",
+        tags: ["scanner", "mode:" + mode, "history-saved"],
+        outcome: "neutral"
+      });
+    }
+
     function handleVaultOutcome(event) {
       var d = isObject(event && event.detail) ? event.detail : {};
       var id = boundedText(d.recordId, 120);
@@ -250,6 +272,7 @@
     function attach() {
       if (attached || !target || typeof target.addEventListener !== "function")
         return { attached: attached };
+      target.addEventListener("apexvoidx-scanner-operation-recorded", handleScannerOperation);
       target.addEventListener("apexvoidx-vault-outcome-recorded", handleVaultOutcome);
       target.addEventListener("apexvoidx-native-browsing-finalized", handleNativeBrowsing);
       attached = true;
@@ -257,6 +280,7 @@
     }
 
     return { attach: attach, capture: capture,
+      handleScannerOperation: handleScannerOperation,
       handleVaultOutcome: handleVaultOutcome,
       handleNativeBrowsing: handleNativeBrowsing,
       keys: { ledger: KEY, pin: PIN, pending: PENDING,
