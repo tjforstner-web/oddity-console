@@ -1519,6 +1519,7 @@
       experienceBridge = window.ApexExperienceBridge.createBridge({
         storage: localStorage, eventTarget: window,
         resilience: window.ApexResilience,
+        hode: window.ApexHODE,
         requireKernel: true
       });
       experienceBridge.attach();
