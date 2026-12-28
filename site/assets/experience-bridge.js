@@ -622,7 +622,8 @@
       if (prior) {
         if (prior.context === context)
           return { ok: true, duplicate: true, persisted: true,
-            indexed: true, lessonId: lessonId, taskId: taskId };
+            indexCommitted: true, indexStatus: "already-recorded",
+            lessonId: lessonId, taskId: taskId };
         return { ok: false,
           reason: "task reference already has a different recorded application outcome; correction must be handled as a separate audited review" };
       }
@@ -650,7 +651,7 @@
         outcome: outcome
       });
       return { ok: true, persisted: true, duplicate: false,
-        indexed: !!(index && index.ok === true),
+        indexCommitted: !!(index && index.committed === true),
         indexStatus: index && index.status || "unavailable",
         indexReason: index && index.reason || null,
         lessonId: lessonId, taskId: taskId,
