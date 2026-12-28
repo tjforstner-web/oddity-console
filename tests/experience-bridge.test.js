@@ -1,0 +1,103 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert");
+const resilience = require("../site/assets/resilience.js");
+const bridgeApi = require("../site/assets/experience-bridge.js");
+
+function memoryStorage() {
+  const map = new Map();
+  return {
+    getItem: (k) => map.has(k) ? map.get(k) : null,
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
+    map
+  };
+}
+function eventTarget() {
+  const handlers = Object.create(null);
+  return {
+    updates: 0,
+    addEventListener: (name, fn) => { (handlers[name] || (handlers[name] = [])).push(fn); },
+    dispatchEvent: (ev) => {
+      if (ev.type === "apexvoidx-clr-updated") this.updates++;
+      (handlers[ev.type] || []).forEach(fn => fn(ev));
+      return true;
+    },
+    emit: function (name, detail) {
+      (handlers[name] || []).forEach(fn => fn({ type: name, detail }));
+    }
+  };
+}
+function CustomEventMock(type, options) {
+  this.type = type;
+  this.detail = options && options.detail;
+}
+function readLedger(storage) {
+  const ledger = resilience.createLedger();
+  const raw = storage.getItem("apexvoidx-clr-ledger-v1");
+  assert.ok(raw, "CLR state persisted");
+  assert.strictEqual(ledger.importState(JSON.parse(raw)).ok, true);
+  return ledger;
+}
+
+test("experience bridge: redacted Vault outcome persists in CLR and refreshes panel", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, CustomEvent: CustomEventMock });
+  assert.strictEqual(bridge.attach().attached, true);
+  target.emit("apexvoidx-vault-outcome-recorded", {
+    recordId: "case-123", outcome: "held", score: 73, aciSync: "synced"
+  });
+  const state = readLedger(storage).exportState().state;
+  const ev = state.events.find(e => e.component === "oddity-vault");
+  assert.ok(ev);
+  assert.strictEqual(ev.category, "evaluation");
+  assert.strictEqual(ev.outcome, "neutral", "claim truth is not platform success");
+  assert.match(ev.detail, /record case-123/);
+  assert.doesNotMatch(JSON.stringify(ev), /private claim text|https:\/\//);
+  assert.strictEqual(target.updates, 1);
+});
+
+test("experience bridge: Native Browsing task summary stays separate from claim truth", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, CustomEvent: CustomEventMock });
+  bridge.attach();
+  target.emit("apexvoidx-native-browsing-finalized", {
+    taskId: "task-77", taskStatus: "completed", actionsRun: 4,
+    newEvidence: 3, ledgerLength: 19, stopReason: "budget complete"
+  });
+  const state = readLedger(storage).exportState().state;
+  const ev = state.events.find(e => e.component === "native-browsing");
+  assert.ok(ev);
+  assert.strictEqual(ev.category, "operation");
+  assert.strictEqual(ev.outcome, "neutral");
+  assert.match(ev.detail, /task-77/);
+  assert.match(ev.detail, /new evidence items 3/);
+  assert.doesNotMatch(JSON.stringify(ev), /https:\/\//);
+});
+
+test("experience bridge: corrupted or forked CLR state is quarantined, never overwritten", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const first = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, CustomEvent: CustomEventMock });
+  first.handleVaultOutcome({ detail: { recordId: "case-1", outcome: "failed",
+    score: 20, aciSync: "synced" } });
+  const original = storage.getItem("apexvoidx-clr-ledger-v1");
+  const tampered = JSON.parse(original);
+  tampered.events[0].detail = "tampered after pin";
+  storage.setItem("apexvoidx-clr-ledger-v1", JSON.stringify(tampered));
+  const damaged = storage.getItem("apexvoidx-clr-ledger-v1");
+  const second = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, CustomEvent: CustomEventMock });
+  const result = second.handleNativeBrowsing({ detail: { taskId: "task-2",
+    taskStatus: "stopped", actionsRun: 1, newEvidence: 0, ledgerLength: 2 } });
+  assert.strictEqual(result.ok, false);
+  assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1"), damaged,
+    "tampered original is preserved byte-for-byte");
+  assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1-quarantine"), damaged);
+  assert.notStrictEqual(original, damaged);
+});
