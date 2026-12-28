@@ -254,7 +254,7 @@
 
   /* ---- Store: retain every investigation + outcome, audit-chained ---- */
   function emptyState() { return { version: SPEC.version, events: [],
-    strategies: [], audit: [], quarantined: false }; }
+    strategies: [], audit: [], quarantined: false, corrupt: false }; }
   function verifyAudit(state) { var prev = "0";
     for (var i = 0; i < (state.audit || []).length; i++) { var a = state.audit[i];
       if (a.prev !== prev) return false;
@@ -294,7 +294,32 @@
   function createStore(storage, nowFn) {
     var now = nowFn || function () { return new Date().toISOString(); };
     var state = emptyState();
-    function persist() { try { storage.setItem(ACI_KEY, JSON.stringify(state)); return true; } catch (e) { return false; } }
+    function persist() {
+      if (state.corrupt) return false;
+      try {
+        var serialized = JSON.stringify(state);
+        storage.setItem(ACI_KEY, serialized);
+        return storage.getItem(ACI_KEY) === serialized;
+      } catch (e) { return false; }
+    }
+    function archiveCorruptRaw(raw) {
+      var key = ACI_KEY + ".corrupt-backup", suffix = 0;
+      try {
+        while (storage.getItem(key) !== null) {
+          suffix++;
+          key = ACI_KEY + ".corrupt-backup." + suffix;
+        }
+        storage.setItem(key, raw);
+        return storage.getItem(key) === raw;
+      } catch (e) { return false; }
+    }
+    function refuseCorrupt(reason) {
+      state = emptyState();
+      state.quarantined = true;
+      state.corrupt = true;
+      state.corruptReason = reason;
+      return state;
+    }
     function audit(action, detail) { var prev = state.audit.length ?
         state.audit[state.audit.length - 1].hash : "0";
       state.audit.push({ at: now(), action: action, detail: String(detail), prev: prev,
@@ -311,43 +336,58 @@
       if (auditIt) audit("quarantine", reason);
     }
     function load() {
-      try { var raw = storage.getItem(ACI_KEY);
-        if (raw) { var p = JSON.parse(raw);
-          if (p && Array.isArray(p.events) && Array.isArray(p.strategies) && Array.isArray(p.audit)) {
-            p.events = p.events.filter(validEvent);
-            p.strategies = p.strategies.filter(validStrategy);
-            state = p;
-            var stampedLegacy = stampLegacyStrategies(state);
-            if (state.audit.length && !verifyAudit(state)) {
-              try { storage.setItem(ACI_KEY + ".corrupt-backup", raw); } catch (e) {}
-              deprivilege("audit-chain-invalid", false); persist();
-            } else {
-              /* Fabricated labelled/applied state has no audit entries
-                 to vouch for it: de-privilege + quarantine. Legitimate
-                 outcomes/applied strategies always audit at capture. */
-              var outcomeAudited = function (id) { return state.audit.some(
-                function (a) { return a.action === "outcome" &&
-                  String(a.detail).startsWith(id + ":"); }); };
-              var appliedAudited = function (id) { return state.audit.some(
-                function (a) { return a.action === "strategy-applied" &&
-                  String(a.detail).startsWith(id + " "); }); };
-              var bad = state.events.some(function (e) { return e.kind === "outcome" &&
-                    (e.neededAction || (e.signals || []).length ||
-                     Number.isInteger(e.score)) && !outcomeAudited(e.id); }) ||
-                state.strategies.some(function (x) { return x.status === "applied" &&
-                    (!appliedAudited(x.id) ||
-                     !x.matchFeatures.every(strategyFeatureAllowed)); });
-              state.strategies.forEach(function (x) {
-                if (x.status === "candidate" &&
-                    !x.matchFeatures.every(strategyFeatureAllowed))
-                  x.status = "rejected"; });
-              if (bad) { deprivilege("unaudited-labelled-or-applied-state", true);
-                persist(); }
-              else if (stampedLegacy) persist();
-            }
-          } else { try { storage.setItem(ACI_KEY + ".corrupt-backup", raw); } catch (e) {}
-            state.quarantined = true; } }
-      } catch (e) { state.quarantined = true; } /* fail open to fixed policy */
+      var raw;
+      try { raw = storage.getItem(ACI_KEY); }
+      catch (e) { return refuseCorrupt("storage-read-failed"); }
+      if (raw === null || raw === undefined) return state;
+      var p;
+      try { p = JSON.parse(raw); }
+      catch (e) {
+        var archivedUnreadable = archiveCorruptRaw(raw);
+        refuseCorrupt(archivedUnreadable ? "unreadable-json" : "unreadable-json-backup-failed");
+        return state;
+      }
+      if (!p || p.version !== SPEC.version ||
+          !Array.isArray(p.events) || !Array.isArray(p.strategies) ||
+          !Array.isArray(p.audit) || !p.events.every(validEvent) ||
+          !p.strategies.every(validStrategy)) {
+        var archivedInvalid = archiveCorruptRaw(raw);
+        refuseCorrupt(archivedInvalid ? "invalid-or-unknown-schema" : "invalid-schema-backup-failed");
+        return state;
+      }
+      state = p;
+      state.corrupt = false;
+      var stampedLegacy = stampLegacyStrategies(state);
+      if (state.audit.length && !verifyAudit(state)) {
+        if (!archiveCorruptRaw(raw)) {
+          state.corrupt = true;
+          state.quarantined = true;
+          state.corruptReason = "audit-chain-invalid-backup-failed";
+          return state;
+        }
+        deprivilege("audit-chain-invalid", false);
+        persist();
+      } else {
+        var outcomeAudited = function (id) { return state.audit.some(
+          function (a) { return a.action === "outcome" &&
+            String(a.detail).startsWith(id + ":"); }); };
+        var appliedAudited = function (id) { return state.audit.some(
+          function (a) { return a.action === "strategy-applied" &&
+            String(a.detail).startsWith(id + " "); }); };
+        var bad = state.events.some(function (e) { return e.kind === "outcome" &&
+              (e.neededAction || (e.signals || []).length ||
+               Number.isInteger(e.score)) && !outcomeAudited(e.id); }) ||
+          state.strategies.some(function (x) { return x.status === "applied" &&
+              (!appliedAudited(x.id) ||
+               !x.matchFeatures.every(strategyFeatureAllowed)); });
+        state.strategies.forEach(function (x) {
+          if (x.status === "candidate" &&
+              !x.matchFeatures.every(strategyFeatureAllowed))
+            x.status = "rejected"; });
+        if (bad) { deprivilege("unaudited-labelled-or-applied-state", true);
+          persist(); }
+        else if (stampedLegacy) persist();
+      }
       return state;
     }
     function prune() { if (state.events.length > SPEC.maxEvents) {
@@ -476,8 +516,13 @@
       },
       quarantineAll: function (reason) { state.quarantined = true;
         audit("quarantine", reason || "manual"); persist(); },
-      unquarantine: function () { state.quarantined = false;
-        audit("unquarantine", "owner"); persist(); }
+      unquarantine: function () {
+        if (state.corrupt) return { ok: false,
+          reason: "corrupt ACI bytes require explicit recovery; unquarantine refused" };
+        state.quarantined = false;
+        audit("unquarantine", "owner");
+        return { ok: true, persisted: persist() };
+      }
     };
   }
   function validEvent(e) { return e && (e.kind === "investigation" || e.kind === "outcome") &&
@@ -584,7 +629,10 @@
         similarity: x.similarity, sharedFeatures: x.shared }; }),
       appliedStrategyIds: applied, rationale: why.length ?
         "Escalated from " + baseline + " by " + why.join("; ") :
-        "Fixed policy: " + baseline + " (no retrieved lesson or applied strategy matched)",
+        (retrieved.length || applied.length
+          ? "Fixed policy: " + baseline + " (retrieved " + retrieved.length +
+            " lesson(s), applied " + applied.length + "; none changed the action)"
+          : "Fixed policy: " + baseline + " (no retrieved lesson or applied strategy matched)"),
       planId: "aci-plan-" + hash(JSON.stringify([sig, action, applied])) };
   }
   function plan(context, state) {
@@ -1129,11 +1177,12 @@
         return other.includes(f); });
       return (shamMatches ? escalate(base, strategy.action) : base) ===
         c.neededAction; });
+    var thresholdMet = withS >= fixed + requiredMargin &&
+      withS >= sham + requiredMargin;
     var verdict = !strategy.matchFeatures.every(strategyFeatureAllowed)
         ? "ineligible-feature"
       : n < SPEC.testMinCases ? "insufficient-held-out-cases"
-      : (withS >= fixed + requiredMargin && withS >= sham + requiredMargin)
-        ? "verified-improvement" : "not-verified";
+      : thresholdMet ? "threshold-met-unverified" : "not-verified";
     return { n: n, suppliedCases: supplied.length,
       excludedMintingCases: splitFresh.excludedMinting,
       excludedTestedCases: splitFresh.excludedTested,
@@ -1142,6 +1191,8 @@
       freshContentHashes: cases.map(caseContentHash),
       freshClaimHashes: uniq(cases.flatMap(caseClaimHashes)),
       fixed: fixed, sham: sham, withStrategy: withS, verdict: verdict,
+      thresholdMet: thresholdMet,
+      evidenceStatus: "caller-supplied-unverified",
       requiredMargin: requiredMargin, candidatesTested: candidatesTested,
       priorAttempts: priorAttempts, shamSeeds: SHAM_SEEDS.slice(),
       shamMethod: "deterministic case-id-hash derangement, best of sealed seeds; order-invariant",
@@ -1178,6 +1229,7 @@
     result.retest = wasRejected;
     s.test = result;
     if (result.verdict === "verified-improvement" ||
+        result.verdict === "threshold-met-unverified" ||
         result.verdict === "not-verified") {
       /* Consume exactly the fresh cases this verdict rested on. */
       s.testedOnIds = uniq(s.testedOnIds.concat(result.freshCaseIds));
@@ -1191,6 +1243,11 @@
         " fixed " + result.fixed + " sham " + result.sham +
         " excluded-minting " + result.excludedMintingCases +
         " excluded-tested " + result.excludedTestedCases);
+    } else if (result.verdict === "threshold-met-unverified") {
+      s.status = "candidate";
+      store.audit("strategy-threshold-met-unverified", s.id +
+        " fresh-holdout " + result.withStrategy + "/" + result.n +
+        " fixed " + result.fixed + " sham " + result.sham);
     } else if (result.verdict === "not-verified") { s.status = "rejected";
       store.audit("strategy-rejected", s.id + (wasRejected ? " retest" : "") +
         " fresh-holdout " + result.withStrategy + "/" + result.n +
