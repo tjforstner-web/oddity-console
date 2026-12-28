@@ -139,4 +139,4 @@ This register is based on repository metadata, branch comparisons, selected file
 
 - Remaining experience-loop gap: development work, GitHub code reviews, bug scans and CI outcomes are external to the browser-local CLR runtime. Do not claim universal capture until a private, owner-controlled event source and contract are defined.
 
-- Native Store create failures now emit sanitized component-failure events (input validation is neutral; storage-write failures are failures). Latest verification on `bf7d4904322b0d7d0b8d2750b5b55e6a74af4eaf`: 205/205 tests; ACI hash-manifest passed.
+- Native Store create failures now emit sanitized component-failure events (input validation is neutral; storage-write failures are failures). Latest verification on `bf7d4904322b0d7d0d8b2750b5b55e6a74af4eaf`: 205/205 tests; ACI hash-manifest passed.
