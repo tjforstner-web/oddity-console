@@ -10,7 +10,7 @@
   var CAPABILITIES = ["reasoning", "memory", "investigative", "learning",
     "autonomous", "knowledgeIntegrity"];
   var EVIDENCE_CLASSES = ["verified", "documented", "inferred", "assumed",
-    "unknown", "disproven"];
+    "unknown", "disproven", "unverified"];
   var LOOP_STAGES = ["experience", "capture", "remember", "retrieve",
     "reason", "apply", "evaluate", "adapt", "improve"];
   function text(v) { return String(v == null ? "" : v).trim(); }
@@ -25,6 +25,7 @@
     return { capability: name, evidenceClass: "unverified",
       claimedEvidenceClass: cls, evidenceRefs: refs,
       demonstrated: false,
+      evidenceStatus: "caller-supplied-unverified",
       limitation: text(raw.limitation) ||
         "caller-supplied evidence references are not independently authenticated" };
   }
