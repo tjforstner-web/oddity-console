@@ -1274,6 +1274,47 @@
       return localStorage.getItem(key) === raw;
     } catch (error) { return false; }
   }
+  var PRESERVATION_PREFIXES = [
+    VAULT_KEY + ".quarantine.",
+    LEARN_KEY + ".quarantine.",
+    "apexvoidx.aci.v1.corrupt-backup",
+    "apexvoidx.aci.v1.quarantine.",
+    "apexvoidx.native-store.v1.corrupt",
+    "apexvoidx.native-store.v1.quarantine.v1",
+    "apexvoidx.native-store.v1.quarantine-lock.v1",
+    "apexvoidx-learning-kernel-v2-quarantine",
+    "apexvoidx-learning-governance-v1-quarantine",
+    "apexvoidx-clr-ledger-v1-quarantine",
+    "apexvoidx-clr-ledger-v1-pending-quarantine",
+    "apexvoidx-experience-bridge-v1-quarantine"
+  ];
+  function isPreservationArchiveKey(key) {
+    return typeof key === "string" && PRESERVATION_PREFIXES.some(function (prefix) {
+      return key.indexOf(prefix) === 0;
+    });
+  }
+  function collectPreservationArchives() {
+    var archives = [];
+    try {
+      if (typeof localStorage.length !== "number" ||
+          typeof localStorage.key !== "function") {
+        return { complete: false, archives: [],
+          reason: "Storage adapter cannot enumerate every quarantine key" };
+      }
+      for (var i = 0; i < localStorage.length; i++) {
+        var key = localStorage.key(i);
+        if (!isPreservationArchiveKey(key)) continue;
+        var raw = localStorage.getItem(key);
+        if (raw !== null && raw !== undefined)
+          archives.push({ key: key, raw: String(raw) });
+      }
+      archives.sort(function (a, b) { return a.key.localeCompare(b.key); });
+      return { complete: true, archives: archives, reason: null };
+    } catch (error) {
+      return { complete: false, archives: archives,
+        reason: "Quarantine inventory failed: " + String(error && error.message || error) };
+    }
+  }
 
   var api = {
     vault: vault,
@@ -1324,9 +1365,16 @@
           aciExport = JSON.parse(aciApi.exportState(JSON.parse(rawAci)));
         }
       } catch (error) { aciExport = null; }
+      var preservation = collectPreservationArchives();
       return { schemaVersion: 1, exportedAt: new Date().toISOString(),
                vault: vault(), learning: state(), aci: aciExport,
-               unified: { includes: ["vault", "learning", "aci"],
+               preservation: {
+                 format: "apexvoidx-preservation-supplement-v1",
+                 inventoryComplete: preservation.complete,
+                 archives: preservation.archives,
+                 reason: preservation.reason
+               },
+               unified: { includes: ["vault", "learning", "aci", "preservation archives"],
                  experience: "not present on production surface (app-v2 only)",
                  signals: "separate signals export" } };
     },
@@ -1341,9 +1389,19 @@
       for (var i = 0; i < text.length; i++) {
         hash = ((hash << 5) - hash + text.charCodeAt(i)) | 0;
       }
-      var ok = Array.isArray(reread.vault) && reread.vault.length === payload.vault.length;
+      var vaultOk = Array.isArray(reread.vault) &&
+        reread.vault.length === payload.vault.length;
+      var preservationOk = !!(reread.preservation &&
+        reread.preservation.format === "apexvoidx-preservation-supplement-v1" &&
+        reread.preservation.inventoryComplete === true &&
+        Array.isArray(reread.preservation.archives));
       return { payload: payload, text: text, count: payload.vault.length,
-               checksum: (hash >>> 0).toString(16), verified: ok,
+               checksum: (hash >>> 0).toString(16),
+               preservationArchiveCount: reread.preservation &&
+                 Array.isArray(reread.preservation.archives)
+                   ? reread.preservation.archives.length : 0,
+               preservationInventoryComplete: preservationOk,
+               verified: vaultOk && preservationOk,
                capacityWarning: payload.vault.length >= 450 };
     },
     vaultCapacity: function () {
