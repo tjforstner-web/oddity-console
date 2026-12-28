@@ -160,10 +160,11 @@
       return keys.sort();
     }
     function captureRecoveryState() {
-      var raw, lockRaw, archives = [];
+      var raw, lockRaw, corruptMarkerRaw, archives = [];
       try {
         raw = storage.getItem(KEY);
         lockRaw = storage.getItem(LOCK_KEY);
+        corruptMarkerRaw = storage.getItem(CORRUPT_KEY);
         listQuarantineKeys().forEach(function (key) {
           archives.push({ key: key, raw: storage.getItem(key) });
         });
@@ -173,7 +174,7 @@
       return { sourceKey: KEY, originalRaw: raw, lockKey: LOCK_KEY,
         lockRaw: lockRaw, quarantine: archives,
         corruptMarkerKey: CORRUPT_KEY,
-        corruptMarkerRaw: storage.getItem(CORRUPT_KEY) };
+        corruptMarkerRaw: corruptMarkerRaw };
     }
     function recoveryStateFingerprint(state) {
       // Exact serialized state comparison is used as a freshness guard; this
@@ -181,7 +182,8 @@
       return JSON.stringify(state);
     }
     function recoveryNeeded(state) {
-      if (state.lockRaw) return true;
+      if (state.lockRaw || state.corruptMarkerRaw !== null &&
+          state.corruptMarkerRaw !== undefined) return true;
       if (state.originalRaw === null || state.originalRaw === undefined) return false;
       try {
         var parsed = JSON.parse(state.originalRaw);
@@ -352,8 +354,10 @@
           throw fail("start empty blocked: stored data changed after export confirmation; export and confirm a fresh copy");
         if (!recoveryNeeded(state))
           throw fail("start empty is available only while the Native Store is damaged or quarantined");
-        if (state.lockRaw && typeof storage.removeItem !== "function")
-          throw fail("start empty blocked: storage adapter cannot clear the quarantine lock");
+        if ((state.lockRaw || state.corruptMarkerRaw !== null &&
+            state.corruptMarkerRaw !== undefined) &&
+            typeof storage.removeItem !== "function")
+          throw fail("start empty blocked: storage adapter cannot clear recovery markers");
         if (!writerLease)
           throw fail("start empty blocked: writer lease unavailable");
         var committed = writerLease.withLease(function () {
@@ -368,6 +372,12 @@
           if (storage.getItem(KEY) !== "[]")
             throw new Error("empty store could not be verified after writing");
           if (latest.lockRaw) storage.removeItem(LOCK_KEY);
+          if (latest.corruptMarkerRaw !== null &&
+              latest.corruptMarkerRaw !== undefined)
+            storage.removeItem(CORRUPT_KEY);
+          if (storage.getItem(CORRUPT_KEY) !== null &&
+              storage.getItem(CORRUPT_KEY) !== undefined)
+            throw new Error("legacy corruption marker could not be cleared after external export confirmation");
           lastLoadedRaw = "[]";
           hasLoaded = true;
           return true;
@@ -432,8 +442,10 @@
         if (!Array.isArray(records) || records.length === 0)
           throw fail("empty recovery is blocked; select a non-empty trusted backup or repair the preserved records");
         validateRecords(records, "recovery records");
-        if (state.lockRaw && typeof storage.removeItem !== "function")
-          throw fail("recovery blocked: storage adapter cannot clear the quarantine lock");
+        if ((state.lockRaw || state.corruptMarkerRaw !== null &&
+            state.corruptMarkerRaw !== undefined) &&
+            typeof storage.removeItem !== "function")
+          throw fail("recovery blocked: storage adapter cannot clear recovery markers");
         var serialized = JSON.stringify(records);
         if (!writerLease)
           throw fail("recovery blocked: writer lease unavailable");
@@ -452,6 +464,12 @@
           if (!Array.isArray(written) || written.some(function (r) { return !verifyRecord(r); }))
             throw new Error("recovered records failed post-write integrity verification");
           if (latest.lockRaw) storage.removeItem(LOCK_KEY);
+          if (latest.corruptMarkerRaw !== null &&
+              latest.corruptMarkerRaw !== undefined)
+            storage.removeItem(CORRUPT_KEY);
+          if (storage.getItem(CORRUPT_KEY) !== null &&
+              storage.getItem(CORRUPT_KEY) !== undefined)
+            throw new Error("legacy corruption marker could not be cleared after recovery export confirmation");
           lastLoadedRaw = serialized;
           hasLoaded = true;
           return true;
