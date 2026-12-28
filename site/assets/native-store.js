@@ -78,6 +78,9 @@
   function storageAdapter(storage) {
     var QUARANTINE_KEY = KEY + ".quarantine.v1";
     var LOCK_KEY = KEY + ".quarantine-lock.v1";
+    var pendingRecoveryExports = Object.create(null);
+    var confirmedRecoveryExports = Object.create(null);
+    var recoveryExportCounter = 0;
 
     function fail(message, cause) {
       var error = new Error(message);
@@ -111,13 +114,58 @@
           quarantinedAt: new Date().toISOString()
         }));
       } catch (e) {
-        // The original KEY has not been modified. A later save must re-read it
-        // and will fail validation again rather than replacing it.
+        // The original KEY has not been modified. Export it before recovery.
         throw fail("native store corruption detected; original bytes remain in place, " +
-          "but quarantine could not be written and all writes are blocked", e);
+          "but quarantine could not be written; export and confirm a recovery copy before recovery", e);
       }
       throw fail("native store corruption detected; original bytes quarantined at " +
         archiveKey + "; writes are blocked until explicit recovery");
+    }
+    function listQuarantineKeys() {
+      var keys = [], i, key;
+      if (typeof storage.length === "number" && typeof storage.key === "function") {
+        for (i = 0; i < storage.length; i++) {
+          key = storage.key(i);
+          if (key === QUARANTINE_KEY || (typeof key === "string" &&
+              key.indexOf(QUARANTINE_KEY + ".") === 0)) keys.push(key);
+        }
+        return keys.sort();
+      }
+      // Minimal storage adapters used in tests may not implement key()/length.
+      // Quarantine names are allocated sequentially, so stop at the first gap.
+      for (i = 0; i < 10000; i++) {
+        key = i === 0 ? QUARANTINE_KEY : QUARANTINE_KEY + "." + i;
+        if (storage.getItem(key) === null) break;
+        keys.push(key);
+      }
+      return keys;
+    }
+    function captureRecoveryState() {
+      var raw, lockRaw, archives = [];
+      try {
+        raw = storage.getItem(KEY);
+        lockRaw = storage.getItem(LOCK_KEY);
+        listQuarantineKeys().forEach(function (key) {
+          archives.push({ key: key, raw: storage.getItem(key) });
+        });
+      } catch (e) {
+        throw fail("cannot export recovery data because browser storage could not be read", e);
+      }
+      return { sourceKey: KEY, originalRaw: raw, lockKey: LOCK_KEY,
+        lockRaw: lockRaw, quarantine: archives };
+    }
+    function recoveryStateFingerprint(state) {
+      // Exact serialized state comparison is used as a freshness guard; this
+      // is not an authenticity signature and does not replace external trust.
+      return JSON.stringify(state);
+    }
+    function recoveryNeeded(state) {
+      if (state.lockRaw) return true;
+      if (state.originalRaw === null || state.originalRaw === undefined) return false;
+      try {
+        var parsed = JSON.parse(state.originalRaw);
+        return !Array.isArray(parsed) || parsed.some(function (r) { return !verifyRecord(r); });
+      } catch (e) { return true; }
     }
     function inspectStored() {
       locked();
@@ -155,25 +203,71 @@
         catch (e) { throw fail("native store write failed; existing data was not intentionally replaced", e); }
         return records;
       },
-      recover: function (records) {
-        var marker;
-        try { marker = storage.getItem(LOCK_KEY); }
-        catch (e) { throw fail("native store recovery state is unreadable", e); }
-        if (!marker) throw fail("native store has no active quarantine to recover");
+      exportRecoveryPackage: function () {
+        var state = captureRecoveryState();
+        var id = "native-recovery-" + hash(recoveryStateFingerprint(state)) +
+          "-" + (++recoveryExportCounter);
+        var pkg = {
+          format: "apexvoidx-native-store-recovery-v1",
+          exportedAt: new Date().toISOString(),
+          note: "Preservation package. Raw values are exact browser-storage strings. A stored hash beside editable data is not an external authenticity proof.",
+          original: { key: state.sourceKey, raw: state.originalRaw },
+          quarantine: state.quarantine,
+          lock: { key: state.lockKey, raw: state.lockRaw }
+        };
+        var json = JSON.stringify(pkg, null, 2);
+        pendingRecoveryExports[id] = {
+          fingerprint: recoveryStateFingerprint(state),
+          json: json,
+          downloadStarted: false
+        };
+        return { id: id, json: json, fileName: "apexvoidx-native-store-recovery.json" };
+      },
+      noteRecoveryExportStarted: function (id) {
+        var pending = pendingRecoveryExports[id];
+        if (!pending) throw fail("recovery export is unknown or expired");
+        pending.downloadStarted = true;
+        return true;
+      },
+      confirmRecoveryExport: function (id) {
+        var pending = pendingRecoveryExports[id];
+        if (!pending || !pending.downloadStarted)
+          throw fail("recovery export must be downloaded before it can be confirmed");
+        var currentState = captureRecoveryState();
+        var fingerprint = recoveryStateFingerprint(currentState);
+        if (fingerprint !== pending.fingerprint)
+          throw fail("stored data changed after export; download a fresh recovery package before confirming");
+        confirmedRecoveryExports[id] = fingerprint;
+        delete pendingRecoveryExports[id];
+        return { confirmed: true, id: id };
+      },
+      recover: function (records, opts) {
+        opts = opts || {};
+        var exportId = opts.exportConfirmationId;
+        var confirmedFingerprint = exportId && confirmedRecoveryExports[exportId];
+        if (!confirmedFingerprint)
+          throw fail("recovery blocked: download the original bytes and quarantine archive, then explicitly confirm the exported copy");
+        var state = captureRecoveryState();
+        if (recoveryStateFingerprint(state) !== confirmedFingerprint)
+          throw fail("recovery blocked: stored data changed after export confirmation; export and confirm a fresh copy");
+        if (!recoveryNeeded(state))
+          throw fail("native store does not currently require recovery");
         validateRecords(records, "recovery records");
+        if (state.lockRaw && typeof storage.removeItem !== "function")
+          throw fail("recovery blocked: storage adapter cannot clear the quarantine lock");
         var serialized = JSON.stringify(records);
-        // Keep the quarantined original bytes as an archive. Recovery writes
-        // a verified replacement first; the lock is cleared only afterwards.
         try {
           storage.setItem(KEY, serialized);
           if (storage.getItem(KEY) !== serialized)
             throw new Error("recovered bytes did not verify after storage write");
-          if (typeof storage.removeItem !== "function")
-            throw new Error("storage adapter does not support clearing the recovery lock");
-          storage.removeItem(LOCK_KEY);
+          var written = JSON.parse(storage.getItem(KEY));
+          if (!Array.isArray(written) || written.some(function (r) { return !verifyRecord(r); }))
+            throw new Error("recovered records failed post-write integrity verification");
+          if (state.lockRaw) storage.removeItem(LOCK_KEY);
         } catch (e) {
-          throw fail("native store recovery failed; quarantine remains and writes stay blocked", e);
+          throw fail("native store recovery failed; the exported copy remains the recovery source", e);
         }
+        delete confirmedRecoveryExports[exportId];
         return records;
       },
       exportJson: function (records) {
