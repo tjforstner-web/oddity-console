@@ -906,7 +906,8 @@ test("experience bridge: lesson application refuses unvalidated candidates and r
   assert.strictEqual(readLedger(storage).exportState().state.lessons[
     "lesson-candidate-only"].applications.length, 0);
 
-  const seeded = bridgeApi.createBridge({ storage: memoryStorage(),
+  const applicationStorage = memoryStorage();
+  const seeded = bridgeApi.createBridge({ storage: applicationStorage,
     eventTarget: eventTarget(), resilience, hode,
     requireKernel: true, CustomEvent: CustomEventMock });
   const first = seeded.recordValidatedLessonApplication({
@@ -920,10 +921,8 @@ test("experience bridge: lesson application refuses unvalidated candidates and r
   });
   assert.strictEqual(changed.ok, false);
   assert.match(changed.reason, /different recorded application outcome/);
-  assert.strictEqual(readLedger(seeded.keys ? (function () {
-    const store = memoryStorage();
-    return store;
-  })() : memoryStorage()), undefined, "sanity guard");
+  assert.strictEqual(readLedger(applicationStorage).exportState().state
+    .lessons["lesson-stale-hash-2026-12-21"].applications.length, 1);
 });
 
 test("experience bridge: development handler records a lesson application only after explicit owner confirmation", () => {
