@@ -1379,8 +1379,9 @@
       link.click();
       link.remove();
       window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-      note.textContent = "Verified vault export downloaded: " + exp.count
-        + " verdict(s), checksum " + exp.checksum + ". Confirm the file actually saved — "
+      note.textContent = "Read-back checked vault export downloaded: " + exp.count
+        + " verdict(s), checksum " + exp.checksum +
+        " (non-cryptographic comparison value, not an authenticity signature). Confirm the file actually saved — "
         + "a started download is not proof of saving. Nothing was deleted from this vault."
         + (exp.capacityWarning
           ? " Vault is at/over 450 verdicts: keep this verified backup safe; no verdict will be silently deleted at 500."
