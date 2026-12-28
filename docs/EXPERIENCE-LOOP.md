@@ -2,16 +2,16 @@
 
 **Status snapshot:** 2026-12-28  
 **Branch:** `integration/recovery-2026-12-28`  
-**Purpose:** describe the verified claim-learning loop, distinguish specialist ledgers, and prevent documentation from overstating integration. ALK v1 now provides the first APEXVOIDX-owned event-index layer; it is not yet the complete Learning Kernel lifecycle required by the [APEXVOIDX Learning Ownership Contract](APEXVOIDX-LEARNING-OWNERSHIP.md).
+**Purpose:** describe the verified claim-learning loop, distinguish specialist ledgers, and prevent documentation from overstating integration. ALK v2 now provides the first APEXVOIDX-owned event-index layer; it is not yet the complete Learning Kernel lifecycle required by the [APEXVOIDX Learning Ownership Contract](APEXVOIDX-LEARNING-OWNERSHIP.md).
 
-## APEXVOIDX-owned event index (ALK v1)
+## APEXVOIDX-owned event index (ALK v2)
 
 - `site/assets/learning-kernel.js` owns the shared local index of bounded operational experience envelopes. It has no AI-provider or network dependency. Specialist source records and policy remain in their domain-owned stores.
 - The experience bridge commits a normalized event to ALK before attempting CLR projection. If CLR is unavailable, the ALK record is retained and the bounded bridge queue remains available for later CLR projection; retry is idempotent.
 - Before Scanner operations, the shared coordinator retrieves ALK observations separately from CLR validated/approved operational lessons and ACI claim-investigation policy. ALK matches are labelled recorded observations and are never treated as validated guidance. Only eligible CLR lessons can be surfaced as prevention guidance.
 - The Intelligence resilience panel shows ALK event count, local chain health, and provider-independent / AI-not-required status. Owner-triggered export/import controls transfer the operational index only and refuse rollback/divergent histories; Vault, ACI, Native Browsing and other specialist records still need their own exports. Browser-local storage is scoped to the browser profile; it is not multi-device backup.
 - A manual development/audit form records task type, result state, component label, test counts, and an optional commit/PR/issue reference. It deliberately has no free-text task-body/raw-log field, GitHub token, network call, or automatic GitHub Actions emitter. These local observations are separate from claim truth and remain neutral/operational metadata.
-- ALK uses an FNV-1a chain for tamper-evidence, not cryptographic authenticity. It has bounded capacity and refuses overflow/corruption rather than silently deleting records.
+- ALK v2 uses HODE's native, offline SHA-256 implementation for its integrity chain. This makes tampering detectable, but does not provide a digital signature or prove event truth. The v2 store uses a new versioned key; any old v1 local data is left untouched and is not silently reinterpreted.
 
 
 ## Canonical claim path
