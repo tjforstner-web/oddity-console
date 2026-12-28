@@ -35,6 +35,16 @@ test("experience loop wiring: Intelligence loads verifier before bridge consumer
     scriptIndex(html, "../assets/intelligence.js"));
 });
 
+test("experience loop wiring: Intelligence uses the shared CLR persistence owner", () => {
+  const intelligence = read("site/assets/intelligence.js");
+  const bridge = read("site/assets/experience-bridge.js");
+  assert.match(intelligence, /experienceBridge\.initializeSession\(\)/);
+  assert.doesNotMatch(intelligence, /localStorage\.setItem\(KEY, JSON\.stringify\(exported\)\)/);
+  assert.doesNotMatch(intelligence, /localStorage\.setItem\(PIN,/);
+  assert.match(bridge, /function initializeSession\(\)/);
+  assert.match(bridge, /function recoverPending\(\)/);
+});
+
 test("experience loop wiring: Scanner and Native Store event payloads omit claim bodies", () => {
   const scanner = read("site/assets/console.js");
   const scanEvent = scanner.slice(
