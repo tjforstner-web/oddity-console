@@ -57,7 +57,7 @@ test("DS-09 intelligence import can never arrive published (source gate)", () =>
   // `published !== false`); import still forces Draft.
   assert.match(src, /var published = !imported && signal\.published === true/);
   assert.doesNotMatch(src, /published !== false/);
-  assert.match(src, /if \\(publishedIds\\.has\\(raw\\.id\\)\\) \\{ skippedPublished\\+\\+; return; \\}/);
+  assert.match(src, /if \(publishedIds\.has\(raw\.id\)\) \{ skippedPublished\+\+; return; \}/);
 });
 test("DS-11 CSP meta on safe pages", () => {
   for (const f of ["404.html", "disclosure.html", "faq.html", "gallery.html",
