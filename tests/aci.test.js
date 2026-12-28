@@ -297,3 +297,26 @@ test("aci: corrupt state is byte-preserved, uniquely archived, and never overwri
   second.load();
   assert.strictEqual(backing.get(aci.ACI_KEY + ".corrupt-backup.1"), raw);
 });
+
+test("aci: stale second tab cannot overwrite a newer loaded revision", () => {
+  const backing = new Map();
+  const storage = {
+    getItem(key) { return backing.has(key) ? backing.get(key) : null; },
+    setItem(key, value) { backing.set(key, String(value)); },
+    removeItem(key) { backing.delete(key); }
+  };
+  const first = aci.createStore(storage), second = aci.createStore(storage);
+  first.load(); second.load();
+  const firstEvent = first.captureInvestigation({
+    id: "writer-a", context: collapse("news"), action: "verify-source-independence"
+  });
+  assert.equal(firstEvent.persisted, true);
+  const staleEvent = second.captureInvestigation({
+    id: "writer-b", context: collapse("health"), action: "verify-source-independence"
+  });
+  assert.equal(staleEvent.persisted, false);
+  assert.equal(second.state.writeConflict, true);
+  const reopened = aci.createStore(storage); reopened.load();
+  assert.deepEqual(reopened.state.events.filter(e => e.kind === "investigation").map(e => e.id),
+    ["writer-a"]);
+});
