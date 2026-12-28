@@ -1490,6 +1490,9 @@
     var validationSelect = document.getElementById("clr-lesson-validation-id");
     var approvalSelect = document.getElementById("clr-lesson-approval-id");
     var applicationList = document.getElementById("development-validated-lesson-list");
+    var exportButton = document.getElementById("native-lesson-export");
+    var importInput = document.getElementById("native-lesson-import");
+    var transferNote = document.getElementById("native-lesson-transfer-note");
     var status = document.getElementById("clr-lesson-governance-status");
     if (!proposalForm || !validationForm || !approvalForm ||
         !sourceSelect || !validationSelect || !approvalSelect || !status)
@@ -1651,6 +1654,62 @@
       approvalForm.reset();
       refresh();
       status.textContent = approvalMessage;
+    });
+
+    function downloadGovernance(filename, value) {
+      var blob = new Blob([JSON.stringify(value, null, 2)],
+        { type: "application/json" });
+      var url = URL.createObjectURL(blob);
+      var anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    }
+    if (exportButton) exportButton.addEventListener("click", function () {
+      try {
+        if (!experienceBridge || !experienceBridge.learningGovernance)
+          throw new Error("APEXVOIDX native governance unavailable");
+        var exported = experienceBridge.learningGovernance.exportState();
+        if (!exported || exported.ok !== true || !exported.export)
+          throw new Error(exported && exported.reason || "lesson history verification failed");
+        downloadGovernance("apexvoidx-native-learning-governance-backup.json",
+          exported.export);
+        if (transferNote) transferNote.textContent =
+          "Verified native lesson history exported (" +
+          exported.export.length + " lifecycle records). Export the matching Experience Index separately too.";
+      } catch (error) {
+        if (transferNote) transferNote.textContent =
+          "Native lesson export refused: " +
+          String(error && error.message || error).slice(0, 180);
+      }
+    });
+    if (importInput) importInput.addEventListener("change", async function () {
+      var file = importInput.files && importInput.files[0];
+      if (!file) return;
+      try {
+        if (file.size > 5242880)
+          throw new Error("Backup exceeds the 5 MB safety limit.");
+        var payload = JSON.parse(await file.text());
+        if (!experienceBridge || !experienceBridge.learningGovernance)
+          throw new Error("APEXVOIDX native governance unavailable");
+        var result = experienceBridge.learningGovernance.importState(payload);
+        if (!result || result.ok !== true)
+          throw new Error(result && result.reason || "native lesson import refused");
+        if (transferNote) transferNote.textContent =
+          "Imported " + result.imported +
+          " chain-verified native lesson lifecycle record(s). Existing history was preserved. Ensure the matching ALK Experience Index backup is also restored.";
+        refresh();
+      } catch (error) {
+        if (transferNote) transferNote.textContent =
+          "Native lesson import refused: " +
+          String(error && error.message || error).slice(0, 180) +
+          ". Existing lesson history was not replaced.";
+      } finally {
+        importInput.value = "";
+      }
     });
 
     if (window.addEventListener)
