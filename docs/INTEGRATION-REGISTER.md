@@ -92,8 +92,8 @@ The following work has been committed to `integration/recovery-2026-12-28`, not 
 
 ## Verification status and limitations
 
-This register is based on repository metadata, branch comparisons, and selected file inspections through the connected GitHub integration. It does **not** claim a complete source audit, successful local test run of remote branch contents, browser end-to-end verification, live deployment equivalence, or proof of real-world learning performance. Those require separate, recorded checks.
+This register is based on repository metadata, branch comparisons, and selected file inspections through the connected GitHub integration. It does **not** claim a complete source audit, successful local test run of remote branch contents, browser end-to-end verification, live deployment equivalence, or proof of real-world learning performance. Those require separate, recorded checks. The associated 26-file Node test suite has not been executed against this remote branch in this environment; the PR remains draft until a local checkout can run the suite and browser checks.
 
 ## Change log
 
-- 2026-12-28: Created the protected integration recovery branch from `main`; recorded branch divergence and initial repository inventory. Added the platform-first front door, domains page, roadmap, selected intelligence modules, associated tests, and documentation. No production branch or live deployment changed.
+- 2026-12-28: Created the protected integration recovery branch from `main`; recorded branch divergence and initial repository inventory. Added the platform-first front door, domains page, roadmap, selected intelligence modules, associated tests, and documentation. Opened draft PR #1 for review: https://github.com/tjforstner-web/oddity-console/pull/1. No production branch or live deployment changed.
