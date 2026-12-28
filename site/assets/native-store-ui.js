@@ -125,44 +125,49 @@
     recoveryCandidateRecords = null;
     preparedRecoveryRecords = null;
     recoveryFileKind = null;
+    recoverySourceFileName = fileName || "selected file";
+    recoverySourceExportedAt = parsed && parsed.exportedAt || null;
     recoveryReviewed.checked = false;
     recoveryReviewNote.value = "";
     if (parsed && parsed.format === "apexvoidx-native-store-recovery-v1") {
       var inspected = adapter.inspectRecoveryPackage(parsed);
       if (inspected.count === 0)
-        throw new Error("This preservation package contains an empty original store. Empty recovery is blocked; it cannot be used to replace the damaged active store.");
+        throw new Error("This preservation package contains 0 records. The original bytes remain in the package; choose Start empty only after confirming your recovery export.");
       recoveryFileKind = "preservation-package";
       recoveryCandidateRecords = inspected.records;
       recoveryRecordsInput.value = JSON.stringify(inspected.records, null, 2);
+      recoverySourceExportedAt = inspected.exportedAt || recoverySourceExportedAt;
       if (inspected.invalidRecords.length) {
         showRecoveryReview(true, true);
         recoveryPreviewStatus(
-          "Preservation package: " + inspected.count + " record(s); " +
+          fileName + ": " + inspected.count + " record(s) preserved; " +
           inspected.verifiedCount + " currently pass the legacy v1 check; " +
-          inspected.invalidRecords.length + " require manual review. The raw originals remain in the exported package. Review and correct the JSON below, then attest to independent verification before v1 repair."
+          inspected.invalidRecords.length + " require manual review. Review and correct the JSON below, then attest to independent verification before v1 repair. The exported package retains the exact unmodified source bytes."
         );
-        recoveryStatus("Preservation package accepted for review. It is not discarded as an invalid backup; damaged records must be reviewed before restore.");
+        recoveryStatus("Preservation package accepted for review. No records were discarded. Prepare reviewed records before recovery.");
       } else {
         showRecoveryReview(true, false);
         preparedRecoveryRecords = adapter.importJson(JSON.stringify(inspected.records));
         recoveryPreviewStatus(
-          "Preservation package: all " + inspected.count +
-          " record(s) pass the existing v1 check. The original raw value and quarantine archives remain in the package."
+          fileName + ": " + inspected.count + " record(s). All pass the existing v1 check. The original raw value and quarantine archives remain in the package."
         );
-        recoveryStatus("Preservation package accepted. Confirm your current recovery export, then restore the preserved records.");
+        recoveryStatus("Preservation package accepted. Confirm your current recovery export, then restore all " + inspected.count + " preserved records.");
       }
     } else {
       var records = adapter.importJson(text);
       if (!records.length)
-        throw new Error("Empty backup rejected. Restoring [] would replace the damaged store with an empty one.");
+        throw new Error("This file contains 0 records. Empty-file restore is blocked; after confirming your current recovery export, use the separate Start empty action if you have no usable backup.");
       recoveryFileKind = "healthy-backup";
       recoveryCandidateRecords = records;
       recoveryRecordsInput.value = JSON.stringify(records, null, 2);
       preparedRecoveryRecords = records;
       showRecoveryReview(true, false);
-      recoveryPreviewStatus("Healthy Native Store backup selected: " + records.length +
-        " record(s) pass the existing v1 validation. Older backups may not contain newer records.");
-      recoveryStatus("Healthy backup accepted. Confirm your current recovery export, then restore this backup.");
+      recoveryPreviewStatus(
+        fileName + ": " + records.length + " record(s) pass the existing v1 validation." +
+        (recoverySourceExportedAt ? " Exported: " + recoverySourceExportedAt + "." : "") +
+        " This restore replaces the active store; records added after this backup may not be included."
+      );
+      recoveryStatus("Healthy backup accepted. " + records.length + " record(s) will be restored after you confirm the export and the record-count warning.");
     }
     updateRecoveryRunAvailability();
   }
@@ -209,25 +214,32 @@
       recoveryStatus("Export confirmation refused: " + e.message);
     }
   });
+  if (recoveryPickButton && recoveryFileInput)
+    recoveryPickButton.addEventListener("click", function () { recoveryFileInput.click(); });
   if (recoveryFileInput) recoveryFileInput.addEventListener("change", function () {
     var selected = recoveryFileInput.files && recoveryFileInput.files[0];
     if (!selected) {
       recoveryCandidateRecords = null;
       preparedRecoveryRecords = null;
+      recoveryFileKind = null;
+      recoverySourceFileName = "";
+      recoverySourceExportedAt = null;
       showRecoveryReview(false, false);
       updateRecoveryRunAvailability();
       return;
     }
+    recoveryFileKind = null;
     invalidatePreparedRecovery();
     selected.text().then(function (json) {
       handleRecoveryFile(json, selected.name);
     }).catch(function (e) {
       recoveryCandidateRecords = null;
       preparedRecoveryRecords = null;
+      recoveryFileKind = "no-usable-backup";
       showRecoveryReview(false, false);
       updateRecoveryRunAvailability();
       recoveryStatus("Selected file was not accepted: " + e.message +
-        ". The original recovery package remains unchanged. Empty-store restore is not offered.");
+        ". No active data was changed. You may choose another backup or, only after confirming the recovery export, explicitly start empty.");
     });
   });
   if (recoveryRecordsInput) recoveryRecordsInput.addEventListener("input", invalidatePreparedRecovery);
