@@ -1517,7 +1517,7 @@
     var prunedEvents = (state && Array.isArray(state.audit) ? state.audit : [])
       .filter(function (entry) { return entry && entry.action === "prune"; })
       .reduce(function (total, entry) {
-        var match = /^(\\d+)/.exec(String(entry.detail || ""));
+        var match = /^(\d+)/.exec(String(entry.detail || ""));
         return total + (match ? Number(match[1]) : 0);
       }, 0);
     return { version: SPEC.version, investigations: inv, outcomes: out,
