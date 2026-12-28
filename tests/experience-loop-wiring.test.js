@@ -109,3 +109,20 @@ test("experience loop wiring: owner can export and restore the operational index
   assert.match(intelligence, /Backup exceeds the 5 MB safety limit/);
   assert.match(intelligence, /learning kernel transfer/);
 });
+
+test("experience loop wiring: manual development and audit capture uses sanitized local metadata", () => {
+  const html = read("site/intelligence/index.html");
+  const intelligence = read("site/assets/intelligence.js");
+  const bridge = read("site/assets/experience-bridge.js");
+  assert.match(html, /id="development-operation-form"/);
+  assert.match(html, /id="development-task-type"/);
+  assert.match(html, /id="development-task-status"/);
+  assert.match(html, /id="development-tests-passed"/);
+  assert.match(html, /id="development-tests-failed"/);
+  assert.match(html, /id="development-source-ref"/);
+  assert.match(html, /Do not enter source code, claim text, raw logs/);
+  assert.match(intelligence, /function bindDevelopmentTaskCapture\(\)/);
+  assert.match(intelligence, /experienceBridge\.handleDevelopmentTask/);
+  assert.match(intelligence, /local-task-/);
+  assert.match(bridge, /test counts must be whole numbers/);
+});
