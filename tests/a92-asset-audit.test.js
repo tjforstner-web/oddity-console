@@ -88,9 +88,18 @@ function buildFixture() {
     "@font-face { src: url(../fonts/fixture.woff2); }\n" +
     "body { color: #111; }\n");
   write("site/fonts/fixture.woff2", Buffer.alloc(64, 7));
-  write("site/images/og.jpg", Buffer.alloc(128, 3));
-  write("site/images/manifest-icon.png", Buffer.alloc(96, 5));
-  write("site/media/js-only.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>\n");
+  /* A106: fixture media carry valid minimal bytes (magic,
+   * headers, terminators), not filler. */
+  write("site/images/og.jpg", Buffer.from(
+    "/9j/4AAQSkZJRgABAQAAAQABAAD/wAARCAABAAEDAREAAhEBAxEB" +
+    "/9oADAMBAAIRAxEAPwD7/9k=", "base64"));
+  write("site/images/manifest-icon.png", Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElE" +
+    "QVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC", "base64"));
+  write("site/media/js-only.svg",
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" " +
+    "viewBox=\"0 0 32 32\"><rect width=\"32\" " +
+    "height=\"32\"/></svg>\n");
   write("site/manifest.webmanifest", JSON.stringify({
     start_url: ".",
     icons: [{ src: "images/manifest-icon.png", sizes: "192x192" }],

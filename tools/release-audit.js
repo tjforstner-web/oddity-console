@@ -252,6 +252,32 @@
  *                  pinned in the A104 tests). Measured
  *                  9780eac tree: 3 JSON files, all known and
  *                  clean, empty known-legacy pin set.
+ *   media-asset    A106: image/media audit over every media
+ *                  file under site/, rules in
+ *                  tools/media-asset-audit.js (magic-byte vs
+ *                  extension match, incl. media magic under
+ *                  a non-media extension; zero-byte;
+ *                  truncated headers/terminators — PNG chunk
+ *                  walk + CRC, JPEG marker walk to EOI, GIF
+ *                  trailer, WebP RIFF size, ICO entries,
+ *                  BMFF boxes; trailing bytes after the
+ *                  terminator; header dimensions parsed and
+ *                  sane; SVG inertness — no script, event
+ *                  handlers, foreignObject, DOCTYPE/ENTITY,
+ *                  javascript: hrefs, or external/local
+ *                  refs, embedded data:image payloads magic-
+ *                  checked). Findings carry path + rule +
+ *                  counts only, values never echoed. A92
+ *                  owns referenced/unreferenced and orphan
+ *                  findings; A106 only tallies the media
+ *                  split from A92's sets. Measured 63b8941
+ *                  tree: 32 media files (15 JPEG, 11 SVG,
+ *                  6 PNG), dimensions parsed 32/32, 8
+ *                  embedded data images, 26 referenced /
+ *                  6 pinned-unreferenced; two JPEGs carry
+ *                  space padding after EOI, pinned exactly
+ *                  in the tool as known-legacy (owner media
+ *                  assets, not hand-edited here).
  *   asset-weight   A92: shipped-asset weight + orphan audit.
  *                  Every file under site/ is inventoried (bytes,
  *                  referenced vs unreferenced, precached vs not;
@@ -320,6 +346,10 @@
  * list is a pin, not provenance proof (a new page is treated as
  * hand-written and must be listed or pinned, fail-closed).
  * Search-engine treatment of any of this is never verified.
+ * A106 media-asset is static header/structure only: pixel
+ * data is never decoded and rendering/physical display is
+ * owner item A8; SVG checks are tag-scoped regex, not an
+ * XML parser.
  * A104 json-data checks shape, not truth: text content, link
  * liveness (never fetched), claim accuracy, and the seed's
  * deep nested payload below container types are unverified;
@@ -349,6 +379,7 @@ const staticA11y = require("./static-a11y-audit.js");
 const htmlStructure = require("./html-structure-audit.js");
 const cssAudit = require("./css-audit.js");
 const jsonDataAudit = require("./json-data-audit.js");
+const mediaAssetAudit = require("./media-asset-audit.js");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -678,6 +709,14 @@ function audit(rootDir) {
     jsonSeedCompareMetrics: 0, jsonSeedCompareWindows: 0,
     jsonSeedCompareHorizons: 0, jsonSeedCompareCoverage: 0,
     jsonSeedJsTwin: 0, jsonKnownLegacy: 0,
+    mediaFiles: 0, mediaBytes: 0, mediaPng: 0, mediaJpeg: 0,
+    mediaGif: 0, mediaWebp: 0, mediaSvg: 0, mediaIco: 0,
+    mediaAvif: 0, mediaMp4: 0, mediaWebm: 0,
+    mediaDimensionParsed: 0, mediaEmbeddedDataImages: 0,
+    mediaDuplicateFiles: 0, mediaLargestBytes: 0,
+    mediaClassificationKnown: 0, mediaReferenced: 0,
+    mediaUnreferenced: 0, mediaPinnedUnreferenced: 0,
+    mediaKnownLegacy: 0,
     assetFiles: 0, assetTotalBytes: 0, assetLargestBytes: 0,
     assetLargestPath: null, assetReferencedFiles: 0,
     assetUnreferencedFiles: 0, assetUnreferencedBytes: 0,
@@ -2069,6 +2108,21 @@ function audit(rootDir) {
         ASSET_LARGEST_BUDGET_BYTES + " bytes");
   }
 
+  /* ---- media-asset (A106) ----
+   * Runs after A92 so the referenced/unreferenced split is
+   * A92's classification, tallied for the media subset —
+   * never a second reference scan that could contradict it.
+   * Orphan findings stay A92's (asset-orphan) alone. */
+  const mediaAsset = mediaAssetAudit.auditTree(root, {
+    referenced: new Set(assetRows.filter((r) => r.referenced)
+      .map((r) => r.path.slice("site/".length))),
+    pinnedUnreferenced: new Set(Object.keys(PINNED_UNREFERENCED)),
+  });
+  for (const key of Object.keys(mediaAsset.summary))
+    summary[key] = mediaAsset.summary[key];
+  for (const finding of mediaAsset.findings)
+    add("media-asset", finding.path, finding.detail);
+
   findings.sort((a, b) =>
     a.check < b.check ? -1 : a.check > b.check ? 1
     : a.path < b.path ? -1 : a.path > b.path ? 1
@@ -2138,6 +2192,19 @@ function main(argv) {
       "; seed.js twin checked " + s.jsonSeedJsTwin +
       "; known-legacy pinned occurrences: " +
       s.jsonKnownLegacy);
+    console.log("  media-asset: " + s.mediaFiles + " files (" +
+      s.mediaJpeg + " jpeg, " + s.mediaSvg + " svg, " +
+      s.mediaPng + " png, " + s.mediaGif + " gif, " +
+      s.mediaWebp + " webp, " + s.mediaIco + " ico, " +
+      s.mediaAvif + " avif, " + s.mediaMp4 + " mp4, " +
+      s.mediaWebm + " webm), " + s.mediaBytes + " bytes; " +
+      "dimensions parsed " + s.mediaDimensionParsed +
+      "; embedded data images " + s.mediaEmbeddedDataImages +
+      "; duplicate-content " + s.mediaDuplicateFiles +
+      "; referenced " + s.mediaReferenced +
+      ", unreferenced " + s.mediaUnreferenced + " (" +
+      s.mediaPinnedUnreferenced + " pinned); " +
+      "known-legacy pinned occurrences: " + s.mediaKnownLegacy);
     console.log("  assets: " + s.assetFiles + " files, " +
       s.assetTotalBytes + " bytes total (budget " +
       ASSET_TOTAL_BUDGET_BYTES + "); largest " +
