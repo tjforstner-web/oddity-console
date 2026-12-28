@@ -19,10 +19,14 @@
     raw = raw && typeof raw === "object" ? raw : {};
     var cls = EVIDENCE_CLASSES.indexOf(raw.evidenceClass) >= 0 ? raw.evidenceClass : "unknown";
     var refs = list(raw.evidenceRefs);
-    var demonstrated = cls === "verified" && refs.length > 0 && raw.demonstrated === true;
-    return { capability: name, evidenceClass: cls, evidenceRefs: refs,
-      demonstrated: demonstrated,
-      limitation: text(raw.limitation) || (demonstrated ? null : "not demonstrated on resolved real records") };
+    /* Evidence class and refs are caller-supplied metadata, not an
+       independent attestation. No trusted provenance verifier is wired
+       into this gate, so a caller cannot promote a capability to verified. */
+    return { capability: name, evidenceClass: "unverified",
+      claimedEvidenceClass: cls, evidenceRefs: refs,
+      demonstrated: false,
+      limitation: text(raw.limitation) ||
+        "caller-supplied evidence references are not independently authenticated" };
   }
   function assessSelfImprovement(raw) {
     raw = raw && typeof raw === "object" ? raw : {};
@@ -35,8 +39,12 @@
     var benchmarkValid = !!text(b.id) && /^[0-9a-f]{64}$/i.test(text(b.hash)) &&
       b.frozen === true && b.preregistered === true && b.heldOut === true &&
       isFinite(n) && n >= 20 && [fixed, sham, candidate].every(isFinite);
-    var beats = benchmarkValid && candidate >= fixed + margin && candidate >= sham + margin &&
-      candidate > fixed && candidate > sham;
+    var thresholdMet = benchmarkValid && candidate >= fixed + margin &&
+      candidate >= sham + margin && candidate > fixed && candidate > sham;
+    /* Benchmark identifiers, hashes, labels and frozen flags are still
+       caller-provided. Without a trusted external attestor, threshold
+       arithmetic is not independently verified improvement. */
+    var beats = false;
     return { stages: stages, missingStages: missingStages,
       loopComplete: missingStages.length === 0,
       benchmark: { id: text(b.id) || null, frozen: b.frozen === true,
@@ -45,8 +53,11 @@
         sham: isFinite(sham) ? sham : null,
         candidate: isFinite(candidate) ? candidate : null, requiredMargin: margin },
       benchmarkValid: benchmarkValid,
+      thresholdMet: thresholdMet,
+      evidenceStatus: "caller-supplied-unverified",
       verifiedImprovement: beats,
-      verdict: beats ? "verified-improvement" : "not-verified" };
+      verdict: thresholdMet ? "threshold-met-unverified" : "unverified",
+      unverifiedReason: "no independent benchmark/label provenance attestor is connected" };
   }
   function assess(input) {
     input = input && typeof input === "object" ? input : {};
