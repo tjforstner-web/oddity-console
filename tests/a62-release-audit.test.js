@@ -65,8 +65,11 @@ function buildFixture() {
   write("site/index.html", page(
     "<link rel=\"stylesheet\" href=\"assets/console.css\">" +
     "<a href=\"intelligence/\">Intelligence</a>" +
+    /* A140: the _blank name carries its new-tab
+     * warning, as the link-text gate requires. */
     "<a href=\"https://example.com/\" target=\"_blank\" " +
-    "rel=\"noopener noreferrer\">External</a>" +
+    "rel=\"noopener noreferrer\">External " +
+    "(opens in a new tab)</a>" +
     "<script src=\"assets/grader.js\"></script>" +
     "<script src=\"assets/console.js\"></script>"));
   write("site/intelligence/index.html", page(
@@ -334,7 +337,8 @@ test("A86 mutation: entity-encoded target=_blank without rel is caught", () => {
 test("A86 clean variant: uppercase/unquoted/single-quoted _blank passes", () => {
   const result = withFixture(inject(
     "<A HREF='https://example.com/' TARGET=_BLANK " +
-    "REL='NoOpener NoReferrer'>x</A>"));
+    "REL='NoOpener NoReferrer'>x " +
+    "(opens in a new tab)</A>")); /* A140 warning */
   assert.deepEqual(result.findings, []);
   assert.equal(result.summary.blankTargetAnchors, 2);
 });
