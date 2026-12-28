@@ -430,6 +430,37 @@
         reason: drained.ok ? null : (drained.reason || "event retained in local queue") };
     }
 
+    function handleDevelopmentTask(event) {
+      var d = isObject(event && event.detail) ? event.detail : {};
+      var taskId = boundedText(d.taskId, 120);
+      var taskType = boundedText(d.taskType, 40);
+      var status = boundedText(d.status, 40);
+      var categories = {
+        development: "development", "bug-scan": "bug",
+        "bug-fix": "bug-fix", "security-audit": "security-audit",
+        performance: "performance"
+      };
+      if (!taskId || !categories[taskType] ||
+          OUTCOMES.indexOf(status) < 0)
+        return { ok: false, reason: "invalid development task event" };
+      var component = boundedText(d.component, 80) || "development-workflow";
+      var passed = boundedCount(d.testsPassed);
+      var failed = boundedCount(d.testsFailed);
+      var sourceRef = boundedText(d.sourceRef, 80) || "not-supplied";
+      return capture({
+        id: "development-task:" + taskId,
+        category: categories[taskType],
+        title: "Development operation recorded: " + taskType,
+        detail: "Task " + taskId + "; type " + taskType +
+          "; status " + status + "; tests passed " + passed +
+          "; tests failed " + failed + "; source ref " + sourceRef +
+          ". Source code, diffs, raw logs and secrets are intentionally omitted.",
+        component: component,
+        tags: ["development-task", "type:" + taskType, "status:" + status],
+        outcome: status
+      });
+    }
+
     function handleComponentFailure(event) {
       var d = isObject(event && event.detail) ? event.detail : {};
       var component = boundedText(d.component, 80);
@@ -605,6 +636,7 @@
     function attach() {
       if (attached || !target || typeof target.addEventListener !== "function")
         return { attached: attached };
+      target.addEventListener("apexvoidx-development-task-recorded", handleDevelopmentTask);
       target.addEventListener("apexvoidx-component-failure", handleComponentFailure);
       target.addEventListener("apexvoidx-native-store-recorded", handleNativeStoreRecord);
       target.addEventListener("apexvoidx-scanner-operation-recorded", handleScannerOperation);
@@ -617,6 +649,7 @@
     return { attach: attach, beginOperation: beginOperation,
       prepareOperation: prepareOperation, initializeSession: initializeSession,
       capture: capture, drain: drainQueue, status: status,
+      handleDevelopmentTask: handleDevelopmentTask,
       handleComponentFailure: handleComponentFailure,
       handleNativeStoreRecord: handleNativeStoreRecord,
       handleScannerOperation: handleScannerOperation,
