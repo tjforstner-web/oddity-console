@@ -102,27 +102,45 @@ test("A48 SEO: sitemap/robots cover the four routes, nothing noindex listed", ()
   assert.ok(robots.includes(`Sitemap: ${BASE}/sitemap.xml`));
 });
 
-test("A97 deploy prep: current to 3f641cd, checklist, go/no-go, steps, rollback, scans", () => {
+test("A99 deploy prep: current to e1c5bd8, checklist, go/no-go, steps, rollback, scans", () => {
   const doc = read("docs/architecture/MORNING-DEPLOY-PREP-2026-12-27.md");
-  assert.match(doc, /updated A97 @ 3f641cd/);
-  assert.match(doc, /3f641cd37520a7100a0bcfb0f7a937e7a81c8441/);
-  // A97: prep measured at 3f641cd; the deploy go must name the exact
+  assert.match(doc, /updated A99 @ e1c5bd8/);
+  assert.match(doc, /e1c5bd84b2af36802ddec31c8f1388ff4208eebd/);
+  // A99: prep measured at e1c5bd8; the deploy go must name the exact
   // successor commit once the integrator fills the placeholder.
   // Placeholder unfilled = gate closed; a go naming only the measured
   // base (or the prior snapshot) does not cover the successor, and
   // silence is never a go (placeholder pin mutation-checked A93).
   assert.match(doc, /<SUCCESSOR-COMMIT \u2014 integrator fills>/);
   assert.match(doc, /Until the integrator\s*\n?\s*fills that placeholder with the exact successor hash, this gate\s*\n?\s*is closed/);
-  assert.match(doc, /\*\*`3f641cd`\*\*/);
+  assert.match(doc, /\*\*`e1c5bd8`\*\*/);
   assert.match(doc, /Go naming exact successor commit `<SUCCESSOR-COMMIT \u2014 integrator fills>`/);
-  assert.match(doc, /a go naming only `3f641cd` or only `78461ad` or only `9454ad1`\s*\n?\s*or only `200bbeb` does not cover/);
-  assert.match(doc, /1142\/1142/);
-  assert.match(doc, /1119\/1119 at\s*\n?\s*`78461ad` \+ 10 A96 \+ 13 B45/);
-  assert.match(doc, /272 commits ahead; 260 files changed,\s*\n?\s*\+62,561\/\u2212277/);
+  assert.match(doc, /a go naming only `e1c5bd8` or only `3f641cd` or only `78461ad`\s*\n?\s*or only `9454ad1` or only `200bbeb` does not cover/);
+  assert.match(doc, /1162\/1162/);
+  assert.match(doc, /1142\/1142 at `3f641cd` \+ 11 A98\s*\n?\s*\+ 9 B46/);
+  assert.match(doc, /279 commits ahead; 265 files changed,\s*\n?\s*\+64,628\/\u2212277/);
+  // A97/A98/B46 summaries: A98 pins structured-data/hreflang/robots-meta
+  // in the release gate (static only, no schema added); B46 synthetic
+  // January rehearsal, resolves/scores nothing real, B19 approval needed.
+  assert.match(doc, /A97\/A98\/B46 on top of A95\/A96\/B45 \(re-verified A99\)/);
+  assert.match(doc, /1 JSON-LD block on 1 page, 1 typed node \(root WebSite\),/);
+  assert.match(doc, /pinned-noindex 0, hreflang links 0 on 0 pages, robots metas 6,/);
+  assert.match(doc, /bot-specific 0, compiled-legacy JSON-LD\/hreflang\/robots-meta/);
+  assert.match(doc, /no schema or hreflang was added/);
+  assert.match(doc, /search-engine\/\s*\n?\s*rich-result treatment is unverified \(checklist item 13\)/);
+  assert.match(doc, /synthetic-only January 2027 executed-check rehearsal/);
+  assert.match(doc, /preview `resolvable:false`/);
+  assert.match(doc, /flagged records resolved-but-not-/);
+  assert.match(doc, /source-ineligible never countable,/);
+  assert.match(doc, /void\/tie never gate N, B45 calibration handoff with/);
+  assert.match(doc, /Brier 0\.09 vs comparator 0\.3364/);
+  assert.match(doc, /unscored null metrics \(never 0\.0\)/);
+  assert.match(doc, /resolves and scores\s*\n?\s*nothing real \(resolved N=0\), completeness is not truth, B19/);
+  assert.match(doc, /methodology approval is still required before any real scoring\s*\n?\s*\(checklist item 14\)/);
   // A95/A96/B45 summaries: A96 pins meta/social + A6 legacy in the
   // release gate (static only); B45 synthetic calibration dry run,
   // scores nothing real, owner methodology approval required.
-  assert.match(doc, /A95\/A96\/B45 on top of A93\/A94\/B44 \(re-verified A97\)/);
+  assert.match(doc, /A95\/A96\/B45 on top of A93\/A94\/B44 \(re-verified A99\)/);
   assert.match(doc, /21 pages, 21 titles, 20\s*\n?\s*descriptions, og pages 19 \(12 complete \+ 7 pinned-incomplete/);
   assert.match(doc, /twitter pages\/cards 19, duplicate/);
   assert.match(doc, /scanner\s*\n?\s*no-description pin x1/);
@@ -137,7 +155,7 @@ test("A97 deploy prep: current to 3f641cd, checklist, go/no-go, steps, rollback,
   assert.match(doc, /owner methodology approval is required before\s*\n?\s*real use \(checklist item 12\)/);
   // A93/A94/B44 summaries: A94 pins A6 duplicates in the release gate
   // (not stealth-fixed); B44 January readiness, nothing resolved.
-  assert.match(doc, /A93\/A94\/B44 on top of A92\/B43 \(re-verified A97\)/);
+  assert.match(doc, /A93\/A94\/B44 on top of A92\/B43 \(re-verified A99\)/);
   assert.match(doc, /19 indexable \/ 2 noindex, 11\s*\n?\s*sitemap locs covered \+ 10 pinned-excluded/);
   assert.match(doc, /5 canonical links, 1\s*\n?\s*robots Sitemap directive/);
   assert.match(doc, /duplicate routes are pinned exactly as-is, not stealth-fixed/);
@@ -147,19 +165,21 @@ test("A97 deploy prep: current to 3f641cd, checklist, go/no-go, steps, rollback,
   assert.match(doc, /strictly before 2027-01-18T15:00:00Z/);
   assert.match(doc, /readiness is not resolution, nothing is resolved/);
   // A92 asset/orphan gate + B43 synthetic sealing dry run summaries.
-  assert.match(doc, /A92\/B43 on top of A91 \(re-verified A97\)/);
+  assert.match(doc, /A92\/B43 on top of A91 \(re-verified A99\)/);
   assert.match(doc, /156 files, 7,368,351 bytes/);
   assert.match(doc, /8 pinned unreferenced files totalling 894,535 B/);
   assert.match(doc, /pruning the six unreferenced media\/icon files\s*\n?\s*\(584,812 B\) is an owner decision \(checklist item 10\)/);
   assert.match(doc, /synthetic-only end-to-end cohort-sealing dry run/);
   assert.match(doc, /kappa 0\.85 on synthetic labels/);
   assert.match(doc, /secures no labellers, seals nothing real/);
+  assert.match(doc, /`site\/` delta vs `3f641cd` is zero/);
+  assert.match(doc, /git diff 3f641cd\.\.e1c5bd8 -- site\/`?: 0 files,/);
   assert.match(doc, /`site\/` delta vs `78461ad` is zero/);
-  assert.match(doc, /git diff 78461ad\.\.3f641cd -- site\/`?: 0 files,/);
+  assert.match(doc, /git diff 78461ad\.\.e1c5bd8 -- site\/`?: 0 files,/);
   assert.match(doc, /`site\/` delta vs `9454ad1` is zero/);
-  assert.match(doc, /git diff 9454ad1\.\.3f641cd -- site\/`?: 0 files,/);
+  assert.match(doc, /git diff 9454ad1\.\.e1c5bd8 -- site\/`?: 0 files,/);
   assert.match(doc, /`site\/` delta vs `200bbeb` is zero/);
-  assert.match(doc, /git diff 200bbeb\.\.3f641cd -- site\/`?: 0 files, 0 bytes/);
+  assert.match(doc, /git diff 200bbeb\.\.e1c5bd8 -- site\/`?: 0 files, 0 bytes/);
   // Site delta since e423a40 resumed with A87 + A90 sw.js bump:
   // 7 files, +33/-33; the A85 zero-delta claim must not return.
   assert.match(doc, /`site\/` delta since `e423a40` has resumed \(A87, plus A90's/);
@@ -170,7 +190,7 @@ test("A97 deploy prep: current to 3f641cd, checklist, go/no-go, steps, rollback,
   assert.match(doc, /site\/updates\.html/);
   assert.match(doc, /appearance-preserving by\s*\n?\s*construction/);
   assert.doesNotMatch(doc, /[Zz]ero `site\/` delta since `e423a40`/);
-  assert.match(doc, /None of\s*\n?\s*A64\/B30\/A65\/A66\/A68\/A69\/B31\/B32\/A70\/A71\/A72\/A73\/A74\/B33\/B34\/A75\/A76\/B35\/A77\/A78\/B36\/A79\/A80\/B37\/A81\/A82\/B38\/A83\/A84\/B39\/A85\/A86\/B40\/A88\/B41\/A89\/B42\/A91\/A92\/B43\/A93\/A94\/B44\/A95\/A96\/B45\/A97 ships, and of A87 only its six `site\/` source fixes ship and of A90 only its `site\/sw\.js` cache-version bump ships/);
+  assert.match(doc, /None of\s*\n?\s*A64\/B30\/A65\/A66\/A68\/A69\/B31\/B32\/A70\/A71\/A72\/A73\/A74\/B33\/B34\/A75\/A76\/B35\/A77\/A78\/B36\/A79\/A80\/B37\/A81\/A82\/B38\/A83\/A84\/B39\/A85\/A86\/B40\/A88\/B41\/A89\/B42\/A91\/A92\/B43\/A93\/A94\/B44\/A95\/A96\/B45\/A97\/A98\/B46\/A99 ships, and of A87 only its six `site\/` source fixes ship and of A90 only its `site\/sw\.js` cache-version bump ships/);
   // A86 external-link / B40 supply / A88 DS-08 packet / B41 cluster summaries.
   assert.match(doc, /A86 is the external-link/);
   assert.match(doc, /124 `_blank` anchors/);
@@ -234,8 +254,11 @@ test("A97 deploy prep: current to 3f641cd, checklist, go/no-go, steps, rollback,
   assert.match(doc, /A59 live run BLOCKED/);
   assert.match(doc, /A61\s+no-browser verification only/);
   assert.match(doc, /NOT deployed/);
-  // Release audit actually run at 78461ad, pinned with its inventory.
-  assert.match(doc, /Release audit \(A97 actually run at 3f641cd\)/);
+  // Release audit actually run at e1c5bd8, pinned with its inventory.
+  assert.match(doc, /Release audit \(A99 actually run at e1c5bd8\)/);
+  assert.match(doc, /structured-data \(A98\) 1 JSON-LD block on 1 page, 1 typed node,/);
+  assert.match(doc, /pinned-noindex 0, hreflang links 0 on 0 pages, robots metas 6,/);
+  assert.match(doc, /bot-specific 0; signals/);
   assert.match(doc, /meta\/social \(A96\) 21 titles, 20\s*\n?descriptions, og pages 19 \(12 complete, 7 pinned-incomplete\)/);
   assert.match(doc, /twitter pages 19, cards 19, pinned duplicate title pages 7/);
   assert.match(doc, /duplicate description pages 7, pinned no-description pages 1/);
@@ -260,7 +283,7 @@ test("A97 deploy prep: current to 3f641cd, checklist, go/no-go, steps, rollback,
   assert.match(doc, /Owner go \/ no-go gate/);
   assert.match(doc, /explicit go naming the exact successor commit/);
   assert.match(doc, /Silence is not a go/);
-  assert.match(doc, /A go naming only\s*\n?\s*`3f641cd` \(or only `78461ad`, or only `9454ad1`, or only `200bbeb`, or only "A97"\) does not cover the/);
+  assert.match(doc, /A go naming only\s*\n?\s*`e1c5bd8` \(or only `3f641cd`, or only `78461ad`, or only `9454ad1`, or only `200bbeb`, or only "A99"\) does not cover the/);
   assert.match(doc, /UNVERIFIED is not a pass/);
   assert.match(doc, /B36's audit of the real 62-record/);
   assert.match(doc, /`ok:false` \u2014 5 errors/);
@@ -279,8 +302,8 @@ test("A97 deploy prep: current to 3f641cd, checklist, go/no-go, steps, rollback,
   assert.match(doc, /531dd56/);
   assert.match(doc, /git revert -m 1 <merge-commit>/);
   assert.match(doc, /git revert <mirror-commit>/);
-  // A95 scan results actually run, pinned so they cannot silently rot.
-  assert.match(doc, /Secret \/ draft \/ Barrow scan \(A97 actually run/);
+  // A99 scan results actually run, pinned so they cannot silently rot.
+  assert.match(doc, /Secret \/ draft \/ Barrow scan \(A99 actually run/);
   assert.match(doc, /14 hits, all\s*\n?\s*accounted for/);
   // Shipped-tree site/ scan: every broad hit accounted, strict shapes zero.
   assert.match(doc, /58 occurrences in 13 files, every hit accounted for/);
@@ -289,9 +312,9 @@ test("A97 deploy prep: current to 3f641cd, checklist, go/no-go, steps, rollback,
   assert.match(doc, /values never printed/);
   assert.match(doc, /sig-001\u2013003 only/);
   assert.match(doc, /zero-byte diff vs `main`/);
-  assert.match(doc, /Barrow: zero references in `site\/` \(grep exit 1, A97\)/);
+  assert.match(doc, /Barrow: zero references in `site\/` \(grep exit 1, A99\)/);
   assert.match(doc, /543152154773aa67029b1e901f29f9060bccc8deb4514c225a9a77b113defa30/);
-  assert.match(doc, /[Ff]rozen grader unchanged \(verified A97\)/);
+  assert.match(doc, /[Ff]rozen grader unchanged \(verified A99\)/);
   assert.match(doc, /73 eligible hash-bound locked predictions,\s*\n?\s*resolved N=0/);
   assert.match(doc, /[Cc]ohort 51\/60,\s*\n?\s*queue 60 \u2014 counts only/);
   assert.match(doc, /51 included, 3 excluded/);
@@ -340,14 +363,20 @@ test("A97 deploy prep: current to 3f641cd, checklist, go/no-go, steps, rollback,
   assert.match(doc, /Deploy seals nothing and B43 alone moves nothing/);
   assert.match(doc, /\*\*B45 calibration methodology\*\*/);
   assert.match(doc, /Deploy does not approve the methodology/);
-  assert.match(doc, /Deploying decides none of items 2\u201312/);
+  // Checklist items 13/14: A98 structured data + B46 January rehearsal.
+  assert.match(doc, /\*\*A98 structured data \/ hreflang\*\*/);
+  assert.match(doc, /Deploy adds no schema and no hreflang/);
+  assert.match(doc, /\*\*B46 January real executed checks\*\*/);
+  assert.match(doc, /B46 proved synthetic plumbing only \(Brier 0\.09 vs comparator 0\.3364 fixture\)/);
+  assert.match(doc, /Deploy executes no check and B46 alone moves nothing/);
+  assert.match(doc, /Deploying decides none of items 2\u201314/);
   assert.match(doc, /No decision \|/);
   assert.match(doc, /expiry alone cannot clear it/);
   assert.match(doc, /Nobody contacted until Tyson picks/);
   // Stale snapshots must not reappear as current (e423a40/84cefdf stay
   // as labelled history only, never as the deploy commit/current diff).
-  assert.doesNotMatch(doc, /updated A48|updated A95|updated A93|updated A91|updated A89|updated A85|updated A83|updated A81|updated A80|updated A58|updated A60|updated A63|updated A65|updated A68|updated A70|updated A71|updated A74|updated A76|updated A78|735\/735|831\/831|870\/870|888\/888|912\/912|924\/924|932\/932|958\/958|970\/970|978\/978|987\/987|1000\/1000|1008\/1008|22 eligible locked|58 eligible hash-bound|66 eligible hash-bound/);
-  assert.doesNotMatch(doc, /265 commits ahead; 255 files|258 commits ahead; 250 files|251 commits ahead; 245 files|244 commits ahead; 240 files|230 commits ahead; 227 files|225 commits ahead; 225 files|220 commits ahead; 222 files|149 commits ahead; 175 files|156 commits ahead; 180 files|170 commits ahead; 189 files|177 commits ahead; 194 files|185 commits ahead; 203 files|190 commits ahead; 206 files|195 commits ahead; 208 files|200 commits ahead; 211 files|205 commits ahead; 213 files|210 commits ahead; 216 files|215 commits ahead; 219 files/);
+  assert.doesNotMatch(doc, /updated A48|updated A97|updated A95|updated A93|updated A91|updated A89|updated A85|updated A83|updated A81|updated A80|updated A58|updated A60|updated A63|updated A65|updated A68|updated A70|updated A71|updated A74|updated A76|updated A78|735\/735|831\/831|870\/870|888\/888|912\/912|924\/924|932\/932|958\/958|970\/970|978\/978|987\/987|1000\/1000|1008\/1008|22 eligible locked|58 eligible hash-bound|66 eligible hash-bound/);
+  assert.doesNotMatch(doc, /272 commits ahead; 260 files|265 commits ahead; 255 files|258 commits ahead; 250 files|251 commits ahead; 245 files|244 commits ahead; 240 files|230 commits ahead; 227 files|225 commits ahead; 225 files|220 commits ahead; 222 files|149 commits ahead; 175 files|156 commits ahead; 180 files|170 commits ahead; 189 files|177 commits ahead; 194 files|185 commits ahead; 203 files|190 commits ahead; 206 files|195 commits ahead; 208 files|200 commits ahead; 211 files|205 commits ahead; 213 files|210 commits ahead; 216 files|215 commits ahead; 219 files/);
   assert.doesNotMatch(doc, /`e3ec246` plus the A85|`84cefdf` plus the A83|`45979a4` plus the A74|`e423a40` plus the A60|`8e226f1` plus the A58|`5ca481c` plus the A63|`cffd27b` plus the A65|`aee8db7` plus the A68|`4d6a0e5` plus the A70|`388c1b1` plus the A71|`8730207` plus the A76|`994724e` plus the A78|`42397f9` plus the A80|`fbc1344` plus the A81/);
   assert.doesNotMatch(doc, /4\.5\/5 (achieved|reached|earned)/i);
 });
