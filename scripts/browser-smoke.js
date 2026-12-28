@@ -256,7 +256,7 @@ async function main() {
     await page.locator('#development-operation-form button[type="submit"]').click();
     await page.waitForFunction(() =>
       (document.querySelector("#development-operation-status") || {})
-        .textContent.includes("Validated lesson application saved in CLR"));
+        .textContent.includes("Legacy CLR lesson application saved"));
     const applicationState = await page.evaluate(() => ({
       kernel: localStorage.getItem("apexvoidx-learning-kernel-v2"),
       clr: localStorage.getItem("apexvoidx-clr-ledger-v1")
