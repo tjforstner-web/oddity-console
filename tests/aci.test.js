@@ -36,7 +36,7 @@ test("aci: caller-labelled support is retained but not promoted to verified guid
       neededAction: "require-counter-evidence" });
   });
   const unseen = aci.plan(collapse("other"), store.state);
-  assert.strictEqual(unseen.action, "require-counter-evidence");
+  assert.strictEqual(unseen.action, aci.fixedPolicy(collapse("other")));
   const supported = aci.deriveLessons(store.state.events);
   assert.ok(supported.length >= 1 && supported.every((lesson) =>
     lesson.supportVerified === true && lesson.verified === false &&
@@ -64,7 +64,8 @@ test("aci: arms vs fixed/sham; caller-labelled threshold cannot auto-apply", () 
       sourceTier: "primary", corroboration: 2, rawSources: 2,
       independentSources: 2, flags: ["dated"] }, neededAction: "routine" });
   const arms = aci.measureArms(cases, store.state);
-  assert.ok(arms.aci > arms.fixed && arms.aci >= arms.sham);
+  assert.strictEqual(arms.aci, arms.fixed,
+    "without independently attested labels, ACI remains on the fixed policy");
   const dev = aci.developStrategies(store.state);
   const cand = dev.candidates.find((s) => s.action === "require-counter-evidence");
   assert.ok(cand && cand.status === "candidate");
@@ -102,13 +103,13 @@ test("aci fix: lesson support gate, dilution, auto neededAction, prod context", 
     store.captureOutcome({ id: "p" + i, outcome: false, score: 85 });
   }
   assert.strictEqual(aci.plan(prod("crypto"), store.state).action,
-    "require-counter-evidence"); // verified support retrieves, unseen subject
+    "verify-source-independence"); // caller-labelled support is not validated guidance
   for (let i = 0; i < 20; i++) {
     store.captureInvestigation({ id: "c" + i, context: prod("news"), score: 85 });
     store.captureOutcome({ id: "c" + i, outcome: true, score: 85 });
   }
   assert.strictEqual(aci.plan(prod("crypto"), store.state).action,
-    "verify-source-independence"); // correct outcomes dilute/suspend
+    "verify-source-independence"); // support changes do not bypass provenance gate
 });
 
 test("aci fix: import/load poisoning, deadlock, under-escalation harm", () => {
