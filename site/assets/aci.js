@@ -78,12 +78,15 @@
    tab wrote first (events/strategies unioned, multiplicity
    accounting merged monotonically, audit re-chained), then
    compare-and-swap on the exact expected bytes via
-   ApexAtomicStore.compareAndSwap when that module is loaded
-   (intelligence page loads atomic-store.js before aci.js; the
-   scanner page does not load it yet, so there the writer falls
-   back to check-write-readback with merge-retry — the residual
-   race window is the one atomic-store.js itself discloses), and
-   success is claimed only after exact read-back revalidates.
+   ApexAtomicStore.compareAndSwap when that module is loaded,
+   under its cooperative writer lease on ACI_KEY (recon-C:
+   rival lease = merge-retry conflict, corrupt lease fails
+   closed unwritten; intelligence page loads atomic-store.js
+   before aci.js; the scanner page does not load it yet, so
+   there the writer falls back to check-write-readback with
+   merge-retry and no lease — the residual race window is the
+   one atomic-store.js itself discloses), and success is
+   claimed only after exact read-back revalidates.
    Policy-only: outputs an investigative action + attribution. Never a
    score, confidence, or publication decision (publication gate intact).
    Improvement is claimed only from measured held-out results on
@@ -734,6 +737,7 @@
         return false;
       }
       for (var attempt = 1; attempt <= 5; attempt++) {
+        var leaseReleaseFailed = false;
         var current;
         try { current = storage.getItem(ACI_KEY); }
         catch (e) {
@@ -783,8 +787,36 @@
         }
         var atomic = atomicMod(), viaCas = !!atomic;
         if (atomic) {
-          var result = atomic.compareAndSwap(storage,
-            { key: ACI_KEY, expected: current, value: serialized });
+          var casSpec = { key: ACI_KEY, expected: current,
+            value: serialized };
+          var result;
+          if (typeof atomic.withWriteLease === "function") {
+            var leased = atomic.withWriteLease(storage,
+              { key: ACI_KEY, owner: "apex-aci", ttlMs: 5000 },
+              function () {
+                return atomic.compareAndSwap(storage, casSpec);
+              });
+            if (!leased.ok) {
+              if (leased.reason === "lease-held" ||
+                  leased.reason === "lease-race")
+                continue; /* rival mid-write: merge-retry */
+              lastPersist = { ok: false, lease: true,
+                reason: leased.reason,
+                error: "writer lease refused the write (" +
+                  leased.reason +
+                  (leased.error ? ": " + leased.error : "") +
+                  "); nothing written" +
+                  (leased.reason === "lease-corrupt"
+                    ? " — corrupt lease left untouched" : ""),
+                uncertain: leased.uncertain === true };
+              return false;
+            }
+            result = leased.value;
+            if (result.ok && !leased.leaseReleased)
+              leaseReleaseFailed = true;
+          } else {
+            result = atomic.compareAndSwap(storage, casSpec);
+          }
           if (!result.ok) {
             if (result.conflict) continue; /* rival wrote: merge-retry */
             lastPersist = { ok: false, reason: result.reason,
@@ -825,7 +857,8 @@
           return false;
         }
         baselineRaw = serialized; baselineState = cloneJson(state);
-        lastPersist = { ok: true, viaCas: viaCas, attempts: attempt };
+        lastPersist = { ok: true, viaCas: viaCas, attempts: attempt,
+          leaseReleaseFailed: leaseReleaseFailed === true };
         return true;
       }
       lastPersist = { ok: false, conflict: true,

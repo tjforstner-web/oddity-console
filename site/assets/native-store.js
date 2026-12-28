@@ -11,12 +11,14 @@
    KEY.corrupt.2 … KEY.corrupt.100, never overwriting different
    bytes) and refused, never silently replaced. Saves are
    compare-and-swap against the exact bytes this adapter last
-   loaded/wrote (via ApexAtomicStore when loaded, checked
-   read-back otherwise): a rival tab's write is merged by record
-   id on conflict, or refused loudly when the same record
-   diverged — never silently lost. localStorage has no true
-   atomic CAS; the residual race window is the one documented
-   in atomic-store.js. */
+   loaded/wrote (via ApexAtomicStore when loaded, under its
+   cooperative writer lease on KEY — recon-C: rival lease is a
+   merge-retry conflict, corrupt lease fails closed unwritten;
+   checked read-back with no lease otherwise): a rival tab's
+   write is merged by record id on conflict, or refused loudly
+   when the same record diverged — never silently lost.
+   localStorage has no true atomic CAS; the residual race
+   window is the one documented in atomic-store.js. */
 (function (root) {
   var VERSION = "native-store-v1-2026-12-26";
   var KEY = "apexvoidx.native-store.v1";
@@ -239,8 +241,39 @@
     function casWrite(expectedRaw, serialized) {
       var atomic = atomicMod();
       if (atomic) {
-        var result = atomic.compareAndSwap(storage,
-          { key: KEY, expected: expectedRaw, value: serialized });
+        var casSpec = { key: KEY, expected: expectedRaw,
+          value: serialized };
+        var result;
+        if (typeof atomic.withWriteLease === "function") {
+          var leased = atomic.withWriteLease(storage,
+            { key: KEY, owner: "apex-native-store", ttlMs: 5000 },
+            function () {
+              return atomic.compareAndSwap(storage, casSpec);
+            });
+          if (!leased.ok) {
+            if (leased.reason === "lease-held" ||
+                leased.reason === "lease-race") {
+              var currentRaw;
+              try { currentRaw = readRaw(); }
+              catch (e) { currentRaw = expectedRaw; }
+              return { ok: false, conflict: true, lease: true,
+                actualRaw: currentRaw };
+            }
+            throw storeError("native-store-persist-failed",
+              "native store save failed: writer lease refused (" +
+              leased.reason +
+              (leased.error ? ": " + leased.error : "") +
+              "); the record was NOT stored, nothing overwritten" +
+              (leased.reason === "lease-corrupt"
+                ? " — corrupt lease left untouched" : "") +
+              (leased.uncertain ? " — persistence UNVERIFIED" : ""));
+          }
+          result = leased.value;
+          if (result.ok && !leased.leaseReleased)
+            result.leaseReleaseFailed = true;
+        } else {
+          result = atomic.compareAndSwap(storage, casSpec);
+        }
         if (result.ok) return { ok: true };
         if (result.conflict)
           return { ok: false, conflict: true,

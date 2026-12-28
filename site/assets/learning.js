@@ -33,8 +33,16 @@
      exact bytes they read (ApexAtomicStore when loaded,
      checked read-back otherwise) with reload-and-reapply on
      conflict, so two tabs cannot silently lose each other's
-     records. localStorage has no true atomic CAS; the residual
-     race window is documented in atomic-store.js. */
+     records. When ApexAtomicStore is loaded the CAS also runs
+     under its cooperative writer lease on the vault key
+     (recon-C, porting the remote storage-lease property onto
+     the local lease): a rival tab holding the lease makes this
+     write a retryable conflict, and a corrupt lease fails
+     closed — refused, never overwritten — instead of writing
+     unserialised. Without atomic-store there is no lease and
+     the fallback is check-write-readback only. The
+     platform has no true atomic CAS; the residual race window is
+     documented in atomic-store.js. */
   var lastEvent = null;
   function noteEvent(type, message, extra) {
     lastEvent = Object.assign({ type: type, message: message,
@@ -204,10 +212,42 @@
   function casWriteAll(writes) {
     var atomic = atomicMod();
     if (atomic) {
-      var result = atomic.compareAndSwapAll(localStorage,
-        writes.map(function (w) {
-          return { key: w.key, expected: w.expected, value: w.value };
-        }));
+      var specs = writes.map(function (w) {
+        return { key: w.key, expected: w.expected, value: w.value };
+      });
+      var result, store = localStorage;
+      if (typeof atomic.withWriteLease === "function") {
+        /* Lease + exact-revision CAS + read-back (inside CAS):
+           the stale tab either merges on retry or is refused;
+           it never overwrites under a rival's lease. */
+        var leased = atomic.withWriteLease(store,
+          { key: VAULT_KEY, owner: "oddity-learning", ttlMs: 5000 },
+          function () {
+            return atomic.compareAndSwapAll(store, specs);
+          });
+        if (!leased.ok) {
+          if (leased.reason === "lease-held" ||
+              leased.reason === "lease-race")
+            return { ok: false, conflict: true, lease: true,
+              keys: writes.map(function (w) { return w.key; }) };
+          return { ok: false, conflict: false, lease: true,
+            error: "writer lease refused the write (" + leased.reason +
+              (leased.error ? ": " + leased.error : "") +
+              "); nothing written" +
+              (leased.reason === "lease-corrupt"
+                ? " — the lease record is corrupt and was left " +
+                  "untouched; remove the vault lease key only " +
+                  "after confirming no tab is mid-write" : ""),
+            uncertain: leased.uncertain === true };
+        }
+        result = leased.value;
+        if (result.ok && !leased.leaseReleased)
+          noteEvent("lease-release-failed",
+            "Write persisted but the writer lease could not be " +
+            "released; other tabs may be refused until it expires.");
+      } else {
+        result = atomic.compareAndSwapAll(store, specs);
+      }
       if (result.ok) return { ok: true, viaCas: true };
       if (result.conflict)
         return { ok: false, conflict: true,
