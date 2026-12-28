@@ -19,10 +19,11 @@
    provenance attestation exists; this module currently has no such
    attestor, so caller-supplied cases cannot promote or apply a strategy.
    Support-based lessons remain candidates, not validated guidance.
-   Lessons apply ONLY when verified by support: >=3 error/under-acted
-   cases sharing the structure AND errors are >=50% of structurally
-   matching resolved cases (correct outcomes dilute and can suspend a
-   lesson; one error never escalates anything). neededAction labels are
+   Lesson support is counted only as caller-labelled operational
+   evidence: >=3 error/under-acted cases sharing the structure AND
+   errors >=50% of structurally matching resolved cases. This is a
+   support threshold, not independent verification; these lessons are
+   retained for review but are not retrieved as validated guidance. neededAction labels are
    outcome-derived at resolve with counterfactual semantics (fix2,
    2026-12-21): correct grade -> the action taken was sufficient, so an
    escalation beyond the fixed baseline is credited (needed = stronger
