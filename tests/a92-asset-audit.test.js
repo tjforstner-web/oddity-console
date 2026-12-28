@@ -109,6 +109,9 @@ function buildFixture() {
     fs.writeFileSync(full, content);
   };
   write("site/index.html", page(
+    /* A144: exactly one h1 per page, as the
+     * heading-sectioning gate requires. */
+    "<h1>Home</h1>" +
     "<link rel=\"stylesheet\" href=\"assets/console.css\">" +
     "<a href=\"intelligence/\">Intelligence</a>" +
     "<script src=\"assets/grader.js\"></script>" +
@@ -123,13 +126,14 @@ function buildFixture() {
     ".github.io/oddity-console/images/og.jpg\">" +
     "<link rel=\"manifest\" href=\"manifest.webmanifest\">"));
   write("site/intelligence/index.html", page(
+    "<h1>Intel</h1>" +
     "<link rel=\"stylesheet\" href=\"../assets/console.css\">" +
     "<a href=\"../\">Home</a>" +
     "<script src=\"../assets/intelligence.js\"></script>"));
   /* A116: the 404 page loads no stylesheet, so its
    * font-src is 'none' (an allowed-but-unused font
    * source is a finding). */
-  write("site/404.html", page("<p>Not found.</p>")
+  write("site/404.html", page("<h1>Not found.</h1>")
     .replace("font-src 'self'", "font-src 'none'"));
   /* A116: a complete @font-face (family, format hint,
    * font-display) with a stack referencing it, and a
@@ -388,7 +392,7 @@ test("A92 pinned orphan present-but-unreferenced passes; relinked is stale-pin",
     fs.mkdirSync(path.join(dir, "site/scanner"), { recursive: true });
     fs.writeFileSync(path.join(dir, "site/scanner/index.html"),
       /* A96: the real stub is the pinned no-description page. */
-      page("<p>Moved.</p>",
+      page("<h1>Moved.</h1>",
         "<meta name=\"robots\" content=\"noindex, nofollow\">" +
         "<link rel=\"canonical\" href=\"https://tjforstner-web" +
         ".github.io/oddity-console/\">")

@@ -69,6 +69,9 @@ function buildFixture() {
     fs.writeFileSync(full, content);
   };
   write("site/index.html", page(
+    /* A144: exactly one h1 per page, as the
+     * heading-sectioning gate requires. */
+    "<h1>Home</h1>" +
     "<link rel=\"stylesheet\" href=\"assets/console.css\">" +
     "<a href=\"intelligence/\">Intelligence</a>" +
     "<a href=\"faq.html\">FAQ twin</a>" +
@@ -76,14 +79,16 @@ function buildFixture() {
     "<script src=\"assets/console.js\"></script>",
     canonical(BASE + "/")));
   write("site/intelligence/index.html", page(
+    "<h1>Intel</h1>" +
     "<link rel=\"stylesheet\" href=\"../assets/console.css\">" +
     "<a href=\"../\">Home</a>" +
     "<script src=\"../assets/intelligence.js\"></script>",
     canonical(BASE + "/intelligence/")));
-  write("site/404.html", page("<p>Not found.</p>"));
-  write("site/faq.html", page("<a href=\"./\">Home</a>"));
+  write("site/404.html", page("<h1>Not found.</h1>"));
+  write("site/faq.html", page(
+    "<h1>FAQ</h1><a href=\"./\">Home</a>"));
   /* A96: the real stub is the pinned no-description page. */
-  write("site/scanner/index.html", page("<p>Moved.</p>",
+  write("site/scanner/index.html", page("<h1>Moved.</h1>",
     "<meta name=\"robots\" content=\"noindex, nofollow\">" +
     canonical(BASE + "/"))
     .replace(/<meta name="description"[^>]*>/, ""));
@@ -259,7 +264,8 @@ test("A94 mutation: new indexable page must be listed or pinned", () => {
   const addPage = (headExtra) => (dir) => {
     fs.mkdirSync(path.join(dir, "site/newpage"), { recursive: true });
     fs.writeFileSync(path.join(dir, "site/newpage/index.html"),
-      page("<a href=\"../\">Home</a>", headExtra));
+      page("<h1>New page</h1><a href=\"../\">Home</a>",
+        headExtra));
     edit(dir, "site/404.html", (t) => t.replace("</body>",
       "<a href=\"newpage/\">New</a></body>"));
   };
