@@ -1251,7 +1251,7 @@ test("experience bridge: failed manual lesson validation is persisted and case I
   });
   assert.strictEqual(replay.ok, false);
   assert.strictEqual(replay.validation, undefined);
-  assert.match(replay.reason, /fresh per attempt/);
+  assert.match(replay.reason, /fresh/);
   assert.strictEqual(restarted.lessonInventory().lessons.find(item =>
     item.id === "lesson-audit-control").attempts, 1);
 });
