@@ -62,7 +62,7 @@ test("Learning Kernel: provider configuration cannot own or alter canonical reco
   const before = nativeOnly.exportState().export;
   // Provider adapters are deliberately not accepted as a kernel dependency.
   const withDifferentProviderLabel = kernelApi.createKernel({
-    storage, resilience, provider: { name: "replaceable-test-provider" }
+    storage, resilience, hode, provider: { name: "replaceable-test-provider" }
   });
   const after = withDifferentProviderLabel.exportState().export;
   assert.deepStrictEqual(after, before);
@@ -113,12 +113,12 @@ test("Learning Kernel: corrupted state is quarantined and original bytes remain 
 
 test("Learning Kernel: export/import preserves history and rejects rollback or divergent prefixes", () => {
   const sourceStorage = memoryStorage();
-  const source = kernelApi.createKernel({ storage: sourceStorage, resilience });
+  const source = kernelApi.createKernel({ storage: sourceStorage, resilience, hode });
   assert.strictEqual(source.capture(event()).ok, true);
   const exported = source.exportState().export;
 
   const destinationStorage = memoryStorage();
-  const destination = kernelApi.createKernel({ storage: destinationStorage, resilience });
+  const destination = kernelApi.createKernel({ storage: destinationStorage, resilience, hode });
   assert.strictEqual(destination.importState(exported).ok, true);
   assert.strictEqual(destination.status().head, source.status().head);
   assert.strictEqual(destination.capture(event({ id: "evt-002", title: "Second operation" })).ok, true);
@@ -129,7 +129,7 @@ test("Learning Kernel: export/import preserves history and rejects rollback or d
     "older snapshot cannot roll back newer learning history");
 
   const forkStorage = memoryStorage();
-  const fork = kernelApi.createKernel({ storage: forkStorage, resilience });
+  const fork = kernelApi.createKernel({ storage: forkStorage, resilience, hode });
   assert.strictEqual(fork.capture(event({ detail: "Independent fork." })).ok, true);
   assert.strictEqual(fork.importState(longer).ok, false,
     "different prefix cannot silently replace a local history");
