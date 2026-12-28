@@ -1470,7 +1470,9 @@
           if (application.ok === true) {
             message += application.duplicate
               ? " This task's lesson application was already recorded; no duplicate was added."
-              : " Validated lesson application saved in CLR" +
+              : (application.store === "apexvoidx-native"
+                  ? " Validated APEXVOIDX-native lesson application saved"
+                  : " Legacy CLR lesson application saved") +
                 (application.indexCommitted
                   ? " and indexed in APEXVOIDX memory."
                   : "; its APEXVOIDX index projection is " +
@@ -1562,7 +1564,7 @@
       status.textContent = (inventory.sourceEvents || []).length +
         " retained failure/near-failure observations available; " +
         (inventory.lessons || []).length +
-        " local CLR lesson(s). Specialist CLR records remain authoritative.";
+        " lesson record(s): APEXVOIDX native governance owns new lessons; legacy CLR records retain their specialist authority.";
     }
 
     proposalForm.addEventListener("submit", function (event) {
@@ -1594,9 +1596,9 @@
       try {
         var result = experienceBridge.proposeOperationalLesson(payload);
         if (!result || result.ok !== true)
-          throw new Error(result && result.reason || "CLR refused proposal");
+          throw new Error(result && result.reason || "APEXVOIDX native governance refused proposal");
         status.textContent = "Candidate " + payload.id +
-          " saved in CLR as PROPOSED" +
+          " saved in APEXVOIDX native governance as PROPOSED" +
           (result.indexCommitted
             ? " and indexed in APEXVOIDX memory."
             : "; its ALK reference is " + (result.indexStatus || "queued") + ".");
@@ -1620,8 +1622,8 @@
         if (result && result.persisted && result.validation) {
           var v = result.validation;
           status.textContent = "Validation attempt " + v.attempts +
-            (v.validated ? " PASSED the current CLR internal gate: " :
-              " FAILED the current CLR internal gate: ") +
+            (v.validated ? " PASSED the APEXVOIDX internal comparison gate: " :
+              " FAILED the APEXVOIDX internal comparison gate: ") +
             v.treatmentWins + "/" + v.treatmentN + " treatment vs " +
             v.controlWins + "/" + v.controlN + " control (" +
             (v.improvement * 100).toFixed(1) + " percentage-point difference). " +
