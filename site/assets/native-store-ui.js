@@ -77,6 +77,10 @@
   var recoveryNote = document.getElementById("native-store-recovery-note");
   var recoveryConfirmButton = document.getElementById("native-store-recovery-confirm");
   var recoveryRunButton = document.getElementById("native-store-recovery-run");
+  var recoveryStartEmptyButton = document.getElementById("native-store-recovery-start-empty");
+  var recoveryPickButton = document.getElementById("native-store-recovery-pick");
+  var recoverySourceFileName = "";
+  var recoverySourceExportedAt = null;
   var recoveryReviewPanel = document.getElementById("native-store-recovery-review");
   var recoveryPreview = document.getElementById("native-store-recovery-preview");
   var recoveryRecordsInput = document.getElementById("native-store-recovery-records");
@@ -92,9 +96,20 @@
     if (recoveryPreview) recoveryPreview.textContent = message;
   }
   function updateRecoveryRunAvailability() {
+    var prepared = !!(preparedRecoveryRecords && preparedRecoveryRecords.length > 0);
     if (recoveryRunButton)
-      recoveryRunButton.disabled = !(recoveryConfirmationId && preparedRecoveryRecords &&
-        preparedRecoveryRecords.length > 0);
+      recoveryRunButton.disabled = !(recoveryConfirmationId && prepared);
+    var selected = !!(recoveryFileInput && recoveryFileInput.files && recoveryFileInput.files[0]);
+    var noUsableBackupSelected = !selected || recoveryFileKind === "no-usable-backup";
+    var storeNeedsRecovery = false;
+    if (recoveryConfirmationId && noUsableBackupSelected && !prepared) {
+      try { storeNeedsRecovery = adapter.recoveryRequired(); }
+      catch (e) { storeNeedsRecovery = false; }
+    }
+    if (recoveryStartEmptyButton) {
+      recoveryStartEmptyButton.hidden = !storeNeedsRecovery;
+      recoveryStartEmptyButton.disabled = !storeNeedsRecovery || !recoveryConfirmationId;
+    }
   }
   function invalidatePreparedRecovery() {
     preparedRecoveryRecords = null;
