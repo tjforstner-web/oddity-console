@@ -100,3 +100,30 @@ test("native-store recovery requires verified replacement and keeps the quaranti
     "successful recovery must retain the original damaged bytes as an archive");
   assert.strictEqual(adapter.load().length, 2);
 });
+
+test("native-store preserves damaged source bytes when quota prevents quarantine copy", () => {
+  const backing = {};
+  let quotaBlocksQuarantine = false;
+  const storage = {
+    getItem(k) { return Object.prototype.hasOwnProperty.call(backing, k) ? backing[k] : null; },
+    setItem(k, v) {
+      if (quotaBlocksQuarantine && k.indexOf(ns.QUARANTINE_KEY) === 0)
+        throw new Error("QuotaExceededError");
+      backing[k] = String(v);
+    }
+  };
+  const adapter = ns.storageAdapter(storage);
+  const first = ns.createRecord({ title: "Quota preservation record",
+    claim: "A failed quarantine copy must not destroy source bytes" },
+    { now: "2026-12-27T12:00:00Z" });
+  adapter.save([first]);
+  backing[ns.KEY] = "{ damaged but still original";
+  const damagedBytes = backing[ns.KEY];
+  quotaBlocksQuarantine = true;
+
+  assert.throws(() => adapter.load(), /original bytes remain in place|corruption detected/i);
+  assert.strictEqual(backing[ns.KEY], damagedBytes);
+  assert.throws(() => adapter.save([first]), /original bytes remain in place|corruption detected/i);
+  assert.strictEqual(backing[ns.KEY], damagedBytes,
+    "a failed quarantine attempt must never fall through to a destructive save");
+});
