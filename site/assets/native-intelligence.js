@@ -2,8 +2,15 @@
 /* ApexVoidX Pillar F — Native Intelligence & Self-Improvement gate.
    Native reasoning, memory, investigation, learning, autonomy and
    knowledge integrity must work with AI optional, in owner and autonomous
-   modes over shared memory. Self-improvement is credited only against
-   frozen, pre-registered, held-out benchmarks beating fixed and sham.
+   modes over shared memory. Self-improvement would be credited only
+   against frozen, pre-registered, held-out benchmarks beating fixed
+   and sham WITH independently checkable provenance. This module
+   receives only caller-asserted booleans, scores and ref strings and
+   cannot check any of them, so it never emits a verified verdict:
+   assessSelfImprovement caps at unverified (caller-asserted wording)
+   and capability "demonstrated" is likewise capped false, with the
+   caller-asserted claim preserved under its own honest field name.
+   Arithmetic (margins, n, stage completeness) is preserved.
    This module awards no rating and makes no AGI/ASI claim. */
 (function (root) {
   var VERSION = "native-intelligence-v1-2026-12-26";
@@ -19,10 +26,16 @@
     raw = raw && typeof raw === "object" ? raw : {};
     var cls = EVIDENCE_CLASSES.indexOf(raw.evidenceClass) >= 0 ? raw.evidenceClass : "unknown";
     var refs = list(raw.evidenceRefs);
-    var demonstrated = cls === "verified" && refs.length > 0 && raw.demonstrated === true;
-    return { capability: name, evidenceClass: cls, evidenceRefs: refs,
-      demonstrated: demonstrated,
-      limitation: text(raw.limitation) || (demonstrated ? null : "not demonstrated on resolved real records") };
+    var callerAssertedDemonstrated = cls === "verified" &&
+      refs.length > 0 && raw.demonstrated === true;
+    return { capability: name, evidenceClass: cls,
+      suppliedEvidenceClass: cls, evidenceRefs: refs,
+      demonstrated: false,
+      callerAssertedDemonstrated: callerAssertedDemonstrated,
+      provenance: "unverified",
+      limitation: text(raw.limitation) ||
+        "caller-asserted only: evidence class/refs not independently " +
+        "checked here; not demonstrated on resolved real records" };
   }
   function assessSelfImprovement(raw) {
     raw = raw && typeof raw === "object" ? raw : {};
@@ -32,10 +45,16 @@
     var n = Number(b.n), fixed = Number(b.fixed), sham = Number(b.sham),
       candidate = Number(b.candidate), margin = Number(b.requiredMargin);
     if (!isFinite(margin) || margin < 0) margin = 0;
-    var benchmarkValid = !!text(b.id) && /^[0-9a-f]{64}$/i.test(text(b.hash)) &&
+    /* Shape/arithmetic only: id, hash, frozen/preregistered/heldOut
+       booleans and scores are all caller-asserted. A well-formed
+       hash string proves nothing about a real benchmark, so this
+       can never validate provenance or verify improvement. */
+    var suppliedBenchmarkShapeValid = !!text(b.id) &&
+      /^[0-9a-f]{64}$/i.test(text(b.hash)) &&
       b.frozen === true && b.preregistered === true && b.heldOut === true &&
       isFinite(n) && n >= 20 && [fixed, sham, candidate].every(isFinite);
-    var beats = benchmarkValid && candidate >= fixed + margin && candidate >= sham + margin &&
+    var suppliedScoresBeatComparators = suppliedBenchmarkShapeValid &&
+      candidate >= fixed + margin && candidate >= sham + margin &&
       candidate > fixed && candidate > sham;
     return { stages: stages, missingStages: missingStages,
       loopComplete: missingStages.length === 0,
@@ -44,9 +63,17 @@
         n: isFinite(n) ? n : null, fixed: isFinite(fixed) ? fixed : null,
         sham: isFinite(sham) ? sham : null,
         candidate: isFinite(candidate) ? candidate : null, requiredMargin: margin },
-      benchmarkValid: benchmarkValid,
-      verifiedImprovement: beats,
-      verdict: beats ? "verified-improvement" : "not-verified" };
+      benchmarkValid: false,
+      suppliedBenchmarkShapeValid: suppliedBenchmarkShapeValid,
+      suppliedScoresBeatComparators: suppliedScoresBeatComparators,
+      verifiedImprovement: false,
+      evidenceClass: "caller-asserted",
+      provenance: "unverified",
+      verdict: suppliedScoresBeatComparators
+        ? "caller-asserted-improvement-unverified" : "not-verified",
+      limitation: "caller-asserted benchmark booleans/scores; no " +
+        "independently checkable provenance, so improvement is " +
+        "unverified" };
   }
   function assess(input) {
     input = input && typeof input === "object" ? input : {};
@@ -69,19 +96,19 @@
     var selfImprovement = assessSelfImprovement(input.selfImprovement);
     var criteria = [
       { id: "native-without-ai", mandatory: true, pass: nativeWorksWithoutAi,
-        detail: "native core demonstrated with AI disabled and evidence refs" },
+        detail: "caller-asserted native core with AI disabled and evidence refs (unverified here)" },
       { id: "owner-autonomous-shared-memory", mandatory: true, pass: sharedMemory,
         detail: "owner and autonomous modes use identical shared memory ids" },
       { id: "ai-optional", mandatory: true, pass: aiOptional,
         detail: "AI is optional/replaceable in both modes, never required" },
       { id: "capabilities-demonstrated", mandatory: true,
         pass: CAPABILITIES.every(function (n) { return capabilities[n].demonstrated; }),
-        detail: "reasoning/memory/investigative/learning/autonomous/knowledge-integrity each verified with refs" },
+        detail: "reasoning/memory/investigative/learning/autonomous/knowledge-integrity each demonstrated with independently checkable provenance (caller-asserted refs do not pass)" },
       { id: "self-improvement-loop", mandatory: true, pass: selfImprovement.loopComplete,
-        detail: "experience→capture→remember→retrieve→reason→apply→evaluate→adapt→improve all present" },
+        detail: "caller-asserted stages experience→capture→remember→retrieve→reason→apply→evaluate→adapt→improve all listed" },
       { id: "frozen-benchmark-improvement", mandatory: true,
         pass: selfImprovement.verifiedImprovement,
-        detail: "candidate beats fixed and sham on frozen pre-registered held-out benchmark n>=20" },
+        detail: "candidate beats fixed and sham on frozen pre-registered held-out benchmark n>=20 with independently checkable provenance (caller-asserted booleans/scores do not pass)" },
       { id: "no-agi-claim", mandatory: true, pass: !prohibitedClaim,
         detail: "no AGI/ASI/superiority/perfection claim" }
     ];
@@ -92,7 +119,7 @@
       selfImprovement: selfImprovement, acceptanceCriteria: criteria,
       pillarComplete: criteria.every(function (c) { return c.pass; }),
       ratingAwarded: null,
-      interpretation: "Pillar F is complete only when every mandatory criterion passes. Mechanism presence, storage, autonomy activity or synthetic wins do not demonstrate native intelligence or learning." };
+      interpretation: "Pillar F is complete only when every mandatory criterion passes on independently checkable provenance. Caller-asserted booleans, scores, stages and ref strings are capped unverified here and cannot complete the pillar. Mechanism presence, storage, autonomy activity or synthetic wins do not demonstrate native intelligence or learning." };
   }
   var api = { VERSION: VERSION, CAPABILITIES: CAPABILITIES,
     EVIDENCE_CLASSES: EVIDENCE_CLASSES, LOOP_STAGES: LOOP_STAGES,

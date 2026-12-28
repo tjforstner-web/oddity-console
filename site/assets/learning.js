@@ -1,8 +1,13 @@
-/* Oddity Learning Engine — the part that gets smarter with use.
-   Every graded claim is filed to the local vault. When an outcome is
-   marked, each cited check earns a small weight adjustment toward
-   reality (online learning, shared credit, capped). Future verdicts
-   include a "Learned adjustment" check citing what the record taught.
+/* Oddity Learning Engine — records outcomes and recomputes
+   per-check weights from them. It does NOT demonstrably get
+   smarter with use: real-world learning improvement is
+   unproven (Dec 17, 2026 measurement failed: learning 5/37 vs
+   fixed 22/37), governed resolved predictions are N=0, and
+   scoring is frozen — weights are recorded, never applied to
+   grades. Every graded claim is filed to the local vault. When
+   an outcome is marked, each cited check earns a small weight
+   adjustment toward reality (online learning, shared credit,
+   capped) in the record only.
    Vault click-outcome calibration is tracked so local marking is
    visible, never asserted as governed claim Brier: governed claim
    Brier (locked test/due/eligibility) is a separate retrospective
@@ -16,25 +21,104 @@
   var CAP = 12;        /* max adjustment per check key */
   var TOTAL_CAP = 15;  /* max total learned adjustment per verdict */
 
-  function read(key, fallback) {
-    try {
-      var raw = localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : fallback;
-    } catch (error) { return fallback; }
+  /* RSI Step 1 storage integrity (2026-12-28). Corrupt is never
+     empty: absent/"" is empty, anything else unparseable,
+     non-list, or carrying dropped malformed/duplicate records
+     is a distinct corrupt state, and an unknown/newer schema
+     version is refused whole. Corrupt bytes are preserved
+     byte-exactly in a timestamped quarantine key before any
+     overwrite (quarantineRaw below), export refuses over
+     corrupt bytes, capture is refused while the vault is
+     corrupt, and writers are compare-and-swap against the
+     exact bytes they read (ApexAtomicStore when loaded,
+     checked read-back otherwise) with reload-and-reapply on
+     conflict, so two tabs cannot silently lose each other's
+     records. localStorage has no true atomic CAS; the residual
+     race window is documented in atomic-store.js. */
+  var lastEvent = null;
+  function noteEvent(type, message, extra) {
+    lastEvent = Object.assign({ type: type, message: message,
+      at: new Date().toISOString() }, extra || {});
+    return lastEvent;
   }
-  function write(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); return true; }
-    catch (error) { return false; }
+  function storageError(code, message, extra) {
+    var e = new Error(message); e.code = code;
+    if (extra) Object.keys(extra).forEach(function (k) { e[k] = extra[k]; });
+    return e;
   }
-  function vault() {
-    var v = read(VAULT_KEY, []);
-    return Array.isArray(v) ? v : [];
+  /* Raw read that distinguishes absent (null) from unreadable
+     (throws): unknown is never treated as empty. */
+  function readRaw(key) {
+    var raw = localStorage.getItem(key);
+    return raw === undefined ? null : raw;
   }
-  function state() {
-    var s = read(LEARN_KEY, null);
-    if (!s || typeof s !== "object" || Array.isArray(s)) {
-      s = { weights: {}, resolved: 0, brierSum: 0, events: 0 };
+  function versionOf(parsed) {
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+      return undefined;
+    return parsed.schemaVersion !== undefined ? parsed.schemaVersion
+      : parsed.version;
+  }
+  function parseVaultRaw(raw) {
+    if (raw === null || raw === "")
+      return { status: "empty", entries: [], corruptRaw: null, dropped: 0, raw: raw };
+    var parsed;
+    try { parsed = JSON.parse(raw); }
+    catch (error) {
+      return { status: "corrupt", entries: [], corruptRaw: String(raw),
+        dropped: 0, raw: raw, reason: "unparseable JSON" };
     }
+    if (!Array.isArray(parsed)) {
+      var v = versionOf(parsed);
+      if (v !== undefined && v !== 1)
+        return { status: "unsupported-version", entries: [],
+          corruptRaw: String(raw), dropped: 0, raw: raw,
+          reason: "unknown vault schema version " + JSON.stringify(v) };
+      return { status: "corrupt", entries: [], corruptRaw: String(raw),
+        dropped: 0, raw: raw, reason: "stored vault is not a record list" };
+    }
+    var seen = new Set(), entries = [], dropped = 0;
+    parsed.forEach(function (e) {
+      if (!isPlainObject(e) || typeof e.id !== "string" || !e.id ||
+          seen.has(e.id)) {
+        dropped += 1;
+        return;
+      }
+      seen.add(e.id);
+      entries.push(e);
+    });
+    if (dropped)
+      return { status: "corrupt", entries: entries,
+        corruptRaw: String(raw), dropped: dropped, raw: raw,
+        reason: dropped + " malformed/duplicate record(s) in stored vault" };
+    return { status: entries.length ? "ok" : "empty", entries: entries,
+      corruptRaw: null, dropped: 0, raw: raw };
+  }
+  function defaultLearnState() {
+    return { weights: {}, resolved: 0, brierSum: 0, events: 0 };
+  }
+  function parseLearnRaw(raw) {
+    if (raw === null || raw === "")
+      return { status: "empty", state: defaultLearnState(),
+        corruptRaw: null, raw: raw };
+    var parsed;
+    try { parsed = JSON.parse(raw); }
+    catch (error) {
+      return { status: "corrupt", state: defaultLearnState(),
+        corruptRaw: String(raw), raw: raw, reason: "unparseable JSON" };
+    }
+    if (!isPlainObject(parsed))
+      return { status: "corrupt", state: defaultLearnState(),
+        corruptRaw: String(raw), raw: raw,
+        reason: "stored learning state is not an object" };
+    var v = versionOf(parsed);
+    if (v !== undefined && v !== 1)
+      return { status: "unsupported-version", state: defaultLearnState(),
+        corruptRaw: String(raw), raw: raw,
+        reason: "unknown learning schema version " + JSON.stringify(v) };
+    return { status: "ok", state: sanitizeLearnState(parsed),
+      corruptRaw: null, raw: raw };
+  }
+  function sanitizeLearnState(s) {
     if (!s.weights || typeof s.weights !== "object" || Array.isArray(s.weights)) s.weights = {};
     /* Tampered/corrupt weights must never move a verdict: keep only
        finite numbers, clamped to the per-check cap, no proto keys. */
@@ -48,6 +132,136 @@
     if (!Number.isFinite(s.brierSum) || s.brierSum < 0) s.brierSum = 0;
     if (!Number.isInteger(s.events) || s.events < 0) s.events = 0;
     return s;
+  }
+  /* Distinct corrupt state: vault() throws rather than reading
+     corrupt bytes as an empty vault. Callers that render must
+     surface the refusal (intelligence.js does); the bytes are
+     left untouched by reads. */
+  function vault() {
+    var raw;
+    try { raw = readRaw(VAULT_KEY); }
+    catch (error) {
+      throw storageError("vault-read-failed",
+        "Vault could not be read (" + error.message +
+        "); treating it as unknown, never as empty.");
+    }
+    var parsed = parseVaultRaw(raw);
+    if (parsed.status === "corrupt" ||
+        parsed.status === "unsupported-version") {
+      noteEvent(parsed.status,
+        "Vault is " + parsed.status + " (" + parsed.reason +
+        "); refusing to read it as empty. Stored bytes untouched.",
+        { key: VAULT_KEY, dropped: parsed.dropped });
+      throw storageError(
+        parsed.status === "unsupported-version"
+          ? "vault-unsupported-version" : "vault-corrupt",
+        "Vault is " + parsed.status + " (" + parsed.reason +
+        "); refusing to read it as empty or overwrite it.",
+        { status: parsed.status, dropped: parsed.dropped });
+    }
+    return parsed.entries;
+  }
+  function state() {
+    var raw;
+    try { raw = readRaw(LEARN_KEY); }
+    catch (error) { return defaultLearnState(); }
+    var parsed = parseLearnRaw(raw);
+    if (parsed.status === "corrupt" ||
+        parsed.status === "unsupported-version")
+      noteEvent(parsed.status,
+        "Learning state is " + parsed.status + " (" + parsed.reason +
+        "); weights read as none (frozen, never applied to grades).",
+        { key: LEARN_KEY });
+    return parsed.state;
+  }
+  function storageStatus() {
+    function probe(key, parse) {
+      var raw;
+      try { raw = readRaw(key); }
+      catch (error) {
+        return { key: key, status: "read-failed", reason: error.message };
+      }
+      var parsed = parse(raw);
+      var out = { key: key, status: parsed.status,
+        reason: parsed.reason || null };
+      if (parsed.entries) out.count = parsed.entries.length;
+      if (parsed.dropped) out.dropped = parsed.dropped;
+      return out;
+    }
+    return { vault: probe(VAULT_KEY, parseVaultRaw),
+             learning: probe(LEARN_KEY, parseLearnRaw),
+             lastEvent: lastEvent };
+  }
+  function atomicMod() {
+    var a = globalApi("ApexAtomicStore");
+    return (a && typeof a.compareAndSwapAll === "function") ? a : null;
+  }
+  /* Compare-and-swap a set of keys against the exact bytes the
+     caller read. Returns {ok} / {conflict, keys} /
+     {error, uncertain}. On failure mid-write, rollback restores
+     only keys still holding our written value — a rival tab's
+     newer value is never rolled back over. */
+  function casWriteAll(writes) {
+    var atomic = atomicMod();
+    if (atomic) {
+      var result = atomic.compareAndSwapAll(localStorage,
+        writes.map(function (w) {
+          return { key: w.key, expected: w.expected, value: w.value };
+        }));
+      if (result.ok) return { ok: true, viaCas: true };
+      if (result.conflict)
+        return { ok: false, conflict: true,
+          keys: (result.conflicts || []).map(function (c) { return c.key; }) };
+      return { ok: false, conflict: false,
+        error: "CAS write failed (" + result.reason + "): " +
+          (result.error || "unknown storage error"),
+        uncertain: result.uncertain === true };
+    }
+    var i, current;
+    for (i = 0; i < writes.length; i++) {
+      try { current = readRaw(writes[i].key); }
+      catch (error) {
+        return { ok: false, conflict: false,
+          error: "store unreadable before write (" + error.message +
+            "); nothing written" };
+      }
+      if (current !== writes[i].expected)
+        return { ok: false, conflict: true, keys: [writes[i].key] };
+    }
+    var written = [];
+    for (i = 0; i < writes.length; i++) {
+      if (!writeRawVerified(writes[i].key, writes[i].value)) {
+        var rollbackFailed = [];
+        written.forEach(function (w) {
+          try {
+            if (readRaw(w.key) !== w.value) return; /* rival value: keep */
+            if (w.expected === null) localStorage.removeItem(w.key);
+            else localStorage.setItem(w.key, w.expected);
+            if (readRaw(w.key) !== w.expected) rollbackFailed.push(w.key);
+          } catch (error) { rollbackFailed.push(w.key); }
+        });
+        return { ok: false, conflict: false,
+          error: "write failed for " + writes[i].key +
+            (rollbackFailed.length
+              ? "; rollback also failed for " + rollbackFailed.join(", ")
+              : "; previous state restored") };
+      }
+      written.push(writes[i]);
+    }
+    /* Read-back: a rival write landing after ours is a conflict
+       to surface, not a success to claim. */
+    for (i = 0; i < writes.length; i++) {
+      try { current = readRaw(writes[i].key); }
+      catch (error) {
+        return { ok: false, conflict: false, uncertain: true,
+          error: "write reported success but read-back failed (" +
+            error.message + "); persistence is UNVERIFIED" };
+      }
+      if (current !== writes[i].value)
+        return { ok: false, conflict: true, keys: [writes[i].key],
+          readBackMismatch: true };
+    }
+    return { ok: true, viaCas: false };
   }
   function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
   /* Append-only history (ef-v1): original claim/score never rewritten;
@@ -136,38 +350,109 @@
      Updates Brier calibration and per-check weights. Idempotent per
      entry: re-marking first reverses the previous lesson. */
   function recordOutcome(entryId, outcome) {
-    var entries = vault();
-    var entry = entries.find(function (e) { return e && e.id === entryId; });
-    if (!entry) return null;
     if (outcome !== true && outcome !== false && outcome !== null) return null;
-    /* Grandfathered local records are kept, but an unchecked,
-       learned-check, or otherwise non-grader-shaped record must
-       never be marked: marking is what feeds click calibration
-       and per-check weights, so it requires the same grader-shaped
-       validation as import and calibration recomputation. Refusal
-       happens before any mutation or write. (validateEntry is a
-       hoisted declaration below; its tables are initialized at
-       load, before any call.) */
-    if (validateEntry(entry, 0)) return null;
-    var s = state();
-    if (entry.originalScore === undefined) entry.originalScore = entry.score;
-    appendHistory(entry, { type: "outcome", from: entry.outcome === undefined ? null : entry.outcome,
-      to: outcome, scoreAtMarking: entry.score, system: "retrospective-vault-click" });
-    entry.outcome = outcome;
-    entry.resolvedAt = new Date().toISOString();
-    var cal = recomputeClickCalibration(entries);
-    s.resolved = cal.resolved; s.brierSum = cal.brierSum;
-    s.weights = recomputeWeights(entries, s.weights);
-    s.events += 1;
-    /* All-or-nothing: vault and learning state must not diverge if
-       the second write fails (quota). Snapshot + rollback. */
-    var snapshot = snapshotKeys([VAULT_KEY, LEARN_KEY]);
-    if (!writeRawVerified(VAULT_KEY, JSON.stringify(entries)) ||
-        !writeRawVerified(LEARN_KEY, JSON.stringify(s))) {
-      restoreSnapshot(snapshot);
+    /* Cross-tab-safe: read exact bytes, mutate, CAS both keys;
+       on conflict reload and re-apply to the rival tab's state
+       instead of overwriting it. Capture is refused while the
+       vault is corrupt/unsupported (bytes quarantined
+       byte-exactly, main key untouched) and while the learning
+       schema is unknown/newer. A merely corrupt learning state
+       is derived data: quarantined, then recomputed from the
+       vault record, with the recovery surfaced in lastEvent.
+       Returns the entry on persisted success, null on any
+       refusal/failure — callers must check and surface null
+       same-interaction (intelligence.js does). */
+    for (var attempt = 0; attempt < 4; attempt++) {
+      var vaultRaw, learnRaw;
+      try {
+        vaultRaw = readRaw(VAULT_KEY);
+        learnRaw = readRaw(LEARN_KEY);
+      } catch (error) {
+        noteEvent("read-failed",
+          "Outcome NOT recorded: store unreadable (" + error.message + ").");
+        return null;
+      }
+      var parsedVault = parseVaultRaw(vaultRaw);
+      if (parsedVault.status === "corrupt" ||
+          parsedVault.status === "unsupported-version") {
+        var qk = quarantineRaw(VAULT_KEY, parsedVault.corruptRaw);
+        noteEvent(parsedVault.status,
+          "Outcome NOT recorded: vault is " + parsedVault.status +
+          " (" + parsedVault.reason + "); bytes " +
+          (qk ? "quarantined byte-exactly at " + qk
+              : "could not be quarantined and were left in place") +
+          ", vault not overwritten.",
+          { key: VAULT_KEY, quarantineKey: qk });
+        return null;
+      }
+      var entries = parsedVault.entries;
+      var entry = entries.find(function (e) { return e && e.id === entryId; });
+      if (!entry) return null;
+      /* Grandfathered local records are kept, but an unchecked,
+         learned-check, or otherwise non-grader-shaped record must
+         never be marked: marking is what feeds click calibration
+         and per-check weights, so it requires the same grader-shaped
+         validation as import and calibration recomputation. Refusal
+         happens before any mutation or write. (validateEntry is a
+         hoisted declaration below; its tables are initialized at
+         load, before any call.) */
+      if (validateEntry(entry, 0)) return null;
+      var parsedLearn = parseLearnRaw(learnRaw);
+      if (parsedLearn.status === "unsupported-version") {
+        var lqk = quarantineRaw(LEARN_KEY, parsedLearn.corruptRaw);
+        noteEvent("unsupported-version",
+          "Outcome NOT recorded: learning state schema is unknown/newer (" +
+          parsedLearn.reason + "); bytes " +
+          (lqk ? "quarantined byte-exactly at " + lqk : "left in place") +
+          ", not overwritten by this older build.",
+          { key: LEARN_KEY, quarantineKey: lqk });
+        return null;
+      }
+      var learnWarning = null;
+      if (parsedLearn.status === "corrupt") {
+        var cqk = quarantineRaw(LEARN_KEY, parsedLearn.corruptRaw);
+        if (!cqk) {
+          noteEvent("corrupt",
+            "Outcome NOT recorded: learning state is corrupt (" +
+            parsedLearn.reason + ") and could not be quarantined; " +
+            "refusing to overwrite it.", { key: LEARN_KEY });
+          return null;
+        }
+        learnWarning = "corrupt learning state quarantined at " + cqk +
+          " and recomputed from the vault record (event count reset)";
+      }
+      var s = parsedLearn.state;
+      if (entry.originalScore === undefined) entry.originalScore = entry.score;
+      appendHistory(entry, { type: "outcome", from: entry.outcome === undefined ? null : entry.outcome,
+        to: outcome, scoreAtMarking: entry.score, system: "retrospective-vault-click" });
+      entry.outcome = outcome;
+      entry.resolvedAt = new Date().toISOString();
+      var cal = recomputeClickCalibration(entries);
+      s.resolved = cal.resolved; s.brierSum = cal.brierSum;
+      s.weights = recomputeWeights(entries, s.weights);
+      s.events += 1;
+      /* All-or-nothing CAS: vault and learning state must not
+         diverge, and a rival tab's write must not be clobbered. */
+      var result = casWriteAll([
+        { key: VAULT_KEY, expected: vaultRaw, value: JSON.stringify(entries) },
+        { key: LEARN_KEY, expected: learnRaw, value: JSON.stringify(s) }
+      ]);
+      if (result.ok) {
+        noteEvent(learnWarning ? "recovered" : "persisted",
+          "Outcome recorded and persisted." +
+          (learnWarning ? " Note: " + learnWarning + "." : ""));
+        return entry;
+      }
+      if (result.conflict) continue; /* reload + re-apply */
+      noteEvent("persist-failed",
+        "Outcome NOT recorded: " + result.error +
+        (result.uncertain ? " Persistence UNVERIFIED — reload to check." : ""));
       return null;
     }
-    return entry;
+    noteEvent("conflict",
+      "Outcome NOT recorded: vault kept changing in another tab; " +
+      "nothing was overwritten. Try again.");
+    return null;
   }
 
   function calibration() {
@@ -182,7 +467,8 @@
       governedClaimBrier: { n: 0, status: "separate-governed-ledger-untouched" },
       operationalTaskBrier: "separate-native-browsing-ledger",
       weights: s.weights,
-      events: s.events
+      events: s.events,
+      storage: storageStatus()
     };
   }
 
@@ -1105,69 +1391,60 @@
   /* Existing local state is grandfathered (kept as-is) but never
      silently destroyed: unparseable / non-list / duplicate-id /
      malformed-entry vaults are quarantined byte-for-byte before an
-     import may overwrite them. */
+     import may overwrite them. An unknown/newer schema version is
+     refused whole instead (importState checks status). A read
+     failure is unknown, never empty: status "read-failed". */
   function parseExistingVault() {
-    var raw = null;
-    try { raw = localStorage.getItem(VAULT_KEY); } catch (error) { raw = null; }
-    if (raw === null || raw === undefined) {
-      return { entries: [], corruptRaw: null, dropped: 0 };
+    var raw;
+    try { raw = readRaw(VAULT_KEY); }
+    catch (error) {
+      return { entries: [], corruptRaw: null, dropped: 0, raw: null,
+        status: "read-failed", reason: error.message };
     }
-    var parsed;
-    try { parsed = JSON.parse(raw); } catch (error) {
-      return { entries: [], corruptRaw: String(raw), dropped: 0 };
-    }
-    if (!Array.isArray(parsed)) {
-      return { entries: [], corruptRaw: String(raw), dropped: 0 };
-    }
-    var seen = new Set(), entries = [], dropped = 0;
-    parsed.forEach(function (e) {
-      if (!isPlainObject(e) || typeof e.id !== "string" || !e.id ||
-          seen.has(e.id)) {
-        dropped += 1;
-        return;
-      }
-      seen.add(e.id);
-      entries.push(e);
-    });
-    return { entries: entries, corruptRaw: dropped ? String(raw) : null,
-             dropped: dropped };
+    return parseVaultRaw(raw);
   }
+  /* Byte-exact numbered quarantine under
+     "<key>.quarantine.<yyyymmddhhmmss>[.n]": never overwrites an
+     existing slot, reuses a slot already holding identical
+     bytes (found by enumeration when supported), CAS-claims the
+     slot when atomic-store is loaded, and verifies the copy by
+     read-back. Returns the slot key, or null when preservation
+     failed — callers then refuse to overwrite the original. */
   function quarantineRaw(key, raw) {
+    if (typeof raw !== "string") return null;
+    try {
+      if (typeof localStorage.key === "function" &&
+          typeof localStorage.length === "number") {
+        for (var i = 0; i < localStorage.length; i++) {
+          var name = localStorage.key(i);
+          if (name && name.indexOf(key + ".quarantine.") === 0 &&
+              localStorage.getItem(name) === raw) return name;
+        }
+      }
+    } catch (error) { /* enumeration is best-effort dedupe only */ }
     var base = key + ".quarantine." +
       new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14);
     var candidate = base, n = 1;
     try {
-      while (localStorage.getItem(candidate) !== null &&
-             localStorage.getItem(candidate) !== undefined) {
+      while (true) {
+        var existing = localStorage.getItem(candidate);
+        if (existing === raw) return candidate;
+        if (existing === null || existing === undefined) break;
         n += 1;
         candidate = base + "." + n;
+        if (n > 1000) return null;
+      }
+      var atomic = atomicMod();
+      if (atomic) {
+        var result = atomic.compareAndSwap(localStorage,
+          { key: candidate, expected: null, value: raw });
+        if (result.ok) return candidate;
+        if (result.conflict && result.actualValue === raw) return candidate;
+        return null;
       }
       localStorage.setItem(candidate, raw);
-      return candidate;
+      return localStorage.getItem(candidate) === raw ? candidate : null;
     } catch (error) { return null; }
-  }
-  /* Atomic-ish multi-key save: snapshot every key first, write with
-     read-back verification, and roll the whole snapshot back on any
-     failure so an import never lands half-applied. localStorage has
-     no transactions; this is the strongest guarantee available. */
-  function snapshotKeys(keys) {
-    return keys.map(function (k) {
-      var raw = null;
-      try { raw = localStorage.getItem(k); } catch (error) { raw = null; }
-      return { key: k, raw: raw === undefined ? null : raw };
-    });
-  }
-  function restoreSnapshot(snapshot) {
-    var failed = [];
-    snapshot.forEach(function (s) {
-      try {
-        var current = localStorage.getItem(s.key);
-        if ((current === undefined ? null : current) === s.raw) return;
-        if (s.raw === null) localStorage.removeItem(s.key);
-        else localStorage.setItem(s.key, s.raw);
-      } catch (error) { failed.push(s.key); }
-    });
-    return failed;
   }
   function writeRawVerified(key, raw) {
     try {
@@ -1182,32 +1459,264 @@
     recordOutcome: recordOutcome,
     calibration: calibration,
     recomputeClickCalibration: recomputeClickCalibration,
-    /* Regrade appends a revision; original score/claim preserved. */
+    storageStatus: storageStatus,
+    lastStorageEvent: function () { return lastEvent; },
+    VAULT_KEY: VAULT_KEY,
+    LEARN_KEY: LEARN_KEY,
+    /* File one graded entry (Scanner capture). CAS append with
+       reload-and-retry on cross-tab conflict; capture refused
+       while the vault is corrupt/unsupported (bytes quarantined
+       byte-exactly, main key untouched, entry NOT filed — the
+       caller must surface the throw same-interaction).
+       Re-filing an id already present is a no-op duplicate. */
+    fileEntry: function (entry) {
+      if (!isPlainObject(entry) || typeof entry.id !== "string" || !entry.id)
+        throw new Error("fileEntry requires a record with an id");
+      var problem = validateEntry(entry, 0);
+      if (problem)
+        throw new Error("refusing to file non-grader-shaped record (" +
+          problem.reason + ")");
+      for (var attempt = 0; attempt < 4; attempt++) {
+        var vaultRaw;
+        try { vaultRaw = readRaw(VAULT_KEY); }
+        catch (error) {
+          throw storageError("vault-read-failed",
+            "Verdict NOT filed: vault unreadable (" + error.message + ").");
+        }
+        var parsed = parseVaultRaw(vaultRaw);
+        if (parsed.status === "corrupt" ||
+            parsed.status === "unsupported-version") {
+          var qk = quarantineRaw(VAULT_KEY, parsed.corruptRaw);
+          noteEvent(parsed.status,
+            "Verdict NOT filed: vault is " + parsed.status + " (" +
+            parsed.reason + "); bytes " +
+            (qk ? "quarantined byte-exactly at " + qk
+                : "could not be quarantined and were left in place") +
+            ", vault not overwritten.",
+            { key: VAULT_KEY, quarantineKey: qk });
+          throw storageError(
+            parsed.status === "unsupported-version"
+              ? "vault-unsupported-version" : "vault-corrupt",
+            "Verdict NOT filed: vault is " + parsed.status + " (" +
+            parsed.reason + ")" +
+            (qk ? "; preserved byte-exactly at " + qk : "") +
+            ". Resolve the vault state before filing.",
+            { status: parsed.status, quarantineKey: qk });
+        }
+        var entries = parsed.entries;
+        if (entries.some(function (e) { return e.id === entry.id; }))
+          return { ok: true, duplicate: true, count: entries.length };
+        var stored = cloneJSON(entry);
+        /* Caller-side filing flags must not persist as record
+           facts (a stored filedToVault:false would be a lie). */
+        delete stored.filedToVault;
+        delete stored.vaultError;
+        entries.unshift(stored);
+        var result = casWriteAll([
+          { key: VAULT_KEY, expected: vaultRaw,
+            value: JSON.stringify(entries) }]);
+        if (result.ok) {
+          noteEvent("persisted", "Verdict filed to vault (" +
+            entries.length + " verdicts).");
+          return { ok: true, duplicate: false, count: entries.length };
+        }
+        if (result.conflict) continue;
+        noteEvent("persist-failed",
+          "Verdict NOT filed: " + result.error);
+        throw storageError("vault-persist-failed",
+          "Verdict NOT filed: " + result.error +
+          (result.uncertain ? " Persistence UNVERIFIED — reload to check." : ""));
+      }
+      throw storageError("vault-conflict",
+        "Verdict NOT filed: vault kept changing in another tab; " +
+        "nothing was overwritten. Try again.");
+    },
+    /* Import conflicts awaiting owner resolution (§6A9): count
+       and identity surfaced, resolution history-appended via
+       resolveImportConflict — never silently merged away. */
+    importConflicts: function () {
+      var out = [];
+      vault().forEach(function (entry) {
+        var history = Array.isArray(entry.history) ? entry.history : [];
+        var resolved = {};
+        history.forEach(function (h) {
+          if (h && h.type === "import-conflict-resolution" && h.fingerprint)
+            resolved[h.fingerprint] = h.decision;
+        });
+        history.forEach(function (h) {
+          if (h && h.type === "import-conflict")
+            out.push({ entryId: entry.id, fingerprint: h.fingerprint || null,
+              keptScore: entry.score,
+              incomingScore: h.incoming ? h.incoming.score
+                : (h.incomingScore !== undefined ? h.incomingScore : null),
+              incomingPreserved: !!h.incoming,
+              resolved: h.fingerprint && resolved[h.fingerprint]
+                ? resolved[h.fingerprint] : null });
+        });
+      });
+      return out;
+    },
+    /* Owner resolution of one preserved import conflict.
+       "keep-existing" appends a resolution event and keeps the
+       stored record; "adopt-incoming" replaces the record with
+       the preserved incoming copy (publication state stripped,
+       grader-shape re-validated) while retaining the full prior
+       history plus the resolution event, and recomputes click
+       calibration/weights. CAS write with reload-and-retry;
+       throws on unknown/already-resolved/unadoptable conflicts
+       and on corrupt vault state. */
+    resolveImportConflict: function (entryId, fingerprint, decision) {
+      if (decision !== "keep-existing" && decision !== "adopt-incoming")
+        throw new Error("decision must be keep-existing or adopt-incoming");
+      for (var attempt = 0; attempt < 4; attempt++) {
+        var vaultRaw, learnRaw;
+        try {
+          vaultRaw = readRaw(VAULT_KEY);
+          learnRaw = readRaw(LEARN_KEY);
+        } catch (error) {
+          throw storageError("vault-read-failed",
+            "Conflict NOT resolved: store unreadable (" + error.message + ").");
+        }
+        var parsed = parseVaultRaw(vaultRaw);
+        if (parsed.status === "corrupt" ||
+            parsed.status === "unsupported-version") {
+          var qk = quarantineRaw(VAULT_KEY, parsed.corruptRaw);
+          throw storageError("vault-corrupt",
+            "Conflict NOT resolved: vault is " + parsed.status + " (" +
+            parsed.reason + ")" +
+            (qk ? "; preserved byte-exactly at " + qk : "") + ".",
+            { status: parsed.status, quarantineKey: qk });
+        }
+        var entries = parsed.entries;
+        var idx = entries.findIndex(function (e) { return e.id === entryId; });
+        if (idx < 0) throw new Error("no vault record with id " + entryId);
+        var entry = entries[idx];
+        var history = Array.isArray(entry.history) ? entry.history : [];
+        var conflict = history.find(function (h) {
+          return h && h.type === "import-conflict" &&
+            h.fingerprint === fingerprint;
+        });
+        if (!conflict)
+          throw new Error("no import conflict with that fingerprint on " + entryId);
+        if (history.some(function (h) {
+          return h && h.type === "import-conflict-resolution" &&
+            h.fingerprint === fingerprint;
+        })) throw new Error("import conflict already resolved on " + entryId);
+        if (history.length >= MAX_HISTORY_EVENTS)
+          throw new Error("history is at its cap; resolution cannot be appended");
+        var writes;
+        if (decision === "keep-existing") {
+          if (!Array.isArray(entry.history)) entry.history = history;
+          appendHistory(entry, { type: "import-conflict-resolution",
+            fingerprint: fingerprint, decision: decision,
+            system: "owner-resolution" });
+          writes = [{ key: VAULT_KEY, expected: vaultRaw,
+                      value: JSON.stringify(entries) }];
+        } else {
+          if (!conflict.incoming)
+            throw new Error("incoming copy was fingerprint-only (oversized); " +
+              "adopt-incoming unavailable — keep-existing or re-import");
+          var adopted = cloneJSON(conflict.incoming);
+          stripPublicationState(adopted);
+          adopted.originalScore = adopted.score;
+          if (adopted.outcome === undefined) adopted.outcome = null;
+          var problem = validateEntry(adopted, 0);
+          if (problem)
+            throw new Error("preserved incoming record no longer validates (" +
+              problem.reason + "); not adopted");
+          adopted.history = history.slice();
+          appendHistory(adopted, { type: "import-conflict-resolution",
+            fingerprint: fingerprint, decision: decision,
+            system: "owner-resolution" });
+          entries[idx] = adopted;
+          var parsedLearn = parseLearnRaw(learnRaw);
+          if (parsedLearn.status === "unsupported-version")
+            throw storageError("learning-unsupported-version",
+              "Conflict NOT resolved: learning schema is unknown/newer (" +
+              parsedLearn.reason + "); not overwritten.");
+          var s = parsedLearn.state;
+          var cal = recomputeClickCalibration(entries);
+          s.resolved = cal.resolved; s.brierSum = cal.brierSum;
+          s.weights = recomputeWeights(entries, s.weights);
+          writes = [
+            { key: VAULT_KEY, expected: vaultRaw,
+              value: JSON.stringify(entries) },
+            { key: LEARN_KEY, expected: learnRaw,
+              value: JSON.stringify(s) }];
+        }
+        var result = casWriteAll(writes);
+        if (result.ok) {
+          noteEvent("persisted", "Import conflict on " + entryId +
+            " resolved (" + decision + ") and persisted.");
+          return { ok: true, entryId: entryId, decision: decision,
+            fingerprint: fingerprint };
+        }
+        if (result.conflict) continue;
+        throw storageError("vault-persist-failed",
+          "Conflict NOT resolved: " + result.error);
+      }
+      throw storageError("vault-conflict",
+        "Conflict NOT resolved: vault kept changing in another tab; " +
+        "nothing was overwritten. Try again.");
+    },
+    /* Regrade appends a revision; original score/claim preserved.
+       CAS write with reload-and-reapply; refused (null) while
+       the vault is corrupt/unsupported. */
     recordRegrade: function (entryId, revision) {
-      var entries = vault();
-      var entry = entries.find(function (e) { return e && e.id === entryId; });
-      if (!entry || !revision || !Number.isInteger(revision.score) ||
+      if (!revision || !Number.isInteger(revision.score) ||
           revision.score < 2 || revision.score > 98) return null;
-      /* Same gate as recordOutcome: an unchecked, learned-check,
-         or otherwise non-grader-shaped grandfathered record is
-         kept as-is but never regraded into a current view that
-         looks checked. A supplied revision band must also be
-         the band for its score, so a regrade cannot leave the
-         record in a state validation would then refuse. */
-      if (validateEntry(entry, 0)) return null;
       if (revision.band !== undefined && revision.band !== null &&
           revision.band !== bandFor(revision.score)) return null;
-      if (entry.originalScore === undefined) entry.originalScore = entry.score;
-      appendHistory(entry, { type: "regrade", fromScore: entry.score,
-        toScore: revision.score, band: revision.band || null,
-        reason: typeof revision.reason === "string" ? revision.reason.slice(0, 500) : null,
-        system: "claim" });
-      /* Original score stays the scored forecast (no look-ahead);
-         revision is current view only. */
-      entry.currentScore = revision.score;
-      entry.currentBand = revision.band || null;
-      if (!write(VAULT_KEY, entries)) return null;
-      return entry;
+      for (var attempt = 0; attempt < 4; attempt++) {
+        var vaultRaw;
+        try { vaultRaw = readRaw(VAULT_KEY); }
+        catch (error) {
+          noteEvent("read-failed",
+            "Regrade NOT recorded: vault unreadable (" + error.message + ").");
+          return null;
+        }
+        var parsed = parseVaultRaw(vaultRaw);
+        if (parsed.status === "corrupt" ||
+            parsed.status === "unsupported-version") {
+          var qk = quarantineRaw(VAULT_KEY, parsed.corruptRaw);
+          noteEvent(parsed.status,
+            "Regrade NOT recorded: vault is " + parsed.status + " (" +
+            parsed.reason + "); bytes " +
+            (qk ? "quarantined byte-exactly at " + qk : "left in place") + ".",
+            { key: VAULT_KEY, quarantineKey: qk });
+          return null;
+        }
+        var entries = parsed.entries;
+        var entry = entries.find(function (e) { return e && e.id === entryId; });
+        if (!entry) return null;
+        /* Same gate as recordOutcome: an unchecked, learned-check,
+           or otherwise non-grader-shaped grandfathered record is
+           kept as-is but never regraded into a current view that
+           looks checked. A supplied revision band must also be
+           the band for its score, so a regrade cannot leave the
+           record in a state validation would then refuse. */
+        if (validateEntry(entry, 0)) return null;
+        if (entry.originalScore === undefined) entry.originalScore = entry.score;
+        appendHistory(entry, { type: "regrade", fromScore: entry.score,
+          toScore: revision.score, band: revision.band || null,
+          reason: typeof revision.reason === "string" ? revision.reason.slice(0, 500) : null,
+          system: "claim" });
+        /* Original score stays the scored forecast (no look-ahead);
+           revision is current view only. */
+        entry.currentScore = revision.score;
+        entry.currentBand = revision.band || null;
+        var result = casWriteAll([
+          { key: VAULT_KEY, expected: vaultRaw,
+            value: JSON.stringify(entries) }]);
+        if (result.ok) return entry;
+        if (result.conflict) continue;
+        noteEvent("persist-failed",
+          "Regrade NOT recorded: " + result.error);
+        return null;
+      }
+      noteEvent("conflict",
+        "Regrade NOT recorded: vault kept changing in another tab.");
+      return null;
     },
     /* Unified cross-device transfer (OIC 2026-12-22): vault +
        learned weights + ACI state in ONE export. ACI rides in its
@@ -1216,17 +1725,51 @@
        keep their separate export — both named, never silently
        implied. aci:null means no ACI state was present. */
     exportState: function () {
+      /* Export refuses over corrupt/unsupported bytes: exporting
+         an empty-looking vault over corrupt state would let a
+         "verified" backup vouch for data loss. Reads never
+         quarantine or mutate; the refusal names the store. */
+      var entries = vault(); /* throws distinct corrupt state */
+      var learnRaw;
+      try { learnRaw = readRaw(LEARN_KEY); }
+      catch (error) {
+        throw storageError("learning-read-failed",
+          "Export refused: learning state unreadable (" + error.message + ").");
+      }
+      var parsedLearn = parseLearnRaw(learnRaw);
+      if (parsedLearn.status === "corrupt" ||
+          parsedLearn.status === "unsupported-version")
+        throw storageError(
+          parsedLearn.status === "unsupported-version"
+            ? "learning-unsupported-version" : "learning-corrupt",
+          "Export refused: learning state is " + parsedLearn.status +
+          " (" + parsedLearn.reason + "); stored bytes untouched, " +
+          "nothing exported over them.",
+          { status: parsedLearn.status });
       var aciExport = null;
-      try {
-        var rawAci = localStorage.getItem("apexvoidx.aci.v1");
-        var aciApi = typeof window !== "undefined" ? window.ApexACI
-          : (typeof globalThis !== "undefined" ? globalThis.ApexACI : null);
-        if (rawAci && aciApi) {
+      var rawAci;
+      try { rawAci = readRaw("apexvoidx.aci.v1"); }
+      catch (error) {
+        throw storageError("aci-read-failed",
+          "Export refused: ACI state unreadable (" + error.message + ").");
+      }
+      if (rawAci) {
+        var aciApi = globalApi("ApexACI");
+        if (!aciApi || typeof aciApi.exportState !== "function")
+          throw storageError("aci-unavailable",
+            "Export refused: ACI state is present but the ACI module " +
+            "is unavailable to verify/export it; refusing to export " +
+            "as if it were absent.");
+        try {
           aciExport = JSON.parse(aciApi.exportState(JSON.parse(rawAci)));
+        } catch (error) {
+          throw storageError("aci-corrupt",
+            "Export refused: ACI state could not be verified/exported (" +
+            error.message + "); stored bytes untouched.");
         }
-      } catch (error) { aciExport = null; }
+      }
       return { schemaVersion: 1, exportedAt: new Date().toISOString(),
-               vault: vault(), learning: state(), aci: aciExport,
+               vault: entries, learning: parsedLearn.state, aci: aciExport,
                unified: { includes: ["vault", "learning", "aci"],
                  experience: "not present on production surface (app-v2 only)",
                  signals: "separate signals export" } };
@@ -1248,8 +1791,16 @@
                capacityWarning: payload.vault.length >= 450 };
     },
     vaultCapacity: function () {
-      var n = vault().length;
-      return { count: n, warnAt: 450, cap: 500, warning: n >= 450, atCap: n >= 500 };
+      var status = storageStatus().vault;
+      if (status.status === "corrupt" ||
+          status.status === "unsupported-version" ||
+          status.status === "read-failed")
+        return { count: null, warnAt: 450, cap: 500, warning: true,
+          atCap: false, storageStatus: status.status,
+          reason: status.reason };
+      var n = status.count || 0;
+      return { count: n, warnAt: 450, cap: 500, warning: n >= 450,
+        atCap: n >= 500, storageStatus: status.status };
     },
     importState: function (payload) {
       if (!payload || payload.schemaVersion !== 1 || !Array.isArray(payload.vault)) {
@@ -1311,6 +1862,20 @@
       });
 
       var existing = parseExistingVault();
+      if (existing.status === "read-failed")
+        throw storageError("vault-read-failed",
+          "Import aborted: existing vault unreadable (" + existing.reason +
+          "); unknown is never treated as empty, nothing overwritten.");
+      if (existing.status === "unsupported-version") {
+        var unsupportedQk = quarantineRaw(VAULT_KEY, existing.corruptRaw);
+        throw storageError("vault-unsupported-version",
+          "Import refused: existing vault schema is unknown/newer (" +
+          existing.reason + "); refused whole" +
+          (unsupportedQk
+            ? ", preserved byte-exactly at " + unsupportedQk : "") +
+          ", not overwritten by this older build.",
+          { quarantineKey: unsupportedQk });
+      }
       var byId = new Map(), byIdentity = new Map();
       function indexEntry(entry) {
         byId.set(entry.id, entry);
@@ -1438,12 +2003,15 @@
          (recomputeClickCalibration excludes grandfathered unchecked
          records already in the vault), and only into a device with
          no learning history of its own. */
-      var learnRaw = null;
-      try { learnRaw = localStorage.getItem(LEARN_KEY); } catch (error) { learnRaw = null; }
+      var learnRaw = null, learnReadFailed = false;
+      try { learnRaw = readRaw(LEARN_KEY); }
+      catch (error) { learnRaw = null; learnReadFailed = true; }
       var localLearn = null, learnCorruptRaw = null;
       if (learnRaw !== null && learnRaw !== undefined) {
         try { localLearn = JSON.parse(learnRaw); } catch (error) { localLearn = null; }
         if (!isPlainObject(localLearn) ||
+            (versionOf(localLearn) !== undefined &&
+             versionOf(localLearn) !== 1) ||
             !Number.isInteger(localLearn.resolved) || localLearn.resolved < 0 ||
             !Number.isInteger(localLearn.events) || localLearn.events < 0 ||
             !Number.isFinite(localLearn.brierSum) || localLearn.brierSum < 0 ||
@@ -1462,7 +2030,7 @@
       var payloadCalibration = recomputeClickCalibration(incoming);
       var mergedCalibration = recomputeClickCalibration(merged);
       var pendingLearning = null;
-      if (payloadCalibration.resolved > 0 && localLearnEmpty) {
+      if (!learnReadFailed && payloadCalibration.resolved > 0 && localLearnEmpty) {
         pendingLearning = { weights: {},
           resolved: mergedCalibration.resolved,
           brierSum: mergedCalibration.brierSum, events: 0 };
@@ -1475,11 +2043,12 @@
          imported value is computed before any write so the save
          below is all-or-nothing. */
       var pendingAci = null, aciCorruptRaw = null;
+      var aciRaw = null, aciReadFailed = false;
       if (payload.aci && typeof payload.aci === "object") {
         try {
           var aciApi = globalApi("ApexACI");
-          var aciRaw = null;
-          try { aciRaw = localStorage.getItem("apexvoidx.aci.v1"); } catch (error) { aciRaw = null; }
+          try { aciRaw = readRaw("apexvoidx.aci.v1"); }
+          catch (error) { aciRaw = null; aciReadFailed = true; }
           var existingAci = null;
           if (aciRaw !== null && aciRaw !== undefined) {
             try { existingAci = JSON.parse(aciRaw); } catch (error) { existingAci = null; }
@@ -1491,7 +2060,7 @@
           var existingEmpty = !existingAci ||
             (!((existingAci.events || []).length) &&
              !((existingAci.strategies || []).length));
-          if (aciApi && existingEmpty) {
+          if (aciApi && existingEmpty && !aciReadFailed) {
             pendingAci = aciApi.importState(JSON.stringify(payload.aci));
           }
         } catch (error) { pendingAci = null; }
@@ -1521,28 +2090,37 @@
         else pendingAci = null;
       }
 
-      /* All-or-nothing save with snapshot rollback. */
-      var writes = [{ key: VAULT_KEY, raw: JSON.stringify(merged) }];
+      /* All-or-nothing CAS save against the exact bytes this
+         import read. A rival tab's intervening write conflicts
+         and refuses the import whole — rival state preserved,
+         owner retries the import to merge against fresh state —
+         instead of silently overwriting it. */
+      var writes = [{ key: VAULT_KEY, expected: existing.raw,
+                      value: JSON.stringify(merged) }];
       if (pendingLearning) {
-        writes.push({ key: LEARN_KEY, raw: JSON.stringify(pendingLearning) });
+        writes.push({ key: LEARN_KEY, expected: learnRaw,
+                      value: JSON.stringify(pendingLearning) });
       }
       if (pendingAci) {
-        writes.push({ key: "apexvoidx.aci.v1",
-                      raw: JSON.stringify(pendingAci) });
+        writes.push({ key: "apexvoidx.aci.v1", expected: aciRaw,
+                      value: JSON.stringify(pendingAci) });
       }
-      var snapshot = snapshotKeys([VAULT_KEY, LEARN_KEY, "apexvoidx.aci.v1"]);
-      var saveFailed = writes.some(function (w) {
-        return !writeRawVerified(w.key, w.raw);
-      });
-      if (saveFailed) {
-        var rollbackFailed = restoreSnapshot(snapshot);
-        throw new Error("Import validated but could not be saved; " +
-          (rollbackFailed.length
-            ? "rollback also failed for " + rollbackFailed.join(", ") +
-              " — restore from a verified export."
-            : "previous state was restored unchanged."));
-      }
+      var saveResult = casWriteAll(writes);
+      if (!saveResult.ok && saveResult.conflict)
+        throw storageError("storage-conflict",
+          "Import NOT applied: " + (saveResult.keys || []).join(", ") +
+          " changed in another tab during import; that state was " +
+          "preserved and nothing was overwritten. Retry the import.");
+      if (!saveResult.ok)
+        throw storageError("storage-persist-failed",
+          "Import validated but could not be saved: " + saveResult.error +
+          (saveResult.uncertain
+            ? " Persistence UNVERIFIED — reload to check."
+            : " (previous state was restored unchanged)"));
+      noteEvent("persisted", "Import persisted: " + added + " added, " +
+        conflicts.length + " conflict(s) preserved for owner review.");
       return { added: added, total: merged.length, conflicts: conflicts,
+               conflictCount: conflicts.length,
                duplicates: duplicates,
                adoptedLearning: !!pendingLearning,
                weightsAdopted: false, eventsAdopted: false,

@@ -78,9 +78,15 @@ test("results only for a registered experiment, recorded exactly once", () => {
     { dataKind: "real", cases: rows(9, 5, 5) }), /never registered/);
   h.registerExperiment(spec());
   const d = h.recordResults("exp-1", { dataKind: "real", cases: rows(9, 5, 5) });
-  assert.strictEqual(d.decision, "retain");
-  assert.strictEqual(d.status, "verified-improvement");
-  assert.strictEqual(d.verifiedImprovement, true);
+  // Hand-typed rows + caller-asserted dataKind "real" meet the bar on
+  // supplied labels only: never verified improvement (C path 1).
+  assert.strictEqual(d.decision, "retain-unverified-supplied-labels");
+  assert.strictEqual(d.status, "caller-asserted-bar-met-unverified");
+  assert.strictEqual(d.verifiedImprovement, false);
+  assert.strictEqual(d.evidenceClass, "caller-asserted");
+  assert.strictEqual(d.provenance, "unverified");
+  assert.match(d.evidenceLabel, /CALLER-ASSERTED RESULTS/);
+  assert.strictEqual(d.barMet, true);
   assert.strictEqual(d.syntheticLabel, null);
   assert.strictEqual(d.n, 10);
   assert.strictEqual(d.marginVsFixed, 4);
@@ -88,7 +94,8 @@ test("results only for a registered experiment, recorded exactly once", () => {
   assert.throws(() => h.recordResults("exp-1",
     { dataKind: "real", cases: rows(10, 0, 0) }), /already has recorded results/);
   assert.strictEqual(h.getExperiment("exp-1").status, "decided");
-  assert.strictEqual(h.getExperiment("exp-1").decision.decision, "retain");
+  assert.strictEqual(h.getExperiment("exp-1").decision.decision,
+    "retain-unverified-supplied-labels");
 });
 
 test("no post-hoc bar change: re-register, smuggled fields, mutation all fail", () => {
@@ -117,10 +124,10 @@ test("no post-hoc bar change: re-register, smuggled fields, mutation all fail", 
   assert.ok(d.reasons.some(r => /margin vs sham/.test(r)));
 });
 
-test("retain requires beating fixed AND sham; exactly at the bar passes", () => {
+test("retain-unverified requires beating fixed AND sham; exactly at the bar passes", () => {
   const cases = [
     // [candidate, fixed, sham, expected decision]
-    [7, 5, 5, "retain"],   // exactly +2 / +2
+    [7, 5, 5, "retain-unverified-supplied-labels"], // exactly +2 / +2
     [9, 5, 8, "reject"],   // beats fixed, not sham
     [9, 8, 5, "reject"],   // beats sham, not fixed
     [10, 10, 0, "reject"], // ties fixed: zero margin never retains
@@ -132,7 +139,9 @@ test("retain requires beating fixed AND sham; exactly at the bar passes", () => 
     const d = h.recordResults("exp-" + i,
       { dataKind: "real", cases: rows(c, f, s) });
     assert.strictEqual(d.decision, want, JSON.stringify(d));
-    assert.strictEqual(d.verifiedImprovement, want === "retain");
+    // Supplied labels never verify, even when the bar is met.
+    assert.strictEqual(d.verifiedImprovement, false);
+    assert.notStrictEqual(d.status, "verified-improvement");
   });
 });
 
@@ -187,7 +196,8 @@ test("exact sealed coverage: partial, extra, duplicate, non-boolean refused", ()
   // None of the refusals consumed the experiment.
   assert.strictEqual(h.getExperiment("exp-1").status, "registered");
   const d = h.recordResults("exp-1", { dataKind: "real", cases: rows(9, 5, 5) });
-  assert.strictEqual(d.decision, "retain");
+  assert.strictEqual(d.decision, "retain-unverified-supplied-labels");
+  assert.strictEqual(d.verifiedImprovement, false);
 });
 
 test("synthetic results are labelled and can never verify, however large", () => {

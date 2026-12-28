@@ -220,6 +220,77 @@
 
   var VAULT_KEY = "oddity-intelligence-vault-v1";
 
+  /* Fallback vault filing when learning.js is unavailable.
+     Same contract as OddityLearning.fileEntry: absent/"" is
+     empty; corrupt, non-array, or unknown-version bytes are
+     quarantined byte-exactly and capture is refused (main key
+     untouched); the append is CAS against the exact bytes read
+     (ApexAtomicStore when loaded) with reload-and-retry. */
+  function fileEntryFallback(entry) {
+    for (var attempt = 0; attempt < 4; attempt++) {
+      var raw = localStorage.getItem(VAULT_KEY);
+      if (raw === undefined) raw = null;
+      var vault = [];
+      if (raw !== null && raw !== "") {
+        var parsed = null, corruptReason = null;
+        try { parsed = JSON.parse(raw); }
+        catch (error) { corruptReason = "unparseable JSON"; }
+        if (!corruptReason && !Array.isArray(parsed)) {
+          var v = parsed && typeof parsed === "object"
+            ? (parsed.schemaVersion !== undefined ? parsed.schemaVersion
+               : parsed.version) : undefined;
+          corruptReason = v !== undefined && v !== 1
+            ? "unknown vault schema version " + JSON.stringify(v)
+            : "stored vault is not a record list";
+        }
+        if (corruptReason) {
+          var qk = quarantineVaultBytes(raw);
+          throw new Error("vault is corrupt (" + corruptReason + ")" +
+            (qk ? "; preserved byte-exactly at " + qk : "") +
+            "; refusing to overwrite it");
+        }
+        vault = parsed;
+      }
+      if (vault.some(function (e) { return e && e.id === entry.id; }))
+        return vault.length;
+      vault.unshift(entry);
+      var serialized = JSON.stringify(vault);
+      var atomic = window.ApexAtomicStore;
+      if (atomic && typeof atomic.compareAndSwap === "function") {
+        var result = atomic.compareAndSwap(localStorage,
+          { key: VAULT_KEY, expected: raw, value: serialized });
+        if (result.ok) return vault.length;
+        if (result.conflict) continue;
+        throw new Error("vault save failed (" + result.reason + "): " +
+          (result.error || "unknown storage error"));
+      }
+      if (localStorage.getItem(VAULT_KEY) !== raw &&
+          !(raw === null && localStorage.getItem(VAULT_KEY) === undefined))
+        continue;
+      localStorage.setItem(VAULT_KEY, serialized);
+      if (localStorage.getItem(VAULT_KEY) !== serialized) continue;
+      return vault.length;
+    }
+    throw new Error("vault kept changing in another tab; nothing overwritten");
+  }
+  function quarantineVaultBytes(raw) {
+    var base = VAULT_KEY + ".quarantine." +
+      new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14);
+    var candidate = base, n = 1;
+    try {
+      while (true) {
+        var existing = localStorage.getItem(candidate);
+        if (existing === raw) return candidate;
+        if (existing === null || existing === undefined) break;
+        n += 1;
+        candidate = base + "." + n;
+        if (n > 1000) return null;
+      }
+      localStorage.setItem(candidate, raw);
+      return localStorage.getItem(candidate) === raw ? candidate : null;
+    } catch (error) { return null; }
+  }
+
   function gradeClaim(claim) {
     var subject = elements.claimSubject.value;
     var flags = [];
@@ -288,11 +359,22 @@
         entry.aciAction = aciPlan.action;
         entry.aciBaselineAction = aciPlan.baselineAction;
         entry.aciAppliedStrategyIds = aciPlan.appliedStrategyIds;
-        aciStore.captureInvestigation({ id: entry.id, context: aciCtx,
+        var aciEvent = aciStore.captureInvestigation({ id: entry.id, context: aciCtx,
           action: aciPlan.action, score: graded.score,
           appliedStrategyIds: aciPlan.appliedStrategyIds });
+        /* Persist return checked and surfaced same-interaction:
+           an ACI capture that did not persist must not read as
+           recorded memory. */
+        entry.aciPersisted = !!(aciEvent && aciEvent.persisted);
+        if (!entry.aciPersisted)
+          terminal("ACI investigation capture did NOT persist (storage full or unavailable); grading and vault filing continue, but this investigation will not be in ACI memory after reload.", "WARN");
       }
-    } catch (error) { /* ACI is advisory; grading proceeds on fixed policy */ }
+    } catch (error) {
+      /* ACI is advisory; grading proceeds on fixed policy — but
+         the failure is surfaced, never silent. */
+      entry.aciPersisted = false;
+      terminal("ACI capture failed (" + error.message + "); grading proceeds on fixed policy and this investigation is not in ACI memory.", "WARN");
+    }
     /* HODE decision record (2026-12-22): bind this conclusion to its
        trace — evidence descriptor hash, counter-evidence absence
        recorded as absence, exact policy versions. The Scanner captures
@@ -315,20 +397,37 @@
         });
       }
     } catch (error) { /* trace failure never blocks grading; absence is visible in Vault */ }
+    /* Vault filing (RSI Step 1): corrupt is never empty. The
+       learning module owns the vault write — CAS append with
+       cross-tab retry, capture refused while corrupt with the
+       bytes quarantined byte-exactly. The inline fallback (only
+       if learning.js failed to load) keeps the same contract:
+       a non-array/corrupt vault is preserved and refused, never
+       overwritten with a fresh list. Persist failure is
+       surfaced same-interaction and the summary must not claim
+       the verdict was filed. */
+    /* Set true before filing so the stored copy does not claim
+       false; the catch below resets it on any failure. */
+    entry.filedToVault = true;
     try {
-      var vault = JSON.parse(localStorage.getItem(VAULT_KEY) || "[]");
-      if (!Array.isArray(vault)) vault = [];
-      vault.unshift(entry);
+      var filedCount;
+      if (window.OddityLearning &&
+          typeof window.OddityLearning.fileEntry === "function") {
+        filedCount = window.OddityLearning.fileEntry(entry).count;
+      } else {
+        filedCount = fileEntryFallback(entry);
+      }
       /* AVX-003: never silently truncate the historical record.
          Warn at 450; at/over 500 keep everything and demand export. */
-      if (vault.length >= 500) {
-        terminal("Vault at " + vault.length + " verdicts: export a verified backup from Oddity Intelligence before archiving anything. Nothing was deleted.", "WARN");
-      } else if (vault.length >= 450) {
-        terminal("Vault at " + vault.length + "/500 verdicts: export soon; no verdict will be silently deleted.", "WARN");
+      if (filedCount >= 500) {
+        terminal("Vault at " + filedCount + " verdicts: export a verified backup from Oddity Intelligence before archiving anything. Nothing was deleted.", "WARN");
+      } else if (filedCount >= 450) {
+        terminal("Vault at " + filedCount + "/500 verdicts: export soon; no verdict will be silently deleted.", "WARN");
       }
-      localStorage.setItem(VAULT_KEY, JSON.stringify(vault));
     } catch (error) {
-      terminal("Verdict graded but vault save failed: " + error.message, "WARN");
+      entry.filedToVault = false;
+      entry.vaultError = error.message;
+      terminal("Verdict graded but NOT filed to the vault: " + error.message, "WARN");
     }
     return entry;
   }
@@ -348,12 +447,16 @@
       return {
         results: [{
           title: "Intelligence verdict: " + entry.score + "/100 · " + entry.band,
-          summary: checkText + ". Filed to the local vault; mark the outcome when reality resolves it." + (entry.aciAction ? " ACI investigative action: " + entry.aciAction + " (advisory; Scanner records no counter-source/stance/raw-vs-independent split, so those ACI fields are honestly unknown (contested/raw/independent null, stance unknown, counter absent-unrecorded), never fabricated as checked or independently confirmed)." : ""),
+          summary: checkText + (entry.filedToVault
+            ? ". Filed to the local vault; mark the outcome when reality resolves it."
+            : ". NOT filed to the local vault: " + (entry.vaultError || "vault save failed") + " This verdict will not survive reload.") + (entry.aciAction ? " ACI investigative action: " + entry.aciAction + " (advisory; Scanner records no counter-source/stance/raw-vs-independent split, so those ACI fields are honestly unknown (contested/raw/independent null, stance unknown, counter absent-unrecorded), never fabricated as checked or independently confirmed)." : ""),
           date: new Date(entry.filedAt).toLocaleDateString("en-CA") + " · " + entry.subject,
           url: "intelligence/",
           linkLabel: "Open Oddity Intelligence"
         }],
-        summary: "Intelligence verdict " + entry.score + "/100 (" + entry.band + "), filed to local vault."
+        summary: "Intelligence verdict " + entry.score + "/100 (" + entry.band + ")" +
+          (entry.filedToVault ? ", filed to local vault."
+            : ", NOT filed to local vault (see warning).")
       };
     }
     if (mode === "x_high_profile") {

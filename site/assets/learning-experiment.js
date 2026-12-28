@@ -1,7 +1,8 @@
 /* ApexVoidX pre-registered learning experiment harness (Gate B,
    B1 + B9 persistent store). Mechanism only: this module registers an
    experiment BEFORE results exist, seals the held-out case set by
-   hash, refuses leakage, and computes a retain/reject decision
+   hash, refuses leakage, and computes a retain-unverified/reject
+   decision
    against the fixed AND sham comparators under the pre-registered
    success bar. B9 adds a persistent pre-registration store:
    harness.serialize() returns the whole registry (registrations,
@@ -15,12 +16,20 @@
    invalidations survive reload, and synthetic results still cannot
    verify after reload. This module does not run any candidate,
    label any case, publish anything, or claim that learning
-   improved. A "verified-improvement" status here means only: real
-   (non-synthetic) results, recorded once for a previously registered
+   improved. Correctness rows and the dataKind declaration are
+   caller-asserted supplied labels: this harness has no
+   independently checkable provenance for them, so NO path here
+   emits a verified improvement verdict. The strongest status is
+   "caller-asserted-bar-met-unverified": supplied labels declared
+   real (non-synthetic), recorded once for a previously registered
    experiment, covering exactly the sealed held-out set, beat both
-   comparators by the effective pre-registered margin. Synthetic or
-   mixed results are labelled as such and can never yield that
-   status, however large the margin.
+   comparators by the effective pre-registered margin.
+   verifiedImprovement is therefore always false in this module;
+   earning a verified verdict requires provenance this harness
+   cannot check (independent labels / resolvable artefacts) and is
+   out of scope here. Synthetic or mixed results are labelled as
+   such and can never yield even the caller-asserted status,
+   however large the margin.
 
    Honesty limits (by construction, not fine print):
    - Registration-before-results is enforced inside one harness and
@@ -49,8 +58,11 @@
      hash); renamed copies of the same underlying case under fresh ids
      are not detected here (ACI's content-hash exclusion is the layer
      for that). Declaring training/burned ids honestly is required.
-   - Correctness booleans are caller-asserted; this harness checks
-     their shape and coverage, not their truth.
+   - Correctness booleans and dataKind are caller-asserted; this
+     harness checks their shape and coverage, not their truth, and
+     caps every verdict at unverified for exactly that reason.
+     Hand-typed rows plus dataKind:"real" can meet the numeric bar
+     on supplied labels; they cannot mint verified improvement.
    No storage access, no DOM, no network, no scoring-formula change. */
 (function (root) {
   "use strict";
@@ -343,7 +355,12 @@
     var barMet = n >= bar.minCases &&
       marginVsFixed >= bar.minMarginVsFixed &&
       marginVsSham >= bar.minMarginVsSham;
-    var verified = barMet && effectiveKind === "real";
+    /* Verdict honesty cap: rows and dataKind are caller-asserted
+       supplied labels with no independently checkable provenance
+       in this harness, so a met bar is never verified improvement
+       here. Arithmetic, gates and multiplicity are unchanged. */
+    var callerAssertedBarMet = barMet && effectiveKind === "real";
+    var verified = false;
     var reasons = [];
     if (n < bar.minCases)
       reasons.push("n=" + n + " below pre-registered minCases " + bar.minCases);
@@ -353,18 +370,33 @@
     if (marginVsSham < bar.minMarginVsSham)
       reasons.push("margin vs sham " + marginVsSham +
         " below required " + bar.minMarginVsSham);
-    if (barMet && !verified)
+    if (callerAssertedBarMet)
+      reasons.push("supplied correctness labels and caller-asserted " +
+        "dataKind 'real' met the numeric bar; no independently " +
+        "checkable provenance, so improvement is unverified");
+    else if (barMet)
       reasons.push(effectiveKind + " results met the numeric bar but " +
         "synthetic/mixed data cannot yield verified improvement");
     return {
       experimentId: reg.id,
       registrationHash: reg.registrationHash,
       decidedAt: recordedAt,
-      decision: verified ? "retain" : "reject",
-      status: verified ? "verified-improvement"
+      decision: callerAssertedBarMet
+        ? "retain-unverified-supplied-labels" : "reject",
+      status: callerAssertedBarMet
+        ? "caller-asserted-bar-met-unverified"
         : barMet ? effectiveKind + "-bar-met-not-verified"
         : "not-verified",
       verifiedImprovement: verified,
+      evidenceClass: "caller-asserted",
+      provenance: "unverified",
+      suppliedLabels: true,
+      evidenceLabel: effectiveKind === "real"
+        ? "CALLER-ASSERTED RESULTS — correctness and dataKind " +
+          "supplied by caller; improvement unverified"
+        : effectiveKind.toUpperCase() +
+          " RESULTS — mechanism exercise only, not evidence of " +
+          "learning improvement",
       barMet: barMet,
       dataKind: effectiveKind,
       syntheticLabel: effectiveKind === "real" ? null
@@ -378,7 +410,8 @@
       marginVsSham: marginVsSham,
       effectiveBar: clone(bar),
       reasons: reasons,
-      rule: "retain only if real results on exactly the sealed " +
+      rule: "retain-unverified-supplied-labels only if caller-" +
+        "asserted real results on exactly the sealed " +
         "held-out set (n>=" + bar.minCases + ") beat fixed by >=" +
         bar.minMarginVsFixed + " and sham by >=" + bar.minMarginVsSham +
         " correct case(s) (pre-registered margins plus multiplicity " +

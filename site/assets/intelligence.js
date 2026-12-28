@@ -614,8 +614,28 @@
       try { renderOic([], null); } catch (error) { /* advisory */ }
       return;
     }
-    var entries = window.OddityLearning.vault();
-    var cal = window.OddityLearning.calibration();
+    var entries, cal;
+    try {
+      entries = window.OddityLearning.vault();
+      cal = window.OddityLearning.calibration();
+    } catch (error) {
+      /* Corrupt is never empty: a corrupt/unsupported vault is
+         shown as refused, not as "no verdicts filed yet", and
+         the stored bytes are left untouched. */
+      if (countEl) countEl.textContent =
+        "Vault refused: " + error.message;
+      if (calEl) calEl.textContent =
+        "Calibration unavailable while the vault is corrupt. " +
+        "Export also refuses over corrupt bytes; resolve the " +
+        "vault state (stewardship backup/restore) before marking " +
+        "outcomes. Nothing was overwritten.";
+      container.textContent = "";
+      container.appendChild(textElement("p", "signal-empty",
+        "Vault contents not shown: stored bytes failed integrity " +
+        "checks and are preserved in place, not read as empty."));
+      try { renderOic([], null); } catch (e2) { /* advisory */ }
+      return;
+    }
     countEl.textContent = entries.length + (entries.length === 1 ? " verdict" : " verdicts")
       + " · unresolved first, by investigation priority (not a grade)"
       + (window.OddityLearning.vaultCapacity && window.OddityLearning.vaultCapacity().warning
@@ -632,6 +652,22 @@
         " checks (frozen — not applied to grades; scoring is frozen)."
       : "Vault click-outcome calibration: no resolved verdicts yet (governed claim Brier separate, N=0). " +
         "Learned weights, if any, are frozen and not applied to grades.";
+    if (cal.storage && cal.storage.learning &&
+        (cal.storage.learning.status === "corrupt" ||
+         cal.storage.learning.status === "unsupported-version"))
+      calEl.textContent += " WARNING: learning state is " +
+        cal.storage.learning.status + " (" + cal.storage.learning.reason +
+        "); weights above read as none and export will refuse until resolved.";
+    if (window.OddityLearning.importConflicts) {
+      try {
+        var unresolved = window.OddityLearning.importConflicts()
+          .filter(function (c) { return !c.resolved; });
+        if (unresolved.length)
+          calEl.textContent += " " + unresolved.length +
+            " unresolved import conflict(s) preserved in record history " +
+            "for owner review (kept existing; incoming preserved).";
+      } catch (error) { /* conflict listing is advisory here */ }
+    }
     try {
       if (window.ApexACI) {
         var aciStore2 = window.ApexACI.createStore(localStorage); aciStore2.load();
@@ -721,32 +757,69 @@
           String(entry.claim || "").slice(0, 120);
         btn.setAttribute("aria-label", outcomeLabel);
         btn.addEventListener("click", function () {
-          window.OddityLearning.recordOutcome(entry.id, pair[1]);
-          /* ACI: capture the resolved outcome and run the compounding
-             cycle (weaknesses -> candidate strategies -> held-out
-             fixed/sham testing -> apply verified only -> revert
-             harmful). Advisory only; never publishes. */
-          try {
-            if (window.ApexACI && pair[1] === null) {
-              var aciStoreR = window.ApexACI.createStore(localStorage); aciStoreR.load();
-              if (aciStoreR.retractOutcome) aciStoreR.retractOutcome(entry.id);
-            } else if (window.ApexACI && pair[1] !== null) {
-              var aciStore = window.ApexACI.createStore(localStorage); aciStore.load();
-              /* neededAction derived inside captureOutcome from
-                 baseline/actionTaken (counterfactual outcome-derived
-                 proxy, disclosed in aci.js) so its source is honestly
-                 "outcome-derived", not "supplied": correct + escalated
-                 earns helpful credit, wrong is harmful only if a
-                 stronger action existed. */
-              aciStore.captureOutcome({ id: entry.id, outcome: pair[1],
-                score: entry.score,
-                baselineAction: entry.aciBaselineAction,
-                actionTaken: entry.aciAction,
-                appliedStrategyIds: entry.aciAppliedStrategyIds || [] });
-              window.ApexACI.runCycle(aciStore);
+          /* Persist returns checked and surfaced same-interaction:
+             a marking that did not persist must not read as
+             recorded, and ACI must not capture an outcome the
+             vault refused (the stores would diverge). */
+          var warnings = [];
+          var recorded = window.OddityLearning.recordOutcome(entry.id, pair[1]);
+          if (!recorded) {
+            var ev = window.OddityLearning.lastStorageEvent &&
+              window.OddityLearning.lastStorageEvent();
+            warnings.push(ev && ev.message ? ev.message
+              : "Outcome NOT recorded (record refused or save failed).");
+          } else {
+            var okEv = window.OddityLearning.lastStorageEvent &&
+              window.OddityLearning.lastStorageEvent();
+            if (okEv && okEv.type === "recovered") warnings.push(okEv.message);
+            /* ACI: capture the resolved outcome and run the compounding
+               cycle (weaknesses -> candidate strategies -> held-out
+               fixed/sham testing -> apply verified only -> revert
+               harmful). Advisory only; never publishes. */
+            try {
+              if (window.ApexACI && pair[1] === null) {
+                var aciStoreR = window.ApexACI.createStore(localStorage); aciStoreR.load();
+                if (aciStoreR.retractOutcome) {
+                  var retracted = aciStoreR.retractOutcome(entry.id);
+                  if (retracted && retracted.persisted === false)
+                    warnings.push("Vault outcome reset persisted, but the ACI retraction did NOT persist; ACI memory may diverge after reload.");
+                }
+              } else if (window.ApexACI && pair[1] !== null) {
+                var aciStore = window.ApexACI.createStore(localStorage); aciStore.load();
+                /* neededAction derived inside captureOutcome from
+                   baseline/actionTaken (counterfactual outcome-derived
+                   proxy, disclosed in aci.js) so its source is honestly
+                   "outcome-derived", not "supplied": correct + escalated
+                   earns helpful credit, wrong is harmful only if a
+                   stronger action existed. */
+                var captured = aciStore.captureOutcome({ id: entry.id, outcome: pair[1],
+                  score: entry.score,
+                  baselineAction: entry.aciBaselineAction,
+                  actionTaken: entry.aciAction,
+                  appliedStrategyIds: entry.aciAppliedStrategyIds || [] });
+                if (captured && captured.persisted === false)
+                  warnings.push("Vault outcome persisted, but the ACI outcome capture did NOT persist; ACI memory may diverge after reload.");
+                var cycle = window.ApexACI.runCycle(aciStore);
+                if (cycle && cycle.quarantined)
+                  warnings.push("ACI is quarantined (fixed policy only): " +
+                    (cycle.reason || "no strategy testing/applying") + ".");
+                /* runCycle does not expose its persist result
+                   (aci.js); re-persist explicitly so a failed
+                   cycle write is checked here, not assumed. */
+                if (aciStore.persist && aciStore.persist() === false)
+                  warnings.push("ACI cycle state did NOT persist; strategy changes from this cycle will not survive reload.");
+              }
+            } catch (error) {
+              warnings.push("ACI update failed (" + error.message +
+                "); vault outcome above stands, ACI memory may diverge.");
             }
-          } catch (error) { /* learning failure never blocks the vault */ }
+          }
           renderVault();
+          if (warnings.length) {
+            var note = document.getElementById("vault-transfer-note");
+            if (note) note.textContent = warnings.join(" ");
+            if (calEl) calEl.textContent += " " + warnings.join(" ");
+          }
           /* renderVault replaces every card, including the clicked
              button; restore focus to its replacement so keyboard
              users are not dropped back to <body>. */
@@ -1303,13 +1376,27 @@
     var importBtn = document.getElementById("vault-import-button");
     var importFile = document.getElementById("vault-import-file");
     var note = document.getElementById("vault-transfer-note");
-    if (!exportBtn || !window.OddityLearning) return;
+    if (!exportBtn) return;
+    if (!window.OddityLearning) {
+      if (note) note.textContent =
+        "Vault export/import unavailable: learning module failed to load. Stored vault bytes are untouched.";
+      return;
+    }
     exportBtn.addEventListener("click", function () {
       /* DS-06/AVX-003: verified export is the UI path — re-read,
          count and checksum before download; the exact verified text
          is what downloads, so the checksum matches the file. Export
-         is a copy and never deletes/truncates the vault. */
-      var exp = window.OddityLearning.exportVerified();
+         is a copy and never deletes/truncates the vault. Export
+         refuses over corrupt/unsupported bytes instead of
+         verifying emptiness. */
+      var exp;
+      try {
+        exp = window.OddityLearning.exportVerified();
+      } catch (error) {
+        note.textContent = "Export refused: " + error.message +
+          " Nothing was downloaded and stored bytes are unchanged.";
+        return;
+      }
       if (!exp.verified) {
         note.textContent = "Verified export failed its re-read check (" + exp.count
           + " verdicts); nothing was downloaded and the vault is unchanged. Try again.";
@@ -1342,7 +1429,7 @@
           result.total + " (no silent truncation at 500)." + (result.adoptedLearning
             ? " Click calibration adopted from imported records; learned weights not transferred (scoring frozen)." : "")
           + (result.conflicts && result.conflicts.length
-            ? " " + result.conflicts.length + " import conflict(s) kept existing record and preserved incoming version in history for owner review." : "")
+            ? " " + result.conflicts.length + " import conflict(s) kept existing record and preserved incoming version in history for owner review. Resolve each via OddityLearning.resolveImportConflict(entryId, fingerprint, 'keep-existing' or 'adopt-incoming'); the resolution is appended to record history, never silently merged." : "")
           + (result.duplicates ? " " + result.duplicates + " semantic duplicate(s) not double-counted." : "")
           + (result.quarantined && result.quarantined.length ? " Corrupt prior state quarantined for review." : "")
           + (result.total >= 450
