@@ -13,11 +13,10 @@ either gate, publish any signal, or change frozen scoring.
 
 **GO only when all of these hold, in this order:**
 1. Tyson gives an explicit go naming the exact commit to deploy
-   (`45979a4` plus the A74 prep refresh merged on top, or a named
-   successor — INTEGRATOR: replace this line with the exact successor
-   hash after merging A74; Tyson's go must name that hash. If HEAD has
-   moved beyond that, re-run this prep first; a general "deploy" does
-   not name a commit).
+   (A74 merged at `09628a8`, B34 also merged; the A73/A74/B34 register
+   commit on top is the named successor — Tyson's go must name that
+   exact register-commit hash. If HEAD has moved beyond that, re-run
+   this prep first; a general "deploy" does not name a commit).
 2. Full suite re-run green at that commit (947/947 at `45979a4`, see below).
 3. `node tools/release-audit.js` re-run PASS (0 findings) plus the
    secret/draft/Barrow scan and public-JSON check re-run clean on the
@@ -50,10 +49,10 @@ not assume.
   (947/947 integrated, no deploy)"). A74 itself is a
   doc + test-pin refresh only, on `milestone/a74-deploy-prep` off
   `45979a4`; it touches no `site/` files. The deploy commit is
-  `45979a4` with A74 merged — INTEGRATOR: record that exact successor
-  hash here and in the go gate above, and Tyson's go must name it
-  exactly. A go naming only `45979a4` does not cover a successor
-  whose contents differ, and silence is not a go.
+  `45979a4` with B34+A74 merged at `09628a8`; the register commit on
+  top is the named successor and Tyson's go must name it exactly.
+  A go naming only `45979a4` does not cover a successor whose contents
+  differ, and silence is not a go.
 - **Diff vs `main` at `45979a4`: 200 commits ahead; 211 files changed,
   +46,934/−249** (65 `site/`, 94 `tests/`, 40 `docs/`, 9 `tools/`,
   1 `scripts/`, `netlify.toml`, `SHA256SUMS`). A74 edits only this
@@ -63,8 +62,8 @@ not assume.
 - Full suite **947/947** at `45979a4` (`node --test tests/*.test.js`,
   re-run by A74 before editing, 0 fail; the increase since A71 is
   B33's 15 seed-scoring guard tests). A74 adjusts the existing
-  deploy-prep pin in place (same test count), so **947/947 is the
-  expected count on the A74 successor** — re-run before deploy; any
+  deploy-prep pin in place (same test count), so **958/958 is the
+  integrated count on the A73/A74/B34 successor (947 + B34's 11)** — re-run before deploy; any
   failure is a stop.
 - **Zero `site/` delta since `e423a40`** and since `388c1b1` (A74
   verified: `git diff e423a40..45979a4 -- site/` and

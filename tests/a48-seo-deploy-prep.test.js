@@ -106,9 +106,9 @@ test("A74 deploy prep: current to 45979a4, go/no-go, steps, rollback, scans", ()
   const doc = read("docs/architecture/MORNING-DEPLOY-PREP-2026-12-27.md");
   assert.match(doc, /updated A74 @ 45979a4/);
   assert.match(doc, /45979a4ee658df0ba75bd7caf678c19923140212/);
-  assert.match(doc, /INTEGRATOR: replace this line with the exact successor/);
+  assert.match(doc, /A74 merged at `09628a8`.*register\s+commit on top is the named successor/s);
   assert.match(doc, /947\/947/);
-  assert.match(doc, /947\/947 is the\s*\n?\s*expected count on the A74 successor/);
+  assert.match(doc, /958\/958 is the\s*\n?\s*integrated count on the A73\/A74\/B34 successor/);
   assert.match(doc, /200 commits ahead; 211 files changed,\s*\n?\s*\+46,934\/\u2212249/);
   // Zero site delta since e423a40/388c1b1: A64..A74/B30-B33 ship nothing.
   assert.match(doc, /[Zz]ero `site\/` delta since `e423a40`/);
