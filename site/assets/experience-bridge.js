@@ -548,8 +548,15 @@
           OUTCOMES.indexOf(status) < 0)
         return { ok: false, reason: "invalid development task event" };
       var component = boundedText(d.component, 80) || "development-workflow";
-      var passed = boundedCount(d.testsPassed);
-      var failed = boundedCount(d.testsFailed);
+      function readTestCount(value) {
+        if (value === undefined || value === null || value === "") return 0;
+        return Number.isSafeInteger(value) && value >= 0 && value <= 10000
+          ? value : null;
+      }
+      var passed = readTestCount(d.testsPassed);
+      var failed = readTestCount(d.testsFailed);
+      if (passed === null || failed === null)
+        return { ok: false, reason: "test counts must be whole numbers from 0 to 10,000" };
       var sourceRef = boundedText(d.sourceRef, 80) || "not-supplied";
       return capture({
         id: "development-task:" + taskId,
