@@ -1646,6 +1646,7 @@
         Array.isArray(reread.preservation.archives));
       return { payload: payload, text: text, count: payload.vault.length,
                checksum: (hash >>> 0).toString(16),
+               checksumNote: "non-cryptographic 32-bit comparison value; not an authenticity signature",
                preservationArchiveCount: reread.preservation &&
                  Array.isArray(reread.preservation.archives)
                    ? reread.preservation.archives.length : 0,
