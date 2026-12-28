@@ -1514,6 +1514,12 @@
     (state ? state.strategies : []).forEach(function (s) {
       byStatus[s.status] = (byStatus[s.status] || 0) + 1; });
     var allLessons = deriveLessons(events);
+    var prunedEvents = (state && Array.isArray(state.audit) ? state.audit : [])
+      .filter(function (entry) { return entry && entry.action === "prune"; })
+      .reduce(function (total, entry) {
+        var match = /^(\\d+)/.exec(String(entry.detail || ""));
+        return total + (match ? Number(match[1]) : 0);
+      }, 0);
     return { version: SPEC.version, investigations: inv, outcomes: out,
       labelledOutcomes: events.filter(function (e) {
         return e.kind === "outcome" && e.neededAction; }).length,
@@ -1521,10 +1527,12 @@
       lessonCandidates: allLessons.filter(function (L) { return !L.verified; }).length,
       strategies: byStatus, quarantined: !!(state && state.quarantined),
       auditEntries: state ? state.audit.length : 0,
+      prunedEvents: prunedEvents,
       weaknesses: identifyWeaknesses(state).weaknesses,
-      note: "Denominators shown. Lessons are support-verified only " +
-        "(>=3 errors, >=50% net after correct-outcome dilution; not " +
-        "held-out verified); applied strategies only those verified on " +
+      note: "Denominators shown. Support-only lesson candidates reflect " +
+        "caller-labelled outcome patterns and are not independently " +
+        "authenticated or retrieved as validated guidance; applied " +
+        "strategies only those verified on " +
         "fresh held-out labelled cases (minting/tested content excluded by hash, not id; " +
         "rejected strategies retest only on fresh cases) vs fixed and " +
         "an order-invariant case-id-hash sham (sealed seeds " +
