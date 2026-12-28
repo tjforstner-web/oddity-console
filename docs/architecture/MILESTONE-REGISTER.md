@@ -154,6 +154,10 @@ when Gate B evidence arrives.
 | A80 | Deploy-prep refresh @42397f9 | Integrator | A78 | Release-audit/scans/gates current, remote-confirm hard gate | IMPLEMENTED — UNVERIFIED (diff 215 commits/219 files, zero site/ delta since e423a40, release-audit PASS, secret hits 14 accounted, public JSON sig-001-003, Barrow zero, grader frozen, remote UNVERIFIED proxy reset; integrated 987/987; no deploy; rating 3.8/5) |
 | B37 | Comparator sidecar attestation remediation | Ledger specialist | B36 | Fail-closed sidecar validator, hash-bound records unedited, counts-only | IMPLEMENTED — UNVERIFIED (tools/comparator-sidecar-attestation.js + doc + 9 tests; options A exclude recommended/B contemporaneous only gate-countable/C strawman/D superseding/E nothing; no real sidecar, owner decision needed, B36 remains ok:false; integrated 987/987; rating 3.8/5) |
 
+| A81 | Deploy-prep refresh @fbc1344 | Integrator | A80 | Release-audit/scans/gates current, B37 checklist, remote-confirm hard gate | IMPLEMENTED — UNVERIFIED (diff 220 commits/222 files, zero site/ delta since e423a40, release-audit PASS, secret hits 14 accounted, public JSON sig-001-003, Barrow zero, grader frozen, remote UNVERIFIED proxy reset; integrated 1000/1000; no deploy; rating 3.8/5) |
+| A82 | Scanner backup partial-artifact measurement (workspace) | Integrator | A79 | Measured backup-dir before/after, unknown never claimed unchanged | IMPLEMENTED — UNVERIFIED (workspace agent_scan.py/queue_expiry.py + 15 tests, 111/111 python, real queue/archive hashes unchanged, no real alert/scanner run; integrated suite 1000/1000; rating 3.8/5) |
+| B38 | Comparator-gate supply under B37 Option A | Ledger specialist | B37 | Fail-closed scenario supply/calendar/buffers, metadata only | IMPLEMENTED — UNVERIFIED (tools/comparator-gate-supply.js + doc + 13 tests; seeds+flagged excluded: Jan-Jun 57, gate20 buffer 1 earliest 2027-03-15, gate50 buffer 7 earliest 2027-06-23, resolved N=0; no sidecar/decision; integrated 1000/1000; rating 3.8/5) |
+
 ## Rules
 
 - Independent milestones run concurrently in isolated file scopes; one writer
