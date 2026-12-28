@@ -266,12 +266,7 @@
       if (!queue.ok) return { ok: false, accepted: 0, remaining: 0, reason: queue.reason };
       if (!queue.events.length)
         return { ok: true, status: "empty", accepted: 0, remaining: 0 };
-      var opened = openLedger();
-      if (!opened.ok)
-        return { ok: false, status: "queued", accepted: 0,
-          remaining: queue.events.length,
-          reason: opened.reason || "CLR unavailable" };
-      var keep = [], accepted = 0, added = 0;
+      var ready = [], keep = [];
       queue.events.forEach(function (event) {
         if (learningKernel && typeof learningKernel.capture === "function") {
           var canonical = learningKernel.capture(event);
@@ -283,6 +278,19 @@
           keep.push(event);
           return;
         }
+        ready.push(event);
+      });
+      if (!ready.length)
+        return { ok: false, status: "queued", accepted: 0,
+          remaining: keep.length,
+          reason: "APEXVOIDX Learning Kernel unavailable; events remain queued" };
+      var opened = openLedger();
+      if (!opened.ok)
+        return { ok: false, status: "queued", accepted: 0,
+          remaining: queue.events.length,
+          reason: opened.reason || "CLR unavailable" };
+      var accepted = 0, added = 0;
+      ready.forEach(function (event) {
         var marker = "experience-bridge:" + event.id;
         var evidenceRef = marker + (event.relatedId
           ? "|related-record:" + event.relatedId : "");
