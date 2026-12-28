@@ -39,6 +39,11 @@ test("legacy Vault non-array state is quarantined instead of replaced", () => {
   assert.throws(() => learning.vault(), /corrupt/i);
   assert.equal(backing.get(key), raw);
   assert.ok(quarantineKeys(key).some((archive) => backing.get(archive) === raw));
+  const exported = learning.exportVerified();
+  assert.equal(exported.verified, false);
+  assert.equal(exported.count, null,
+    "corrupt data must not be represented as an empty zero-record vault");
+  assert.match(exported.reason, /corrupt/i);
 });
 
 test("legacy learning-state corruption blocks reads that could lead to writes", () => {
