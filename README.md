@@ -1,6 +1,6 @@
 # ApexVoidX™ — Oddity Console
 
-ApexVoidX is being developed as a domain-independent intelligence and evidence platform. Oddity Console is its public-facing web experience and research record. The platform's governing method is to define claims precisely, trace evidence and provenance, seek independent support and contradiction, preserve uncertainty, and evaluate outcomes without manufacturing certainty.
+ApexVoidX is an independent, model-agnostic **Intelligence Efficiency Engine**: it helps people investigate, preserve and evaluate evidence, and make more reliable decisions with less unnecessary work. Its governing method is to define claims precisely, trace evidence and provenance, seek independent support and contradiction, preserve uncertainty, and evaluate outcomes without manufacturing certainty. AI providers are optional, replaceable reasoning interfaces; ApexVoidX owns its canonical operational memory and evidence records. Oddity Console is ApexVoidX's public-facing web experience and research record.
 
 The static site source is `site/`; GitHub Pages serves the root of the `gh-pages` branch. The documented publishing model mirrors `site/` to `gh-pages` with no build step. This repository includes capabilities at different maturity levels; documentation or a user interface does not by itself prove production readiness or real-world effectiveness.
 
