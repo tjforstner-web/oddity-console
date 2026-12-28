@@ -772,6 +772,58 @@
  *                  hand-written skip links target
  *                  a focusable main and no other
  *                  focus defect exists in the tree.
+ *   list-semantics
+ *                  A132: list semantics audit over
+ *                  every site HTML page, rules in
+ *                  tools/list-semantics-audit.js
+ *                  (li parent and ul/ol/menu content
+ *                  model; nested lists inside li;
+ *                  dl content model, div groups,
+ *                  dt-before-dd order and group
+ *                  completeness; orphan dt/dd;
+ *                  empty lists, items, terms, and
+ *                  definitions; heading/sectioning
+ *                  content inside dt; stray text
+ *                  directly inside a list; ol
+ *                  start/type/reversed and li value
+ *                  grammars and li value only in
+ *                  ol; explicit role=list/listitem/
+ *                  term/definition coherence with
+ *                  the native structure; aria-
+ *                  posinset/setsize coherence with
+ *                  the native list and complete
+ *                  coverage of a list they appear
+ *                  in; aria-level against nesting
+ *                  depth). A87 owns control naming
+ *                  and page-wide duplicate ids,
+ *                  A100 tag balance, A124 whether
+ *                  list attributes apply, A126
+ *                  aria grammars and explicit
+ *                  role=list required children;
+ *                  A132 owns the native list
+ *                  content model, split so no
+ *                  defect is double-counted.
+ *                  Custom-element attributes and
+ *                  SVG/MathML foreign content are
+ *                  counted, not judged. Findings
+ *                  carry page + rule + counts only;
+ *                  values, ids, and item text are
+ *                  never echoed. Measured 31cb216
+ *                  tree: 21 pages, 3199 elements,
+ *                  23 lists (16 ul, 2 ol, 0 menu,
+ *                  5 dl), 78 items, 35 terms, 35
+ *                  definitions, 35 dl groups, 0
+ *                  start/reversed/type/value or
+ *                  aria position attributes;
+ *                  pinned exactly as known-legacy
+ *                  (marker-scoped): the research
+ *                  search-results ul is empty in
+ *                  static markup and populated by
+ *                  script at runtime (owner
+ *                  cleanup, no site/ bytes
+ *                  changed); the compiled legacy
+ *                  lists are clean and no other
+ *                  list defect exists in the tree.
  *   asset-weight   A92: shipped-asset weight + orphan audit.
  *                  Every file under site/ is inventoried (bytes,
  *                  referenced vs unreferenced, precached vs not;
@@ -947,6 +999,15 @@
  * behaviour, and physical-device behaviour (owner
  * item A8) are unproven; a disabled fieldset barring
  * descendants is not modelled.
+ * A132 list-semantics is static markup only: no DOM
+ * is built, so JS-created or JS-repaired lists
+ * (including the pinned search-results list filling
+ * at runtime), shadow DOM, custom-element internals,
+ * screen-reader announcement of item counts and
+ * levels, and physical-device behaviour (owner item
+ * A8) are unproven; stray list content is judged
+ * where written, not where browser repair would move
+ * it, and item meaning is not judged.
  * A104 json-data checks shape, not truth: text content, link
  * liveness (never fetched), claim accuracy, and the seed's
  * deep nested payload below container types are unverified;
@@ -993,6 +1054,8 @@ const tableSemanticsAudit =
   require("./table-semantics-audit.js");
 const focusSemanticsAudit =
   require("./focus-semantics-audit.js");
+const listSemanticsAudit =
+  require("./list-semantics-audit.js");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -2898,6 +2961,23 @@ function audit(rootDir) {
   for (const finding of focusSemantics.findings)
     add("focus-semantics", finding.path, finding.detail);
 
+  /* ---- list-semantics (A132) ----
+   * Native list content model over shipped HTML;
+   * orphan items, stray list children, nested lists
+   * outside li, dl group/order/completeness defects,
+   * empty lists and items, stray list text, ol/li
+   * attribute value defects, list-family role
+   * incoherence, and aria position/level values
+   * disagreeing with the native list fail closed. The
+   * one pinned research search-results case lives in
+   * the audit tool. */
+  const listSemantics =
+    listSemanticsAudit.auditTree(root);
+  for (const key of Object.keys(listSemantics.summary))
+    summary[key] = listSemantics.summary[key];
+  for (const finding of listSemantics.findings)
+    add("list-semantics", finding.path, finding.detail);
+
   findings.sort((a, b) =>
     a.check < b.check ? -1 : a.check > b.check ? 1
     : a.path < b.path ? -1 : a.path > b.path ? 1
@@ -3283,6 +3363,33 @@ function main(argv) {
       "; custom elements " + s.fcCustomElements +
       "; known-legacy pinned occurrences: " +
       s.fcKnownLegacy);
+    console.log("  list-semantics: " +
+      s.lsPages + " pages; elements " + s.lsElements +
+      "; lists " + s.lsLists +
+      " (" + s.lsUnorderedLists + " ul, " +
+      s.lsOrderedLists + " ol, " +
+      s.lsMenus + " menu, " +
+      s.lsDescriptionLists + " dl)" +
+      "; items " + s.lsItems +
+      "; terms " + s.lsTerms +
+      "; definitions " + s.lsDefinitions +
+      "; dl groups " + s.lsGroups +
+      "; nested lists " + s.lsNestedLists +
+      "; start attributes " + s.lsStartAttributes +
+      "; reversed attributes " +
+      s.lsReversedAttributes +
+      "; ol type attributes " + s.lsTypeAttributes +
+      "; li value attributes " + s.lsValueAttributes +
+      "; role=list " + s.lsRoleList +
+      "; role=listitem " + s.lsRoleListitem +
+      "; aria-setsize " + s.lsSetsizeAttributes +
+      "; aria-posinset " + s.lsPosinsetAttributes +
+      "; aria-level " + s.lsLevelAttributes +
+      "; foreign elements skipped " +
+      s.lsForeignElements +
+      "; custom elements " + s.lsCustomElements +
+      "; known-legacy pinned occurrences: " +
+      s.lsKnownLegacy);
     console.log("  assets: " + s.assetFiles + " files, " +
       s.assetTotalBytes + " bytes total (budget " +
       ASSET_TOTAL_BUDGET_BYTES + "); largest " +
