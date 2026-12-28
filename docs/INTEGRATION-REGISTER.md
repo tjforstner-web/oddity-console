@@ -80,7 +80,7 @@ The following work has been committed to `integration/recovery-2026-12-28`, not 
 - Added eight associated Node test files and five architecture/governance documents from the development branch.
 - Connected owner-marked Vault outcomes to the matching ACI investigation through the shared learning API. Outcome corrections replace prior ACI labels; reset retracts them. The Intelligence UI now delegates synchronization to that shared path and runs the advisory ACI validation cycle only after a successfully saved non-null outcome.
 - Added `docs/EXPERIENCE-LOOP.md` to document the verified claim path, data-store boundaries, and remaining integration work.
-- Added `experience-bridge.js` on the Intelligence page. It projects redacted Vault outcomes and Native Browsing task summaries into the existing CLR ledger, preserving the separation between claim learning, task metrics, and operational resilience. The bridge reads the task summary from same-browser storage; the pinned `native-browsing.js` source remains unchanged.
+- Added `experience-bridge.js` on the Intelligence page. It projects redacted Vault outcomes and Native Browsing task summaries into the existing CLR ledger, preserving the separation between claim learning, task metrics, and operational resilience. The bridge verifies the Native Browsing chain before reading its task summary; the pinned `native-browsing.js` source remains unchanged. CLR uses a pending transaction envelope to recover interrupted two-key writes.
 - Kept the separate `express-js-on-vercel` repository out of this integration.
 
 ## Post-surge opportunity watch
@@ -122,7 +122,7 @@ This is a path/content inventory, not proof that every module has been browser-t
 
 ## Verification status and limitations
 
-This register is based on repository metadata, branch comparisons, selected file inspections, and GitHub Actions runs on the integration branch. The latest verified test commit `c37900344cd69bf351596fdb68bd54d28130c9b2` completed 189/189 Node tests; the ACI hash-manifest and production byte-identity checks also passed. These automated checks do **not** establish browser end-to-end correctness, live deployment equivalence, a complete security audit, or real-world learning improvement. Those require separate, recorded checks; the PR remains draft.
+This register is based on repository metadata, branch comparisons, selected file inspections, and GitHub Actions runs on the integration branch. The latest verified test commit `1c6829b46e5a3e3129074434f1733fff0e0c94d1` completed 191/191 Node tests; the ACI hash-manifest and production byte-identity checks also passed. These automated checks do **not** establish browser end-to-end correctness, live deployment equivalence, a complete security audit, or real-world learning improvement. Those require separate, recorded checks; the PR remains draft.
 
 ## Change log
 
@@ -131,4 +131,4 @@ This register is based on repository metadata, branch comparisons, selected file
 
 - 2026-12-28: Closed the Scanner/Vault-to-ACI claim outcome synchronization gap; added capture/flip/retraction regression coverage and documented the loop. GitHub Actions passed 185/185 Node tests plus the ACI hash-manifest check. Browser and real-world learning validation remain open.
 
-- 2026-12-28: Added a redacted CLR event bridge for owner-marked Vault outcomes and Native Browsing task summaries. Preserved the pinned Native Browsing source unchanged; hash-manifest and byte-identity checks passed. Regression suite passed 189/189. Browser verification remains open.
+- 2026-12-28: Added a redacted CLR event bridge for owner-marked Vault outcomes and Native Browsing task summaries. Verified Native Browsing's hash chain before CLR projection; added recoverable CLR pending transactions. Preserved the pinned Native Browsing source unchanged; hash-manifest and byte-identity checks passed. Regression suite passed 191/191. Browser verification remains open.
