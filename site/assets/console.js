@@ -23,6 +23,17 @@
     /* The Scanner remains usable if the optional operational ledger fails. */
   }
 
+  function recordComponentFailure(component, phase, failureClass, mode) {
+    try {
+      if (window.dispatchEvent && window.CustomEvent)
+        window.dispatchEvent(new window.CustomEvent(
+          "apexvoidx-component-failure", { detail: {
+            component: component, phase: phase,
+            failureClass: failureClass, mode: mode || null
+          } }));
+    } catch (e) { /* failure reporting must never break the Scanner */ }
+  }
+
   function byId(id) {
     return document.getElementById(id);
   }
@@ -270,7 +281,10 @@
           claim: claim, assertedCorroboration: input.corroboration,
           investigation: { searched: false, counterSearched: false } });
       }
-    } catch (error) { /* evidence record failure never blocks grading */ }
+    } catch (error) {
+      recordComponentFailure("evidence-foundation", "claim-record", "module-exception");
+      /* Evidence record failure never blocks grading. */
+    }
     /* ACI (2026-12-21): structural compounding learning. Plan first,
        capture every investigation; policy-only, never alters the grade
        or publishes. Failure here never blocks grading. */
@@ -308,7 +322,10 @@
           action: aciPlan.action, score: graded.score,
           appliedStrategyIds: aciPlan.appliedStrategyIds });
       }
-    } catch (error) { /* ACI is advisory; grading proceeds on fixed policy */ }
+    } catch (error) {
+      recordComponentFailure("aci", "investigation-capture", "module-exception");
+      /* ACI is advisory; grading proceeds on fixed policy. */
+    }
     /* HODE decision record (2026-12-22): bind this conclusion to its
        trace — evidence descriptor hash, counter-evidence absence
        recorded as absence, exact policy versions. The Scanner captures
@@ -330,7 +347,10 @@
             provenance: "operator-selected tier, not fetched, UNVERIFIED" }]
         });
       }
-    } catch (error) { /* trace failure never blocks grading; absence is visible in Vault */ }
+    } catch (error) {
+      recordComponentFailure("hode", "decision-record", "module-exception");
+      /* Trace failure never blocks grading; absence is visible in Vault. */
+    }
     try {
       var vault = JSON.parse(localStorage.getItem(VAULT_KEY) || "[]");
       if (!Array.isArray(vault)) vault = [];
@@ -344,6 +364,7 @@
       }
       localStorage.setItem(VAULT_KEY, JSON.stringify(vault));
     } catch (error) {
+      recordComponentFailure("oddity-vault", "persist", "storage-write");
       terminal("Verdict graded but vault save failed: " + error.message, "WARN");
     }
     return entry;
@@ -414,6 +435,8 @@
     history.unshift(item);
     history = history.slice(0, HISTORY_LIMIT);
     var saved = saveHistory();
+    if (!saved) recordComponentFailure("oddity-scanner", "history-save",
+      "storage-write", mode);
     if (saved && window.dispatchEvent && window.CustomEvent) {
       try {
         window.dispatchEvent(new window.CustomEvent(
@@ -472,6 +495,12 @@
       recordScan(mode, query, outcome.summary, outcome.results);
       terminal(mode + ": " + outcome.summary, "OK");
     } catch (error) {
+      var failureClass = /Status data has not loaded/.test(error.message)
+        ? "dependency-unavailable"
+        : (/Enter a phrase|username|phrase|claim|Source link/.test(error.message)
+          ? "input-validation" : "execution-error");
+      recordComponentFailure("oddity-scanner", "execute-scan",
+        failureClass, mode);
       terminal(error.message, "ERROR");
       if (/username/i.test(error.message)) {
         showFieldError(elements.profile, elements.profileError, error.message);
