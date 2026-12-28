@@ -424,3 +424,27 @@ test("experience bridge: prepareOperation isolates CLR failure from ACI and refu
   assert.strictEqual(missing.aci, null);
   assert.strictEqual(missing.ok, false);
 });
+
+
+test("experience bridge: integrated preflight records CLR retrieval and returns ACI plan together", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, CustomEvent: CustomEventMock });
+  const aciState = { quarantined: false, events: [], strategies: [] };
+  const result = bridge.prepareOperation({
+    description: "Assess scanner evidence and provenance",
+    component: "oddity-scanner", tags: ["scanner", "evidence", "provenance"],
+    aci: { plan: () => ({ action: "verify-source-independence",
+      baselineAction: "routine", reason: "structural experience retrieved",
+      lessons: [{ id: "aci-lesson-2", action: "verify-source-independence",
+        similarity: 0.82 }], appliedStrategyIds: [] }) },
+    aciState, context: { evidenceStances: ["unknown"] }
+  });
+  assert.strictEqual(result.ok, true);
+  assert.strictEqual(result.clr.ok, true);
+  assert.strictEqual(result.aci.action, "verify-source-independence");
+  assert.strictEqual(result.aci.lessons[0].id, "aci-lesson-2");
+  const state = readLedger(storage).exportState().state;
+  assert.ok(state.events.some(e =>
+    e.title === "Operation begun: Assess scanner evidence and provenance"));
+});
