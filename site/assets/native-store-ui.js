@@ -21,6 +21,16 @@
         source: document.getElementById("native-source-input").value
       });
       var records = adapter.load(); records.push(record); adapter.save(records);
+      if (window.dispatchEvent && window.CustomEvent) {
+        try {
+          window.dispatchEvent(new window.CustomEvent(
+            "apexvoidx-native-store-recorded", { detail: {
+              recordId: record.id, source: record.provenance.source,
+              createdAt: record.createdAt, origin: record.origin,
+              aiUsed: record.aiUsed
+            } }));
+        } catch (eventError) { /* Native Store save remains authoritative */ }
+      }
       render("Stored offline-native investigation: " + record.id);
     } catch (e) { render("Not stored: " + e.message); }
   });
