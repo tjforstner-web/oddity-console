@@ -1306,8 +1306,12 @@
      no transactions; this is the strongest guarantee available. */
   function snapshotKeys(keys) {
     return keys.map(function (k) {
-      var raw = null;
-      try { raw = localStorage.getItem(k); } catch (error) { raw = null; }
+      var raw;
+      try { raw = localStorage.getItem(k); }
+      catch (error) {
+        throw new Error("Could not snapshot " + k + " before write: " +
+          String(error && error.message || error));
+      }
       return { key: k, raw: raw === undefined ? null : raw };
     });
   }
@@ -1316,9 +1320,14 @@
     snapshot.forEach(function (s) {
       try {
         var current = localStorage.getItem(s.key);
-        if ((current === undefined ? null : current) === s.raw) return;
-        if (s.raw === null) localStorage.removeItem(s.key);
-        else localStorage.setItem(s.key, s.raw);
+        current = current === undefined ? null : current;
+        if (current !== s.raw) {
+          if (s.raw === null) localStorage.removeItem(s.key);
+          else localStorage.setItem(s.key, s.raw);
+        }
+        var restored = localStorage.getItem(s.key);
+        restored = restored === undefined ? null : restored;
+        if (restored !== s.raw) failed.push(s.key);
       } catch (error) { failed.push(s.key); }
     });
     return failed;
@@ -1375,6 +1384,9 @@
   var api = {
     vault: vault,
     adjustmentFor: adjustmentFor,
+    persistenceStatus: function () {
+      return { ok: !lastPersistenceFailure, reason: lastPersistenceFailure };
+    },
     recordOutcome: recordOutcome,
     calibration: calibration,
     recomputeClickCalibration: recomputeClickCalibration,
@@ -1786,18 +1798,34 @@
       preservationWrites.forEach(function (item) { writes.push(item); });
       var snapshotKeysToRestore = [VAULT_KEY, LEARN_KEY, "apexvoidx.aci.v1"]
         .concat(preservationWrites.map(function (item) { return item.key; }));
+      if (!writerLease)
+        throw new Error("Import refused: shared writer lease unavailable; no data was changed.");
       var snapshot = snapshotKeys(snapshotKeysToRestore);
-      var saveFailed = writes.some(function (w) {
-        return !writeRawVerified(w.key, w.raw);
+      var committedImport = writerLease.withLease(function () {
+        snapshot.forEach(function (item) {
+          var current = localStorage.getItem(item.key);
+          current = current === undefined ? null : current;
+          if (current !== item.raw)
+            throw new Error("Import conflict: " + item.key +
+              " changed after it was read; reload before retrying.");
+        });
+        var saveFailed = writes.some(function (w) {
+          return !writeRawVerified(w.key, w.raw);
+        });
+        if (saveFailed) {
+          var rollbackFailed = restoreSnapshot(snapshot);
+          throw new Error("Import validated but could not be saved; " +
+            (rollbackFailed.length
+              ? "rollback also failed for " + rollbackFailed.join(", ") +
+                " — restore from a verified export."
+              : "previous state was restored unchanged."));
+        }
+        return true;
       });
-      if (saveFailed) {
-        var rollbackFailed = restoreSnapshot(snapshot);
-        throw new Error("Import validated but could not be saved; " +
-          (rollbackFailed.length
-            ? "rollback also failed for " + rollbackFailed.join(", ") +
-              " — restore from a verified export."
-            : "previous state was restored unchanged."));
-      }
+      if (!committedImport || committedImport.ok !== true ||
+          committedImport.value !== true)
+        throw new Error(committedImport && committedImport.reason ||
+          "Import refused: shared writer lease could not be acquired.");
       return { added: added, total: merged.length, conflicts: conflicts,
                duplicates: duplicates,
                adoptedLearning: !!pendingLearning,
