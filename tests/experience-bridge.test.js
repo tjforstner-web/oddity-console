@@ -254,3 +254,22 @@ test("experience bridge: Native Store refuses records without native-core proven
   assert.strictEqual(result.ok, false);
   assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1"), null);
 });
+
+
+test("experience bridge: retrieval is persisted before a related operation", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, CustomEvent: CustomEventMock });
+  const result = bridge.beginOperation({
+    description: "Run hash manifest verification",
+    component: "release-integrity", tags: ["hash", "manifest"]
+  });
+  assert.strictEqual(result.ok, true);
+  assert.ok(result.operation.lessons.some(x =>
+    x.lesson && x.lesson.id === "lesson-stale-hash-2026-12-21"),
+    "matching historical prevention lesson is retrieved");
+  const state = readLedger(storage).exportState().state;
+  assert.ok(state.events.some(e =>
+    e.title === "Operation begun: Run hash manifest verification"));
+});
