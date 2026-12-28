@@ -707,6 +707,71 @@
  *                  domains table is clean and no
  *                  other table defect exists in
  *                  the tree.
+ *   focus-semantics
+ *                  A130: focus/tabindex semantics
+ *                  audit over every site HTML page,
+ *                  rules in
+ *                  tools/focus-semantics-audit.js
+ *                  (tabindex integer grammar, no
+ *                  positive tabindex, no tabindex
+ *                  below -1, no redundant tabindex
+ *                  on natively tabbable elements,
+ *                  no tabindex on disabled
+ *                  elements, natively interactive
+ *                  elements not removed from the
+ *                  tab order outside roving-widget
+ *                  and hidden/aria-hidden
+ *                  exemptions, no noninteractive
+ *                  tab stops outside interactive
+ *                  roles and named regions,
+ *                  explicit focus intent not
+ *                  defeated by hidden/inert/inline
+ *                  display:none or visibility:
+ *                  hidden subtrees, no programmatic
+ *                  focus or accesskey into
+ *                  aria-hidden subtrees, accesskey
+ *                  single-code-point grammar and
+ *                  per-page uniqueness, autofocus
+ *                  duplicate excess beyond A122's
+ *                  form-control count and autofocus
+ *                  coherence, skip-link target
+ *                  resolution and target
+ *                  focusability, skip link first
+ *                  in tab order, tabbable, and
+ *                  unique per page, contenteditable
+ *                  value grammar, hidden/inert
+ *                  boolean-value traps). A87 owns
+ *                  naming and duplicate ids, A122
+ *                  autofocus among form controls,
+ *                  A124 whether focus attributes
+ *                  apply, A126 focusables inside
+ *                  aria-hidden subtrees; A130 owns
+ *                  tabindex values and focus
+ *                  coherence, split so no defect
+ *                  is double-counted. Global focus
+ *                  attributes on custom elements
+ *                  are judged as host semantics;
+ *                  SVG/MathML foreign content is
+ *                  counted, not judged. Findings
+ *                  carry page + rule + counts only;
+ *                  values, ids, and link text are
+ *                  never echoed. Measured f4a810a
+ *                  tree: 21 pages, 3199 elements, 7
+ *                  tabindex attributes (all -1),
+ *                  556 tabbable, 582 natively
+ *                  interactive, 12 skip links, 12
+ *                  hidden attributes, 0 accesskey/
+ *                  autofocus/inert/contenteditable;
+ *                  pinned exactly as known-legacy
+ *                  (marker-scoped): each of the
+ *                  seven compiled legacy directory
+ *                  pages has a skip link targeting
+ *                  a non-focusable div (owner
+ *                  cleanup at the source, no site/
+ *                  bytes changed); the five
+ *                  hand-written skip links target
+ *                  a focusable main and no other
+ *                  focus defect exists in the tree.
  *   asset-weight   A92: shipped-asset weight + orphan audit.
  *                  Every file under site/ is inventoried (bytes,
  *                  referenced vs unreferenced, precached vs not;
@@ -873,6 +938,15 @@
  * judged where written, not where browser foster
  * parenting would move it, and header association is
  * the scope/headers model only, not header meaning.
+ * A130 focus-semantics is static markup only: no DOM
+ * is built and no CSS cascade is resolved, so JS-set
+ * focus state, runtime hidden/inert toggling, class-
+ * or stylesheet-based hiding (including responsive
+ * utility classes), shadow DOM, actual tab order,
+ * focus visibility, keyboard and screen-reader
+ * behaviour, and physical-device behaviour (owner
+ * item A8) are unproven; a disabled fieldset barring
+ * descendants is not modelled.
  * A104 json-data checks shape, not truth: text content, link
  * liveness (never fetched), claim accuracy, and the seed's
  * deep nested payload below container types are unverified;
@@ -917,6 +991,8 @@ const ariaSemanticsAudit =
   require("./aria-semantics-audit.js");
 const tableSemanticsAudit =
   require("./table-semantics-audit.js");
+const focusSemanticsAudit =
+  require("./focus-semantics-audit.js");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -2803,6 +2879,25 @@ function audit(rootDir) {
   for (const finding of tableSemantics.findings)
     add("table-semantics", finding.path, finding.detail);
 
+  /* ---- focus-semantics (A130) ----
+   * Tabindex values and focus coherence over shipped
+   * HTML; positive/invalid/redundant tabindex,
+   * interactive elements removed from the tab order,
+   * noninteractive tab stops, focus intent defeated by
+   * hidden/inert/inline-display subtrees or aimed into
+   * aria-hidden subtrees, accesskey grammar/collisions,
+   * autofocus excess beyond A122 and incoherence,
+   * skip-link target/position defects, and
+   * contenteditable/hidden/inert value traps fail
+   * closed. The seven pinned compiled-page skip-link
+   * cases live in the audit tool. */
+  const focusSemantics =
+    focusSemanticsAudit.auditTree(root);
+  for (const key of Object.keys(focusSemantics.summary))
+    summary[key] = focusSemantics.summary[key];
+  for (const finding of focusSemantics.findings)
+    add("focus-semantics", finding.path, finding.detail);
+
   findings.sort((a, b) =>
     a.check < b.check ? -1 : a.check > b.check ? 1
     : a.path < b.path ? -1 : a.path > b.path ? 1
@@ -3165,6 +3260,29 @@ function main(argv) {
       "; custom elements " + s.tbCustomElements +
       "; known-legacy pinned occurrences: " +
       s.tbKnownLegacy);
+    console.log("  focus-semantics: " +
+      s.fcPages + " pages; elements " + s.fcElements +
+      "; tabindex attributes " +
+      s.fcTabindexAttributes +
+      "; tabbable " + s.fcTabbable +
+      "; programmatic-focusable " +
+      s.fcProgrammaticFocusable +
+      "; natively interactive " +
+      s.fcNativeInteractive +
+      "; accesskey attributes " +
+      s.fcAccesskeyAttributes +
+      "; autofocus attributes " +
+      s.fcAutofocusAttributes +
+      "; skip links " + s.fcSkipLinks +
+      "; hidden attributes " + s.fcHiddenAttributes +
+      "; inert attributes " + s.fcInertAttributes +
+      "; contenteditable attributes " +
+      s.fcContenteditableAttributes +
+      "; foreign elements skipped " +
+      s.fcForeignElements +
+      "; custom elements " + s.fcCustomElements +
+      "; known-legacy pinned occurrences: " +
+      s.fcKnownLegacy);
     console.log("  assets: " + s.assetFiles + " files, " +
       s.assetTotalBytes + " bytes total (budget " +
       ASSET_TOTAL_BUDGET_BYTES + "); largest " +
