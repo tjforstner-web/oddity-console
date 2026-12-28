@@ -685,6 +685,17 @@
         btn.textContent = pair[0];
         btn.addEventListener("click", function () {
           var marked = window.OddityLearning.recordOutcome(entry.id, pair[1]);
+          var transferNote = document.getElementById("vault-transfer-note");
+          if (!marked && transferNote) {
+            var persistence = window.OddityLearning.persistenceStatus
+              ? window.OddityLearning.persistenceStatus() : null;
+            transferNote.textContent = "Outcome not recorded. " +
+              (persistence && persistence.reason
+                ? persistence.reason
+                : "The entry may not meet validation requirements. Existing Vault data was not intentionally overwritten.");
+          } else if (marked && transferNote) {
+            transferNote.textContent = "Outcome recorded in local Vault. ACI synchronisation remains advisory and requires a matching saved investigation.";
+          }
           /* Outcome synchronization is owned by OddityLearning so
              every caller follows the same capture/retract contract.
              The UI only starts the advisory ACI validation cycle after
