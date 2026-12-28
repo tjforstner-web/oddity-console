@@ -1,12 +1,35 @@
 "use strict";
-/* ApexVoidX B33: seed-scoring guard (pure Node, read-only,
+/* ApexVoidX B33/B34: seed-scoring guard (pure Node, read-only,
  * deterministic, fail-closed).
  *
  * B31 found the Dec 17 seed records S1/S3/S4 (resolution-ledger-v1
  * schema) carry no comparatorProbability and no tie/void rules, so
  * they cannot be scored by prediction-ledger.js `scoreResolved` or
  * counted toward a "beating locked comparators" gate as they stand.
- * This guard makes that refusal mechanical instead of remembered:
+ * B34 closes the two records B33 flagged but left out of scope
+ * (docs/mission003-uk-warmest-accounting-b34.md): Mission003
+ * (brierEligible:true, same missing fields, due 2028) and
+ * UK-warmest-2026 (brierEligible:false). This guard makes the
+ * accounting mechanical instead of remembered:
+ *
+ *   - Eligibility is read from the record, never assumed or set by
+ *     a decision. `brierEligible:false` is source-ineligible:
+ *     accounted, never Brier-scorable, never gate-countable, even
+ *     if comparator/tie/void fields are present; any owner
+ *     decision targeting it is REFUSED (the flag is hash-bound in
+ *     its source schema, and exclusion needs no decision).
+ *     `brierEligible:true` is eligible. A record with no flag is
+ *     eligible only when its locked fields are complete (the
+ *     prediction-ledger schema, which carries no flag); an
+ *     incomplete record with no flag, or a non-boolean flag, has
+ *     unknown eligibility and is REFUSED — a decision cannot
+ *     establish eligibility after the fact.
+ *   - Every report partitions the input exactly:
+ *     scorable + owner-excluded + source-ineligible + refused =
+ *     records, with a gateAccounting block (eligible / ineligible
+ *     / unknown, gate-countable now, and an upper bound after a
+ *     valid owner decision). Nothing is silently omitted and no
+ *     ineligible record can inflate gate supply.
  *
  *   - A record whose locked fields already carry a comparator
  *     probability in [0.02, 0.98] (the validateDraft band) plus
@@ -52,7 +75,8 @@
  * Records files: a JSON array, or an object with a `records` or
  * `predictions` array (both ledger schemas). Decision file: an
  * object with a `decisions` array, or an id -> decision map.
- * Exit 0 only when every record is scorable or owner-excluded.
+ * Exit 0 only when every record is scorable, owner-excluded or
+ * source-ineligible (i.e. accounted; none refused).
  */
 const fs = require("node:fs");
 const path = require("node:path");
@@ -96,18 +120,72 @@ function deadlineOf(record) {
   return record.deadline || record.dueAt || null;
 }
 
+/* B34: eligibility comes from the record alone. The
+ * resolution-ledger-v1 schema hash-binds an explicit boolean
+ * brierEligible; the prediction-ledger schema carries no flag and
+ * instead requires complete comparator/tie/void locked fields, so
+ * a complete flagless record is eligible by schema. Anything else
+ * (incomplete and flagless, or a non-boolean flag) is unknown and
+ * fails closed: eligibility must never be inferred for an
+ * incomplete record or established by a later decision. */
+function eligibilityOf(record) {
+  if (!plainObject(record)) return "unknown";
+  if (Object.prototype.hasOwnProperty.call(record, "brierEligible")) {
+    if (record.brierEligible === true) return "eligible";
+    if (record.brierEligible === false) return "ineligible";
+    return "unknown";
+  }
+  return missingFields(record).length === 0 ? "eligible" : "unknown";
+}
+function categoryOf(row) {
+  if (row.brierScorable) return "scorable";
+  if (row.basis === "owner-decision-exclude") return "owner-excluded";
+  if (row.basis === "source-ineligible") return "source-ineligible";
+  return "refused";
+}
+
 function assessRecord(record, decision, opts) {
   opts = opts || {};
   const nowMs = opts.now ? Date.parse(opts.now) : Date.now();
   const id = record && typeof record.id === "string" ? record.id : null;
   const base = { id, missing: [], option: null, basis: null,
+    eligibility: "unknown", category: "refused", deadline: null,
     brierScorable: false, accounted: false, errors: [] };
   if (!plainObject(record) || !id) {
     base.errors.push("record is not an object with a string id");
     return base;
   }
   base.missing = missingFields(record);
+  base.eligibility = eligibilityOf(record);
+  base.deadline = deadlineOf(record);
   const complete = base.missing.length === 0;
+  const finish = () => { base.category = categoryOf(base); return base; };
+
+  /* B34: source-ineligible records are accounted as they stand.
+   * No decision is needed to exclude them and none may make them
+   * scorable: brierEligible is part of the locked record. */
+  if (base.eligibility === "ineligible") {
+    if (decision) {
+      base.option = plainObject(decision) &&
+        typeof decision.option === "string" ? decision.option : null;
+      base.errors.push("record is brierEligible:false in its source " +
+        "ledger; owner decision refused (source-ineligible records " +
+        "are accounted non-gate and can never be made Brier-scorable)");
+      return finish();
+    }
+    base.basis = "source-ineligible";
+    base.accounted = true; /* brierScorable stays false */
+    return finish();
+  }
+  if (base.eligibility === "unknown") {
+    base.option = plainObject(decision) &&
+      typeof decision.option === "string" ? decision.option : null;
+    base.errors.push("brier eligibility unknown (incomplete record " +
+      "with no boolean brierEligible flag); resolution scoring " +
+      "refused and no owner decision can establish eligibility " +
+      "after the fact");
+    return finish();
+  }
 
   if (!decision) {
     if (complete) {
@@ -118,19 +196,19 @@ function assessRecord(record, decision, opts) {
       base.errors.push("missing " + base.missing.join(", ") +
         " and no owner decision recorded; resolution scoring refused");
     }
-    return base;
+    return finish();
   }
 
   if (!plainObject(decision)) {
     base.errors.push("owner decision is not an object");
-    return base;
+    return finish();
   }
   base.option = typeof decision.option === "string" ? decision.option : null;
   if (complete) {
     base.errors.push("record already carries comparator/tie/void locked " +
       "fields; owner decision refused (locked fields govern, no override " +
       "or post-hoc exclusion)");
-    return base;
+    return finish();
   }
   if (!OPTIONS.includes(decision.option))
     base.errors.push("decision option must be one of " + OPTIONS.join(", "));
@@ -155,6 +233,12 @@ function assessRecord(record, decision, opts) {
     base.errors.push("decision disclosure must be a substantive string " +
       "(>=20 chars) stating the basis is not the original lock");
 
+  /* B34: eligibility is part of the locked record; a decision
+   * must never set or flip it. */
+  if (decision.brierEligible !== undefined)
+    base.errors.push("decision must not set brierEligible; eligibility " +
+      "is fixed by the locked record and cannot be changed by decision");
+
   /* A decision fills missing fields only. Supplying a different
    * value for a field the record already carries is an override. */
   for (const field of ["comparatorProbability", "tieRule", "voidRule"]) {
@@ -169,7 +253,7 @@ function assessRecord(record, decision, opts) {
       base.basis = "owner-decision-exclude";
       base.accounted = true; /* brierScorable stays false */
     }
-    return base;
+    return finish();
   }
   if (decision.option === "prospective-comparator") {
     if (base.missing.includes("comparatorProbability") &&
@@ -205,7 +289,7 @@ function assessRecord(record, decision, opts) {
         ? 0.5 : decision.comparatorProbability;
     }
   }
-  return base;
+  return finish();
 }
 
 function normalizeDecisions(decisions) {
@@ -247,6 +331,8 @@ function guardScoring(records, decisions, opts) {
     if (id && seen.has(id)) {
       errors.push("duplicate record id " + id);
       return { id, missing: [], option: null, basis: null,
+        eligibility: eligibilityOf(record), category: "refused",
+        deadline: deadlineOf(record),
         brierScorable: false, accounted: false,
         errors: ["duplicate record id; scoring refused"] };
     }
@@ -257,22 +343,60 @@ function guardScoring(records, decisions, opts) {
     if (!seen.has(id))
       errors.push("decision recorded for unknown record id " + id);
   const refused = rows.filter((r) => !r.accounted);
+  const byCategory = (c) => rows.filter((r) => r.category === c);
+  const scorable = byCategory("scorable");
+  const ownerExcluded = byCategory("owner-excluded");
+  const sourceIneligible = byCategory("source-ineligible");
+  const eligible = rows.filter((r) => r.eligibility === "eligible");
+  const eligibleRefused = eligible.filter((r) => r.category === "refused");
+  /* B34 gate arithmetic: an exact partition of the input, so no
+   * record can be silently omitted from, or double-counted in,
+   * gate supply. gateCountableNow is what may count toward Brier
+   * N / comparator gates today; the max is only an upper bound if
+   * every refused eligible record later receives a valid owner
+   * prospective/fixed decision before its deadline — it is not
+   * supply, and source-ineligible / owner-excluded records can
+   * never enter it. */
+  const gateAccounting = {
+    eligible: eligible.length,
+    ineligible: rows.filter((r) => r.eligibility === "ineligible").length,
+    eligibilityUnknown:
+      rows.filter((r) => r.eligibility === "unknown").length,
+    eligibleScorable: scorable.length,
+    eligibleOwnerExcluded: ownerExcluded.length,
+    eligibleRefused: eligibleRefused.length,
+    gateCountableNow: scorable.length,
+    gateCountableMaxAfterOwnerDecision:
+      scorable.length + eligibleRefused.length,
+    neverGateCountable: ownerExcluded.length + sourceIneligible.length,
+    partition: {
+      scorable: scorable.length,
+      ownerExcluded: ownerExcluded.length,
+      sourceIneligible: sourceIneligible.length,
+      refused: refused.length,
+      total: rows.length,
+      sumsToRecords: scorable.length + ownerExcluded.length +
+        sourceIneligible.length + refused.length === rows.length,
+    },
+  };
   return {
     ok: errors.length === 0 && refused.length === 0,
     errors,
     records: rows,
-    scorable: rows.filter((r) => r.brierScorable).map((r) => r.id),
-    excluded: rows
-      .filter((r) => r.accounted && !r.brierScorable)
-      .map((r) => r.id),
+    scorable: scorable.map((r) => r.id),
+    excluded: ownerExcluded.map((r) => r.id),
+    ineligible: sourceIneligible.map((r) => r.id),
     refused: refused.map((r) => ({ id: r.id, missing: r.missing,
+      eligibility: r.eligibility, deadline: r.deadline,
       errors: r.errors })),
     counts: {
       records: rows.length,
-      scorable: rows.filter((r) => r.brierScorable).length,
-      excluded: rows.filter((r) => r.accounted && !r.brierScorable).length,
+      scorable: scorable.length,
+      excluded: ownerExcluded.length,
+      ineligible: sourceIneligible.length,
       refused: refused.length,
     },
+    gateAccounting,
   };
 }
 
@@ -337,4 +461,5 @@ function main(argv) {
 }
 
 if (require.main === module) process.exitCode = main(process.argv);
-module.exports = { guardScoring, assessRecord, missingFields, OPTIONS };
+module.exports = { guardScoring, assessRecord, missingFields,
+  eligibilityOf, OPTIONS };

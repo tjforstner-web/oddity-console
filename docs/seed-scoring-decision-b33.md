@@ -49,7 +49,11 @@ the same fields. This pack decides S1/S3/S4 only; Mission003 needs
 the same decision before 2028 and must not be silently swept into
 whatever is chosen here. (`UK-warmest-2026` is already
 `brierEligible:false` and not gate-countable; its 2027-01-05 check
-still executes and reports.)
+still executes and reports.) B34
+(`docs/mission003-uk-warmest-accounting-b34.md`) now accounts both
+records explicitly and fail-closed in the guard and gate
+arithmetic; the Mission003 owner decision itself remains open
+there, separate from the B33 line in §6.
 
 Current supply context (B32): 66 eligible locked, 65 due Jan–Jun
 2027 including S1/S3/S4; 28 due on/before 2027-03-17 (gate20 void
@@ -234,7 +238,9 @@ record is scorable or owner-excluded:
   B32's published arithmetic minus the three seeds; earliest gate
   dates under exclusion are **not** asserted here and must be
   recomputed from the ledger at gate-reporting time.
-- Mission003's identical defect is flagged, not decided (§1).
+- Mission003's identical defect is flagged, not decided (§1);
+  B34 accounts it and `UK-warmest-2026` in the guard without
+  deciding either.
 - Not pushed, not deployed, nothing published. Undo: revert the B33
   commit / delete branch `milestone/b33-seed-scoring`; no other
   file depends on it.
