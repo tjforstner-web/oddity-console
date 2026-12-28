@@ -227,5 +227,5 @@ test("experience loop wiring: owner-reviewed lesson lifecycle is grounded in ALK
   assert.match(governance, /every source ID must resolve to a retained ALK failure\/near-failure observation/);
   assert.match(governance, /caseProvenance: "caller-supplied cases"/);
   assert.match(governance, /ownerConfirmed !== true/);
-  assert.match(governance, /does not exist/);
+  assert.match(governance, /unknown APEXVOIDX lesson/);
 });
