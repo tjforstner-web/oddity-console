@@ -202,6 +202,13 @@ function addCompiledLegacy(dir) {
       "<meta property=\"og:title\" content=\"Legacy og\">" +
       "<meta name=\"twitter:card\" " +
       "content=\"summary_large_image\">" +
+      /* A114 known-legacy pin: the real compiled pages
+       * carry apple web-app title/status metas with no
+       * apple-touch-icon. */
+      "<meta name=\"apple-mobile-web-app-title\" " +
+      "content=\"Fixture\">" +
+      "<meta name=\"apple-mobile-web-app-status-bar-style\" " +
+      "content=\"black\">" +
       /* A110 known-legacy pin: the real compiled pages
        * carry one render-blocking classic head script
        * (the head-link guard). */

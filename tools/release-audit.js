@@ -374,6 +374,46 @@
  *                  dynamic imports, all 20 specifiers
  *                  local and resolved; 14 inline classic
  *                  scripts parseable; no pins needed.
+ *   pwa-manifest   A114: PWA / web-app-manifest +
+ *                  installability static audit, rules in
+ *                  tools/pwa-manifest-audit.js (manifest
+ *                  inventory by filename and rel=manifest
+ *                  link; strict-JSON shape, name/
+ *                  short_name, start_url/scope/id
+ *                  resolution under the deployed
+ *                  /oddity-console/ base and scope
+ *                  containment, installable display,
+ *                  theme/background colour shape, icon
+ *                  entries resolving with declared sizes
+ *                  vs actual dimensions, purpose values,
+ *                  192/512 raster coverage, no external/
+ *                  dangerous URL members, linking-page
+ *                  CSP manifest-src and theme-color
+ *                  coherence; plus the icon/theme surface
+ *                  that exists today — theme-color shape/
+ *                  duplicates/modal-value consistency,
+ *                  icon/apple-touch/mask-icon link
+ *                  resolution, sizes/type coherence,
+ *                  apple web-app meta shape, capable-meta
+ *                  coherence, msapplication shape). A92
+ *                  only marks manifest references, A96
+ *                  owns og/twitter meta, A106 owns media
+ *                  structure; none validated manifest
+ *                  members or icon/theme semantics.
+ *                  Findings carry path + rule + counts
+ *                  only; values/URLs/colours never
+ *                  echoed. Measured 1acb18b tree: NO
+ *                  manifest shipped — 0 files, 0 links,
+ *                  manifest-src 'none' on all 21 pages —
+ *                  pinned explicitly as known state
+ *                  (pwaManifestAbsentPinned), never a
+ *                  silent pass; 36 icon links on 20 pages
+ *                  (8 apple-touch to one 180x180 PNG),
+ *                  12 theme-color metas in 2 values
+ *                  (minority 3 hand-written pages
+ *                  pinned), apple title/status metas on
+ *                  the seven compiled pages with no
+ *                  apple-touch-icon pinned known-legacy.
  *   asset-weight   A92: shipped-asset weight + orphan audit.
  *                  Every file under site/ is inventoried (bytes,
  *                  referenced vs unreferenced, precached vs not;
@@ -469,6 +509,16 @@
  * specifier, classic-script dynamic imports resolve
  * against the file rather than the document base, and
  * worker/SW registration string paths are not followed.
+ * A114 pwa-manifest is static only: no browser ran, so
+ * install prompts, maskable cropping, splash rendering
+ * and physical-device behaviour (owner item A8) are
+ * unproven, and with no manifest shipped the site is not
+ * installable as a PWA today; colour validation is
+ * shape-only (hex/rgb/hsl/named, lab/oklch fail closed),
+ * named-colour equivalence is string-normalized only,
+ * icon dimensions are A106 header truth (SVG: viewBox),
+ * and JS-injected or header-served meta/link tags are
+ * invisible.
  * A104 json-data checks shape, not truth: text content, link
  * liveness (never fetched), claim accuracy, and the seed's
  * deep nested payload below container types are unverified;
@@ -502,6 +552,7 @@ const mediaAssetAudit = require("./media-asset-audit.js");
 const textEncodingAudit = require("./text-encoding-audit.js");
 const scriptLoadingAudit = require("./script-loading-audit.js");
 const jsSyntaxAudit = require("./js-syntax-audit.js");
+const pwaManifestAudit = require("./pwa-manifest-audit.js");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -2291,6 +2342,16 @@ function audit(rootDir) {
   for (const finding of jsSyntax.findings)
     add("js-syntax", finding.path, finding.detail);
 
+  /* ---- pwa-manifest (A114) ----
+   * Manifest/installability semantics plus the icon/
+   * theme surface that exists today; the pinned manifest
+   * absence is tallied, never silently passed. */
+  const pwaManifest = pwaManifestAudit.auditTree(root);
+  for (const key of Object.keys(pwaManifest.summary))
+    summary[key] = pwaManifest.summary[key];
+  for (const finding of pwaManifest.findings)
+    add("pwa-manifest", finding.path, finding.detail);
+
   findings.sort((a, b) =>
     a.check < b.check ? -1 : a.check > b.check ? 1
     : a.path < b.path ? -1 : a.path > b.path ? 1
@@ -2429,6 +2490,34 @@ function main(argv) {
       "), data blocks " + s.jsInlineData +
       "; known-legacy pinned occurrences: " +
       s.jsKnownLegacy);
+    console.log("  pwa-manifest: " + s.pwaPages +
+      " pages; manifest files " + s.pwaManifestFiles +
+      ", links " + s.pwaManifestLinks + " on " +
+      s.pwaManifestLinkedPages + " page(s), absence pinned " +
+      s.pwaManifestAbsentPinned + ", manifest icons " +
+      s.pwaManifestIcons + "; theme-color metas " +
+      s.pwaThemeColorMetas + " on " + s.pwaThemeColorPages +
+      " page(s), values " + s.pwaThemeColorValues +
+      ", minority pages " + s.pwaThemeMinorityPages +
+      " (pinned " + s.pwaThemeMinorityPinned +
+      "); icon links " + s.pwaIconLinks + " on " +
+      s.pwaIconPages + " page(s), targets " +
+      s.pwaIconTargets + ", apple-touch " +
+      s.pwaAppleTouchIcons + " on " + s.pwaAppleTouchPages +
+      " page(s), mask " + s.pwaMaskIcons +
+      ", sizes declared " + s.pwaIconSizesDeclared +
+      ", dimensions checked " + s.pwaDimensionsChecked +
+      "; apple title/status/capable " + s.pwaAppleTitleMetas +
+      "/" + s.pwaAppleStatusBarMetas + "/" +
+      s.pwaAppleCapableMetas + ", mobile capable " +
+      s.pwaMobileCapableMetas + ", msapplication " +
+      s.pwaMsApplicationMetas +
+      "; CSP manifest-src none/self/other " +
+      s.pwaCspManifestNonePages + "/" +
+      s.pwaCspManifestSelfPages + "/" +
+      s.pwaCspManifestOtherPages +
+      "; known-legacy pinned occurrences: " +
+      s.pwaKnownLegacy);
     console.log("  assets: " + s.assetFiles + " files, " +
       s.assetTotalBytes + " bytes total (budget " +
       ASSET_TOTAL_BUDGET_BYTES + "); largest " +
