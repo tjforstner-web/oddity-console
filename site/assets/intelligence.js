@@ -1389,6 +1389,60 @@
         " (grading and vault unaffected).";
     }
   }
+  /* Manual local emitter for sanitized development/audit metadata.
+     There is intentionally no GitHub token, network call or raw-log field. */
+  function bindDevelopmentTaskCapture() {
+    var form = document.getElementById("development-operation-form");
+    var note = document.getElementById("development-operation-status");
+    if (!form || !note) return;
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      if (!experienceBridge ||
+          typeof experienceBridge.handleDevelopmentTask !== "function") {
+        note.textContent = "Development operation not recorded: local experience bridge unavailable.";
+        return;
+      }
+      function count(id) {
+        var input = document.getElementById(id);
+        var value = input ? Number(input.value) : 0;
+        if (!Number.isSafeInteger(value) || value < 0 || value > 10000)
+          throw new Error("Test counts must be whole numbers from 0 to 10,000.");
+        return value;
+      }
+      var taskIdInput = document.getElementById("development-task-id");
+      var taskId = taskIdInput ? taskIdInput.value.trim() : "";
+      if (!taskId) taskId = "local-task-" + Date.now().toString(36) +
+        "-" + Math.random().toString(36).slice(2, 8);
+      var componentInput = document.getElementById("development-component");
+      var sourceInput = document.getElementById("development-source-ref");
+      var detail = {
+        taskId: taskId,
+        taskType: document.getElementById("development-task-type").value,
+        status: document.getElementById("development-task-status").value,
+        component: componentInput ? componentInput.value.trim() : "",
+        testsPassed: count("development-tests-passed"),
+        testsFailed: count("development-tests-failed"),
+        sourceRef: sourceInput ? sourceInput.value.trim() : ""
+      };
+      try {
+        var result = experienceBridge.handleDevelopmentTask({ detail: detail });
+        if (!result || result.ok !== true)
+          throw new Error(result && result.reason || "event rejected");
+        var kernel = result.learningKernel || {};
+        note.textContent = result.status === "committed"
+          ? "Operation " + taskId + " committed to the local APEXVOIDX experience index and CLR projection."
+          : "Operation " + taskId + " retained locally; CLR projection is queued for retry. " +
+            (kernel.available
+              ? "Learning Kernel currently holds " + kernel.events + " event(s)."
+              : "Kernel health is unavailable; review storage status.");
+        form.reset();
+      } catch (error) {
+        note.textContent = "Development operation not recorded: " +
+          String(error && error.message || error).slice(0, 180);
+      }
+    });
+  }
+
   /* APEXVOIDX-owned operational index backup. This is intentionally
      separate from Vault, ACI, Native Browsing and specialist evidence
      exports; it does not pretend to back up their source records. */
@@ -1480,6 +1534,7 @@
   [["vault controls", bindVaultControls],
    ["runtime controls", bindRuntimeControls],
    ["learning kernel transfer", bindLearningKernelTransfer],
+   ["development event capture", bindDevelopmentTaskCapture],
    ["resilience panel", renderResilience],
    ["vault render", renderVault]].forEach(function (step) {
     safeStep(step[0], step[1]);
