@@ -47,6 +47,10 @@ test("experience loop wiring: Intelligence uses the shared CLR persistence owner
   assert.doesNotMatch(intelligence, /localStorage\.setItem\(PIN,/);
   assert.match(bridge, /function initializeSession\(\)/);
   assert.match(bridge, /function recoverPending\(\)/);
+  assert.match(bridge, /function prepareOperation\(input\)/);
+  assert.match(bridge, /function drainQueue\(notify\)/);
+  assert.match(intelligence, /experienceBridge\.status\(\)/);
+  assert.match(intelligence, /pending experience events/);
 });
 
 test("experience loop wiring: Scanner and Native Store event payloads omit claim bodies", () => {
