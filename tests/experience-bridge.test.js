@@ -65,9 +65,13 @@ test("experience bridge: Native Browsing task summary stays separate from claim 
   const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
     resilience, CustomEvent: CustomEventMock });
   bridge.attach();
+  storage.setItem("apexvoidx-native-browsing-v2", JSON.stringify({
+    ledger: [{ kind: "task-summary", taskId: "task-77",
+      taskSummary: { status: "completed", actionsRun: 4,
+        newEvidence: 3, stopReason: "budget complete" } }]
+  }));
   target.emit("apexvoidx-native-browsing-finalized", {
-    taskId: "task-77", taskStatus: "completed", actionsRun: 4,
-    newEvidence: 3, ledgerLength: 19, stopReason: "budget complete"
+    taskStatus: "completed", ledgerLength: 1
   });
   const state = readLedger(storage).exportState().state;
   const ev = state.events.find(e => e.component === "native-browsing");
