@@ -368,6 +368,16 @@
           </label>
           <button class="button button-secondary" type="submit">Record owner approval</button>
         </form>
+        <div class="signal-form" id="native-lesson-backup">
+          <h5>4. Export or restore native lesson history</h5>
+          <p class="field-help">This backup contains APEXVOIDX lesson proposals, validation outcomes, approvals and application records. Export the matching APEXVOIDX Experience Index separately too; restore that index first, then import this file. Import only extends a matching history prefix and refuses rollback or divergent histories.</p>
+          <div class="signal-submit-row">
+            <button id="native-lesson-export" class="button button-secondary" type="button">Export native lesson backup</button>
+            <label class="button button-secondary" for="native-lesson-import">Import native lesson backup</label>
+            <input id="native-lesson-import" type="file" accept="application/json,.json" hidden>
+          </div>
+          <p id="native-lesson-transfer-note" class="signal-storage-note" role="status" aria-live="polite">Native lesson backup is browser-local until explicitly exported.</p>
+        </div>
         <p id="clr-lesson-governance-status" class="signal-storage-note" role="status" aria-live="polite">Lesson governance is loading from APEXVOIDX native memory and governance records.</p>
       </div>
       <div class="ce-actions" aria-label="APEXVOIDX experience index backup">
