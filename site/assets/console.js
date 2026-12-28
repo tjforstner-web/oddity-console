@@ -314,7 +314,18 @@
           counterSourceStatus: "absent-unrecorded", stance: "unknown",
           contested: null, rawSources: null, independentSources: null,
           basis: "Scanner captures no original/counter source; these are unknown, not checked-absent or uncontested" };
-        var aciPlan = window.ApexACI.plan(aciCtx, aciStore.state);
+        /* The shared coordinator owns cross-system preflight. It reads
+           ACI policy state without mutating it; if unavailable, retain the
+           direct ACI fallback and never block the frozen grading path. */
+        var coordinated = scannerExperienceBridge &&
+          typeof scannerExperienceBridge.prepareOperation === "function"
+          ? scannerExperienceBridge.prepareOperation({
+              clr: false, aci: window.ApexACI,
+              aciState: aciStore.state, context: aciCtx
+            }) : null;
+        var aciPlan = coordinated && coordinated.aci &&
+          typeof coordinated.aci.action === "string"
+          ? coordinated.aci : window.ApexACI.plan(aciCtx, aciStore.state);
         entry.aciAction = aciPlan.action;
         entry.aciBaselineAction = aciPlan.baselineAction;
         entry.aciAppliedStrategyIds = aciPlan.appliedStrategyIds;
