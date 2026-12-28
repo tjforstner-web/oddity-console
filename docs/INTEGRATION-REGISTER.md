@@ -80,7 +80,24 @@ The following work has been committed to `integration/recovery-2026-12-28`, not 
 - Added eight associated Node test files and five architecture/governance documents from the development branch.
 - Kept the separate `express-js-on-vercel` repository out of this integration.
 
-### Checks completed in this environment
+## Post-surge opportunity watch
+
+A research specification now exists at [`docs/POST-SURGE-OPPORTUNITY-WATCH.md`](POST-SURGE-OPPORTUNITY-WATCH.md). It is a discovery and validation plan, not a shipped product feature or proof of market demand.
+
+Initial hypotheses to investigate:
+
+- Agent reliability and bounded autonomy.
+- AI cost and resource governance.
+- Evidence provenance and decision auditability.
+- Persistent, portable experience across models/providers.
+- AI security and operational resilience.
+- Human oversight and accountability.
+
+The first proposed low-cost experiment asks whether existing ApexVoidX memory/evidence capabilities can reduce repeated investigative work without reducing correctness, evidence coverage, or safety. The specification defines observable signals, weighted opportunity scoring, separate confidence, competitor review, falsification, and a validation protocol. It explicitly avoids paid feeds and does not authorize spending, deployment, UI changes, or benchmark changes.
+
+Evidence motivating this watch includes Gartner's 2026 analysis of AI control, reliability, and agentic cost, and the OECD's December 2026 analysis of AI adoption, infrastructure concentration, security, and governance. These sources support investigating the problem areas; they do not establish ApexVoidX product-market fit.
+
+## Checks completed in this environment
 
 - Verified the new homepage contains platform-first and domain-independent positioning.
 - Verified the homepage hero no longer opens with the legacy STILL COMPILING status.
@@ -97,3 +114,4 @@ This register is based on repository metadata, branch comparisons, and selected 
 ## Change log
 
 - 2026-12-28: Created the protected integration recovery branch from `main`; recorded branch divergence and initial repository inventory. Added the platform-first front door, domains page, roadmap, selected intelligence modules, associated tests, and documentation. Opened draft PR #1 for review: https://github.com/tjforstner-web/oddity-console/pull/1. No production branch or live deployment changed.
+- 2026-12-28: Added the Post-Surge Opportunity Watch specification and linked it from the roadmap/register. Added a first low-cost validation hypothesis around reducing repeated investigative work without sacrificing evidence quality. No production branch, live site, UI image, benchmark, paid service, or spending authorization changed.
