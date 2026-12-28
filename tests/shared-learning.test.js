@@ -33,8 +33,17 @@ test("mission006: experience survives restart and retrieves on unseen claim", ()
   // Restart: fresh store over same persisted bytes.
   const store2 = aci.createStore(storage); store2.load();
   const plan = aci.plan(Object.assign({}, collapseCtx, { claim: "Unseen subject claim 2027" }), store2.state);
-  assert.ok(plan.lessons.length >= 1, "lesson retrieved after restart");
-  assert.notStrictEqual(plan.action, plan.baselineAction, "plan escalates from experience");
+  assert.ok(plan.lessons.length >= 1, "candidate lesson retrieved after restart");
+  // RSI Step 1: support-only lessons are candidates, labelled
+  // unvalidated, and never escalate — escalation requires an
+  // applied held-out-tested strategy.
+  assert.strictEqual(plan.action, plan.baselineAction,
+    "candidate lesson does not escalate");
+  assert.ok(plan.lessons.every((L) => L.status === "candidate" &&
+    L.supportVerified === true && L.heldOutValidated === false &&
+    L.escalated === false));
+  assert.match(plan.rationale, /retrieved but not escalating/);
+  assert.match(plan.rationale, /unvalidated candidate/);
   const control = aci.plan(soundCtx, store2.state);
   assert.strictEqual(control.action, control.baselineAction, "sound control not escalated");
 });

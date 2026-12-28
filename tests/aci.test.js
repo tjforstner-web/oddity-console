@@ -1,6 +1,11 @@
 /* ACI production tests — node --test tests/*.test.js (2026-12-21).
    Structural generalisation, compounding loop, fixed/sham arms,
-   verified-only application, harmful reversal, policy-only invariant. */
+   held-out-tested strategy application, harmful reversal,
+   policy-only invariant. RSI Step 1 (2026-12-28): lessons are
+   supportVerified CANDIDATES only — retrieved and labelled
+   unvalidated, never escalating; universal (>90%) features mint
+   no lessons; corrupt/version-refused stored bytes are preserved
+   and capture refuses; writes are CAS/merge cross-tab-safe. */
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");
@@ -28,23 +33,43 @@ test("aci: fixed policy structural categories; routine needs positive structure"
     sourceTier: "reporting", corroboration: 1 }), "verify-source-independence");
 });
 
-test("aci: lesson transfers across subjects/wording, not across structure", () => {
+test("aci: candidate lesson transfers across subjects, labelled unvalidated, never escalates", () => {
   const store = memStore();
   ["health", "crypto", "news"].forEach((subj, i) => {
     store.captureInvestigation({ id: "i" + i, context: collapse(subj), score: 85 });
     store.captureOutcome({ id: "i" + i, outcome: false, score: 85,
       neededAction: "require-counter-evidence" });
   });
+  // Contrast outcomes: without them every collapse feature is
+  // universal (>90%) in the retained record and mints no lesson.
+  for (let i = 0; i < 3; i++) {
+    const soundCtx = { claim: "Agency count 42 in 2025-01-01 case " + i,
+      subject: "science", sourceTier: "primary", corroboration: 2,
+      rawSources: 2, independentSources: 2,
+      counterSourceStatus: "present", flags: ["dated"] };
+    store.captureInvestigation({ id: "s" + i, context: soundCtx, score: 85 });
+    store.captureOutcome({ id: "s" + i, outcome: true, score: 85 });
+  }
   const unseen = aci.plan(collapse("other"), store.state);
-  assert.strictEqual(unseen.action, "require-counter-evidence");
+  // Support-only lesson retrieved across subject/wording, but demoted
+  // to candidate: no escalation, explicit unvalidated labelling.
+  assert.strictEqual(unseen.action, unseen.baselineAction);
+  assert.strictEqual(unseen.action, "verify-source-independence");
   assert.ok(unseen.lessons.length >= 1);
+  assert.ok(unseen.lessons.every((L) => L.status === "candidate" &&
+    L.supportVerified === true && L.heldOutValidated === false &&
+    L.escalated === false && !("verified" in L)));
+  assert.match(unseen.rationale, /retrieved but not escalating/);
+  assert.match(unseen.rationale, /unvalidated candidate/);
+  assert.ok(!/no retrieved lesson/.test(unseen.rationale),
+    "attribution: rationale must not deny retrieved lessons");
   const sound = aci.plan({ ...collapse("other"), rawSources: 3,
     independentSources: 3, counterSourceStatus: "present" }, store.state);
   assert.notStrictEqual(sound.action, "require-counter-evidence");
   assert.ok(!("score" in unseen) && !("published" in unseen));
 });
 
-test("aci: arms vs fixed/sham; verified-only apply; harmful revert", () => {
+test("aci: arms vs fixed/sham; held-out-tested apply only; harmful revert", () => {
   const store = memStore();
   ["health", "crypto", "news"].forEach((subj, i) => {
     store.captureInvestigation({ id: "i" + i, context: collapse(subj), score: 85 });
@@ -60,7 +85,12 @@ test("aci: arms vs fixed/sham; verified-only apply; harmful revert", () => {
       sourceTier: "primary", corroboration: 2, rawSources: 2,
       independentSources: 2, flags: ["dated"] }, neededAction: "routine" });
   const arms = aci.measureArms(cases, store.state);
-  assert.ok(arms.aci > arms.fixed && arms.aci >= arms.sham);
+  // Candidate lessons do not escalate, so before any strategy is
+  // applied the ACI arm is exactly the fixed policy (sham likewise);
+  // escalation must be earned by the held-out strategy test below.
+  assert.strictEqual(arms.aci, arms.fixed);
+  assert.strictEqual(arms.sham, arms.fixed);
+  assert.match(arms.lessonPolicy, /do not escalate/);
   const dev = aci.developStrategies(store.state);
   const cand = dev.candidates.find((s) => s.action === "require-counter-evidence");
   assert.ok(cand && cand.status === "candidate");
@@ -93,14 +123,36 @@ test("aci fix: lesson support gate, dilution, auto neededAction, prod context", 
     store.captureInvestigation({ id: "p" + i, context: prod("news"), score: 85 });
     store.captureOutcome({ id: "p" + i, outcome: false, score: 85 });
   }
+  // Three homogeneous errors: every structural feature is universal
+  // (>90%) in the retained record, so no lesson is minted at all
+  // and nothing escalates.
+  assert.strictEqual(aci.deriveLessons(store.state.events).length, 0);
+  assert.strictEqual(aci.summarise(store.state).lessons, 0);
   assert.strictEqual(aci.plan(prod("crypto"), store.state).action,
-    "require-counter-evidence"); // verified support retrieves, unseen subject
+    "verify-source-independence");
+  // Contrast outcomes make the prod structure discriminating: a
+  // supportVerified candidate lesson is retrieved on an unseen
+  // subject, labelled unvalidated, and still does not escalate.
+  for (let i = 0; i < 3; i++) {
+    const soundCtx = { claim: "Agency count 42 in 2025-01-01 case " + i,
+      subject: "science", sourceTier: "primary", corroboration: 2,
+      rawSources: 2, independentSources: 2,
+      counterSourceStatus: "present", flags: ["dated"] };
+    store.captureInvestigation({ id: "s" + i, context: soundCtx, score: 85 });
+    store.captureOutcome({ id: "s" + i, outcome: true, score: 85 });
+  }
+  const candidatePlan = aci.plan(prod("crypto"), store.state);
+  assert.ok(candidatePlan.lessons.length >= 1);
+  assert.strictEqual(candidatePlan.action, "verify-source-independence");
+  assert.match(candidatePlan.rationale, /unvalidated candidate/);
   for (let i = 0; i < 20; i++) {
     store.captureInvestigation({ id: "c" + i, context: prod("news"), score: 85 });
     store.captureOutcome({ id: "c" + i, outcome: true, score: 85 });
   }
-  assert.strictEqual(aci.plan(prod("crypto"), store.state).action,
+  const diluted = aci.plan(prod("crypto"), store.state);
+  assert.strictEqual(diluted.action,
     "verify-source-independence"); // correct outcomes dilute/suspend
+  assert.strictEqual(diluted.lessons.length, 0);
 });
 
 test("aci fix: import/load poisoning, deadlock, under-escalation harm", () => {

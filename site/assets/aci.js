@@ -15,12 +15,21 @@
    Loop: capture every investigation -> retain -> identify weaknesses
    (per-category error rates) -> develop candidate strategies -> test
    independently on held-out labelled cases vs fixed policy and a
-   deranged-retrieval sham -> apply only verified improvements ->
-   monitor applied strategies and auto-revert harmful ones.
-   Lessons apply ONLY when verified by support: >=3 error/under-acted
-   cases sharing the structure AND errors are >=50% of structurally
-   matching resolved cases (correct outcomes dilute and can suspend a
-   lesson; one error never escalates anything). neededAction labels are
+   deranged-retrieval sham -> apply only strategies that beat fixed
+   and sham on fresh held-out caller-labelled cases -> monitor applied
+   strategies and auto-revert harmful ones.
+   Lessons are CANDIDATES ONLY (RSI Step 1, 2026-12-28): a lesson is
+   supportVerified when >=3 error/under-acted cases share the
+   structure AND errors are >=50% of structurally matching resolved
+   cases (correct outcomes dilute and can suspend it), but support
+   alone is not held-out validation, so a support-only lesson is
+   retrieved and labelled unvalidated and NEVER escalates a plan.
+   Only an applied strategy (held-out tested as above) escalates.
+   Features present in >90% of resolved outcomes are universal/
+   constant in the retained record and are excluded from lesson
+   structure: a constant cannot be shown to be the cause, so
+   homogeneous traffic mints no lesson from its constants.
+   neededAction labels are
    outcome-derived at resolve with counterfactual semantics (fix2,
    2026-12-21): correct grade -> the action taken was sufficient, so an
    escalation beyond the fixed baseline is credited (needed = stronger
@@ -41,8 +50,12 @@
    make it fresh. A rejected strategy may retest only on genuinely
    fresh holdout cases (margin rises per prior attempt);
    harmful-reverted and ineligible-feature strategies never retest.
-   Holdout cases are deduped by content (context + neededAction,
-   claim text punctuation/suffix-insensitive, not id), measureArms
+   Holdout cases are deduped by claim identity (computed claim hash,
+   punctuation/suffix-insensitive; a carried claim hash from a
+   retained event when no claim text is present), so distinct claims
+   with the same signature and label count as distinct cases while
+   restated copies of one claim count once, whatever id/context
+   metadata they carry. measureArms
    excludes training content when state is supplied, and retracting
    or flipping an outcome re-evaluates applied strategies it fed —
    reverting any whose minting weakness support is gone. Only hashes
@@ -52,11 +65,30 @@
    multiplicity accounting (attempts, tested ids/hashes) is retained,
    floored and merged across duplicate hypothesis records: importing
    must never reset it and allow re-testing the same hypothesis on
-   consumed cases to manufacture a verified improvement.
+   consumed cases to manufacture an improvement claim.
+   Persistence (RSI Step 1): corrupt bytes are not empty state.
+   Unparseable, misshapen, audit-invalid, unaudited-labelled/applied
+   or unknown/newer-schema stored bytes are refused whole, left
+   byte-for-byte in place, copied byte-exact to a numbered
+   quarantine slot (ACI_KEY + ".corrupt", ".corrupt.2" .. ".100",
+   never overwriting an occupied slot), and capture/persist refuse
+   while they remain; resolving them is an owner decision outside
+   this writer, followed by a reload. Writes are cross-tab-safe:
+   reload-validate, merge against the loaded baseline when a rival
+   tab wrote first (events/strategies unioned, multiplicity
+   accounting merged monotonically, audit re-chained), then
+   compare-and-swap on the exact expected bytes via
+   ApexAtomicStore.compareAndSwap when that module is loaded
+   (intelligence page loads atomic-store.js before aci.js; the
+   scanner page does not load it yet, so there the writer falls
+   back to check-write-readback with merge-retry — the residual
+   race window is the one atomic-store.js itself discloses), and
+   success is claimed only after exact read-back revalidates.
    Policy-only: outputs an investigative action + attribution. Never a
    score, confidence, or publication decision (publication gate intact).
-   Improvement is claimed only from measured held-out results; with
-   insufficient labelled data ACI says so and applies nothing. */
+   Improvement is claimed only from measured held-out results on
+   caller-supplied labels; with insufficient labelled data ACI says
+   so and applies nothing. Rating remains 3.8/5. */
 (function () {
   "use strict";
   var ACI_KEY = "apexvoidx.aci.v1";
@@ -67,8 +99,9 @@
     weaknessMinResolved: 3,
     weaknessMinErrorRate: 0.5,
     weaknessMarginOverBase: 0.15,
-    lessonMinSupport: 3,       /* error cases before a lesson may apply */
+    lessonMinSupport: 3,       /* error cases before a lesson is supportVerified (candidate only; never escalates) */
     lessonMinNetRate: 0.5,     /* errors / matching resolved, after dilution */
+    universalFeatureMaxPrevalence: 0.9, /* feature in >90% of resolved outcomes is constant: excluded from lesson structure */
     testMinCases: 8,           /* held-out labelled cases to apply */
     testMinMarginCases: 2,     /* beat fixed AND sham by >= this (+multiplicity) */
     harmfulRevertMin: 2,       /* harmful > helpful and >= this: revert */
@@ -222,6 +255,13 @@
         f.push("structure:undefined-denominator");
     }
     var claim = String(c.claim || "");
+    /* Explicit claim-form markers (closed vocabulary) let a case
+       rebuilt from a retained signature reproduce its form features
+       without inventing claim text — invented text would hash as a
+       claim identity and collapse distinct retained cases. */
+    if (Array.isArray(c.claimForm)) c.claimForm.forEach(function (x) {
+      if (["quantified","future","attributed","negation","dated",
+           "falsifiable"].includes(x)) f.push("form:" + x); });
     if (/\d/.test(claim) || /%/.test(claim)) f.push("form:quantified");
     if (FUTURE_FORM.test(claim)) f.push("form:future");
     if (ATTRIBUTION_FORM.test(claim)) f.push("form:attributed");
@@ -258,7 +298,7 @@
 
   /* ---- Store: retain every investigation + outcome, audit-chained ---- */
   function emptyState() { return { version: SPEC.version, events: [],
-    strategies: [], audit: [], quarantined: false }; }
+    strategies: [], audit: [], quarantined: false, prunedTotal: 0 }; }
   function verifyAudit(state) { var prev = "0";
     for (var i = 0; i < (state.audit || []).length; i++) { var a = state.audit[i];
       if (a.prev !== prev) return false;
@@ -356,76 +396,454 @@
     });
     return changed;
   }
-  function createStore(storage, nowFn) {
-    var now = nowFn || function () { return new Date().toISOString(); };
-    var state = emptyState();
-    function persist() { try { storage.setItem(ACI_KEY, JSON.stringify(state)); return true; } catch (e) { return false; } }
-    function audit(action, detail) { var prev = state.audit.length ?
-        state.audit[state.audit.length - 1].hash : "0";
-      state.audit.push({ at: now(), action: action, detail: String(detail), prev: prev,
-        hash: hash(JSON.stringify([action, String(detail), state.audit.length, prev])) }); }
-    function deprivilege(reason, auditIt) {
-      state.events.forEach(function (e) { if (e.kind === "outcome") {
-        e.neededAction = null; e.signals = []; e.score = null;
-        e.appliedStrategyIds = []; } });
-      state.strategies.forEach(function (x) { if (x.status === "applied")
-        x.status = "candidate"; x.test = null; x.helpful = 0; x.harmful = 0;
-        x.neutral = 0; /* minted/tested ids+hashes/attempts kept:
-          quarantine must not reset leakage or multiplicity accounting */ });
-      state.quarantined = true;
-      if (auditIt) audit("quarantine", reason);
-    }
-    function load() {
-      try { var raw = storage.getItem(ACI_KEY);
-        if (raw) { var p = JSON.parse(raw);
-          if (p && Array.isArray(p.events) && Array.isArray(p.strategies) && Array.isArray(p.audit)) {
-            p.events = p.events.filter(validEvent);
-            p.strategies = p.strategies.filter(validStrategy);
-            state = p;
-            var stampedLegacy = stampLegacyStrategies(state);
-            if (state.audit.length && !verifyAudit(state)) {
-              try { storage.setItem(ACI_KEY + ".corrupt-backup", raw); } catch (e) {}
-              deprivilege("audit-chain-invalid", false); persist();
-            } else {
-              /* Fabricated labelled/applied state has no audit entries
-                 to vouch for it: de-privilege + quarantine. Legitimate
-                 outcomes/applied strategies always audit at capture. */
-              var outcomeAudited = function (id) { return state.audit.some(
-                function (a) { return a.action === "outcome" &&
-                  String(a.detail).startsWith(id + ":"); }); };
-              var appliedAudited = function (id) { return state.audit.some(
-                function (a) { return a.action === "strategy-applied" &&
-                  String(a.detail).startsWith(id + " "); }); };
-              var bad = state.events.some(function (e) { return e.kind === "outcome" &&
-                    (e.neededAction || (e.signals || []).length ||
-                     Number.isInteger(e.score)) && !outcomeAudited(e.id); }) ||
-                state.strategies.some(function (x) { return x.status === "applied" &&
-                    (!appliedAudited(x.id) ||
-                     !x.matchFeatures.every(strategyFeatureAllowed)); });
-              state.strategies.forEach(function (x) {
-                if (x.status === "candidate" &&
-                    !x.matchFeatures.every(strategyFeatureAllowed))
-                  x.status = "rejected"; });
-              if (bad) { deprivilege("unaudited-labelled-or-applied-state", true);
-                persist(); }
-              else if (stampedLegacy) persist();
-            }
-          } else { try { storage.setItem(ACI_KEY + ".corrupt-backup", raw); } catch (e) {}
-            state.quarantined = true; } }
-      } catch (e) { state.quarantined = true; } /* fail open to fixed policy */
-      return state;
-    }
-    function prune() { if (state.events.length > SPEC.maxEvents) {
+  /* ---- Persistence: corrupt != empty, version refusal, numbered
+     byte-exact quarantine, CAS/merge cross-tab writer (RSI Step 1).
+     Mirrors the evaluation-ui writer discipline: reload + validate
+     whole, refuse corrupt bytes untouched (quarantined copy),
+     mutate, compare-and-swap on exact expected bytes, claim success
+     only after exact read-back revalidates. Where evaluation-ui
+     reapplies a mutation function on conflict, ACI state is also
+     mutated directly by callers (developStrategies(state), pushed
+     candidate records), so conflict handling is a 3-way merge
+     against the loaded baseline instead: rival and local changes
+     both survive, multiplicity accounting merges monotonically,
+     and the audit chain is re-chained, never forked silently. ---- */
+  function cloneJson(x) { return x === null || x === undefined ? x
+    : JSON.parse(JSON.stringify(x)); }
+  function auditFor(state, now, action, detail) {
+    var prev = state.audit.length ? state.audit[state.audit.length - 1].hash : "0";
+    state.audit.push({ at: now(), action: action, detail: String(detail),
+      prev: prev, hash: hash(JSON.stringify(
+        [action, String(detail), state.audit.length, prev])) });
+  }
+  function pruneFor(state, now) {
+    if (state.events.length > SPEC.maxEvents) {
       var dropped = state.events.length - SPEC.maxEvents;
       state.events = state.events.slice(dropped);
-      audit("prune", dropped + " oldest events pruned at cap " + SPEC.maxEvents); } }
+      state.prunedTotal = (Number.isInteger(state.prunedTotal)
+        ? state.prunedTotal : 0) + dropped;
+      auditFor(state, now, "prune", dropped +
+        " oldest events pruned at cap " + SPEC.maxEvents);
+      return dropped;
+    }
+    return 0;
+  }
+  function prunedTotalOf(state) {
+    if (state && Number.isInteger(state.prunedTotal) && state.prunedTotal >= 0)
+      return state.prunedTotal;
+    /* Legacy state: derive the visible count from audit prune entries. */
+    var total = 0;
+    ((state && state.audit) || []).forEach(function (a) {
+      if (a && a.action === "prune") {
+        var m = /^(\d+) oldest events pruned/.exec(String(a.detail || ""));
+        if (m) total += parseInt(m[1], 10);
+      }
+    });
+    return total;
+  }
+  /* Classify stored bytes whole. Returns {status:"empty"|"ok"|
+     "corrupt"|"version-refused", state?, reason?, droppedEvents?,
+     droppedStrategies?}. "ok" state is sanitised (invalid records
+     dropped and counted, legacy accounting stamped); the caller
+     quarantines the original bytes before any overwrite that would
+     lose dropped records. */
+  function parseStoredState(raw) {
+    if (raw === null || raw === undefined || raw === "")
+      return { status: "empty" };
+    var p;
+    try { p = JSON.parse(raw); }
+    catch (e) { return { status: "corrupt", reason: "unparseable-json" }; }
+    if (!p || typeof p !== "object" || Array.isArray(p) ||
+        !Array.isArray(p.events) || !Array.isArray(p.strategies) ||
+        !Array.isArray(p.audit))
+      return { status: "corrupt", reason: "shape-invalid" };
+    if (p.version !== SPEC.version) {
+      var m = /^aci-v(\d+)$/.exec(String(p.version || ""));
+      return { status: "version-refused",
+        reason: (m && parseInt(m[1], 10) > 1 ? "newer-schema:" :
+          "unknown-schema:") + String(p.version) };
+    }
+    var auditShapeOk = p.audit.every(function (a) { return a &&
+      typeof a.action === "string" && typeof a.detail === "string" &&
+      typeof a.prev === "string" && typeof a.hash === "string"; });
+    if (!auditShapeOk) return { status: "corrupt", reason: "audit-shape-invalid" };
+    if (p.audit.length && !verifyAudit(p))
+      return { status: "corrupt", reason: "audit-chain-invalid" };
+    var droppedEvents = p.events.length -
+      p.events.filter(validEvent).length;
+    var droppedStrategies = p.strategies.length -
+      p.strategies.filter(validStrategy).length;
+    p.events = p.events.filter(validEvent);
+    p.strategies = p.strategies.filter(validStrategy);
+    stampLegacyStrategies(p);
+    p.strategies.forEach(function (x) {
+      if (x.status === "candidate" &&
+          !x.matchFeatures.every(strategyFeatureAllowed))
+        x.status = "rejected"; });
+    /* Fabricated labelled/applied state has no audit entries to
+       vouch for it: refused whole as corrupt (fail-closed), not
+       silently de-privileged and overwritten. Legitimate outcomes/
+       applied strategies always audit at capture/application. */
+    var outcomeAudited = function (id) { return p.audit.some(
+      function (a) { return a.action === "outcome" &&
+        String(a.detail).startsWith(id + ":"); }); };
+    var appliedAudited = function (id) { return p.audit.some(
+      function (a) { return a.action === "strategy-applied" &&
+        String(a.detail).startsWith(id + " "); }); };
+    var unaudited = p.events.some(function (e) { return e.kind === "outcome" &&
+          (e.neededAction || (e.signals || []).length ||
+           Number.isInteger(e.score)) && !outcomeAudited(e.id); }) ||
+      p.strategies.some(function (x) { return x.status === "applied" &&
+          (!appliedAudited(x.id) ||
+           !x.matchFeatures.every(strategyFeatureAllowed)); });
+    if (unaudited)
+      return { status: "corrupt",
+        reason: "unaudited-labelled-or-applied-state" };
+    p.quarantined = p.quarantined === true;
+    p.prunedTotal = prunedTotalOf(p);
+    delete p.corrupt; delete p.loadReport;
+    return { status: "ok", state: p, droppedEvents: droppedEvents,
+      droppedStrategies: droppedStrategies };
+  }
+  function serializeState(state) {
+    var out = cloneJson(state);
+    delete out.corrupt; delete out.loadReport;
+    out.version = SPEC.version;
+    return JSON.stringify(out);
+  }
+  function sameJson(a, b) {
+    return stableStringify(a === undefined ? null : a) ===
+      stableStringify(b === undefined ? null : b);
+  }
+  /* 3-way merge of local state (ours, mutated since baseline) with
+     a rival tab's stored state. Unchanged-on-one-side records take
+     the changed side (including retraction); both-changed records
+     take ours, except strategy accounting which always merges
+     monotonically (unioned minted/tested sets, max attempts, most
+     restrictive status) so a merge can never reset multiplicity or
+     resurrect a reverted hypothesis. Audit: rival chain kept, our
+     post-baseline entries appended re-chained (deduped by
+     action/detail/at so merge retries do not duplicate). */
+  function mergeStates(base, ours, rival, now) {
+    var conflicts = 0;
+    function mergeRecords(baseList, ourList, rivalList, keyFn, bothChanged) {
+      var bMap = new Map(), oMap = new Map(), rMap = new Map();
+      (baseList || []).forEach(function (x) { bMap.set(keyFn(x), x); });
+      (ourList || []).forEach(function (x) { oMap.set(keyFn(x), x); });
+      (rivalList || []).forEach(function (x) { rMap.set(keyFn(x), x); });
+      var keys = [], seen = new Set();
+      [rivalList, ourList, baseList].forEach(function (list) {
+        (list || []).forEach(function (x) { var k = keyFn(x);
+          if (!seen.has(k)) { seen.add(k); keys.push(k); } }); });
+      var out = [];
+      keys.forEach(function (k) {
+        var b = bMap.get(k), o = oMap.get(k), r = rMap.get(k);
+        var chosen;
+        if (sameJson(o, r)) chosen = o;
+        else if (b !== undefined && sameJson(o, b)) chosen = r;
+        else if (b !== undefined && sameJson(r, b)) chosen = o;
+        else if (o === undefined) chosen = r;
+        else if (r === undefined) chosen = o;
+        else { conflicts++; chosen = bothChanged
+          ? bothChanged(cloneJson(o), cloneJson(r)) : o; }
+        if (chosen !== undefined) out.push(cloneJson(chosen));
+      });
+      return out;
+    }
+    var statusRank = { candidate: 0, applied: 1, rejected: 2, reverted: 3 };
+    var merged = cloneJson(rival);
+    merged.events = mergeRecords(base.events, ours.events, rival.events,
+      function (e) { return e.kind + "\0" + e.id; }, null);
+    merged.strategies = mergeRecords(base.strategies, ours.strategies,
+      rival.strategies, function (s) { return s.id; },
+      function (o, r) {
+        var winner = (statusRank[o.status] || 0) >= (statusRank[r.status] || 0)
+          ? o : r;
+        ["mintedFromIds", "testedOnIds"].forEach(function (k) {
+          winner[k] = uniq(sanitisedStringList(o[k])
+            .concat(sanitisedStringList(r[k]))); });
+        ["mintedFromContentHashes", "mintedFromClaimHashes",
+         "testedContentHashes", "testedClaimHashes"].forEach(function (k) {
+          winner[k] = uniq(sanitisedHashList(o[k])
+            .concat(sanitisedHashList(r[k]))); });
+        winner.attempts = Math.max(validAttempts(o.attempts) || 0,
+          validAttempts(r.attempts) || 0, impliedAttempts(o),
+          impliedAttempts(r));
+        return winner;
+      });
+    var baseAuditKeys = new Set((base.audit || []).map(function (a) {
+      return a.action + "\0" + a.detail + "\0" + a.at; }));
+    var rivalAuditKeys = new Set((rival.audit || []).map(function (a) {
+      return a.action + "\0" + a.detail + "\0" + a.at; }));
+    merged.audit = cloneJson(rival.audit || []);
+    (ours.audit || []).forEach(function (a) {
+      var k = a.action + "\0" + a.detail + "\0" + a.at;
+      if (baseAuditKeys.has(k) || rivalAuditKeys.has(k)) return;
+      rivalAuditKeys.add(k);
+      var prev = merged.audit.length
+        ? merged.audit[merged.audit.length - 1].hash : "0";
+      merged.audit.push({ at: a.at, action: a.action, detail: a.detail,
+        prev: prev, hash: hash(JSON.stringify(
+          [a.action, a.detail, merged.audit.length, prev])) });
+    });
+    merged.quarantined = sameJson(ours.quarantined, base.quarantined)
+      ? rival.quarantined === true : ours.quarantined === true;
+    merged.prunedTotal = Math.max(prunedTotalOf(ours), prunedTotalOf(rival));
+    merged.version = SPEC.version;
+    delete merged.corrupt; delete merged.loadReport;
+    if (conflicts) {
+      var detail = conflicts + " record(s) changed in both tabs; " +
+        "local copy kept, strategy accounting merged monotonically";
+      if (!merged.audit.some(function (a) {
+            return a.action === "merge-conflict" && a.detail === detail; }))
+        auditFor(merged, now, "merge-conflict", detail);
+    }
+    return merged;
+  }
+
+  function createStore(storage, nowFn, opts) {
+    var now = nowFn || function () { return new Date().toISOString(); };
+    var state = emptyState();
+    var baselineRaw; /* undefined until first load/persist */
+    var baselineState = emptyState();
+    var corruptInfo = null; /* {status, reason, quarantineKey, quarantineError} */
+    var loadReport = null;
+    var lastPersist = null;
+    var pendingQuarantineRaw = null; /* original bytes to copy before overwrite */
+    function atomicMod() {
+      var a = (opts && opts.atomicStore) ||
+        (typeof window !== "undefined" ? window.ApexAtomicStore : null) ||
+        (typeof globalThis !== "undefined" ? globalThis.ApexAtomicStore : null);
+      return (a && typeof a.compareAndSwap === "function") ? a : null;
+    }
+    /* Byte-exact copy to a free numbered quarantine slot, CAS-claimed
+       when atomic-store is present, same slot discipline by hand
+       otherwise (mirrors evaluation-ui). Never touches ACI_KEY and
+       never overwrites an occupied slot. */
+    function quarantineCopy(raw) {
+      var lastError = "no free quarantine key";
+      for (var n = 1; n <= 100; n++) {
+        var qk = ACI_KEY + ".corrupt" + (n === 1 ? "" : "." + n);
+        var existing;
+        try { existing = storage.getItem(qk); }
+        catch (e) { continue; /* unreadable slot: never overwrite unknown bytes */ }
+        if (existing === raw) return { key: qk, already: true };
+        if (existing !== null && existing !== "") continue;
+        var atomic = atomicMod();
+        if (atomic) {
+          var result = atomic.compareAndSwap(storage,
+            { key: qk, expected: existing === null ? null : "", value: raw });
+          if (result.ok) return { key: qk, already: false };
+          if (result.conflict) {
+            if (result.actualValue === raw) return { key: qk, already: true };
+            continue;
+          }
+          return { key: null, error: "quarantine write failed for " + qk +
+            " (" + result.reason + "): " + (result.error || "unknown") };
+        }
+        var current;
+        try { current = storage.getItem(qk); } catch (e2) { continue; }
+        if (current === raw) return { key: qk, already: true };
+        if (current !== null && current !== "") continue;
+        try { storage.setItem(qk, raw); }
+        catch (e3) { return { key: null,
+          error: "quarantine write failed for " + qk + ": " + e3.message }; }
+        var back;
+        try { back = storage.getItem(qk); } catch (e4) { continue; }
+        if (back === raw) return { key: qk, already: false };
+        if (back !== null && back !== "") continue;
+        return { key: null, error: "quarantine read-back mismatch for " + qk };
+      }
+      return { key: null, error: lastError };
+    }
+    function corruptError() {
+      var err = new Error("ACI stored state is " +
+        (corruptInfo ? corruptInfo.status : "corrupt") + " (" +
+        (corruptInfo ? corruptInfo.reason : "unknown") +
+        "); capture refused and stored bytes preserved untouched" +
+        (corruptInfo && corruptInfo.quarantineKey
+          ? ", byte-exact copy quarantined at " + corruptInfo.quarantineKey
+          : ", quarantine copy FAILED: " +
+            (corruptInfo ? corruptInfo.quarantineError : "unknown")) +
+        ". Resolving it is an owner decision outside this writer; " +
+        "reload after resolving.");
+      err.code = "aci-corrupt-state";
+      err.corrupt = corruptInfo;
+      return err;
+    }
+    function refuseIfCorrupt() { if (corruptInfo) throw corruptError(); }
+    function audit(action, detail) { auditFor(state, now, action, detail); }
+    function load() {
+      var raw;
+      try { raw = storage.getItem(ACI_KEY); }
+      catch (e) {
+        corruptInfo = { status: "unreadable", reason: String(e && e.message),
+          quarantineKey: null, quarantineError: "store unreadable" };
+        state = emptyState(); state.quarantined = true;
+        state.corrupt = corruptInfo;
+        baselineRaw = undefined; baselineState = emptyState();
+        loadReport = corruptInfo;
+        return state;
+      }
+      var parsed = parseStoredState(raw);
+      if (parsed.status === "empty") {
+        corruptInfo = null; pendingQuarantineRaw = null;
+        state = emptyState();
+        baselineRaw = raw === undefined ? null : raw;
+        baselineState = cloneJson(state);
+        loadReport = { status: "empty" };
+        return state;
+      }
+      if (parsed.status === "ok") {
+        corruptInfo = null;
+        state = parsed.state;
+        baselineRaw = raw;
+        baselineState = cloneJson(state);
+        loadReport = { status: "ok", droppedEvents: parsed.droppedEvents,
+          droppedStrategies: parsed.droppedStrategies };
+        if (parsed.droppedEvents || parsed.droppedStrategies) {
+          /* Sanitising dropped records: the original bytes are
+             quarantined byte-exact before any overwrite can lose
+             them; if that copy cannot be made, persist refuses. */
+          var q = quarantineCopy(raw);
+          loadReport.quarantineKey = q.key;
+          loadReport.quarantineError = q.error || null;
+          pendingQuarantineRaw = q.key ? null : raw;
+        } else pendingQuarantineRaw = null;
+        return state;
+      }
+      /* Corrupt or unknown/newer schema: refused whole, preserved
+         in place, byte-exact numbered quarantine copy. In-memory
+         state is an empty quarantined placeholder (fixed policy),
+         explicitly NOT a claim that the store is empty. */
+      var qc = quarantineCopy(raw);
+      corruptInfo = { status: parsed.status, reason: parsed.reason,
+        quarantineKey: qc.key, quarantineError: qc.error || null };
+      state = emptyState(); state.quarantined = true;
+      state.corrupt = corruptInfo;
+      baselineRaw = raw; baselineState = cloneJson(state);
+      loadReport = corruptInfo;
+      pendingQuarantineRaw = null;
+      return state;
+    }
+    function persist() {
+      if (corruptInfo) {
+        lastPersist = { ok: false, corrupt: true, status: corruptInfo.status,
+          reason: corruptInfo.reason,
+          quarantineKey: corruptInfo.quarantineKey };
+        return false;
+      }
+      for (var attempt = 1; attempt <= 5; attempt++) {
+        var current;
+        try { current = storage.getItem(ACI_KEY); }
+        catch (e) {
+          lastPersist = { ok: false, reason: "read-failed",
+            error: String(e && e.message), uncertain: true };
+          return false;
+        }
+        if (current === undefined) current = null;
+        if (current !== baselineRaw) {
+          var parsed = parseStoredState(current);
+          if (parsed.status === "corrupt" ||
+              parsed.status === "version-refused") {
+            var q = quarantineCopy(current);
+            lastPersist = { ok: false, corrupt: true,
+              status: parsed.status, reason: parsed.reason,
+              quarantineKey: q.key, quarantineError: q.error || null };
+            return false; /* rival/corrupt bytes never overwritten */
+          }
+          var rival = parsed.status === "empty" ? emptyState() : parsed.state;
+          if ((parsed.droppedEvents || parsed.droppedStrategies)) {
+            var qd = quarantineCopy(current);
+            if (!qd.key) {
+              lastPersist = { ok: false, reason: "quarantine-failed",
+                error: qd.error };
+              return false;
+            }
+          }
+          state = mergeStates(baselineState, state, rival, now);
+          pruneFor(state, now);
+          monitorHarm(state, function (a, d) { auditFor(state, now, a, d); });
+        }
+        if (pendingQuarantineRaw !== null &&
+            pendingQuarantineRaw === current) {
+          var qp = quarantineCopy(current);
+          if (!qp.key) {
+            lastPersist = { ok: false, reason: "quarantine-failed",
+              error: qp.error };
+            return false;
+          }
+          pendingQuarantineRaw = null;
+        }
+        var serialized = serializeState(state);
+        if (serialized === current) {
+          baselineRaw = current; baselineState = cloneJson(state);
+          lastPersist = { ok: true, noop: true, attempts: attempt };
+          return true;
+        }
+        var atomic = atomicMod(), viaCas = !!atomic;
+        if (atomic) {
+          var result = atomic.compareAndSwap(storage,
+            { key: ACI_KEY, expected: current, value: serialized });
+          if (!result.ok) {
+            if (result.conflict) continue; /* rival wrote: merge-retry */
+            lastPersist = { ok: false, reason: result.reason,
+              error: result.error || null,
+              uncertain: result.uncertain === true };
+            return false;
+          }
+        } else {
+          /* No atomic-store on this page (scanner): check-write-
+             readback. The check-to-write race window remains (see
+             header); read-back mismatch merge-retries above. */
+          var check;
+          try { check = storage.getItem(ACI_KEY); }
+          catch (e2) {
+            lastPersist = { ok: false, reason: "read-failed",
+              error: String(e2 && e2.message), uncertain: false };
+            return false;
+          }
+          if ((check === undefined ? null : check) !== current) continue;
+          try { storage.setItem(ACI_KEY, serialized); }
+          catch (e3) {
+            lastPersist = { ok: false, reason: "write-failed",
+              error: String(e3 && e3.message), uncertain: true };
+            return false;
+          }
+        }
+        var back;
+        try { back = storage.getItem(ACI_KEY); }
+        catch (e4) {
+          lastPersist = { ok: false, reason: "read-back-failed",
+            error: String(e4 && e4.message), uncertain: true };
+          return false;
+        }
+        if (back !== serialized) continue; /* rival landed after us: merge */
+        if (parseStoredState(back).status !== "ok") {
+          lastPersist = { ok: false, reason: "read-back-invalid",
+            uncertain: true };
+          return false;
+        }
+        baselineRaw = serialized; baselineState = cloneJson(state);
+        lastPersist = { ok: true, viaCas: viaCas, attempts: attempt };
+        return true;
+      }
+      lastPersist = { ok: false, conflict: true,
+        reason: "cross-tab-conflict-exhausted", attempts: 5 };
+      return false;
+    }
+    function prune() { return pruneFor(state, now); }
     return {
       load: load, persist: persist, audit: audit,
       get state() { return state; },
+      get corrupt() { return corruptInfo; },
+      get loadReport() { return loadReport; },
+      get lastPersist() { return lastPersist; },
       /* Capture EVERY investigation (graded/filed), not only failures. */
       captureInvestigation: function (rec) {
         if (!rec || typeof rec.id !== "string" || !rec.id) throw new Error("investigation id required");
         if (rec.origin === "import" || rec.origin === "restore") return null; /* poisoning defence */
+        refuseIfCorrupt();
         var sig = structuralSignature(rec.context || rec);
         /* Content identity for later leakage exclusion: hashes only,
            never claim text. Carried onto the outcome event so a
@@ -453,6 +871,7 @@
         if (rec.outcome !== true && rec.outcome !== false &&
             rec.outcome !== "supported" && rec.outcome !== "not-supported")
           throw new Error("outcome must be boolean or supported/not-supported");
+        refuseIfCorrupt();
         var held = rec.outcome === true || rec.outcome === "supported";
         var inv = state.events.find(function (e) { return e.kind === "investigation" && e.id === rec.id; });
         var sig = inv ? inv.signature : structuralSignature(rec.context || rec);
@@ -511,7 +930,7 @@
         var prior = i >= 0 ? state.events[i] : null;
         if (i >= 0) state.events[i] = ev; else state.events.push(ev);
         audit("outcome", ev.id + ":" + (held ? "held" : "failed"));
-        prune(); persist();
+        prune();
         monitorHarm(state, audit);
         /* Flip/relabel of an existing outcome re-evaluates applied
            strategies it minted/tested/was credited to: if the
@@ -526,6 +945,7 @@
         return ev;
       },
       retractOutcome: function (id) {
+        refuseIfCorrupt();
         var prior = state.events.find(function (e) {
           return e.kind === "outcome" && e.id === id; });
         if (!prior) return { retracted: false, persisted: true, reverted: [] };
@@ -539,10 +959,12 @@
             reason: "outcome-retracted" });
         return { retracted: true, persisted: persist(), reverted: reverted };
       },
-      quarantineAll: function (reason) { state.quarantined = true;
-        audit("quarantine", reason || "manual"); persist(); },
-      unquarantine: function () { state.quarantined = false;
-        audit("unquarantine", "owner"); persist(); }
+      quarantineAll: function (reason) { refuseIfCorrupt();
+        state.quarantined = true;
+        audit("quarantine", reason || "manual"); return persist(); },
+      unquarantine: function () { refuseIfCorrupt();
+        state.quarantined = false;
+        audit("unquarantine", "owner"); return persist(); }
     };
   }
   function validEvent(e) { return e && (e.kind === "investigation" || e.kind === "outcome") &&
@@ -553,7 +975,19 @@
     s.matchFeatures.every(validFeature) && ACTIONS.includes(s.action) &&
     ["candidate","applied","rejected","reverted"].includes(s.status); }
 
-  /* ---- Lessons: derived from retained error/structure events ---- */
+  /* ---- Lessons: derived from retained error/structure events.
+     Candidate only (RSI Step 1): supportVerified means support and
+     net-rate gates passed; it is NOT held-out validation and a
+     support-only lesson never escalates a plan. Legacy lesson
+     objects carrying `verified` are read as supportVerified
+     candidates (see lessonSupportVerified), never as validated. ---- */
+  function lessonSupportVerified(L) {
+    return !!(L && (L.supportVerified === true || L.verified === true));
+  }
+  function lessonHeldOutValidated(L) {
+    return !!(L && L.heldOutValidated === true &&
+      lessonSupportVerified(L));
+  }
   function deriveLessons(events, onlyIds) {
     var by = {};
     (events || []).filter(function (e) { return e.kind === "outcome" &&
@@ -576,6 +1010,20 @@
     });
     var outcomes = (events || []).filter(function (e) { return e.kind === "outcome" &&
       (!onlyIds || onlyIds.has(e.id)); });
+    /* Universal-feature guard (RSI Step 1): a feature present in
+       >90% of resolved outcomes in scope is constant in the
+       retained record (e.g. Scanner stance-unknown / counter-
+       absent-unrecorded at 100%). A constant cannot be shown to be
+       the cause of the errors, so it is excluded from lesson
+       structure; homogeneous traffic therefore mints no lesson
+       from its constants. */
+    var prevalence = {};
+    outcomes.forEach(function (e) { (e.signature || []).forEach(function (f) {
+      prevalence[f] = (prevalence[f] || 0) + 1; }); });
+    var universal = new Set(Object.keys(prevalence).filter(function (f) {
+      return outcomes.length >= SPEC.lessonMinSupport &&
+        prevalence[f] / outcomes.length > SPEC.universalFeatureMaxPrevalence;
+    }));
     return Object.values(by).map(function (L) {
       var support = L.supportIds.size;
       /* Lesson structure = features present in >=60% of its cases:
@@ -585,9 +1033,13 @@
          lessons must transfer across subjects (the generalisation
          root cause). Subject-specific weakness is handled by
          identifyWeaknesses, not retrieval. */
-      var features = Object.keys(L.featureCounts)
+      var recurring = Object.keys(L.featureCounts)
         .filter(function (f) { return L.featureCounts[f] >= Math.ceil(support * 0.6) &&
           f !== "extraordinariness:ordinary" && !f.startsWith("subject:"); }).sort();
+      var excludedUniversalFeatures = recurring.filter(function (f) {
+        return universal.has(f); });
+      var features = recurring.filter(function (f) {
+        return !universal.has(f); });
       /* Dilution/reversal: structurally matching resolved cases that
          were NOT errors (correct grade, not under-acted) count against
          the lesson. Enough correct outcomes suspend it. */
@@ -603,12 +1055,16 @@
           shared.some(function (f) { return /^(structure|counter|origin|flag):/.test(f); });
       }).length;
       var netRate = support + diluting ? support / (support + diluting) : 0;
-      var verified = support >= SPEC.lessonMinSupport &&
+      var supportVerified = support >= SPEC.lessonMinSupport &&
         netRate >= SPEC.lessonMinNetRate &&
         features.some(function (f) { return /^(structure|counter|origin|flag):/.test(f); });
       return { id: L.id, signal: L.signal, action: L.action, support: support,
         diluting: diluting, netRate: Math.round(netRate * 1000) / 1000,
-        verified: verified,
+        supportVerified: supportVerified,
+        status: "candidate", heldOutValidated: false,
+        validation: "support-only: candidate lesson, unvalidated " +
+          "(no held-out test); does not escalate",
+        excludedUniversalFeatures: excludedUniversalFeatures,
         supportIds: Array.from(L.supportIds), features: features };
     }).filter(function (L) { return L.features.length >= 1; });
   }
@@ -616,10 +1072,17 @@
     A.forEach(function (x) { if (B.has(x)) inter++; });
     var union = A.size + B.size - inter; return union ? inter / union : 0; }
   function retrieveLessons(signature, lessons) {
-    return (lessons || []).filter(function (L) { return L.verified; })
+    return (lessons || []).filter(function (L) {
+        return lessonSupportVerified(L) && Array.isArray(L.features); })
       .map(function (L) {
+      /* Normalise legacy `verified` lessons to candidate form on
+         the way out: support-verified, not held-out validated. */
+      var lesson = Object.assign({}, L, {
+        supportVerified: true, heldOutValidated: lessonHeldOutValidated(L),
+        status: lessonHeldOutValidated(L) ? "validated" : "candidate" });
+      delete lesson.verified;
       var shared = L.features.filter(function (f) { return signature.includes(f); });
-      return { lesson: L, shared: shared, similarity: Math.round(jaccard(signature, L.features) * 1000) / 1000 };
+      return { lesson: lesson, shared: shared, similarity: Math.round(jaccard(signature, L.features) * 1000) / 1000 };
     }).filter(function (x) { return x.shared.length >= SPEC.minSharedFeatures &&
         x.similarity >= SPEC.retrievalThreshold &&
         /* Tier/corroboration-count alone never retrieve: at least one
@@ -628,41 +1091,79 @@
       .sort(function (a, b) { return b.similarity - a.similarity; }).slice(0, 3);
   }
 
-  /* ---- Planning: fixed baseline, escalated by lessons + applied
-         verified strategies only. Policy-only output. ---- */
+  /* ---- Planning: fixed baseline, escalated ONLY by applied
+     held-out-tested strategies (and, in future, held-out-validated
+     lessons). Support-only candidate lessons are retrieved and
+     labelled unvalidated in the rationale; they never escalate
+     (RSI Step 1). Policy-only output. ---- */
   function planWithRetrieved(context, retrieved, appliedStrategies) {
     var sig = structuralSignature(context);
     var baseline = fixedPolicy(context), action = baseline, why = [];
-    retrieved.forEach(function (x) { var next = escalate(action, x.lesson.action);
-      if (next !== action) why.push(x.lesson.id + " (" + x.shared.join(",") + ")");
-      action = next; });
+    var notEscalating = [], validatedNotStronger = [],
+      escalatedLessonIds = new Set();
+    (retrieved || []).forEach(function (x) {
+      if (lessonHeldOutValidated(x.lesson)) {
+        var next = escalate(action, x.lesson.action);
+        if (next !== action) { why.push(x.lesson.id + " (" + x.shared.join(",") + ")");
+          escalatedLessonIds.add(x.lesson.id); }
+        else validatedNotStronger.push(x.lesson.id +
+          " (no stronger action than " + action + ")");
+        action = next;
+      } else {
+        notEscalating.push(x.lesson.id + " (" + x.shared.join(",") + ")");
+      }
+    });
     var applied = [];
     (appliedStrategies || []).forEach(function (s) {
       if (s.status !== "applied") return;
       if (!s.matchFeatures.every(strategyFeatureAllowed)) return;
       if (s.matchFeatures.every(function (f) { return sig.includes(f); })) {
         applied.push(s.id); action = escalate(action, s.action); why.push(s.id); } });
+    var parts = [];
+    if (why.length)
+      parts.push("Escalated from " + baseline + " by " + why.join("; "));
+    else
+      parts.push("Fixed policy: " + baseline);
+    if (notEscalating.length)
+      parts.push("retrieved but not escalating: unvalidated candidate " +
+        "lesson(s) " + notEscalating.join("; ") +
+        " (support-only, no held-out validation; candidate lessons " +
+        "do not escalate)");
+    if (validatedNotStronger.length)
+      parts.push("retrieved but not escalating: held-out validated " +
+        "lesson(s) " + validatedNotStronger.join("; "));
+    if (!why.length && !notEscalating.length && !validatedNotStronger.length)
+      parts.push("(no retrieved lesson or applied strategy matched)");
     return { action: action, baselineAction: baseline, signature: sig,
-      lessons: retrieved.map(function (x) { return { id: x.lesson.id, signal: x.lesson.signal,
-        action: x.lesson.action, support: x.lesson.support,
-        diluting: x.lesson.diluting, verified: x.lesson.verified,
+      lessons: (retrieved || []).map(function (x) { return { id: x.lesson.id,
+        signal: x.lesson.signal, action: x.lesson.action,
+        support: x.lesson.support, diluting: x.lesson.diluting,
+        supportVerified: lessonSupportVerified(x.lesson),
+        heldOutValidated: lessonHeldOutValidated(x.lesson),
+        status: lessonHeldOutValidated(x.lesson) ? "validated" : "candidate",
+        escalated: escalatedLessonIds.has(x.lesson.id),
         similarity: x.similarity, sharedFeatures: x.shared }; }),
-      appliedStrategyIds: applied, rationale: why.length ?
-        "Escalated from " + baseline + " by " + why.join("; ") :
-        "Fixed policy: " + baseline + " (no retrieved lesson or applied strategy matched)",
+      appliedStrategyIds: applied, rationale: parts.join("; "),
       planId: "aci-plan-" + hash(JSON.stringify([sig, action, applied])) };
   }
   function plan(context, state) {
     if (!state || state.quarantined) {
       var p = planWithRetrieved(context, [], []);
-      p.reason = state && state.quarantined ? "quarantined: fixed policy" : "no ACI state: fixed policy";
+      p.reason = state && state.corrupt
+        ? "stored ACI state " + state.corrupt.status + " (" +
+          state.corrupt.reason + "): fixed policy, capture refused"
+        : state && state.quarantined ? "quarantined: fixed policy"
+        : "no ACI state: fixed policy";
       return p;
     }
     var sig = structuralSignature(context);
     var retrieved = retrieveLessons(sig, deriveLessons(state.events));
     var out = planWithRetrieved(context, retrieved, state.strategies);
-    out.reason = retrieved.length || out.appliedStrategyIds.length ?
-      "structural experience retrieved" : "no structural lesson matched: fixed policy";
+    out.reason = out.appliedStrategyIds.length
+      ? "applied held-out-tested strategy matched"
+      : retrieved.length
+        ? "unvalidated candidate lesson(s) retrieved (not escalating): fixed policy"
+        : "no structural lesson matched: fixed policy";
     return out;
   }
 
@@ -1001,7 +1502,8 @@
     ["claim", "subject", "sourceTier", "source", "corroboration",
      "corroborations", "extraordinary", "flags", "rawSources",
      "independentSources", "counterSourceStatus", "evidenceStances",
-     "contested", "denominatorDefined", "modality", "claimModality"]
+     "contested", "denominatorDefined", "modality", "claimModality",
+     "claimForm"]
       .forEach(function (k) { if (rec && rec[k] !== undefined) ctx[k] = rec[k]; });
     return { context: ctx, claim: rec && rec.claim };
   }
@@ -1045,20 +1547,43 @@
         stringIds(strategy && strategy.mintedFromClaimHashes) || [],
         derived.claim)) };
   }
-  /* Dedupe by id AND by content. Representative choice is
-     order-invariant (smallest id per content group; smallest content
-     key per id group) so grouped/interleaved presentation of the
-     same dataset scores identically, sham included. */
+  /* Case identity for dedupe (RSI Step 1 holdout distinctness):
+     a case is its CLAIM, identified by claim hash. Distinct claim
+     hashes with the same signature and label are distinct cases
+     (homogeneous traffic no longer starves the holdout when cases
+     are rebuilt from retained events, whose contexts are structural
+     only but which carry the claim hash captured at investigation).
+     Restated copies of one claim count once whatever id, context
+     metadata or label they carry. Identity precedence: a computed
+     claim hash from claim text present in the case wins over any
+     carried claimHash, so attaching fabricated carried hashes to
+     copies of one claim text cannot split it into many cases; a
+     carried claim hash is used only when the case carries no
+     hashable claim text (the rebuilt-from-state shape). Cases with
+     no claim identity at all fall back to full content identity.
+     Dedupe by identity AND by id; representative choice is
+     order-invariant (smallest label, then smallest id, per identity
+     group; smallest identity key per id group) so grouped/
+     interleaved presentation scores identically, sham included. */
+  function caseIdentityKey(c) {
+    var computed = caseClaimHashes(c);
+    if (computed.length) return "claim:" + computed[0];
+    if (validHash(c && c.claimHash)) return "claim:" + c.claimHash;
+    return "content:" + caseContentKey(c);
+  }
   function dedupeCases(cases) {
-    var byContent = new Map(), order = [];
+    var byIdentity = new Map(), order = [];
     (cases || []).forEach(function (c) {
-      var key = caseContentKey(c), id = String(c && c.id);
-      if (!byContent.has(key)) { byContent.set(key, { c: c, id: id }); order.push(key); }
-      else if (id < byContent.get(key).id) byContent.set(key, { c: c, id: id });
+      var key = caseIdentityKey(c), id = String(c && c.id);
+      var rank = String((c && c.neededAction) || "") + "\0" + id;
+      if (!byIdentity.has(key)) {
+        byIdentity.set(key, { c: c, id: id, rank: rank }); order.push(key);
+      } else if (rank < byIdentity.get(key).rank)
+        byIdentity.set(key, { c: c, id: id, rank: rank });
     });
     var byId = new Map(), kept = [];
     order.forEach(function (key) {
-      var entry = byContent.get(key);
+      var entry = byIdentity.get(key);
       if (!byId.has(entry.id)) { byId.set(entry.id, key); kept.push(entry.c); }
       else if (key < byId.get(entry.id)) {
         var at = kept.findIndex(function (x) { return String(x && x.id) === entry.id; });
@@ -1171,6 +1696,9 @@
       aciAccuracy: n ? arms.aci / n : null,
       shamSeeds: SHAM_SEEDS.slice(),
       shamMethod: "deterministic case-id-hash derangement, best of sealed seeds; order-invariant",
+      lessonPolicy: "candidate lessons are support-only and do not " +
+        "escalate; the ACI arm is fixed policy plus applied " +
+        "held-out-tested strategies only",
       labelled: "labelled cases supplied by owner/evaluator; not real-world accuracy until prospectively labelled" };
   }
   /* Deterministic holdout split by case id hash (never by outcome). */
@@ -1189,7 +1717,7 @@
     var splitFresh = freshHoldoutCases(strategy, supplied, state);
     /* Invalid/missing labels never count toward the minimum n:
        padding a holdout with unlabelled cases all arms miss must
-       not manufacture a verified improvement. */
+       not manufacture an improvement claim. */
     var cases = splitFresh.fresh.filter(function (c) {
       return ACTIONS.includes(c.neededAction); });
     var excludedInvalidLabels = splitFresh.fresh.length - cases.length;
@@ -1237,10 +1765,17 @@
       excludedInvalidLabelCases: excludedInvalidLabels,
       freshCaseIds: cases.map(function (c) { return String(c.id); }),
       freshContentHashes: cases.map(caseContentHash),
-      freshClaimHashes: uniq(cases.flatMap(caseClaimHashes)),
+      freshClaimHashes: uniq(cases.flatMap(function (c) {
+        var hs = caseClaimHashes(c);
+        if (validHash(c && c.claimHash)) hs.push(c.claimHash);
+        return hs; })),
       fixed: fixed, sham: sham, withStrategy: withS, verdict: verdict,
       requiredMargin: requiredMargin, candidatesTested: candidatesTested,
       priorAttempts: priorAttempts, shamSeeds: SHAM_SEEDS.slice(),
+      labelSource: "caller-supplied neededAction labels (not " +
+        "independently verified ground truth)",
+      claimScope: "held-out result on supplied labels only; not " +
+        "real-world accuracy and not a rating change (3.8/5)", 
       shamMethod: "deterministic case-id-hash derangement, best of sealed seeds; order-invariant",
       rule: "apply only if fresh distinct-content n>=" + SPEC.testMinCases +
         " (minting/tested/duplicate content excluded by content hash, not id) and beats fixed and sham by >=" +
@@ -1343,8 +1878,13 @@
       s.id + " fresh-n=" + result.n + " supplied=" + result.suppliedCases +
       " excluded-minting " + result.excludedMintingCases +
       " excluded-tested " + result.excludedTestedCases);
-    store.persist();
-    return { strategy: s, test: result };
+    var persisted = opts && opts.deferPersist ? null : store.persist();
+    /* A cross-tab merge during persist may have replaced state
+       (e.g. a rival tab reverted this strategy): report the merged
+       record, not the pre-merge object. */
+    if (persisted) s = store.state.strategies.find(function (x) {
+      return x.id === strategyId; }) || s;
+    return { strategy: s, test: result, persisted: persisted };
   }
 
   /* ---- Harmful reversal ---- */
@@ -1452,7 +1992,12 @@
     var state = store.state;
     if (state.quarantined)
       return { quarantined: true, developed: [], tests: [], deferred: [],
-        reason: "quarantined: fixed policy only, no strategy testing/applying" };
+        corrupt: state.corrupt || null,
+        reason: state.corrupt
+          ? "stored ACI state " + state.corrupt.status + " (" +
+            state.corrupt.reason + "): fixed policy only, capture refused, " +
+            "stored bytes preserved"
+          : "quarantined: fixed policy only, no strategy testing/applying" };
     var cases = labelledCases || labelledCasesFromState(state);
     var split = splitCases(cases), developed, tests = [], deferred = [];
     /* Legacy strategies with no recorded minting set: stamp
@@ -1482,18 +2027,19 @@
       });
       toTest.forEach(function (s) {
         tests.push(testAndApply(store, s.id, split.holdout,
-          { candidatesTested: toTest.length })); });
+          { candidatesTested: toTest.length, deferPersist: true })); });
     } else {
       developed = developStrategies(state, null);
     }
     var reverted = monitorHarm(state, store.audit);
     store.audit("cycle", "candidates " + developed.candidates.length +
       " tests " + tests.length + " reverted " + reverted.length);
-    store.persist();
+    var persisted = store.persist();
     return { weaknesses: developed.weaknesses, candidates: developed.candidates,
       tests: tests.map(function (t) { return { id: t.strategy.id,
         status: t.strategy.status, test: t.test }; }),
-      deferred: deferred, reverted: reverted, summary: summarise(state) };
+      deferred: deferred, reverted: reverted, persisted: persisted,
+      summary: summarise(store.state) };
   }
   function labelledCasesFromState(state) {
     return state.events.filter(function (e) { return e.kind === "outcome" && e.neededAction; })
@@ -1529,12 +2075,8 @@
       else if (f === "counter:present") c.counterSourceStatus = "present";
       else if (f === "counter:attempted-absent") c.counterSourceStatus = "absent-acknowledged";
       else if (f === "counter:absent-unrecorded") c.counterSourceStatus = "absent-unrecorded";
-      else if (f === "form:quantified") c.claim = (c.claim || "") + " 42%";
-      else if (f === "form:future") c.claim = (c.claim || "") + " will";
-      else if (f === "form:attributed") c.claim = (c.claim || "") + " says";
-      else if (f === "form:negation") c.claim = (c.claim || "") + " not";
-      else if (f === "form:dated") c.flags.push("dated");
-      else if (f === "form:falsifiable") c.flags.push("falsifiable");
+      else if (f.startsWith("form:")) {
+        c.claimForm = c.claimForm || []; c.claimForm.push(f.slice(5)); }
     });
     return c;
   }
@@ -1547,18 +2089,30 @@
     (state ? state.strategies : []).forEach(function (s) {
       byStatus[s.status] = (byStatus[s.status] || 0) + 1; });
     var allLessons = deriveLessons(events);
+    var supportVerified = allLessons.filter(function (L) {
+      return L.supportVerified; }).length;
     return { version: SPEC.version, investigations: inv, outcomes: out,
       labelledOutcomes: events.filter(function (e) {
         return e.kind === "outcome" && e.neededAction; }).length,
-      lessons: allLessons.filter(function (L) { return L.verified; }).length,
-      lessonCandidates: allLessons.filter(function (L) { return !L.verified; }).length,
+      /* `lessons`/`lessonCandidates` kept for existing surfaces:
+         lessons = supportVerified CANDIDATE lessons (unvalidated,
+         never escalating); lessonCandidates = below the support gate. */
+      lessons: supportVerified,
+      supportVerifiedLessons: supportVerified,
+      candidateLessons: supportVerified,
+      heldOutValidatedLessons: 0,
+      lessonCandidates: allLessons.length - supportVerified,
+      prunedEvents: prunedTotalOf(state),
+      corrupt: (state && state.corrupt) || null,
       strategies: byStatus, quarantined: !!(state && state.quarantined),
       auditEntries: state ? state.audit.length : 0,
       weaknesses: identifyWeaknesses(state).weaknesses,
-      note: "Denominators shown. Lessons are support-verified only " +
-        "(>=3 errors, >=50% net after correct-outcome dilution; not " +
-        "held-out verified); applied strategies only those verified on " +
-        "fresh held-out labelled cases (minting/tested content excluded by hash, not id; " +
+      note: "Denominators shown. Lessons are candidate only: " +
+        "supportVerified (>=3 errors, >=50% net after correct-outcome " +
+        "dilution, universal >90% features excluded) is not held-out " +
+        "validation and candidate lessons do not escalate; applied " +
+        "strategies only those that beat fixed and sham on " +
+        "fresh held-out caller-labelled cases (minting/tested content excluded by hash, not id; " +
         "rejected strategies retest only on fresh cases) vs fixed and " +
         "an order-invariant case-id-hash sham (sealed seeds " +
         SHAM_SEEDS.join("/") + "); neededAction labels are " +
@@ -1572,15 +2126,24 @@
         "(N=0 until eligible resolutions)." };
   }
   function exportState(state) {
+    if (state && state.corrupt)
+      throw new Error("ACI stored state is " + state.corrupt.status +
+        " (" + state.corrupt.reason + "); export refused over " +
+        "unresolved stored bytes");
     var body = JSON.stringify({ version: SPEC.version, events: state.events,
       strategies: state.strategies });
     return JSON.stringify({ kind: "apexvoidx-aci", version: SPEC.version,
-      events: state.events, strategies: state.strategies, hash: hash(body) });
+      events: state.events, strategies: state.strategies,
+      prunedTotal: prunedTotalOf(state), hash: hash(body) });
   }
   function importState(text) {
     var d = JSON.parse(text);
     if (!d || d.kind !== "apexvoidx-aci" || !Array.isArray(d.events))
       throw new Error("not an ACI export");
+    if (d.version !== SPEC.version)
+      throw new Error("ACI export schema refused: " + String(d.version) +
+        " (this build reads " + SPEC.version + " only; unknown/newer " +
+        "schemas are quarantined, never partially imported)");
     var body = JSON.stringify({ version: SPEC.version, events: d.events,
       strategies: d.strategies || [] });
     if (hash(body) !== d.hash) throw new Error("ACI export hash mismatch");
@@ -1597,8 +2160,8 @@
        only raise the required margin and shrink the fresh holdout),
        so retaining them is fail-closed, while resetting them would
        let an export/import cycle retest the same hypothesis on the
-       same consumed cases at the base margin and manufacture a
-       verified-improvement. Imported accounting is sanitised entry
+       same consumed cases at the base margin and manufacture an
+       improvement claim. Imported accounting is sanitised entry
        by entry, floored (an imported hypothesis is unaudited
        provenance and may have been tested off-record, so it carries
        at least one prior attempt; applied/rejected/reverted or a
@@ -1685,13 +2248,16 @@
       strategies: mergedStrategies,
       audit: [{ at: null, action: "quarantine", detail: detail, prev: "0",
         hash: hash(JSON.stringify(["quarantine", detail, 0, "0"])) }],
-      quarantined: true };
+      quarantined: true,
+      prunedTotal: Number.isInteger(d.prunedTotal) && d.prunedTotal >= 0
+        ? d.prunedTotal : 0 };
   }
 
   var api = { SPEC: SPEC, ACI_KEY: ACI_KEY, ACTIONS: ACTIONS,
     structuralSignature: structuralSignature, fixedPolicy: fixedPolicy,
     createStore: createStore, deriveLessons: deriveLessons,
     retrieveLessons: retrieveLessons, plan: plan,
+    planWithRetrieved: planWithRetrieved,
     identifyWeaknesses: identifyWeaknesses, developStrategies: developStrategies,
     measureArms: measureArms, splitCases: splitCases,
     evaluateStrategy: evaluateStrategy, testAndApply: testAndApply,
