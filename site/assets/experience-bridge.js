@@ -345,7 +345,16 @@
     function prepareOperation(input) {
       var raw = isObject(input) ? input : {};
       var result = { ok: false, clr: null, aci: null, kernel: null,
+        queue: null,
         note: "Learning preflight is advisory; core operation remains authoritative." };
+      /* Drain durable pending events before querying the kernel so the
+         current operation can retrieve the newest committed experience. */
+      try {
+        result.queue = drainQueue(false);
+      } catch (e) {
+        result.queue = { ok: false,
+          reason: "pending experience drain unavailable" };
+      }
       if (learningKernel && typeof learningKernel.retrieve === "function") {
         try {
           result.kernel = learningKernel.retrieve({
@@ -362,7 +371,6 @@
       }
       if (raw.clr !== false) {
         try {
-          drainQueue(false);
           var ledger = raw.ledger && typeof raw.ledger.beginOperation === "function"
             ? raw.ledger : null;
           var internal = !ledger;
@@ -472,6 +480,7 @@
         },
         clrAvailable: clrReady,
         kernel: prepared.kernel || null,
+        queue: prepared.queue || null,
         saved: clrReady ? prepared.clr.saved : null };
     }
 
