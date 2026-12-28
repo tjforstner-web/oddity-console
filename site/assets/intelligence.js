@@ -1496,7 +1496,7 @@
         if (!result || result.ok !== true)
           throw new Error(result && result.reason || "import refused");
         note.textContent = "Imported " + result.imported +
-          " verified operational experience event(s). Existing history was preserved.";
+          " chain-checked operational observation(s). They remain observations, not verified facts; existing history was preserved.";
         if (window.dispatchEvent && window.CustomEvent)
           window.dispatchEvent(new window.CustomEvent("apexvoidx-clr-updated"));
       } catch (error) {
