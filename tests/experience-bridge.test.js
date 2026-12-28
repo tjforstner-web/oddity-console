@@ -155,6 +155,11 @@ test("experience bridge: ACI reference is refused unless native capture is persi
     recordId: "bad-action", action: "publish", appliedStrategyCount: 0,
     persisted: true, origin: "native-core"
   } }).ok, false);
+  assert.strictEqual(bridge.handleAciInvestigation({ detail: {
+    recordId: "forged-persisted", action: "routine",
+    appliedStrategyCount: 0, persisted: true, origin: "native-core"
+  } }).ok, false,
+    "caller-asserted persisted=true is insufficient without the ACI specialist record");
   assert.strictEqual(storage.getItem("apexvoidx-learning-kernel-v2"), null);
 });
 
@@ -266,6 +271,10 @@ test("experience bridge: ACI outcome projection rejects non-owner and unpersiste
   assert.strictEqual(bridge.handleAciOutcome({ detail: Object.assign({}, base, {
     labelSource: "owner-entered-vault", persisted: false
   }) }).ok, false);
+  assert.strictEqual(bridge.handleAciOutcome({ detail: Object.assign({}, base, {
+    labelSource: "owner-entered-vault", persisted: true
+  }) }).ok, false,
+    "caller-asserted outcome persistence is insufficient without ACI's stored/audited outcome");
   assert.strictEqual(storage.getItem("apexvoidx-learning-kernel-v2"), null);
 });
 
@@ -281,6 +290,10 @@ test("experience bridge: HODE trace event rejects invalid hashes and unverified 
   assert.strictEqual(bridge.handleHodeDecision({ detail: Object.assign({}, base, {
     traceSha256: "a".repeat(64), traceVerified: false
   }) }).ok, false);
+  assert.strictEqual(bridge.handleHodeDecision({ detail: Object.assign({}, base, {
+    traceSha256: "a".repeat(64), traceVerified: true
+  }) }).ok, false,
+    "a plausible digest and caller boolean are insufficient without a persisted Vault trace");
   assert.strictEqual(storage.getItem("apexvoidx-learning-kernel-v2"), null);
 });
 
