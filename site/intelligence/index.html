@@ -308,6 +308,14 @@
         <input id="development-component" name="component" type="text" maxlength="80" placeholder="e.g. learning-kernel">
         <label for="development-source-ref">Source reference <span class="signal-label-note">(optional commit, PR or issue ID; no URL)</span></label>
         <input id="development-source-ref" name="sourceRef" type="text" maxlength="80">
+        <p class="field-help">Optional learning feedback. Only record an application when you actually used an existing validated or owner-approved CLR prevention lesson during this task.</p>
+        <label for="development-applied-lesson-id">Validated lesson ID <span class="signal-label-note">(optional)</span></label>
+        <input id="development-applied-lesson-id" name="appliedLessonId" type="text" maxlength="120" placeholder="e.g. lesson-stale-hash-2026-12-21">
+        <label class="field-help" for="development-apply-validated-lesson">
+          <input id="development-apply-validated-lesson" name="applyValidatedLesson" type="checkbox">
+          I confirm that I applied this validated lesson to the recorded task.
+        </label>
+        <p class="field-help">Application feedback requires a resolved Success or Failure outcome. It is owner-reported operational feedback, not independent proof of claim truth and does not approve or promote the lesson.</p>
         <div class="signal-submit-row">
           <p>Only bounded metadata is added to APEXVOIDX's local experience index.</p>
           <button class="button button-primary" type="submit">Record local operation</button>
