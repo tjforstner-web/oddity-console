@@ -568,6 +568,8 @@ test("experience bridge: development and bug-audit events are redacted and local
   assert.strictEqual(event.category, "bug");
   assert.strictEqual(event.outcome, "failure");
   assert.match(event.detail, /tests failed 2/);
+  assert.match(event.detail, /Owner-entered report/);
+  assert.ok(event.tags.includes("capture:owner-entered"));
   assert.doesNotMatch(JSON.stringify(event), /private source code|secret stack trace/);
 });
 
