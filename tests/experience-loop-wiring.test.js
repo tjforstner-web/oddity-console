@@ -24,7 +24,7 @@ test("experience loop wiring: homepage loads resilience and bridge before Scanne
   assert.match(scanner, /mode !== "claim_check"/);
   assert.match(scanner, /Operational memory checked before scan/);
   assert.match(scanner, /Operational memory unavailable/);
-  assert.match(scanner, /no CLR memory is assumed/);
+  assert.match(scanner, /No CLR memory is assumed/);
   assert.match(scanner, /recordComponentFailure\("aci"/);
   assert.match(scanner, /recordComponentFailure\("hode"/);
   assert.match(scanner, /recordComponentFailure\("oddity-vault"/);
