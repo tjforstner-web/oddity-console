@@ -606,6 +606,55 @@
  *                  around, and no other inapplicable
  *                  or unknown
  *                  attribute exists in the tree.
+ *   aria-semantics
+ *                  A126: ARIA semantics audit over
+ *                  every site HTML page, rules in
+ *                  tools/aria-semantics-audit.js
+ *                  (unknown aria attributes and role
+ *                  tokens fail closed until
+ *                  classified; enumerated/token-list/
+ *                  integer/numeric aria values judged
+ *                  against their grammars plus value
+ *                  range coherence; abstract and
+ *                  redundant roles; non-global aria
+ *                  attributes judged against the
+ *                  effective explicit-or-implicit
+ *                  role; naming-prohibited roles and
+ *                  empty aria-label; every IDREF(S)
+ *                  aria reference resolved against
+ *                  page ids; focusable elements
+ *                  inside aria-hidden subtrees;
+ *                  presentation-role conflicts;
+ *                  explicit widget roles missing
+ *                  required properties, accessible
+ *                  names, or required owned roles;
+ *                  same-role landmarks sharing one
+ *                  accessible name). A87 owns native
+ *                  button/control naming routes and
+ *                  A124 counted aria-* without
+ *                  judging it; A126 owns whether the
+ *                  aria markup means anything.
+ *                  Custom-element aria and SVG/MathML
+ *                  foreign content are counted, not
+ *                  judged. Findings carry page +
+ *                  rule + counts only; values, ids
+ *                  and labels are never echoed.
+ *                  Measured aecc76c tree: 21 pages,
+ *                  3199 elements, 262 aria attributes
+ *                  (11 distinct), 35 role attributes
+ *                  (6 distinct roles), 70 references
+ *                  (8 dangling); pinned exactly as
+ *                  known-legacy (marker-scoped): one
+ *                  dangling aria-controls on each of
+ *                  the seven compiled legacy pages,
+ *                  one statically dangling dialog
+ *                  aria-labelledby on the research
+ *                  page (heading created at runtime
+ *                  by its sheet script), and one
+ *                  role="menu" without menuitem
+ *                  children on each of eight
+ *                  hand-written pages; no other aria
+ *                  defect exists in the tree.
  *   asset-weight   A92: shipped-asset weight + orphan audit.
  *                  Every file under site/ is inventoried (bytes,
  *                  referenced vs unreferenced, precached vs not;
@@ -751,9 +800,19 @@
  * attribute index, not the index itself, so an
  * unclassified attribute fails closed as unknown until
  * classified; JS-set attributes, custom-element
- * property semantics, shadow DOM, aria applicability,
- * and runtime/physical-device behaviour (owner item
- * A8) are unproven.
+ * property semantics, shadow DOM, and runtime/
+ * physical-device behaviour (owner item A8) are
+ * unproven.
+ * A126 aria-semantics is static markup only: its role
+ * and attribute tables are a defensible local subset
+ * of ARIA, not the spec itself, so an unclassified
+ * attribute or role fails closed as unknown until
+ * classified; no DOM is built, so JS-set aria
+ * attributes, JS-created elements (including the
+ * research sheet heading its pin records), shadow
+ * DOM, custom-element internals, keyboard/focus and
+ * screen-reader behaviour, and physical-device
+ * behaviour (owner item A8) are unproven.
  * A104 json-data checks shape, not truth: text content, link
  * liveness (never fetched), claim accuracy, and the seed's
  * deep nested payload below container types are unverified;
@@ -794,6 +853,8 @@ const networkSurfaceAudit = require("./network-surface-audit.js");
 const formInputAudit = require("./form-input-audit.js");
 const attributeApplicabilityAudit =
   require("./attribute-applicability-audit.js");
+const ariaSemanticsAudit =
+  require("./aria-semantics-audit.js");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -2650,6 +2711,20 @@ function audit(rootDir) {
     add("attribute-applicability", finding.path,
       finding.detail);
 
+  /* ---- aria-semantics (A126) ----
+   * ARIA semantics over shipped HTML; unknown aria
+   * attributes/roles, invalid values, inapplicable
+   * non-global aria attributes, dangling references,
+   * focusable aria-hidden subtrees, and explicit
+   * widget roles missing required properties, names,
+   * or owned roles fail closed. The sixteen pinned
+   * cases live in the audit tool. */
+  const ariaSemantics = ariaSemanticsAudit.auditTree(root);
+  for (const key of Object.keys(ariaSemantics.summary))
+    summary[key] = ariaSemantics.summary[key];
+  for (const finding of ariaSemantics.findings)
+    add("aria-semantics", finding.path, finding.detail);
+
   findings.sort((a, b) =>
     a.check < b.check ? -1 : a.check > b.check ? 1
     : a.path < b.path ? -1 : a.path > b.path ? 1
@@ -2975,6 +3050,23 @@ function main(argv) {
       " (unknown " + s.aaUnknownAttributes + ")" +
       "; known-legacy pinned occurrences: " +
       s.aaKnownLegacy);
+    console.log("  aria-semantics: " +
+      s.arPages + " pages; elements " + s.arElements +
+      "; aria attributes " + s.arAriaAttributes +
+      " (" + s.arDistinctAriaAttributes + " distinct)" +
+      "; role attributes " + s.arRoleAttributes +
+      " (" + s.arDistinctRoles + " distinct roles)" +
+      "; references " + s.arReferences +
+      " (dangling " + s.arDanglingReferences + ")" +
+      "; aria-hidden elements " +
+      s.arAriaHiddenElements +
+      "; live regions " + s.arLiveRegions +
+      "; landmarks " + s.arLandmarks +
+      "; foreign elements skipped " +
+      s.arForeignElements +
+      "; custom elements " + s.arCustomElements +
+      "; known-legacy pinned occurrences: " +
+      s.arKnownLegacy);
     console.log("  assets: " + s.assetFiles + " files, " +
       s.assetTotalBytes + " bytes total (budget " +
       ASSET_TOTAL_BUDGET_BYTES + "); largest " +
