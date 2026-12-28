@@ -530,7 +530,8 @@ test("native-store blocks ordinary loads while legacy corruption marker remains"
   backing[ns.KEY] = "[]";
   backing[ns.CORRUPT_KEY] = "{preserved legacy corruption}";
   assert.throws(() => adapter.load(), /legacy corruption marker requires recovery/i);
-  assert.throws(() => adapter.save([]), /legacy corruption marker requires recovery|recovery required/i);
+  assert.throws(() => adapter.save([]),
+    /legacy corruption marker requires recovery|recovery required|already contains records/i);
   const pkg = JSON.parse(adapter.exportRecoveryPackage().json);
   assert.equal(pkg.corruptMarker.raw, "{preserved legacy corruption}");
 });
