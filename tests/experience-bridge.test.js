@@ -104,8 +104,9 @@ test("experience bridge: corrupted or forked CLR state is quarantined, never ove
   const damaged = storage.getItem("apexvoidx-clr-ledger-v1");
   const second = bridgeApi.createBridge({ storage, eventTarget: target,
     resilience, CustomEvent: CustomEventMock });
-  const result = second.handleNativeBrowsing({ detail: { taskId: "task-2",
-    taskStatus: "stopped", actionsRun: 1, newEvidence: 0, ledgerLength: 2 } });
+  const result = second.handleVaultOutcome({ detail: {
+    recordId: "case-2", outcome: "failed", score: 10, aciSync: "synced"
+  } });
   assert.strictEqual(result.ok, false);
   assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1"), damaged,
     "tampered original is preserved byte-for-byte");
