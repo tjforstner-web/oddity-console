@@ -18,8 +18,8 @@
 - ACI experience: `apexvoidx.aci.v1`. Claim/context identity is retained as hashes in ACI events, not copied claim text.
 - Evidence Foundation: structured claim/evidence record; it does not turn missing source capture into corroboration.
 - HODE: evidence-to-decision trace and cross-mission analysis.
-- Native Browsing: separate append-only operational evidence/task ledger with pre-registered task predictions and task-only outcome metrics. Those metrics are not claim grades or governed claim Brier.
-- CLR: separate advisory resilience/learning ledger. It is currently initialized and persisted by the Intelligence page, including a daily session event and historical lessons. It is not yet the single event bus for every Scanner, Vault, and Native Browsing operation.
+- Native Browsing: separate append-only operational evidence/task ledger with pre-registered task predictions and task-only outcome metrics. Those metrics are not claim grades or governed claim Brier. Its pinned source file remains unchanged by this integration.
+- CLR: separate advisory resilience/operational ledger. The new `experience-bridge.js` receives redacted Vault outcome events and Native Browsing finalization events, then persists them through the existing CLR chain and pinned-head checks. The Vault projection omits claim text and evidence passages. The Native Browsing bridge reads the exact task summary from same-browser local storage, matching the event's ledger length; it does not alter the pinned Native Browsing module. All CLR projections use `outcome: neutral` so claim truth or task status is not misrepresented as platform success.
 - Native Store, prediction ledger, stewardship, competitive engine, and unknowns register remain specialist modules with their own data contracts. Their presence on the Intelligence page does not by itself prove that every module participates in one shared learning loop.
 
 ## Verified in this integration
@@ -28,16 +28,18 @@
 - Vault outcome marking now synchronizes to the matching ACI investigation from the shared learning API.
 - A correction replaces the matching ACI outcome; reset retracts it.
 - The Intelligence UI delegates synchronization to the shared learning API and starts the advisory ACI cycle after a saved non-null outcome.
-- Regression coverage exercises capture, correction, and retraction across a fresh ACI store reload.
-- GitHub Actions on this branch reports 185/185 Node tests passing and the ACI hash-manifest check passing.
+- Redacted Vault and Native Browsing summaries are projected into the existing CLR ledger; the pinned Native Browsing source remains byte-identical to its production counterpart.
+- CLR persistence verifies its chain and pinned head before appending; corrupt/forked state is preserved in quarantine rather than overwritten.
+- Regression coverage exercises ACI capture/correction/retraction, redacted CLR event capture, Native Browsing summary recovery, and CLR tamper quarantine.
+- GitHub Actions on the latest verified source/test commit reports 188/188 Node tests passing and the ACI hash-manifest check passing.
 
 ## Remaining work before claiming a fully unified platform
 
-1. **Native Browsing → experience review:** define which operational task events should become reusable lessons, preserve task-only metric boundaries, and avoid turning fetch volume or task status into claim truth.
-2. **CLR integration:** determine whether CLR should receive a minimal, redacted event projection from Scanner/Vault/Native Browsing or remain a separate resilience ledger. Do not create duplicate copies of claim text or outcomes.
-3. **Native Store relationship:** decide whether it is a user-facing case notebook, a separate evidence store, or a migration source. Do not silently merge its records into ACI.
-4. **Browser verification:** test real desktop/mobile interactions, storage quota failures, reload/restart persistence, import/export, and reset/flip behavior. Node tests do not establish browser correctness.
-5. **Release review:** resolve any remaining architecture/security issues and obtain owner approval before marking the PR ready, merging to `main`, or deploying to `gh-pages`.
+1. **Browser verification:** test real desktop/mobile interactions, the Vault and Native Browsing event wiring, storage quota failures, reload/restart persistence, import/export, and reset/flip behavior. Node tests do not establish browser correctness.
+2. **Native Store relationship:** decide whether it is a user-facing case notebook, a separate evidence store, or a migration source. Do not silently merge its records into ACI or CLR.
+3. **Experience retrieval:** determine whether validated operational CLR lessons should influence pre-operation checks, without duplicating ACI claim-policy learning or treating operational metrics as claim truth.
+4. **Real-world validation:** measure learning transfer, evidence coverage, error reduction, and resource savings on properly held-out real tasks. Synthetic tests are mechanism checks only.
+5. **Release review:** resolve remaining architecture/security issues and obtain owner approval before marking the PR ready, merging to `main`, or deploying to `gh-pages`.
 
 ## Invariants
 
