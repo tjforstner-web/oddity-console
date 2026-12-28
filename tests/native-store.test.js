@@ -260,3 +260,89 @@ test("Native Store recovery controls are present and wired to export, confirmati
   assert.match(ui, /window\.confirm/);
   assert.match(ui, /adapter\.recover\(records, \{ exportConfirmationId:/);
 });
+
+test("a preservation package can be used to repair and restore without an earlier healthy backup", () => {
+  const backing = {};
+  const storage = {
+    get length() { return Object.keys(backing).length; },
+    key(i) { return Object.keys(backing)[i] || null; },
+    getItem(k) { return Object.prototype.hasOwnProperty.call(backing, k) ? backing[k] : null; },
+    setItem(k, v) { backing[k] = String(v); },
+    removeItem(k) { delete backing[k]; }
+  };
+  const adapter = ns.storageAdapter(storage);
+  const first = ns.createRecord({ title: "Original record alpha",
+    claim: "The original verified claim text is preserved here" },
+    { now: "2026-12-27T15:00:00Z" });
+  const second = ns.createRecord({ title: "Original record beta",
+    claim: "Another independent original claim remains in the record" },
+    { now: "2026-12-27T15:01:00Z" });
+  adapter.save([first, second]);
+
+  const damaged = JSON.parse(backing[ns.KEY]);
+  damaged[0].claim = "Altered record content requiring owner review and repair";
+  backing[ns.KEY] = JSON.stringify(damaged);
+  const damagedBytes = backing[ns.KEY];
+  assert.throws(() => adapter.load(), /quarantin|corrupt/i);
+
+  const recoveryExport = adapter.exportRecoveryPackage();
+  adapter.noteRecoveryExportStarted(recoveryExport.id);
+  adapter.confirmRecoveryExport(recoveryExport.id);
+  const packageData = JSON.parse(recoveryExport.json);
+  const inspected = adapter.inspectRecoveryPackage(packageData);
+
+  assert.strictEqual(inspected.count, 2);
+  assert.strictEqual(inspected.verifiedCount, 1);
+  assert.deepStrictEqual(inspected.invalidRecords.map(x => x.index), [0]);
+  assert.strictEqual(inspected.originalRaw, damagedBytes);
+  assert.strictEqual(inspected.quarantineCount, 1);
+
+  assert.throws(() => adapter.prepareRecoveryRecords(inspected.records, {
+    ownerReviewed: false, reviewNote: "Not independently reviewed"
+  }), /explicit owner review/i);
+  assert.throws(() => adapter.prepareRecoveryRecords(inspected.records, {
+    ownerReviewed: true, reviewNote: "short"
+  }), /substantive note/i);
+  const prepared = adapter.prepareRecoveryRecords(inspected.records, {
+    ownerReviewed: true,
+    reviewNote: "Owner independently reviewed the record against the primary source and confirms its displayed content.",
+    now: "2026-12-27T15:30:00Z"
+  });
+  assert.strictEqual(prepared.count, 2);
+  assert.strictEqual(prepared.repairedCount, 1);
+  assert.strictEqual(prepared.records[0].claim, damaged[0].claim,
+    "owner-approved displayed values are preserved; no claim text is silently discarded");
+  assert.strictEqual(prepared.records[0].recoveryReview.method,
+    "owner-reviewed-native-store-v1-repair");
+  assert.strictEqual(ns.verifyRecord(prepared.records[0]), true);
+  assert.strictEqual(ns.verifyRecord(prepared.records[1]), true);
+
+  adapter.recover(prepared.records, { exportConfirmationId: recoveryExport.id });
+  const restored = adapter.load();
+  assert.strictEqual(restored.length, 2);
+  assert.strictEqual(restored[0].claim, damaged[0].claim);
+  assert.strictEqual(restored[0].recoveryReview.reviewNote,
+    "Owner independently reviewed the record against the primary source and confirms its displayed content.");
+  assert.strictEqual(backing[ns.QUARANTINE_KEY] !== undefined, true,
+    "the original quarantine archive remains available after package-based recovery");
+});
+
+test("Native Store refuses an empty recovery payload, including a valid JSON [] file", () => {
+  const backing = {};
+  const storage = {
+    getItem(k) { return Object.prototype.hasOwnProperty.call(backing, k) ? backing[k] : null; },
+    setItem(k, v) { backing[k] = String(v); },
+    removeItem(k) { delete backing[k]; }
+  };
+  const adapter = ns.storageAdapter(storage);
+  backing[ns.KEY] = "{damaged original";
+  assert.throws(() => adapter.load(), /corrupt/i);
+  const recoveryExport = adapter.exportRecoveryPackage();
+  adapter.noteRecoveryExportStarted(recoveryExport.id);
+  adapter.confirmRecoveryExport(recoveryExport.id);
+  assert.throws(() => adapter.recover([], {
+    exportConfirmationId: recoveryExport.id
+  }), /empty recovery is blocked/i);
+  assert.strictEqual(backing[ns.KEY], "{damaged original",
+    "an empty restore cannot replace the original damaged value");
+});
