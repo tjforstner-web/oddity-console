@@ -102,9 +102,13 @@ test("Scanner ACI context: honest unknowns, no fabricated confirmation", () => {
 
 test("unified production export/import: vault+learning+ACI round-trip", () => {
   const store = new Map();
-  global.localStorage = { getItem: (k) => store.get(k) ?? null,
+  global.localStorage = {
+    get length() { return store.size; },
+    key: (index) => Array.from(store.keys())[index] || null,
+    getItem: (k) => store.get(k) ?? null,
     setItem: (k, v) => store.set(k, String(v)),
-    removeItem: (k) => store.delete(k) };
+    removeItem: (k) => store.delete(k)
+  };
   global.ApexACI = require("../site/assets/aci.js");
   delete require.cache[require.resolve("../site/assets/learning.js")];
   const learning = require("../site/assets/learning.js");
@@ -121,7 +125,8 @@ test("unified production export/import: vault+learning+ACI round-trip", () => {
     { id: "v1", claim: "c", score: 52, checks: [{"key": "base:product", "label": "Base rate for product claims", "points": 50, "base": true}, {"key": "source:reporting", "label": "Reputable reporting behind it", "points": 10}, {"key": "corr:0", "label": "No independent corroboration", "points": -8}], outcome: null,
       filedAt: "2026-12-22T00:00:00Z" }]));
   const payload = learning.exportState();
-  assert.deepStrictEqual(payload.unified.includes, ["vault", "learning", "aci"]);
+  assert.deepStrictEqual(payload.unified.includes,
+    ["vault", "learning", "aci", "preservation archives"]);
   assert.ok(payload.aci && payload.aci.kind === "apexvoidx-aci");
   // Fresh device: import adopts ACI (de-privileged/quarantined).
   store.clear();
