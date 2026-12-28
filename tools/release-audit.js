@@ -414,6 +414,45 @@
  *                  pinned), apple title/status metas on
  *                  the seven compiled pages with no
  *                  apple-touch-icon pinned known-legacy.
+ *   font-loading   A116: font-loading audit over every
+ *                  site HTML page, CSS file, inline
+ *                  <style> block and shipped font file,
+ *                  rules in tools/font-loading-audit.js
+ *                  (@font-face descriptor/src/display
+ *                  grammar, local-only src policy with
+ *                  format() vs extension coherence,
+ *                  duplicate face identities, Google
+ *                  Fonts stylesheet URL grammar —
+ *                  family axes/tuples, display always
+ *                  declared — with its preconnect pair,
+ *                  duplicate font requests, CSP
+ *                  font-src/style-src consistency with
+ *                  the font/style origins each page
+ *                  actually uses including unused and
+ *                  wildcard/scheme sources, font
+ *                  preload validity/usage, font stacks
+ *                  with generic fallbacks and no
+ *                  duplicate families, stack families
+ *                  defined/Google-requested/known-local,
+ *                  and shipped font-file magic vs
+ *                  extension with declared-length and
+ *                  duplicate-content checks). A102 owns
+ *                  generic CSS url() classification,
+ *                  A110 hint mechanics, A106 media
+ *                  magic, A37 exact CSP text; none
+ *                  derived font-loading consequences.
+ *                  Findings carry path + rule + counts
+ *                  only; URLs, hrefs, family names and
+ *                  CSP tokens are never echoed.
+ *                  Measured 43a91a7 tree: 21 pages,
+ *                  11 CSS files, 47 stylesheet links
+ *                  (40 local, 7 Google Fonts with
+ *                  correct preconnect pairs), 71
+ *                  @font-face rules all local woff2
+ *                  with font-display swap resolving to
+ *                  23 shipped woff2 files, 88 stacks
+ *                  all generic-backed; clean, empty
+ *                  known-legacy pin set.
  *   asset-weight   A92: shipped-asset weight + orphan audit.
  *                  Every file under site/ is inventoried (bytes,
  *                  referenced vs unreferenced, precached vs not;
@@ -519,6 +558,15 @@
  * icon dimensions are A106 header truth (SVG: viewBox),
  * and JS-injected or header-served meta/link tags are
  * invisible.
+ * A116 font-loading is static only: no font or
+ * stylesheet is fetched, so Google Fonts liveness and
+ * the CSS it returns per UA are unverified, rendering
+ * and swap timing and physical-device behaviour (owner
+ * item A8) are unproven, var() resolution is same-source
+ * and depth-bounded, style= attribute stacks and
+ * JS-injected fonts are invisible, @import font loading
+ * stays A102/A49's surface, and font magic checks are
+ * header truth, not glyph/table validity.
  * A104 json-data checks shape, not truth: text content, link
  * liveness (never fetched), claim accuracy, and the seed's
  * deep nested payload below container types are unverified;
@@ -553,6 +601,7 @@ const textEncodingAudit = require("./text-encoding-audit.js");
 const scriptLoadingAudit = require("./script-loading-audit.js");
 const jsSyntaxAudit = require("./js-syntax-audit.js");
 const pwaManifestAudit = require("./pwa-manifest-audit.js");
+const fontLoadingAudit = require("./font-loading-audit.js");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -2352,6 +2401,16 @@ function audit(rootDir) {
   for (const finding of pwaManifest.findings)
     add("pwa-manifest", finding.path, finding.detail);
 
+  /* ---- font-loading (A116) ----
+   * Font-loading semantics over pages, CSS and shipped
+   * font files; CSP font/style consistency derived from
+   * each page's own loads. */
+  const fontLoading = fontLoadingAudit.auditTree(root);
+  for (const key of Object.keys(fontLoading.summary))
+    summary[key] = fontLoading.summary[key];
+  for (const finding of fontLoading.findings)
+    add("font-loading", finding.path, finding.detail);
+
   findings.sort((a, b) =>
     a.check < b.check ? -1 : a.check > b.check ? 1
     : a.path < b.path ? -1 : a.path > b.path ? 1
@@ -2518,6 +2577,40 @@ function main(argv) {
       s.pwaCspManifestOtherPages +
       "; known-legacy pinned occurrences: " +
       s.pwaKnownLegacy);
+    console.log("  font-loading: " + s.fontPages +
+      " pages; css files " + s.fontCssFiles +
+      " (" + s.fontUnloadedCssFiles + " unloaded)" +
+      ", inline style blocks " + s.fontInlineStyleBlocks +
+      "; stylesheet links " + s.fontStylesheetLinks +
+      " (" + s.fontLocalStylesheets + " local, " +
+      s.fontGoogleLinks + " google-fonts on " +
+      s.fontGooglePages + " page(s), " +
+      s.fontGoogleFamilies + " families)" +
+      "; preconnects " + s.fontPreconnectLinks +
+      "; font preloads " + s.fontPreloads +
+      "; @font-face rules " + s.fontFaceRules +
+      ", families " + s.fontFaceFamilies +
+      "; src urls " + s.fontSrcUrls +
+      " (" + s.fontSrcLocalUrls + " local)" +
+      ", local() items " + s.fontSrcLocalItems +
+      "; font files " + s.fontFiles +
+      ", " + s.fontBytes + " bytes" +
+      "; stacks judged " + s.fontStacks +
+      " (" + s.fontStacksGeneric + " with generic, " +
+      s.fontStacksUnresolvedVar + " unresolved var)" +
+      "; referenced families " + s.fontReferencedFamilies +
+      " (" + s.fontKnownLocalFamiliesUsed + " known-local)" +
+      "; CSP font-src self/none/google/other " +
+      s.fontCspFontSelfPages + "/" + s.fontCspFontNonePages +
+      "/" + s.fontCspFontGooglePages + "/" +
+      s.fontCspFontOtherPages +
+      ", style-src self/none/google/other " +
+      s.fontCspStyleSelfPages + "/" +
+      s.fontCspStyleNonePages + "/" +
+      s.fontCspStyleGooglePages + "/" +
+      s.fontCspStyleOtherPages +
+      "; known-legacy pinned occurrences: " +
+      s.fontKnownLegacy);
     console.log("  assets: " + s.assetFiles + " files, " +
       s.assetTotalBytes + " bytes total (budget " +
       ASSET_TOTAL_BUDGET_BYTES + "); largest " +

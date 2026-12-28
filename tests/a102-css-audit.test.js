@@ -44,8 +44,10 @@ const CSS_TOOL = path.join(ROOT, "tools", "css-audit.js");
 const { audit } = require(TOOL);
 const css = require(CSS_TOOL);
 const BASE = "https://tjforstner-web.github.io/oddity-console";
+/* font-src 'none': the fixture loads no @font-face CSS,
+ * and A116 fails an allowed-but-unused font source. */
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; " +
-  "img-src 'self'; font-src 'self'; connect-src 'self'; " +
+  "img-src 'self'; font-src 'none'; connect-src 'self'; " +
   "worker-src 'self'; frame-src 'none'; media-src 'none'; " +
   "manifest-src 'self'; object-src 'none'; base-uri 'self'; " +
   "form-action 'none'";
@@ -189,9 +191,15 @@ function expectCss(result, detailRe) {
 }
 const setCss = (text) => (dir) =>
   edit(dir, "site/assets/console.css", () => text);
+/* A116: an inline <style> block also needs its style-src
+ * hash, or the page CSP blocks it. */
 const addStyle = (text) => (dir) =>
-  edit(dir, "site/404.html", (t) =>
-    t.replace("</body>", "<style>" + text + "</style></body>"));
+  edit(dir, "site/404.html", (t) => t
+    .replace("style-src 'self'",
+      "style-src 'self' 'sha256-" +
+      crypto.createHash("sha256").update(text, "utf8")
+        .digest("base64") + "'")
+    .replace("</body>", "<style>" + text + "</style></body>"));
 
 test("A102 real tree: exact css state pinned", () => {
   const result = audit(ROOT);

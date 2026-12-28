@@ -126,11 +126,25 @@ function buildFixture() {
     "<link rel=\"stylesheet\" href=\"../assets/console.css\">" +
     "<a href=\"../\">Home</a>" +
     "<script src=\"../assets/intelligence.js\"></script>"));
-  write("site/404.html", page("<p>Not found.</p>"));
+  /* A116: the 404 page loads no stylesheet, so its
+   * font-src is 'none' (an allowed-but-unused font
+   * source is a finding). */
+  write("site/404.html", page("<p>Not found.</p>")
+    .replace("font-src 'self'", "font-src 'none'"));
+  /* A116: a complete @font-face (family, format hint,
+   * font-display) with a stack referencing it, and a
+   * woff2-header-valid font file (magic + declared
+   * length), not filler. */
   write("site/assets/console.css",
-    "@font-face { src: url(../fonts/fixture.woff2); }\n" +
-    "body { color: #111; }\n");
-  write("site/fonts/fixture.woff2", Buffer.alloc(64, 7));
+    "@font-face { font-family: \"Fixture Sans\"; " +
+    "src: url(../fonts/fixture.woff2) format(\"woff2\"); " +
+    "font-display: swap; }\n" +
+    "body { color: #111; " +
+    "font-family: \"Fixture Sans\", sans-serif; }\n");
+  const fixtureFont = Buffer.alloc(64, 7);
+  fixtureFont.write("wOF2", 0, "latin1");
+  fixtureFont.writeUInt32BE(64, 8);
+  write("site/fonts/fixture.woff2", fixtureFont);
   /* A106: fixture media carry valid minimal bytes (magic,
    * headers, terminators), not filler. */
   write("site/images/og.jpg", Buffer.from(
@@ -378,7 +392,9 @@ test("A92 pinned orphan present-but-unreferenced passes; relinked is stale-pin",
         "<meta name=\"robots\" content=\"noindex, nofollow\">" +
         "<link rel=\"canonical\" href=\"https://tjforstner-web" +
         ".github.io/oddity-console/\">")
-        .replace(/<meta name="description"[^>]*>/, ""));
+        .replace(/<meta name="description"[^>]*>/, "")
+        /* A116: stub loads no stylesheet/@font-face CSS. */
+        .replace("font-src 'self'", "font-src 'none'"));
   };
   const clean = withFixture(writeStub);
   assert.deepEqual(clean.findings, [],
