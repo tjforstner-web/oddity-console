@@ -36,6 +36,8 @@
     var target = options.eventTarget || root;
     var resilience = options.resilience || (root && root.ApexResilience);
     var nativeBrowsing = options.nativeBrowsing || (root && root.ApexNativeBrowsing);
+    var aci = options.aci || (root && root.ApexACI);
+    var hode = options.hode || (root && root.ApexHODE);
     var EventCtor = options.CustomEvent || (root && root.CustomEvent);
     var learningKernel = options.learningKernel ||
       (root && root.ApexLearningKernel &&
@@ -575,6 +577,79 @@
       });
     }
 
+    function readAciState() {
+      if (!storage || !aci || typeof aci.createStore !== "function")
+        return null;
+      try {
+        var store = aci.createStore(storage);
+        var state = store.load();
+        if (!isObject(state) || state.quarantined === true ||
+            !Array.isArray(state.events) || !Array.isArray(state.audit))
+          return null;
+        return state;
+      } catch (e) { return null; }
+    }
+
+    function verifyAciInvestigation(recordId, action, strategyCount) {
+      var state = readAciState();
+      if (!state) return false;
+      var record = state.events.filter(function (item) {
+        return item && item.kind === "investigation" &&
+          item.id === recordId;
+      })[0];
+      return !!(record && record.action === action &&
+        Array.isArray(record.appliedStrategyIds) &&
+        record.appliedStrategyIds.length === strategyCount);
+    }
+
+    function verifyAciOutcome(recordId, outcomeState, neededAction,
+        actionTaken, signalCount, strategyCount) {
+      var state = readAciState();
+      if (!state) return false;
+      var record = state.events.filter(function (item) {
+        return item && item.kind === "outcome" && item.id === recordId;
+      })[0];
+      if (outcomeState === "retracted") {
+        return !record && state.audit.some(function (item) {
+          return item && item.action === "outcome-retracted" &&
+            item.detail === String(recordId);
+        });
+      }
+      var held = outcomeState === "held";
+      return !!(record && record.held === held &&
+        record.neededAction === neededAction &&
+        record.actionTaken === actionTaken &&
+        Array.isArray(record.signals) && record.signals.length === signalCount &&
+        Array.isArray(record.appliedStrategyIds) &&
+        record.appliedStrategyIds.length === strategyCount &&
+        state.audit.some(function (item) {
+          return item && item.action === "outcome" &&
+            String(item.detail).indexOf(String(recordId) + ":") === 0;
+        }));
+    }
+
+    function verifyStoredHodeDecision(recordId, decisionId, traceSha256,
+        evidenceStatus, counterStatus) {
+      if (!storage || !hode ||
+          typeof hode.verifyDecisionRecord !== "function") return false;
+      try {
+        var vault = JSON.parse(storage.getItem(
+          "oddity-intelligence-vault-v1") || "[]");
+        if (!Array.isArray(vault)) return false;
+        var entry = vault.filter(function (item) {
+          return item && item.id === recordId;
+        })[0];
+        var decision = entry && entry.decision;
+        if (!isObject(decision) || decision.id !== decisionId ||
+            decision.traceSha256 !== traceSha256 ||
+            decision.evidenceStatus !== evidenceStatus ||
+            decision.counterEvidenceStatus !== counterStatus)
+          return false;
+        var verified = hode.verifyDecisionRecord(decision);
+        return !!(verified && verified.ok === true);
+      } catch (e) { return false; }
+    }
+
     function handleAciInvestigation(event) {
       var d = isObject(event && event.detail) ? event.detail : {};
       var recordId = boundedText(d.recordId, 120);
@@ -583,8 +658,9 @@
       if (!recordId || d.persisted !== true || d.origin !== "native-core" ||
           ["routine", "verify-source-independence",
             "require-counter-evidence", "abstain-ungradeable"].indexOf(action) < 0 ||
-          !Number.isSafeInteger(count) || count < 0 || count > 1000)
-        return { ok: false, reason: "ACI specialist record is invalid or not persisted" };
+          !Number.isSafeInteger(count) || count < 0 || count > 1000 ||
+          !verifyAciInvestigation(recordId, action, count))
+        return { ok: false, reason: "ACI specialist record is missing, invalid, quarantined or not persisted" };
       return capture({
         id: "aci-investigation:" + recordId,
         relatedId: recordId,
@@ -612,8 +688,10 @@
       if (!recordId || !decisionId || !trace || !/^[a-f0-9]{64}$/i.test(trace) ||
           d.traceVerified !== true || d.origin !== "native-core" ||
           allowedEvidence.indexOf(evidenceStatus) < 0 ||
-          allowedCounter.indexOf(counterStatus) < 0)
-        return { ok: false, reason: "HODE decision trace is invalid or unverified" };
+          allowedCounter.indexOf(counterStatus) < 0 ||
+          !verifyStoredHodeDecision(recordId, decisionId, trace,
+            evidenceStatus, counterStatus))
+        return { ok: false, reason: "HODE decision trace is missing from Vault, invalid or unverified" };
       return capture({
         id: "hode-decision:" + recordId,
         relatedId: recordId,
@@ -744,8 +822,10 @@
           (needed !== null && actions.indexOf(needed) < 0) ||
           (taken !== null && actions.indexOf(taken) < 0) ||
           !Number.isSafeInteger(signalCount) || signalCount < 0 || signalCount > 1000 ||
-          !Number.isSafeInteger(strategyCount) || strategyCount < 0 || strategyCount > 1000)
-        return { ok: false, reason: "ACI outcome reference is invalid or not persisted" };
+          !Number.isSafeInteger(strategyCount) || strategyCount < 0 || strategyCount > 1000 ||
+          !verifyAciOutcome(recordId, state, needed, taken,
+            signalCount, strategyCount))
+        return { ok: false, reason: "ACI outcome reference is missing, quarantined, invalid or not persisted" };
       return capture({
         id: "aci-outcome:" + recordId + ":" + state,
         relatedId: recordId,
