@@ -754,7 +754,26 @@
       if (!learningGovernance ||
           typeof learningGovernance.propose !== "function")
         return { ok: false, reason: "APEXVOIDX native learning governance unavailable" };
-      return learningGovernance.propose(input);
+      var result = learningGovernance.propose(input);
+      if (!result || result.ok !== true) return result;
+      var lesson = result.lesson || {};
+      var index = capture({
+        id: "native-lesson-proposed:" + lesson.id,
+        relatedId: lesson.id, category: "evaluation",
+        title: "APEXVOIDX operational lesson proposed",
+        detail: "Native lesson " + lesson.id + "; component " +
+          lesson.component + "; source ALK failure observations " +
+          (lesson.sourceEventIds || []).join(", ") +
+          "; status proposed. No prevention guidance is active.",
+        component: "learning-governance",
+        tags: ["lesson-candidate", "stage:proposed"],
+        outcome: "neutral"
+      });
+      return Object.assign(result, {
+        indexCommitted: !!(index && index.committed === true),
+        indexStatus: index && index.status || "unavailable",
+        indexReason: index && index.reason || null
+      });
     }
 
     function validateOperationalLesson(input) {
@@ -762,7 +781,33 @@
       if (!learningGovernance ||
           typeof learningGovernance.validate !== "function")
         return { ok: false, reason: "APEXVOIDX native learning governance unavailable" };
-      return learningGovernance.validate(raw.id, raw.evidence);
+      var result = learningGovernance.validate(raw.id, raw.evidence);
+      if (!result || result.persisted !== true || !result.validation)
+        return result;
+      var v = result.validation;
+      var index = capture({
+        id: "native-lesson-validation:" + raw.id + ":" + v.attempts,
+        relatedId: raw.id, category: "evaluation",
+        title: v.validated
+          ? "APEXVOIDX operational lesson validation passed"
+          : "APEXVOIDX operational lesson validation failed",
+        detail: "Native lesson " + raw.id +
+          "; caller-supplied cases: treatment " +
+          v.treatmentWins + "/" + v.treatmentN + " vs control " +
+          v.controlWins + "/" + v.controlN + "; difference " +
+          (v.improvement * 100).toFixed(1) +
+          " percentage points; attempt " + v.attempts +
+          ". Case provenance is not independently verified.",
+        component: "learning-governance",
+        tags: ["lesson-validation", "attempt:" + v.attempts,
+          v.validated ? "gate:passed" : "gate:failed"],
+        outcome: v.validated ? "success" : "failure"
+      });
+      return Object.assign(result, {
+        indexCommitted: !!(index && index.committed === true),
+        indexStatus: index && index.status || "unavailable",
+        indexReason: index && index.reason || null
+      });
     }
 
     function approveOperationalLesson(input) {
@@ -770,7 +815,24 @@
       if (!learningGovernance ||
           typeof learningGovernance.approve !== "function")
         return { ok: false, reason: "APEXVOIDX native learning governance unavailable" };
-      return learningGovernance.approve(raw.id, raw.ownerConfirmed === true);
+      var result = learningGovernance.approve(raw.id, raw.ownerConfirmed === true);
+      if (!result || result.ok !== true) return result;
+      var lesson = result.lesson || {};
+      var index = capture({
+        id: "native-lesson-approved:" + lesson.id,
+        relatedId: lesson.id, category: "operation",
+        title: "APEXVOIDX operational lesson owner-approved",
+        detail: "Native lesson " + lesson.id +
+          " passed its internal caller-supplied case gate and was explicitly owner-approved. This is not production-change authorization.",
+        component: "learning-governance",
+        tags: ["lesson-approved", "owner-confirmed"],
+        outcome: "neutral"
+      });
+      return Object.assign(result, {
+        indexCommitted: !!(index && index.committed === true),
+        indexStatus: index && index.status || "unavailable",
+        indexReason: index && index.reason || null
+      });
     }
 
     function handleDevelopmentTask(event) {
@@ -1208,6 +1270,7 @@
       handleDevelopmentTask: handleDevelopmentTask,
       recordValidatedLessonApplication: recordValidatedLessonApplication,
       lessonInventory: lessonInventory,
+      learningGovernance: learningGovernance,
       proposeOperationalLesson: proposeOperationalLesson,
       validateOperationalLesson: validateOperationalLesson,
       approveOperationalLesson: approveOperationalLesson,
