@@ -1011,6 +1011,67 @@
  *                  the tree, zero site/ bytes
  *                  changed, and no compiled file
  *                  hand-edited.
+ *   link-text      A140: link-text / anchor semantics
+ *                  audit over every site HTML page,
+ *                  rules in
+ *                  tools/link-text-audit.js
+ *                  (accessible name resolved from
+ *                  aria-label, aria-labelledby,
+ *                  content text plus img alt, or
+ *                  title; unnamed and image-only-
+ *                  unnamed links; generic, symbol-
+ *                  only, and raw-URL names; one name
+ *                  pointing at several hrefs on a
+ *                  page; one destination plus
+ *                  visible text carrying several
+ *                  names; empty, fragment-only,
+ *                  query-only, and whitespace-
+ *                  carrying hrefs; same-page
+ *                  fragment targets that name no
+ *                  element; target=_blank without
+ *                  a warning in the name and the
+ *                  lying-warning converse; target
+ *                  typos and redundant _self;
+ *                  generic, redundant-phrase, and
+ *                  text-repeating image alt;
+ *                  label-in-name mismatch and
+ *                  redundant aria-label; title-only
+ *                  and redundant title names;
+ *                  mailto/tel name coherence). A86
+ *                  owns _blank rel tokens and
+ *                  dangerous href schemes (counted
+ *                  here, never re-ruled), A87
+ *                  button/control naming, A126
+ *                  aria grammars and dangling
+ *                  references, A130 skip-link
+ *                  targets, A136 SVG links, and
+ *                  internal-link file resolution;
+ *                  A140 owns what a link is called,
+ *                  split so no defect is double-
+ *                  counted. The broad same-href
+ *                  multiple-names count is
+ *                  inventory only, pinned in the
+ *                  A140 tests. Custom elements are
+ *                  counted, not judged; SVG/MathML
+ *                  foreign content is skipped.
+ *                  Findings carry page + rule +
+ *                  counts only; link text, names,
+ *                  hrefs, and values are never
+ *                  echoed. Measured 9237c01 tree:
+ *                  21 pages, 3199 elements, 379
+ *                  links, all named and judged, 21
+ *                  aria-label, 0 title, 124
+ *                  target=_blank (16 warned), 12
+ *                  skip links; pinned exactly as
+ *                  known-legacy (marker-scoped):
+ *                  108 unwarned new-tab links on
+ *                  eleven pages, 26 duplicate-name
+ *                  extra hrefs on five pages, and
+ *                  3 label-in-name mismatches; no
+ *                  other link-text defect exists
+ *                  in the tree, zero site/ bytes
+ *                  changed, and no compiled file
+ *                  hand-edited.
  *   asset-weight   A92: shipped-asset weight + orphan audit.
  *                  Every file under site/ is inventoried (bytes,
  *                  referenced vs unreferenced, precached vs not;
@@ -1232,6 +1293,18 @@
  * unproven; landmark absence alone is inventory-pinned
  * in the tests, not a finding, so a landmark-free shell
  * page passes this check by design.
+ * A140 link-text is static markup only with a simplified
+ * accessible-name computation: no DOM is built and no CSS
+ * cascade is resolved, so JS-created or JS-renamed links,
+ * CSS-generated content, runtime hidden/aria-hidden
+ * toggling, class- or stylesheet-based hiding, shadow
+ * DOM, custom-element internals, whether a name truly
+ * describes its destination beyond the generic/URL/
+ * symbol checks, cross-page name consistency and
+ * fragment targets, external liveness (never fetched),
+ * screen-reader link-list announcement, voice-control
+ * targeting, and physical-device behaviour (owner item
+ * A8) are unproven.
  * A104 json-data checks shape, not truth: text content, link
  * liveness (never fetched), claim accuracy, and the seed's
  * deep nested payload below container types are unverified;
@@ -1286,6 +1359,7 @@ const svgSemanticsAudit =
   require("./svg-semantics-audit.js");
 const landmarkNavAudit =
   require("./landmark-nav-audit.js");
+const linkTextAudit = require("./link-text-audit.js");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -3270,6 +3344,26 @@ function audit(rootDir) {
   for (const finding of landmarkNav.findings)
     add("landmark-nav", finding.path, finding.detail);
 
+  /* ---- link-text (A140) ----
+   * Link-text / anchor semantics over shipped HTML;
+   * unnamed and image-only-unnamed links, generic,
+   * symbol-only, and raw-URL names, one name pointing
+   * at several hrefs, one destination plus visible
+   * text carrying several names, empty/fragment-only/
+   * query-only/whitespace hrefs, missing same-page
+   * fragment targets, unwarned or lying new-tab
+   * warnings, target typos and redundant _self,
+   * generic/redundant image alt, label-in-name
+   * mismatch, redundant aria-label, title-only and
+   * redundant title names, and mailto/tel name
+   * incoherence fail closed. The 137 pinned naming-
+   * debt cases live in the audit tool. */
+  const linkText = linkTextAudit.auditTree(root);
+  for (const key of Object.keys(linkText.summary))
+    summary[key] = linkText.summary[key];
+  for (const finding of linkText.findings)
+    add("link-text", finding.path, finding.detail);
+
   findings.sort((a, b) =>
     a.check < b.check ? -1 : a.check > b.check ? 1
     : a.path < b.path ? -1 : a.path > b.path ? 1
@@ -3779,6 +3873,44 @@ function main(argv) {
       "; custom elements " + s.lmCustomElements +
       "; known-legacy pinned occurrences: " +
       s.lmKnownLegacy);
+    console.log("  link-text: " +
+      s.ltPages + " pages; elements " + s.ltElements +
+      "; anchors " + s.ltAnchors +
+      " (without href " + s.ltAnchorsWithoutHref + ")" +
+      "; areas " + s.ltAreas +
+      "; links " + s.ltLinks +
+      " (judged " + s.ltJudgedLinks +
+      ", hidden " + s.ltHiddenLinks +
+      ", aria-hidden " + s.ltAriaHiddenLinks + ")" +
+      "; named " + s.ltNamedLinks +
+      "; aria-label " + s.ltAriaLabelLinks +
+      "; aria-labelledby " + s.ltAriaLabelledbyLinks +
+      "; title " + s.ltTitleLinks +
+      "; image-only " + s.ltImageOnlyLinks +
+      "; images in links " + s.ltImagesInLinks +
+      "; svg in links " + s.ltSvgInLinks +
+      "; external " + s.ltExternalLinks +
+      "; internal " + s.ltInternalLinks +
+      "; fragment " + s.ltFragmentLinks +
+      "; hash-route " + s.ltHashRouteLinks +
+      "; mailto " + s.ltMailtoLinks +
+      "; tel " + s.ltTelLinks +
+      "; other-scheme " + s.ltOtherSchemeLinks +
+      "; dangerous-scheme (A86-owned) " +
+      s.ltDangerousSchemeLinks +
+      "; target=_blank " + s.ltTargetBlankLinks +
+      " (warned " + s.ltTargetBlankWarnedLinks + ")" +
+      "; skip links " + s.ltSkipLinks +
+      "; same-href multiple-names extra (inventory) " +
+      s.ltSameHrefMultipleNamesExtra +
+      "; duplicate-name groups " +
+      s.ltDuplicateNameGroups +
+      "; long names (>100 chars) " + s.ltLongNameLinks +
+      "; foreign elements skipped " +
+      s.ltForeignElements +
+      "; custom elements " + s.ltCustomElements +
+      "; known-legacy pinned occurrences: " +
+      s.ltKnownLegacy);
     console.log("  assets: " + s.assetFiles + " files, " +
       s.assetTotalBytes + " bytes total (budget " +
       ASSET_TOTAL_BUDGET_BYTES + "); largest " +

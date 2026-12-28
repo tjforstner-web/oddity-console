@@ -229,8 +229,12 @@ function addCompiledLegacy(dir) {
     "</urlset>"));
   edit(dir, "site/404.html", (t) => t.replace("</body>",
     PINNED_META_LEGACY.ogIncompletePages.map((rel) =>
+      /* A140: distinct link names per destination, as
+       * the link-text gate requires. */
       "<a href=\"" + rel.replace(/index\.html$/, "") +
-      "\">Legacy</a>").join("") + "</body>"));
+      "\">Legacy " +
+      rel.replace(/\/index\.html$/, "") +
+      "</a>").join("") + "</body>"));
 }
 
 test("A96 real tree: exact meta/social state pinned", () => {
