@@ -1795,8 +1795,14 @@
         state.lastRunAt = new Date().toISOString(); save();
         try { window.dispatchEvent(new CustomEvent(
           "apexvoidx-native-browsing-finalized",
-          { detail: { taskStatus: res.task ? res.task.status : null,
-              ledgerLength: state.ledger.length } })); } catch (e) {}
+          { detail: {
+              taskId: res.task ? res.task.taskId : null,
+              taskStatus: res.task ? res.task.status : null,
+              actionsRun: res.task ? res.task.actionsRun : 0,
+              newEvidence: res.task ? res.task.newEvidence : 0,
+              stopReason: res.task ? res.task.stopReason : "task unavailable",
+              ledgerLength: state.ledger.length
+          } })); } catch (e) {}
         render(res.task ? ("task " + res.task.status + ": " + res.added + " new evidence, " +
           res.task.actionsRun + " actions, stop: " + (res.task.stopReason || ""))
           : ("browsing refused: " + (res.reason || "unknown")));
