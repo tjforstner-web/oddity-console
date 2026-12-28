@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const resilience = require("../site/assets/resilience.js");
+const hode = require("../site/assets/hode.js");
 const kernelApi = require("../site/assets/learning-kernel.js");
 
 function memoryStorage() {
@@ -23,9 +24,18 @@ function event(overrides) {
   }, overrides || {});
 }
 
+test("Learning Kernel: SHA-256 provider is native HODE and known digest is correct", () => {
+  assert.strictEqual(hode.sha256Hex("abc"),
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  const kernel = kernelApi.createKernel({ storage: memoryStorage(), hode });
+  assert.strictEqual(kernel.status().hashAlgorithm, "SHA-256");
+  assert.strictEqual(kernel.status().providerIndependent, true);
+  assert.strictEqual(kernel.status().aiProviderRequired, false);
+});
+ 
 test("Learning Kernel: captures and retrieves durable APEXVOIDX-owned experience without AI", () => {
   const storage = memoryStorage();
-  const first = kernelApi.createKernel({ storage, resilience });
+  const first = kernelApi.createKernel({ storage, resilience, hode });
   const captured = first.capture(event());
   assert.strictEqual(captured.ok, true);
   assert.strictEqual(captured.committed, true);
@@ -33,7 +43,7 @@ test("Learning Kernel: captures and retrieves durable APEXVOIDX-owned experience
   assert.strictEqual(first.status().aiProviderRequired, false);
 
   // Simulate a full application restart and no configured provider.
-  const restarted = kernelApi.createKernel({ storage, resilience });
+  const restarted = kernelApi.createKernel({ storage, resilience, hode });
   const found = restarted.retrieve({
     component: "oddity-scanner", tags: ["failure"], text: "scanner fault"
   });
@@ -47,7 +57,7 @@ test("Learning Kernel: captures and retrieves durable APEXVOIDX-owned experience
 
 test("Learning Kernel: provider configuration cannot own or alter canonical records", () => {
   const storage = memoryStorage();
-  const nativeOnly = kernelApi.createKernel({ storage, resilience });
+  const nativeOnly = kernelApi.createKernel({ storage, resilience, hode });
   assert.strictEqual(nativeOnly.capture(event()).ok, true);
   const before = nativeOnly.exportState().export;
   // Provider adapters are deliberately not accepted as a kernel dependency.
@@ -61,7 +71,7 @@ test("Learning Kernel: provider configuration cannot own or alter canonical reco
 
 test("Learning Kernel: duplicate IDs are idempotent and conflicting reuse is refused", () => {
   const storage = memoryStorage();
-  const kernel = kernelApi.createKernel({ storage, resilience });
+  const kernel = kernelApi.createKernel({ storage, resilience, hode });
   assert.strictEqual(kernel.capture(event()).ok, true);
   const duplicate = kernel.capture(event());
   assert.strictEqual(duplicate.ok, true);
@@ -72,7 +82,7 @@ test("Learning Kernel: duplicate IDs are idempotent and conflicting reuse is ref
 });
 
 test("Learning Kernel: malformed supplied IDs are refused instead of silently replaced", () => {
-  const kernel = kernelApi.createKernel({ storage: memoryStorage(), resilience });
+  const kernel = kernelApi.createKernel({ storage: memoryStorage(), resilience, hode });
   assert.strictEqual(kernel.capture(event({ id: "" })).ok, false);
   assert.strictEqual(kernel.capture(event({ id: 42 })).ok, false);
   assert.strictEqual(kernel.capture(event({ id: "x".repeat(121) })).ok, false);
@@ -87,7 +97,7 @@ test("Learning Kernel: malformed supplied IDs are refused instead of silently re
  
 test("Learning Kernel: corrupted state is quarantined and original bytes remain untouched", () => {
   const storage = memoryStorage();
-  const kernel = kernelApi.createKernel({ storage, resilience });
+  const kernel = kernelApi.createKernel({ storage, resilience, hode });
   assert.strictEqual(kernel.capture(event()).ok, true);
   const original = storage.getItem(kernel.keys.state);
   const changed = JSON.parse(original);
@@ -126,7 +136,7 @@ test("Learning Kernel: export/import preserves history and rejects rollback or d
 });
 
 test("Learning Kernel: specialist claim outcomes remain linked observations, not operational failure labels", () => {
-  const kernel = kernelApi.createKernel({ storage: memoryStorage(), resilience });
+  const kernel = kernelApi.createKernel({ storage: memoryStorage(), resilience, hode });
   const recorded = kernel.recordOutcome({
     relatedId: "vault-claim-17", outcomeLabel: "failed",
     component: "claim-outcome"
