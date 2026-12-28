@@ -1342,6 +1342,10 @@
       var demo = clr.acceptanceDemo();
       var backup = sup.verifiedBackup(ledger);
       var st = ledger.status();
+      var queueStatus = experienceBridge.status();
+      var queueText = queueStatus.queueValid
+        ? queueStatus.pending + "/" + queueStatus.maxPending + " pending experience events"
+        : "experience queue unavailable or quarantined";
       el.textContent = "";
       el.appendChild(textElement("p", "signal-observation",
         "Learning ledger " + (restored ? "restored" : "started") +
@@ -1349,7 +1353,7 @@
         " lessons (" + st.byStage.validated + " validated, " +
         st.byStage.approved + " approved), chain " +
         (st.chainValid ? "valid" : "INVALID") + ", head " +
-        st.head + "."));
+        st.head + "; " + queueText + "."));
       el.appendChild(textElement("p", "signal-observation",
         "Acceptance recomputed live: remembered " +
         demo.rememberedDefects + " historical defects, weakness " +
