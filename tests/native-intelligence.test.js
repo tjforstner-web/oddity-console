@@ -17,7 +17,11 @@ function completeInput() {
 }
 test("Pillar F complete only when every mandatory criterion passes", () => {
   const a = ni.assess(completeInput());
-  assert.strictEqual(a.pillarComplete, true);
+  assert.strictEqual(a.pillarComplete, false);
+  assert.strictEqual(a.selfImprovement.thresholdMet, true);
+  assert.strictEqual(a.selfImprovement.verifiedImprovement, false);
+  assert.strictEqual(a.selfImprovement.verdict, "threshold-met-unverified");
+  assert.ok(Object.values(a.capabilities).every(c => c.demonstrated === false));
   assert.strictEqual(a.ratingAwarded, null);
   const weak = completeInput();
   weak.capabilities.learning = { evidenceClass: "documented", evidenceRefs: ["doc"], demonstrated: false };
@@ -30,6 +34,7 @@ test("shared memory, AI optional, frozen benchmark and no AGI claim are mandator
   const unfrozen = completeInput();
   unfrozen.selfImprovement.benchmark.frozen = false;
   assert.strictEqual(ni.assess(unfrozen).selfImprovement.verifiedImprovement, false);
+  assert.strictEqual(ni.assess(unfrozen).selfImprovement.verdict, "unverified");
   const shamWin = completeInput();
   shamWin.selfImprovement.benchmark.sham = 30;
   assert.strictEqual(ni.assess(shamWin).pillarComplete, false);
