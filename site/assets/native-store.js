@@ -83,6 +83,7 @@
     var confirmedRecoveryExports = Object.create(null);
     var recoveryExportCounter = 0;
     var hasLoaded = false, lastLoadedRaw = null;
+    var blockedByCorruption = false;
     var leaseApi = root && root.ApexStorageLease;
     if (!leaseApi && typeof require === "function") {
       try { leaseApi = require("./storage-lease.js"); } catch (ignore) {}
@@ -107,6 +108,7 @@
       }
     }
     function quarantine(raw, reason) {
+      blockedByCorruption = true;
       var archiveKey = QUARANTINE_KEY, suffix = 0;
       try {
         while (storage.getItem(archiveKey) !== null) {
@@ -305,6 +307,8 @@
         return records;
       },
       save: function (records) {
+        if (blockedByCorruption)
+          throw fail("native store corruption detected; recovery required before saving");
         validateRecords(records, "records to save");
         if (!writerLease)
           throw fail("native store writer lease unavailable; write refused");
@@ -320,6 +324,9 @@
           var currentRaw = storage.getItem(KEY);
           if (currentRaw !== expectedRaw)
             throw fail("native store changed since last load; concurrent write conflict, reload before retry");
+          var recoveryState = captureRecoveryState();
+          if (recoveryNeeded(recoveryState))
+            throw fail("native store corruption/recovery marker detected; explicit recovery required before saving");
           inspectStored();
           var serialized = JSON.stringify(records);
           storage.setItem(KEY, serialized);
@@ -380,6 +387,7 @@
             throw new Error("legacy corruption marker could not be cleared after external export confirmation");
           lastLoadedRaw = "[]";
           hasLoaded = true;
+          blockedByCorruption = false;
           return true;
         });
         if (!committed || committed.ok !== true || committed.value !== true)
@@ -472,6 +480,7 @@
             throw new Error("legacy corruption marker could not be cleared after recovery export confirmation");
           lastLoadedRaw = serialized;
           hasLoaded = true;
+          blockedByCorruption = false;
           return true;
         });
         if (!committed || committed.ok !== true || committed.value !== true)
