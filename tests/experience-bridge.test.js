@@ -1101,6 +1101,24 @@ test("experience bridge: candidate lesson follows ALK failure evidence through v
   assert.strictEqual(validation.validation.improvement, 0.5);
   assert.strictEqual(validation.indexCommitted, true);
 
+  const localState = JSON.parse(storage.getItem("apexvoidx-clr-ledger-v1"));
+  const localPin = JSON.parse(storage.getItem("apexvoidx-clr-pin-v1"));
+  const externalImport = resilience.createLedger();
+  assert.strictEqual(externalImport.importState(localState).ok, true);
+  assert.strictEqual(externalImport._lessons()[
+    "lesson-scanner-retry-hardening"].stage, "proposed",
+    "untrusted JSON import must not inherit a caller-asserted validated stage");
+  const trustedLocalRestore = resilience.createLedger();
+  assert.strictEqual(trustedLocalRestore.restoreLocalState(
+    localState, localPin).ok, true);
+  assert.strictEqual(trustedLocalRestore._lessons()[
+    "lesson-scanner-retry-hardening"].stage, "validated",
+    "matching pinned local state retains code-recomputed validation");
+  const alteredPin = Object.assign({}, localPin, { head: "forged-head" });
+  assert.strictEqual(resilience.createLedger().restoreLocalState(
+    localState, alteredPin).ok, false,
+    "a mismatched local pin cannot preserve validated status");
+
   const validatedGuidance = bridge.prepareOperation({
     description: "Run Scanner persistence precheck",
     component: "scanner-runtime",
