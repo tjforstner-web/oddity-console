@@ -299,10 +299,13 @@
       var checked = verifyState(state);
       if (!checked.ok) return checked;
       try {
-        storage.setItem(KEY, JSON.stringify(state));
+        var serialized = JSON.stringify(state);
+        storage.setItem(KEY, serialized);
+        if (storage.getItem(KEY) !== serialized)
+          return refuse("learning-governance write read-back mismatch; persistence not confirmed");
         return { ok: true, head: state.head, length: state.length };
       } catch (e) {
-        return refuse("learning-governance write failed; prior state retained");
+        return refuse("learning-governance write/read-back failed; persistence not confirmed");
       }
     }
     function commit(current, action, lessonId, payload) {
