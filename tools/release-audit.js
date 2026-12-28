@@ -524,6 +524,40 @@
  *                  13, other 65), 21 distinct
  *                  origins; clean, empty known-legacy
  *                  pin set.
+ *   form-input     A122: form/input semantics audit over
+ *                  every site HTML page, rules in
+ *                  tools/form-input-audit.js (known
+ *                  input types, explicit button type —
+ *                  the implicit default is submit —
+ *                  enctype/formmethod/formtarget values,
+ *                  formaction overrides banned like
+ *                  A49's form action, boolean-attribute
+ *                  values, label[for]/form=/list=/
+ *                  output[for] resolution, duplicate
+ *                  control names within a form owner,
+ *                  radio-group checked, select/option/
+ *                  optgroup structure and duplicate
+ *                  option values, numeric and length
+ *                  constraint coherence, pattern
+ *                  compilation under the v flag,
+ *                  autocomplete token grammar, hint
+ *                  vocabularies, file accept grammar,
+ *                  required-but-barred controls,
+ *                  autofocus, fieldset/legend shape,
+ *                  control id shape). A87 owns
+ *                  accessible naming, A100 nested
+ *                  forms/form method/_blank targets;
+ *                  none judged control semantics, where
+ *                  HTML fails by silent fallback.
+ *                  Findings carry page + rule + counts
+ *                  only; values, ids and names are
+ *                  never echoed. Measured 4e6a5ab
+ *                  tree: 21 pages, 2 forms, 65 inputs
+ *                  (8 types), 12 selects / 50 options,
+ *                  17 textareas, 97 buttons (all
+ *                  explicit type), 91 labels, 94
+ *                  controls (20 form-owned); clean,
+ *                  empty known-legacy pin set.
  *   asset-weight   A92: shipped-asset weight + orphan audit.
  *                  Every file under site/ is inventoried (bytes,
  *                  referenced vs unreferenced, precached vs not;
@@ -656,6 +690,14 @@
  * covers literals starting with a scheme or //, relative
  * literals are classified only in call-site target
  * position, and renamed-alias calls are invisible.
+ * A122 form-input is static markup only: no DOM is
+ * built, so JS-created/repaired controls, runtime
+ * value/validity state, submission and autofill
+ * behaviour, and physical-device behaviour (owner item
+ * A8) are unproven; template contents are audited as
+ * markup, general attribute applicability and aria-*
+ * semantics beyond A87 naming are out of scope, and
+ * date-family step alignment is not judged.
  * A104 json-data checks shape, not truth: text content, link
  * liveness (never fetched), claim accuracy, and the seed's
  * deep nested payload below container types are unverified;
@@ -693,6 +735,7 @@ const pwaManifestAudit = require("./pwa-manifest-audit.js");
 const fontLoadingAudit = require("./font-loading-audit.js");
 const storageKeyAudit = require("./storage-key-audit.js");
 const networkSurfaceAudit = require("./network-surface-audit.js");
+const formInputAudit = require("./form-input-audit.js");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -2522,6 +2565,18 @@ function audit(rootDir) {
   for (const finding of networkSurface.findings)
     add("network-surface", finding.path, finding.detail);
 
+  /* ---- form-input (A122) ----
+   * Form/input semantics over shipped HTML; silent-
+   * fallback control defects (unknown type, implicit
+   * submit button, dangling association, incoherent
+   * constraints) fail closed. A87 naming and A100
+   * structure stay their own checks. */
+  const formInput = formInputAudit.auditTree(root);
+  for (const key of Object.keys(formInput.summary))
+    summary[key] = formInput.summary[key];
+  for (const finding of formInput.findings)
+    add("form-input", finding.path, finding.detail);
+
   findings.sort((a, b) =>
     a.check < b.check ? -1 : a.check > b.check ? 1
     : a.path < b.path ? -1 : a.path > b.path ? 1
@@ -2803,6 +2858,32 @@ function main(argv) {
       "; credential urls " + s.netCredentialUrls +
       "; known-legacy pinned occurrences: " +
       s.netKnownLegacy);
+    console.log("  form-input: " + s.fiPages +
+      " pages; forms " + s.fiForms +
+      "; inputs " + s.fiInputs +
+      " (" + s.fiInputTypes + " types, " +
+      s.fiNumericInputs + " numeric, " +
+      s.fiFileInputs + " file)" +
+      "; selects " + s.fiSelects +
+      " (" + s.fiOptions + " options, " +
+      s.fiOptgroups + " optgroups, " +
+      s.fiSelectedOptions + " selected)" +
+      "; textareas " + s.fiTextareas +
+      "; buttons " + s.fiButtons +
+      "; labels " + s.fiLabels +
+      "; fieldsets " + s.fiFieldsets +
+      "; datalists " + s.fiDatalists +
+      "; outputs " + s.fiOutputs +
+      "; controls " + s.fiControls +
+      " (" + s.fiFormOwnedControls + " form-owned)" +
+      "; required " + s.fiRequired +
+      "; disabled " + s.fiDisabled +
+      "; readonly " + s.fiReadonly +
+      "; checked " + s.fiChecked +
+      "; autocomplete attrs " + s.fiAutocompleteAttrs +
+      "; pattern attrs " + s.fiPatternAttrs +
+      "; known-legacy pinned occurrences: " +
+      s.fiKnownLegacy);
     console.log("  assets: " + s.assetFiles + " files, " +
       s.assetTotalBytes + " bytes total (budget " +
       ASSET_TOTAL_BUDGET_BYTES + "); largest " +
