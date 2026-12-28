@@ -78,6 +78,8 @@ The following work has been committed to `integration/recovery-2026-12-28`, not 
 - Recovered `site/cover-gem.jpg` from the development branch because the main homepage referenced that file but the main tree did not contain it.
 - Selectively copied the competitive engine, unknowns register, native intelligence/store, prediction ledger, and stewardship modules, their UI adapters, and the associated Intelligence page markup/styles.
 - Added eight associated Node test files and five architecture/governance documents from the development branch.
+- Connected owner-marked Vault outcomes to the matching ACI investigation through the shared learning API. Outcome corrections replace prior ACI labels; reset retracts them. The Intelligence UI now delegates synchronization to that shared path and runs the advisory ACI validation cycle only after a successfully saved non-null outcome.
+- Added `docs/EXPERIENCE-LOOP.md` to document the verified claim path, data-store boundaries, and remaining Native Browsing/CLR integration work.
 - Kept the separate `express-js-on-vercel` repository out of this integration.
 
 ## Post-surge opportunity watch
@@ -109,9 +111,11 @@ Evidence motivating this watch includes Gartner's 2026 analysis of AI control, r
 
 ## Verification status and limitations
 
-This register is based on repository metadata, branch comparisons, and selected file inspections through the connected GitHub integration. It does **not** claim a complete source audit, successful local test run of remote branch contents, browser end-to-end verification, live deployment equivalence, or proof of real-world learning performance. Those require separate, recorded checks. The associated 26-file Node test suite has not been executed against this remote branch in this environment; the PR remains draft until a local checkout can run the suite and browser checks.
+This register is based on repository metadata, branch comparisons, selected file inspections, and GitHub Actions runs on the integration branch. The source commit `60ecc686cecf37e96967f4d78ab237fd3019a7d7` completed 185/185 Node tests and the ACI hash-manifest check. These automated checks do **not** establish browser end-to-end correctness, live deployment equivalence, a complete security audit, or real-world learning improvement. Those require separate, recorded checks; the PR remains draft.
 
 ## Change log
 
 - 2026-12-28: Created the protected integration recovery branch from `main`; recorded branch divergence and initial repository inventory. Added the platform-first front door, domains page, roadmap, selected intelligence modules, associated tests, and documentation. Opened draft PR #1 for review: https://github.com/tjforstner-web/oddity-console/pull/1. No production branch or live deployment changed.
 - 2026-12-28: Added the Post-Surge Opportunity Watch specification and linked it from the roadmap/register. Added a first low-cost validation hypothesis around reducing repeated investigative work without sacrificing evidence quality. No production branch, live site, UI image, benchmark, paid service, or spending authorization changed.
+
+- 2026-12-28: Closed the Scanner/Vault-to-ACI claim outcome synchronization gap; added capture/flip/retraction regression coverage and documented the loop. GitHub Actions passed 185/185 Node tests plus the ACI hash-manifest check. Browser and real-world learning validation remain open.
