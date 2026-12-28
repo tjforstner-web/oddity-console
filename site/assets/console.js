@@ -8,6 +8,7 @@
   var statusLogReady = false;
   var history = [];
   var elements = {};
+  var drawerReturnFocus = null;
 
   /* Scanner and Intelligence share the same local CLR operational ledger.
      Only redacted operation metadata crosses this boundary. */
@@ -680,7 +681,29 @@
     }
   }
 
+  function focusIfVisible(target) {
+    if (!target || typeof target.focus !== "function" || !target.isConnected ||
+        target.closest("[hidden]") || !target.getClientRects().length) return false;
+    try { target.focus({ preventScroll: true }); }
+    catch (e) { target.focus(); }
+    return true;
+  }
+
+  function setMobileMenuOpen(open, restoreFocus) {
+    elements.nav.classList.toggle("is-open", open);
+    elements.menuButton.setAttribute("aria-expanded", open ? "true" : "false");
+    elements.menuButton.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+    elements.menuButton.textContent = open ? "Close" : "Menu";
+    elements.nav.setAttribute("aria-hidden", open ? "false" :
+      (window.matchMedia && window.matchMedia("(max-width: 760px)").matches ? "true" : "false"));
+    if (!open && restoreFocus) focusIfVisible(elements.menuButton);
+  }
+
   function setDrawerOpen(open, focusSearch) {
+    if (open && elements.drawer.hidden) {
+      drawerReturnFocus = document.activeElement;
+      if (!drawerReturnFocus || drawerReturnFocus === document.body) drawerReturnFocus = elements.heroButton;
+    }
     elements.drawer.hidden = !open;
     elements.drawer.setAttribute("aria-hidden", open ? "false" : "true");
     [elements.scannerButton, elements.searchButton, elements.heroButton].forEach(function (button) {
@@ -688,8 +711,13 @@
     });
     if (open) {
       if (focusSearch) setMode("log_lookup");
-      elements.drawer.scrollIntoView({ behavior: "smooth", block: "start" });
-      window.setTimeout(function () { elements.query.focus(); }, 0);
+      var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      elements.drawer.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+      window.setTimeout(function () { focusIfVisible(elements.query); }, 0);
+    } else {
+      var target = drawerReturnFocus;
+      drawerReturnFocus = null;
+      if (!focusIfVisible(target)) focusIfVisible(elements.heroButton);
     }
   }
 
@@ -787,12 +815,27 @@
       }
     });
     elements.menuButton.addEventListener("click", function () {
-      var open = elements.nav.classList.toggle("is-open");
-      elements.menuButton.setAttribute("aria-expanded", open ? "true" : "false");
-      elements.menuButton.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+      setMobileMenuOpen(!elements.nav.classList.contains("is-open"), false);
+    });
+    elements.nav.addEventListener("click", function (event) {
+      // Ordinary navigation links close the mobile menu. In-page Scanner
+      // actions keep it open so the drawer can return focus to their visible
+      // disclosure trigger when it closes.
+      var navigationLink = event.target && event.target.closest
+        ? event.target.closest("a") : null;
+      if (navigationLink && elements.nav.classList.contains("is-open"))
+        setMobileMenuOpen(false, false);
     });
     document.addEventListener("keydown", function (event) {
-      if (event.key === "Escape" && !elements.drawer.hidden) setDrawerOpen(false);
+      if (event.key !== "Escape") return;
+      if (!elements.drawer.hidden) {
+        setDrawerOpen(false);
+        return;
+      }
+      // Dropdown disclosures handle Escape themselves so they can restore
+      // focus to the exact disclosure button before the mobile nav closes.
+      if (document.querySelector(".dd.open")) return;
+      if (elements.nav.classList.contains("is-open")) setMobileMenuOpen(false, true);
     });
   }
 
@@ -836,6 +879,11 @@
     if (Object.keys(elements).some(function (key) { return !elements[key]; })) {
       throw new Error("Oddity Console is missing required scanner markup.");
     }
+    var isMobileNav = window.matchMedia && window.matchMedia("(max-width: 760px)").matches;
+    elements.nav.setAttribute("aria-hidden", isMobileNav ? "true" : "false");
+    elements.menuButton.setAttribute("aria-expanded", "false");
+    elements.menuButton.setAttribute("aria-label", "Open menu");
+    elements.menuButton.textContent = "Menu";
     history = readHistory();
     bindEvents();
     setMode(elements.mode.value);

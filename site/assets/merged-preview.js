@@ -1,23 +1,67 @@
 (function(){
 "use strict";
 var dds=[].slice.call(document.querySelectorAll(".dd"));
-function closeAll(except){dds.forEach(function(d){if(d!==except){d.classList.remove("open");var b=d.querySelector("button");if(b)b.setAttribute("aria-expanded","false");}});}
-dds.forEach(function(d){var b=d.querySelector(":scope > button");if(!b)return;b.addEventListener("click",function(e){e.stopPropagation();var open=d.classList.toggle("open");b.setAttribute("aria-expanded",String(open));closeAll(d);});});
-document.addEventListener("click",function(e){if(!e.target.closest||!e.target.closest(".dd"))closeAll(null);});
-dds.forEach(function(d){d.querySelectorAll(".dd-menu a").forEach(function(a){a.addEventListener("click",function(){closeAll(null);});});});
-document.addEventListener("keydown",function(e){if(e.key==="Escape")closeAll(null);});
+function setOpen(d,open){
+ var b=d.querySelector(":scope > button"),m=d.querySelector(":scope > .dd-menu");
+ d.classList.toggle("open",open);
+ if(b)b.setAttribute("aria-expanded",String(open));
+ if(m)m.hidden=!open;
+}
+function closeAll(except,restoreFocus){
+ dds.forEach(function(d){
+  if(d===except)return;
+  var wasOpen=d.classList.contains("open");
+  setOpen(d,false);
+  if(restoreFocus&&wasOpen&&d.contains(document.activeElement)){
+   var b=d.querySelector(":scope > button");if(b)b.focus();
+  }
+ });
+}
+dds.forEach(function(d){
+ var b=d.querySelector(":scope > button"),m=d.querySelector(":scope > .dd-menu");
+ if(!b||!m)return;
+ m.hidden=true;
+ b.addEventListener("click",function(e){
+  e.stopPropagation();
+  var open=!d.classList.contains("open");
+  closeAll(d,false);
+  setOpen(d,open);
+ });
+ d.addEventListener("focusout",function(){
+  window.setTimeout(function(){
+   if(!d.contains(document.activeElement))setOpen(d,false);
+  },0);
+ });
+});
+document.addEventListener("click",function(e){
+ if(!e.target.closest||!e.target.closest(".dd"))closeAll(null,false);
+});
+dds.forEach(function(d){
+ d.querySelectorAll(".dd-menu a").forEach(function(a){
+  a.addEventListener("click",function(){closeAll(null,false);});
+ });
+});
 [].slice.call(document.querySelectorAll("[data-scan-mode]")).forEach(function(el){
  el.addEventListener("click",function(){
   var mode=el.getAttribute("data-scan-mode");
   var nav=document.getElementById("scanner-nav-button");
   var drawer=document.getElementById("oddity-scanner-drawer");
-  if(nav&&drawer&&drawer.hidden)nav.click();
+  if(nav&&drawer&&drawer.hidden){
+   var disclosure=el.closest(".dd");
+   var disclosureTrigger=disclosure&&disclosure.querySelector(":scope > button");
+   if(disclosureTrigger)disclosureTrigger.focus();
+   nav.click();
+  }
   var sel=document.getElementById("scanner-mode");
   if(sel){sel.value=mode;sel.dispatchEvent(new Event("change",{bubbles:true}));}
-  if(drawer)drawer.scrollIntoView({behavior:window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
-  closeAll(null);
+  if(drawer)drawer.scrollIntoView({
+   behavior:window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",
+   block:"start"
+  });
+  closeAll(null,false);
  });
 });
+window.ApexNavDisclosures={closeAll:closeAll,setOpen:setOpen};
 })();
 (function(){
 "use strict";
@@ -58,5 +102,50 @@ if(cover.complete)alignEyelids();else cover.addEventListener("load",alignEyelids
 if(window.ResizeObserver)new ResizeObserver(alignEyelids).observe(stage);
 window.addEventListener("resize",alignEyelids,{passive:true});
 })();
-(function(){"use strict";var hero=document.querySelector(".design-hero");if(!hero)return;function setPaused(p){hero.classList.toggle("hero-paused",p);}if(window.IntersectionObserver)new IntersectionObserver(function(e){setPaused(!e[0].isIntersecting||document.hidden);},{threshold:0.02}).observe(hero);document.addEventListener("visibilitychange",function(){setPaused(document.hidden);});
-document.addEventListener("keydown",function(e){var toggle=document.activeElement&&document.activeElement.closest?document.activeElement.closest(".dd > button"):null;if(toggle&&(e.key==="ArrowDown"||e.key==="ArrowUp")){e.preventDefault();var dd=toggle.parentElement;if(!dd.classList.contains("open"))toggle.click();var menuItems=[].slice.call(dd.querySelectorAll(".dd-menu a,.dd-menu button"));var target=e.key==="ArrowDown"?menuItems[0]:menuItems[menuItems.length-1];if(target)target.focus();return;}var open=document.querySelector(".dd.open");if(!open)return;var items=[].slice.call(open.querySelectorAll(".dd-menu a,.dd-menu button"));var i=items.indexOf(document.activeElement);if(e.key==="ArrowDown"||e.key==="ArrowUp"||e.key==="Home"||e.key==="End"){e.preventDefault();var n=e.key==="Home"?0:e.key==="End"?items.length-1:e.key==="ArrowDown"?(i+1)%items.length:(i-1+items.length)%items.length;if(items[n])items[n].focus();}if(e.key==="Tab"){open.classList.remove("open");var tb=open.querySelector(":scope > button");if(tb)tb.setAttribute("aria-expanded","false");}if(e.key==="Escape"){var b=open.querySelector(":scope > button");if(b)b.focus();}});})();
+(function(){
+"use strict";
+var hero=document.querySelector(".design-hero");
+if(!hero)return;
+function setPaused(paused){hero.classList.toggle("hero-paused",paused);}
+if(window.IntersectionObserver){
+ new IntersectionObserver(function(entries){
+  if(entries[0])setPaused(!entries[0].isIntersecting||document.hidden);
+ },{threshold:0.02}).observe(hero);
+}
+document.addEventListener("visibilitychange",function(){setPaused(document.hidden);});
+})();
+(function(){
+"use strict";
+document.addEventListener("keydown",function(e){
+ var trigger=e.target&&e.target.closest?e.target.closest(".dd > button"):null;
+ if(trigger&&(e.key==="ArrowDown"||e.key==="ArrowUp")){
+  e.preventDefault();
+  var dd=trigger.parentElement;
+  if(!dd.classList.contains("open")){
+   var api=window.ApexNavDisclosures;
+   if(api)api.setOpen(dd,true);
+  }
+  var menuItems=[].slice.call(dd.querySelectorAll(".dd-menu a,.dd-menu button"));
+  var target=e.key==="ArrowDown"?menuItems[0]:menuItems[menuItems.length-1];
+  if(target)target.focus();
+  return;
+ }
+ var open=document.querySelector(".dd.open");
+ if(!open)return;
+ if(e.key==="Escape"){
+  e.preventDefault();
+  var closeApi=window.ApexNavDisclosures;
+  if(closeApi)closeApi.closeAll(null,true);
+  return;
+ }
+ var items=[].slice.call(open.querySelectorAll(".dd-menu a,.dd-menu button"));
+ var i=items.indexOf(document.activeElement);
+ if(i<0)return;
+ if(e.key==="ArrowDown"||e.key==="ArrowUp"||e.key==="Home"||e.key==="End"){
+  e.preventDefault();
+  var n=e.key==="Home"?0:e.key==="End"?items.length-1:
+   e.key==="ArrowDown"?(i+1)%items.length:(i-1+items.length)%items.length;
+  if(items[n])items[n].focus();
+ }
+});
+})();

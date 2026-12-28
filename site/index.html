@@ -34,7 +34,7 @@
         <a class="design-brand" href="./" aria-label="ApexVoidX home"><strong>ApexVoidX</strong></a>
         <button class="mobile-menu-toggle" id="mobile-menu-toggle" type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Open menu">Menu</button>
         <nav class="primary-nav" id="primary-nav" aria-label="Primary">
-      <div class="dd"><button type="button" aria-expanded="false" aria-haspopup="true">Scan</button><div class="dd-menu">
+      <div class="dd"><button type="button" aria-expanded="false" aria-controls="scan-nav-menu">Scan</button><div class="dd-menu" id="scan-nav-menu" hidden>
         <button type="button" data-scan-mode="claim_check">Claim check → Intelligence</button>
         <button type="button" data-scan-mode="log_lookup">Status-log lookup</button>
         <button type="button" data-scan-mode="copycat_check">Copycat phrase check</button>
@@ -42,21 +42,21 @@
         <button type="button" data-scan-mode="x_trending_phrase">X trending phrase</button>
       </div></div>
       <a href="domains/">Domains</a>
-      <div class="dd"><button type="button" aria-expanded="false" aria-haspopup="true">Intelligence</button><div class="dd-menu">
+      <div class="dd"><button type="button" aria-expanded="false" aria-controls="intelligence-nav-menu">Intelligence</button><div class="dd-menu" id="intelligence-nav-menu" hidden>
         <a href="intelligence/#capture-title">Add Signal (save draft)</a>
         <a href="intelligence/#category-title">Signals / Narratives / Watchlist</a>
         <a href="intelligence/#vault-title">Verdict Vault</a>
         <a href="intelligence/#nb-title">Autonomous Native Browsing</a>
         <a href="intelligence/#method-title">How to read this page</a>
       </div></div>
-      <div class="dd"><button type="button" aria-expanded="false" aria-haspopup="true">Record</button><div class="dd-menu">
+      <div class="dd"><button type="button" aria-expanded="false" aria-controls="record-nav-menu">Record</button><div class="dd-menu" id="record-nav-menu" hidden>
         <a href="#merged-log">Status log &amp; field notes</a>
         <a href="#merged-story">The story</a>
         <a href="#merged-disclosure">Disclosure</a>
         <a href="#merged-faq">FAQ</a>
         <a href="#merged-updates">Updates</a>
       </div></div>
-      <div class="dd"><button type="button" aria-expanded="false" aria-haspopup="true">Lab</button><div class="dd-menu">
+      <div class="dd"><button type="button" aria-expanded="false" aria-controls="lab-nav-menu">Lab</button><div class="dd-menu" id="lab-nav-menu" hidden>
         <a href="intelligence/#oic-discovery-title">Higher-order discovery (HODE)</a>
         <a href="intelligence/#odi-title">Beyond-frontier discovery (ODI)</a>
         <a href="intelligence/#acs-title">Cognitive Superstructure</a>
@@ -169,7 +169,7 @@
               </div>
             </div>
             <p class="field-help" id="scanner-mode-help">Creates a public X search query for the selected profile. Results are provided by X, not fetched by this site.</p>
-            <button class="button button-primary run-button" type="submit">Run scan</button>
+            <button class="button button-primary run-button" id="scanner-run-button" type="submit">Run scan</button>
           </form>
 
           <div class="telemetry" aria-label="Scanner telemetry">

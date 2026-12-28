@@ -7,6 +7,7 @@ const path = require("node:path");
 const { chromium } = require("playwright");
 
 const SITE = path.resolve(__dirname, "..", "site");
+const BASELINE_SITE = path.resolve(__dirname, "..", "baseline", "site");
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -21,7 +22,7 @@ const MIME = {
   ".woff2": "font/woff2"
 };
 
-function startStaticServer() {
+function startStaticServer(siteRoot = SITE) {
   const server = http.createServer((req, res) => {
     let pathname;
     try {
@@ -32,8 +33,8 @@ function startStaticServer() {
     }
     if (pathname === "/") pathname = "/index.html";
     if (pathname.endsWith("/")) pathname += "index.html";
-    const file = path.resolve(SITE, "." + pathname);
-    if (file !== SITE && !file.startsWith(SITE + path.sep)) {
+    const file = path.resolve(siteRoot, "." + pathname);
+    if (file !== siteRoot && !file.startsWith(siteRoot + path.sep)) {
       res.writeHead(403).end("Forbidden");
       return;
     }
@@ -69,6 +70,7 @@ function kernelEvents(raw) {
 async function main() {
   const { server, origin } = await startStaticServer();
   let browser;
+  let baselineServer;
   const pageErrors = [];
   const externalRequests = [];
   try {
@@ -78,6 +80,7 @@ async function main() {
       reducedMotion: "reduce"
     });
     const page = await context.newPage();
+    await page.setViewportSize({ width: 375, height: 812 });
     page.on("pageerror", error => pageErrors.push(String(error.message || error)));
     page.on("request", request => {
       const url = new URL(request.url());
@@ -85,17 +88,170 @@ async function main() {
         externalRequests.push(request.url());
     });
 
-    // Public front door and Scanner workflow: this mode creates a search link
-    // but does not call X or send the query to a third party.
+    const responsiveArtifactDir = path.join(process.cwd(), "artifacts");
+    fs.mkdirSync(responsiveArtifactDir, { recursive: true });
+    assert.ok(fs.existsSync(path.join(BASELINE_SITE, "index.html")),
+      "the main-branch baseline checkout must be present for a genuine before screenshot");
+    const baseline = await startStaticServer(BASELINE_SITE);
+    baselineServer = baseline.server;
+    const baselinePage = await context.newPage();
+    await baselinePage.setViewportSize({ width: 375, height: 812 });
+    await baselinePage.goto(baseline.origin + "/", { waitUntil: "networkidle" });
+    await baselinePage.screenshot({
+      path: path.join(responsiveArtifactDir, "console-before-375.png"),
+      animations: "disabled"
+    });
+    const responsiveBaseline = await baselinePage.evaluate(() => {
+      const toggle = document.querySelector("#mobile-menu-toggle");
+      const nav = document.querySelector("#primary-nav");
+      return {
+        viewportWidth: innerWidth,
+        menuToggleDisplay: toggle && getComputedStyle(toggle).display,
+        navDisplay: nav && getComputedStyle(nav).display,
+        navClientWidth: nav && nav.clientWidth,
+        navScrollWidth: nav && nav.scrollWidth,
+        documentScrollWidth: document.documentElement.scrollWidth,
+        dropdownButtons: Array.from(document.querySelectorAll(".dd > button")).map(b => ({
+          label: b.textContent.trim(),
+          expanded: b.getAttribute("aria-expanded"),
+          controls: b.getAttribute("aria-controls")
+        }))
+      };
+    });
+    console.log("Main-branch responsive baseline at 375px:", JSON.stringify(responsiveBaseline));
+    const baselineKeyboard = [];
+    for (let i = 0; i < 3; i++) {
+      await baselinePage.keyboard.press("Tab");
+      baselineKeyboard.push(await baselinePage.evaluate(() => ({
+        id: document.activeElement && document.activeElement.id,
+        text: (document.activeElement && document.activeElement.textContent || "").trim().slice(0, 45)
+      })));
+    }
+    await baselinePage.keyboard.press("ArrowDown");
+    const baselineMenuItem = await baselinePage.evaluate(() => ({
+      text: (document.activeElement && document.activeElement.textContent || "").trim(),
+      visible: !!(document.activeElement && document.activeElement.getClientRects().length)
+    }));
+    await baselinePage.keyboard.press("Escape");
+    const baselineEscapeFocus = await baselinePage.evaluate(() => ({
+      text: (document.activeElement && document.activeElement.textContent || "").trim(),
+      expanded: document.activeElement && document.activeElement.getAttribute("aria-expanded")
+    }));
+    console.log("Main-branch keyboard baseline:", JSON.stringify({
+      tabSequence: baselineKeyboard,
+      menuItemAfterArrowDown: baselineMenuItem,
+      focusAfterEscape: baselineEscapeFocus
+    }));
+    await baselinePage.close();
+
     await page.goto(origin + "/", { waitUntil: "networkidle" });
-    await page.locator("#hero-scanner-button").click({ force: true });
-    await page.locator("#oddity-scanner-drawer").waitFor({ state: "visible" });
-    await page.locator("#scanner-mode").selectOption("x_trending_phrase");
-    await page.locator("#scanner-query").fill("APEXVOIDX browser smoke");
-    await page.locator('#scanner-form button[type="submit"]').click();
+    await page.screenshot({
+      path: path.join(responsiveArtifactDir, "console-after-375.png"),
+      animations: "disabled"
+    });
+    const responsiveAfter = await page.evaluate(() => ({
+      viewportWidth: innerWidth,
+      menuToggleDisplay: getComputedStyle(document.querySelector("#mobile-menu-toggle")).display,
+      navDisplay: getComputedStyle(document.querySelector("#primary-nav")).display,
+      navClientWidth: document.querySelector("#primary-nav").clientWidth,
+      navScrollWidth: document.querySelector("#primary-nav").scrollWidth,
+      documentScrollWidth: document.documentElement.scrollWidth
+    }));
+    assert.strictEqual(responsiveAfter.viewportWidth, 375);
+    assert.ok(responsiveAfter.menuToggleDisplay !== "none",
+      "mobile menu toggle is visible at 375px");
+    assert.ok(responsiveAfter.documentScrollWidth <= 375,
+      "candidate page has no horizontal overflow at 375px");
+    console.log("Candidate responsive state at 375px:", JSON.stringify(responsiveAfter));
+
+    // Keyboard-only navigation: no pointer clicks are used in this sequence.
+    const candidateTabSequence = [];
+    var menuToggleFocused = false;
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press("Tab");
+      const activeId = await page.evaluate(() => document.activeElement && document.activeElement.id);
+      candidateTabSequence.push(activeId);
+      if (activeId === "mobile-menu-toggle") { menuToggleFocused = true; break; }
+    }
+    assert.ok(menuToggleFocused, "mobile menu button is reachable using Tab");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() =>
+      document.querySelector("#mobile-menu-toggle").getAttribute("aria-expanded") === "true");
+    const openMenuState = await page.evaluate(() => ({
+      navDisplay: getComputedStyle(document.querySelector("#primary-nav")).display,
+      navWidth: document.querySelector("#primary-nav").clientWidth,
+      navScrollWidth: document.querySelector("#primary-nav").scrollWidth,
+      navAriaHidden: document.querySelector("#primary-nav").getAttribute("aria-hidden")
+    }));
+    assert.notStrictEqual(openMenuState.navDisplay, "none");
+    assert.ok(openMenuState.navWidth >= openMenuState.navScrollWidth,
+      "expanded mobile menu fits within its own 375px viewport");
+    assert.strictEqual(openMenuState.navAriaHidden, "false");
+    await page.screenshot({
+      path: path.join(responsiveArtifactDir, "console-menu-open-375.png"),
+      animations: "disabled"
+    });
+    await page.keyboard.press("Tab");
+    assert.strictEqual(await page.evaluate(() => document.activeElement.textContent.trim()), "Scan");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("ArrowDown");
+    const menuItemBeforeEscape = await page.evaluate(() => ({
+      text: document.activeElement.textContent.trim(),
+      visible: !!document.activeElement.getClientRects().length
+    }));
+    assert.ok(menuItemBeforeEscape.visible, "keyboard arrow opens the Scan disclosure and focuses a visible item");
+    await page.keyboard.press("Escape");
+    const focusAfterEscape = await page.evaluate(() => ({
+      text: document.activeElement.textContent.trim(),
+      expanded: document.activeElement.getAttribute("aria-expanded")
+    }));
+    assert.strictEqual(focusAfterEscape.text, "Scan",
+      "Escape closes the disclosure and restores focus to its trigger");
+    assert.strictEqual(focusAfterEscape.expanded, "false");
+    console.log("Candidate keyboard-only navigation:", JSON.stringify({
+      tabSequence: candidateTabSequence,
+      menuItemBeforeEscape,
+      focusAfterEscape
+    }));
+    // Keyboard-only Scanner workflow: open the responsive menu, use the Scan
+    // disclosure to choose X trending phrase, then submit without pointer input.
+    await page.keyboard.press("ArrowDown");
+    for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");
+    const scannerModeMenuItem = await page.evaluate(() => ({
+      text: document.activeElement.textContent.trim(),
+      visible: !!document.activeElement.getClientRects().length
+    }));
+    assert.match(scannerModeMenuItem.text, /X trending phrase/i);
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() =>
+      document.querySelector("#oddity-scanner-drawer") &&
+      !document.querySelector("#oddity-scanner-drawer").hidden);
+    await page.waitForFunction(() => document.activeElement &&
+      document.activeElement.id === "scanner-query");
+    const scannerLabels = await page.evaluate(() => ({
+      mode: document.querySelector("#scanner-mode").labels.length,
+      query: document.querySelector("#scanner-query").labels.length,
+      queryLabel: document.querySelector("#scanner-query-label").textContent.trim()
+    }));
+    assert.ok(scannerLabels.mode > 0 && scannerLabels.query > 0,
+      "scanner mode and query controls expose associated visible labels");
+    await page.keyboard.type("APEXVOIDX browser smoke");
+    await page.keyboard.press("Tab");
+    assert.strictEqual(await page.evaluate(() => document.activeElement.id),
+      "scanner-run-button", "Run scan is the next keyboard stop after the query");
+    await page.keyboard.press("Enter");
     await page.waitForFunction(() =>
       document.querySelector("#scanner-results") &&
       document.querySelector("#scanner-results").children.length > 0);
+    await page.screenshot({
+      path: path.join(responsiveArtifactDir, "console-scanner-375.png"),
+      animations: "disabled"
+    });
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() =>
+      document.querySelector("#oddity-scanner-drawer").hidden);
+    assert.strictEqual(await page.evaluate(() => document.activeElement.textContent.trim()),
+      "Scan", "closing the scanner returns focus to its visible menu trigger");
     const homeKernel = await page.evaluate(() => ({
       learning: !!window.ApexLearningKernel,
       bridge: !!window.ApexExperienceBridge,
@@ -372,12 +528,189 @@ async function main() {
       event.id === "development-task:" + outageTask),
       "secondary CLR projection remains queued for recovery");
 
+
+    // Native Store recovery UI: a damaged record remains exportable while
+    // locked; recovery is blocked until the browser download and an explicit
+    // owner confirmation, then restores only from a separately selected backup.
+    const recoveryPage = await context.newPage();
+    recoveryPage.on("pageerror", error => pageErrors.push(String(error.message || error)));
+    recoveryPage.on("request", request => {
+      const url = new URL(request.url());
+      if (url.origin !== origin && !["data:", "blob:"].includes(url.protocol))
+        externalRequests.push(request.url());
+    });
+    await recoveryPage.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    const damagedNativeStore = await recoveryPage.evaluate(() => {
+      const record = window.ApexNativeStore.createRecord({
+        title: "Browser recovery source",
+        claim: "Original integrity-valid claim before the deliberate edit"
+      });
+      const originalClaim = record.claim;
+      record.claim = "Deliberately altered claim that fails the stored integrity check";
+      const raw = JSON.stringify([record]);
+      localStorage.setItem(window.ApexNativeStore.KEY, raw);
+      return { key: window.ApexNativeStore.KEY, raw: raw, originalClaim: originalClaim };
+    });
+    await recoveryPage.reload({ waitUntil: "networkidle" });
+    await recoveryPage.waitForFunction(() =>
+      (document.querySelector("#native-store-output") || {}).textContent
+        .includes("Native Store unavailable"));
+    const [recoveryDownload] = await Promise.all([
+      recoveryPage.waitForEvent("download"),
+      recoveryPage.locator("#native-store-recovery-export").click()
+    ]);
+    assert.strictEqual(recoveryDownload.suggestedFilename(),
+      "apexvoidx-native-store-recovery.json");
+    const recoveryStream = await recoveryDownload.createReadStream();
+    const recoveryChunks = [];
+    for await (const chunk of recoveryStream) recoveryChunks.push(chunk);
+    const recoveryPackage = JSON.parse(Buffer.concat(recoveryChunks).toString("utf8"));
+    assert.strictEqual(recoveryPackage.original.raw, damagedNativeStore.raw,
+      "download includes the exact original damaged localStorage value");
+    assert.ok(recoveryPackage.quarantine.length >= 1,
+      "download includes the quarantine archive created while loading");
+    assert.ok(recoveryPackage.lock.raw,
+      "download includes the quarantine lock marker");
+    assert.strictEqual(await recoveryPage.evaluate(key => localStorage.getItem(key),
+      damagedNativeStore.key), damagedNativeStore.raw,
+      "downloading the recovery copy must not change the original value");
+
+    const backupReminder = await recoveryPage.locator("#native-store-backup-reminder").innerText();
+    assert.match(backupReminder, /export native store/i);
+    assert.match(backupReminder, /outside this browser/i);
+    assert.match(await recoveryPage.getByRole("button", {
+      name: "Choose recovery package or healthy backup"
+    }).innerText(), /Choose recovery package/);
+
+    // Use the preservation package as the recovery source; no earlier healthy
+    // backup is supplied. Review the exact count and repair the known test edit.
+    await recoveryPage.locator("#native-store-recovery-import").setInputFiles({
+      name: "apexvoidx-native-store-recovery.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(recoveryPackage))
+    });
+    await recoveryPage.waitForFunction(() =>
+      (document.querySelector("#native-store-recovery-preview") || {}).textContent
+        .includes("1 record(s) preserved"));
+    const packageRecordPreview = await recoveryPage.locator("#native-store-recovery-preview").innerText();
+    assert.match(packageRecordPreview, /1 record\(s\) preserved/);
+    assert.match(packageRecordPreview, /1 require manual review/);
+    const editableRecoveryRecords = await recoveryPage.locator("#native-store-recovery-records").inputValue();
+    const correctedRecoveryRecords = JSON.parse(editableRecoveryRecords);
+    correctedRecoveryRecords[0].claim = damagedNativeStore.originalClaim;
+    await recoveryPage.locator("#native-store-recovery-records").fill(
+      JSON.stringify(correctedRecoveryRecords, null, 2));
+    await recoveryPage.locator("#native-store-recovery-review-note").fill(
+      "Compared the claim with the primary source captured before the deliberate corruption; the corrected text matches that source exactly.");
+    await recoveryPage.locator("#native-store-recovery-reviewed").check();
+    await recoveryPage.locator("#native-store-recovery-prepare").click();
+    await recoveryPage.waitForFunction(() =>
+      (document.querySelector("#native-store-recovery-note") || {}).textContent
+        .includes("Records prepared"));
+
+    recoveryPage.once("dialog", dialog => dialog.accept());
+    await recoveryPage.locator("#native-store-recovery-confirm").click();
+    await recoveryPage.waitForFunction(() =>
+      (document.querySelector("#native-store-recovery-note") || {}).textContent
+        .includes("Export confirmed"));
+    let restoreCountWarning = "";
+    recoveryPage.once("dialog", dialog => {
+      restoreCountWarning = dialog.message();
+      dialog.accept();
+    });
+    await recoveryPage.locator("#native-store-recovery-run").click();
+    await recoveryPage.waitForFunction(() =>
+      (document.querySelector("#native-store-recovery-note") || {}).textContent
+        .includes("Recovery completed"));
+    assert.match(restoreCountWarning, /Restore 1 record\(s\)/);
+    assert.match(restoreCountWarning, /records added after this backup/i);
+    const restoredNativeStore = await recoveryPage.evaluate(key => ({
+      records: JSON.parse(localStorage.getItem(key)),
+      quarantine: localStorage.getItem(key + ".quarantine.v1"),
+      lock: localStorage.getItem(key + ".quarantine-lock.v1")
+    }), damagedNativeStore.key);
+    assert.strictEqual(restoredNativeStore.records.length, 1);
+    assert.strictEqual(restoredNativeStore.records[0].claim, damagedNativeStore.originalClaim);
+    assert.strictEqual(restoredNativeStore.records[0].recoveryReview.method,
+      "owner-reviewed-preservation-restore-v1",
+      "a record corrected back to its original valid content is reviewed and retained without an unnecessary v1 re-stamp");
+    assert.match(restoredNativeStore.records[0].recoveryReview.reviewNote,
+      /primary source captured before the deliberate corruption/);
+    assert.strictEqual(restoredNativeStore.records[0].recoveryReview.integrityValidBeforePreparation,
+      true);
+    assert.ok(restoredNativeStore.quarantine,
+      "the original in-browser quarantine archive remains after recovery");
+    assert.strictEqual(restoredNativeStore.lock, null,
+      "successful recovery clears the active lock");
+
+    await recoveryPage.close();
+
+    // No usable backup: Start empty must stay hidden until the raw recovery
+    // package has been downloaded and explicitly confirmed.
+    const emptyRecoveryPage = await context.newPage();
+    await emptyRecoveryPage.setViewportSize({ width: 375, height: 812 });
+    emptyRecoveryPage.on("pageerror", error => pageErrors.push(String(error.message || error)));
+    await emptyRecoveryPage.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    const emptySource = await emptyRecoveryPage.evaluate(() => {
+      const record = window.ApexNativeStore.createRecord({
+        title: "Empty-start source record",
+        claim: "Original claim text preserved before the empty-store test"
+      });
+      record.claim = "Deliberately damaged claim requiring a no-backup decision";
+      const raw = JSON.stringify([record]);
+      localStorage.setItem(window.ApexNativeStore.KEY, raw);
+      return { key: window.ApexNativeStore.KEY, raw: raw };
+    });
+    await emptyRecoveryPage.reload({ waitUntil: "networkidle" });
+    await emptyRecoveryPage.waitForFunction(() =>
+      (document.querySelector("#native-store-output") || {}).textContent
+        .includes("Native Store unavailable"));
+    assert.strictEqual(await emptyRecoveryPage.locator("#native-store-recovery-start-empty").isHidden(), true,
+      "Start empty is not offered before the recovery export is confirmed");
+    const [emptyExportDownload] = await Promise.all([
+      emptyRecoveryPage.waitForEvent("download"),
+      emptyRecoveryPage.locator("#native-store-recovery-export").click()
+    ]);
+    assert.strictEqual(emptyExportDownload.suggestedFilename(),
+      "apexvoidx-native-store-recovery.json");
+    const emptyExportStream = await emptyExportDownload.createReadStream();
+    const emptyExportChunks = [];
+    for await (const chunk of emptyExportStream) emptyExportChunks.push(chunk);
+    const emptyRecoveryPackage = JSON.parse(Buffer.concat(emptyExportChunks).toString("utf8"));
+    assert.strictEqual(emptyRecoveryPackage.original.raw, emptySource.raw);
+    emptyRecoveryPage.once("dialog", dialog => dialog.accept());
+    await emptyRecoveryPage.locator("#native-store-recovery-confirm").click();
+    await emptyRecoveryPage.waitForFunction(() =>
+      (document.querySelector("#native-store-recovery-start-empty") || {}).hidden === false);
+    let emptyCountWarning = "";
+    emptyRecoveryPage.once("dialog", dialog => {
+      emptyCountWarning = dialog.message();
+      dialog.accept();
+    });
+    await emptyRecoveryPage.locator("#native-store-recovery-start-empty").click();
+    await emptyRecoveryPage.waitForFunction(() =>
+      (document.querySelector("#native-store-recovery-note") || {}).textContent
+        .includes("started empty with 0 records"));
+    assert.match(emptyCountWarning, /0 records/);
+    const emptyRecoveryResult = await emptyRecoveryPage.evaluate(key => ({
+      raw: localStorage.getItem(key),
+      quarantine: localStorage.getItem(key + ".quarantine.v1"),
+      lock: localStorage.getItem(key + ".quarantine-lock.v1")
+    }), emptySource.key);
+    assert.strictEqual(emptyRecoveryResult.raw, "[]");
+    assert.ok(emptyRecoveryResult.quarantine,
+      "the damaged record remains in the quarantine archive after the explicit empty start");
+    assert.strictEqual(emptyRecoveryResult.lock, null);
+    await emptyRecoveryPage.close();
+
+
     assert.deepStrictEqual(pageErrors, [], "no uncaught browser runtime errors");
     assert.deepStrictEqual(externalRequests, [],
       "smoke tests must not cause external data egress");
-    console.log("Browser smoke passed: homepage, Scanner, Intelligence, validated lesson application, reload, and CLR-outage isolation.");
+    console.log("Browser smoke passed: main-vs-candidate 375px screenshots, keyboard-only mobile navigation and Scanner, learning reload, CLR-outage isolation, preservation-package repair, record-count warning, and confirmed Start empty.");
   } finally {
     if (browser) await browser.close();
+    if (baselineServer) await new Promise(resolve => baselineServer.close(resolve));
     await new Promise(resolve => server.close(resolve));
   }
 }
