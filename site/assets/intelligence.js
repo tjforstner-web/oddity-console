@@ -684,31 +684,20 @@
         btn.className = "button button-secondary signal-promote";
         btn.textContent = pair[0];
         btn.addEventListener("click", function () {
-          window.OddityLearning.recordOutcome(entry.id, pair[1]);
-          /* ACI: capture the resolved outcome and run the compounding
-             cycle (weaknesses -> candidate strategies -> held-out
-             fixed/sham testing -> apply verified only -> revert
-             harmful). Advisory only; never publishes. */
+          var marked = window.OddityLearning.recordOutcome(entry.id, pair[1]);
+          /* Outcome synchronization is owned by OddityLearning so
+             every caller follows the same capture/retract contract.
+             The UI only starts the advisory ACI validation cycle after
+             a successfully saved, non-null owner outcome. */
           try {
-            if (window.ApexACI && pair[1] === null) {
-              var aciStoreR = window.ApexACI.createStore(localStorage); aciStoreR.load();
-              if (aciStoreR.retractOutcome) aciStoreR.retractOutcome(entry.id);
-            } else if (window.ApexACI && pair[1] !== null) {
+            if (marked && pair[1] !== null && window.ApexACI) {
               var aciStore = window.ApexACI.createStore(localStorage); aciStore.load();
-              /* neededAction derived inside captureOutcome from
-                 baseline/actionTaken (counterfactual outcome-derived
-                 proxy, disclosed in aci.js) so its source is honestly
-                 "outcome-derived", not "supplied": correct + escalated
-                 earns helpful credit, wrong is harmful only if a
-                 stronger action existed. */
-              aciStore.captureOutcome({ id: entry.id, outcome: pair[1],
-                score: entry.score,
-                baselineAction: entry.aciBaselineAction,
-                actionTaken: entry.aciAction,
-                appliedStrategyIds: entry.aciAppliedStrategyIds || [] });
               window.ApexACI.runCycle(aciStore);
             }
-          } catch (error) { /* learning failure never blocks the vault */ }
+          } catch (error) {
+            if (window.console && console.warn)
+              console.warn("ACI validation cycle failed; saved vault outcome remains available.", error);
+          }
           renderVault();
         });
         actions.appendChild(btn);
