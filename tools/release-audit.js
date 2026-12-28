@@ -60,6 +60,16 @@
  *                  extensionless -> <name>.html or <name>/index.html,
  *                  matching GitHub Pages serving; refs escaping
  *                  site/ or the /oddity-console/ base are findings).
+ *   static-a11y    A87: every site HTML page passes the static
+ *                  accessibility rules in tools/static-a11y-audit.js
+ *                  (html lang, exactly one non-empty title, meta
+ *                  viewport, img alt with explicit decorative
+ *                  marker for empty alt, no duplicate ids, no
+ *                  heading-level skips, labelled form controls,
+ *                  named buttons). Findings carry page path +
+ *                  rule name + counts only. The seven compiled
+ *                  legacy SSR pages carry one pinned known-legacy
+ *                  img-empty-alt each; any other count fails.
  *   inventory      anti-vacuity: a missing/empty category is a
  *                  finding, never a silent pass.
  *
@@ -82,6 +92,7 @@
  * Programmatic: const { audit } = require("./tools/release-audit.js");
  */
 const crypto = require("node:crypto");
+const staticA11y = require("./static-a11y-audit.js");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -229,6 +240,8 @@ function audit(rootDir) {
     sha256Entries: 0, precacheEntries: 0, htmlPages: 0,
     sourceJsFiles: 0, sitemapUrls: 0, internalRefs: 0,
     blankTargetAnchors: 0, externalRefs: 0, protocolRelativeRefs: 0,
+    a11yImages: 0, a11yButtons: 0, a11yFormControls: 0,
+    a11yHeadings: 0, a11yKnownLegacy: 0,
     graderSha256: null, graderPinnedSha256: GRADER_SHA256,
   };
 
@@ -408,6 +421,19 @@ function audit(rootDir) {
         if (policy.includes(bad))
           add("csp", "site/" + rel, "CSP allows " + bad);
     }
+    /* A87 static-a11y: same page bytes, rules and known-legacy
+     * pins live in tools/static-a11y-audit.js. */
+    const a11y = staticA11y.auditPage(html);
+    summary.a11yImages += a11y.counts.images;
+    summary.a11yButtons += a11y.counts.buttons;
+    summary.a11yFormControls += a11y.counts.formControls;
+    summary.a11yHeadings += a11y.counts.headings;
+    const applied = staticA11y.applyKnownLegacy("site/" + rel,
+      a11y.violations);
+    summary.a11yKnownLegacy += applied.knownLegacy;
+    for (const finding of applied.findings)
+      add("static-a11y", "site/" + rel,
+        staticA11y.formatDetail(finding));
     const body = markup(html);
     for (const tag of body.match(/<[a-z][^>]*>/gi) || []) {
       const handler = tag.match(/\s(on[a-z]+)\s*=/i);
@@ -648,6 +674,11 @@ function main(argv) {
       "; _blank anchors: " + s.blankTargetAnchors +
       "; external refs: " + s.externalRefs +
       "; protocol-relative refs: " + s.protocolRelativeRefs);
+    console.log("  a11y images: " + s.a11yImages +
+      "; buttons: " + s.a11yButtons +
+      "; form controls: " + s.a11yFormControls +
+      "; headings: " + s.a11yHeadings +
+      "; known-legacy pinned occurrences: " + s.a11yKnownLegacy);
     console.log("  grader " + GRADER_PATH + " sha256: " +
       (s.graderSha256 || "(missing)") +
       (s.graderSha256 === s.graderPinnedSha256 ? " (matches frozen pin)"
