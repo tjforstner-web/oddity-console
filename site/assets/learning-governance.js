@@ -203,6 +203,7 @@
               (lesson.stage !== "validated" && lesson.stage !== "approved") ||
               !isObject(payload) || payload.ownerConfirmed !== true ||
               !cleanText(payload.taskId, 120) ||
+              payload.component !== lesson.component ||
               ["success", "failure"].indexOf(payload.outcome) < 0)
             return refuse("lesson application transition invalid at record " + record.seq);
           var prior = lesson.applications.filter(function (item) {
@@ -425,18 +426,21 @@
       var raw = isObject(input) ? input : {};
       var id = cleanText(raw.lessonId, 120);
       var taskId = cleanText(raw.taskId, 120);
+      var component = cleanText(raw.component, 120);
       var outcome = cleanText(raw.outcome, 40);
-      if (!id || !taskId ||
+      if (!id || !taskId || !component ||
           !/^[A-Za-z0-9._:-]{1,120}$/.test(taskId) ||
           ["success", "failure"].indexOf(outcome) < 0 ||
           raw.ownerConfirmed !== true)
-        return refuse("lesson application requires lesson/task IDs, a resolved success/failure outcome, and explicit owner confirmation");
+        return refuse("lesson application requires lesson/task IDs, matching component, resolved success/failure outcome, and explicit owner confirmation");
       var opened = load();
       if (!opened.ok) return opened;
       var lesson = opened.lessons[id];
       if (!lesson || (lesson.stage !== "validated" &&
           lesson.stage !== "approved"))
         return refuse("only a validated/owner-approved APEXVOIDX lesson can be applied");
+      if (lesson.component !== component)
+        return refuse("lesson application component must match the validated lesson component");
       var previous = lesson.applications.filter(function (app) {
         return app.taskId === taskId;
       })[0];
@@ -447,7 +451,8 @@
         return refuse("task ID already has a different application outcome; correction requires a separate audit record");
       }
       return commit(opened, "application-recorded", id, {
-        taskId: taskId, outcome: outcome, ownerConfirmed: true
+        taskId: taskId, component: component,
+        outcome: outcome, ownerConfirmed: true
       });
     }
     function inventory() {
