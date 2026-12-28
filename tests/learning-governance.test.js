@@ -341,3 +341,16 @@ test("native governance: imported history cannot claim a validation transition w
   forged.head = record.hash;
   assert.strictEqual(first.governance.importState(forged).ok, false);
 });
+
+test("native governance: silent storage drops are not reported as persisted", () => {
+  const storage = memoryStorage();
+  const normalSet = storage.setItem.bind(storage);
+  storage.setItem = (key, value) => {
+    if (key !== governanceApi.KEY) normalSet(key, value);
+  };
+  const { kernel, governance } = setup(storage);
+  captureFailures(kernel, "write-failure-runtime");
+  const result = governance.propose(proposal("write-failure-runtime"));
+  assert.strictEqual(result.ok, false);
+  assert.match(result.reason, /read-back mismatch/);
+});
