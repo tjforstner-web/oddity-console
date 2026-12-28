@@ -354,7 +354,9 @@
           (v.treatmentRate - v.controlRate)) < 1e-9 &&
         v.improvement >= 0.15;
     }
-    function importStateInner(input) {
+    function importStateInner(input, importOptions) {
+        var preserveLocalStages = isObj(importOptions) &&
+          importOptions.preserveLocalStages === true;
         if (isObj(input) && Array.isArray(input.events) &&
             input.events.length > 50000)
           return refuse("ledger import cap: 50000 events");
@@ -409,8 +411,34 @@
               h.title === l.title && h.rootCause === l.rootCause &&
               h.correction === l.correction;
           })[0];
-          if (stage === "approved" || stage === "validated")
-            stage = "proposed";
+          /* Ordinary imports are untrusted and demote claimed learning.
+             A local restore may retain a dynamic validated state only when
+             the pinned local state, recomputed result shape, and matching
+             validation event all agree. Owner approval additionally needs
+             its own recorded event. This is tamper-evidence, not a signature. */
+          var localValidationEvent = preserveLocalStages && validVal &&
+            l.validation.caseProvenance === "caller-supplied cases" &&
+            raw.events.some(function (event) {
+              return event && event.title ===
+                "Lesson validation passed: " + l.title &&
+                event.component === l.component &&
+                event.outcome === "success" &&
+                event.evidenceRef === l.evidenceRef;
+            });
+          var localApprovalEvent = preserveLocalStages &&
+            raw.events.some(function (event) {
+              return event && event.title ===
+                "Lesson approved by owner: " + l.title &&
+                event.component === l.component &&
+                event.evidenceRef === l.evidenceRef;
+            });
+          if (stage === "validated" || stage === "approved") {
+            if (hist) stage = "validated";
+            else if (localValidationEvent) {
+              stage = stage === "approved" && localApprovalEvent
+                ? "approved" : "validated";
+            } else stage = "proposed";
+          }
           if (hist) { stage = "validated"; validVal = true; }
           /* Imported validation is caller-asserted; only
              historical report-backed lessons restore validated. */
@@ -761,6 +789,28 @@
         try { return importStateInner(input); }
         catch (err) {
           return refuse("malformed ledger state refused: " +
+            String(err && err.message || err).slice(0, 200));
+        }
+      },
+      restoreLocalState: function (input, pin) {
+        try {
+          var raw = clone(input);
+          if (!isObj(raw) || !isObj(pin) ||
+              !Number.isInteger(pin.length) ||
+              typeof pin.head !== "string" ||
+              typeof pin.lessonsDigest !== "string" ||
+              raw.length !== pin.length ||
+              raw.head !== pin.head ||
+              raw.lessonsDigest !== pin.lessonsDigest ||
+              raw.lessonsDigest !== hash(stable(raw.lessons || {})))
+            return refuse("local CLR restore pin mismatch; untrusted stage claims refused");
+          var chain = verifyChain(raw.events);
+          if (!chain.ok || chain.head !== pin.head ||
+              chain.length !== pin.length)
+            return refuse("local CLR restore chain does not match its pin");
+          return importStateInner(raw, { preserveLocalStages: true });
+        } catch (err) {
+          return refuse("local CLR restore refused: " +
             String(err && err.message || err).slice(0, 200));
         }
       },
