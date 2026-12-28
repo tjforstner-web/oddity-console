@@ -334,7 +334,7 @@
                     ? operation.lessons.slice(0, 12) : [],
                   recognized: Array.isArray(operation.recognized)
                     ? operation.recognized.slice(0, 12) : [],
-                  applyPrevention: operation.applyPrevention === true,
+                  preventionSuggested: operation.applyPrevention === true,
                   saved: saved
                 };
                 if (internal) dispatchLedgerUpdated();
@@ -446,6 +446,8 @@
       var outcome = ["execution-error", "module-exception", "storage-write"]
         .indexOf(failureClass) >= 0 ? "failure" : "neutral";
       return capture({
+        id: "component-failure:" + component + ":" + phase + ":" +
+          Date.now().toString(36),
         category: outcome === "failure" ? "failure" : "operation",
         title: component + " operation did not complete",
         detail: "Component " + component + "; phase " + phase +
@@ -466,6 +468,7 @@
       if (!id || d.origin !== "native-core" || d.aiUsed !== false)
         return { ok: false, reason: "invalid Native Store record event" };
       return capture({
+        id: "native-store:" + id,
         category: "investigation",
         title: "Native Store investigation created",
         detail: "Record " + id + "; source " + source +
@@ -488,6 +491,7 @@
       var count = boundedCount(d.resultCount);
       var at = boundedText(d.scannedAt, 40) || "unknown";
       return capture({
+        id: "scanner:" + id,
         category: "scan",
         title: "Scanner operation recorded",
         detail: "Scan " + id + "; mode " + mode + "; result count " +
@@ -508,6 +512,8 @@
         ? d.score : null;
       var sync = boundedText(d.aciSync, 60) || "unknown";
       return capture({
+        id: "vault:" + id + ":" + outcome + ":" +
+          (score === null ? "unknown" : String(score)),
         category: "evaluation",
         title: "Vault outcome recorded: " + outcome,
         detail: "Record " + id + "; outcome " + outcome +
@@ -576,6 +582,7 @@
         "; native ledger length " + ledgerLength + "; stop reason " + stopReason +
         ". Task evidence and source URLs remain in the Native Browsing ledger.";
       return capture({
+        id: "native-browsing:" + taskId,
         category: "operation",
         title: "Native Browsing task finalized",
         detail: detail,
