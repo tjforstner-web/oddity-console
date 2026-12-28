@@ -104,6 +104,18 @@ window.addEventListener("resize",alignEyelids,{passive:true});
 })();
 (function(){
 "use strict";
+var hero=document.querySelector(".design-hero");
+if(!hero)return;
+function setPaused(paused){hero.classList.toggle("hero-paused",paused);}
+if(window.IntersectionObserver){
+ new IntersectionObserver(function(entries){
+  if(entries[0])setPaused(!entries[0].isIntersecting||document.hidden);
+ },{threshold:0.02}).observe(hero);
+}
+document.addEventListener("visibilitychange",function(){setPaused(document.hidden);});
+})();
+(function(){
+"use strict";
 document.addEventListener("keydown",function(e){
  var trigger=e.target&&e.target.closest?e.target.closest(".dd > button"):null;
  if(trigger&&(e.key==="ArrowDown"||e.key==="ArrowUp")){
