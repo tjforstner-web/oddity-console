@@ -488,31 +488,50 @@
       var opened = openLedger();
       if (!opened.ok) return opened;
       var today = new Date().toISOString().slice(0, 10);
-      var alreadyToday = opened.ledger._events().some(function (ev) {
+      var priorSession = opened.ledger._events().filter(function (ev) {
         return ev.title === "Intelligence page session" &&
           String(ev.at).slice(0, 10) === today;
-      });
-      if (!alreadyToday) {
-        var result = opened.ledger.capture({
-          category: "operation",
-          title: "Intelligence page session",
-          detail: "Session captured by the shared experience ledger; " +
-            "historical lessons retrieved and chain verified.",
-          component: "intelligence-page",
-          tags: ["session"],
-          outcome: "neutral"
-        });
-        if (!result || result.ok === false)
-          return { ok: false, reason: "CLR refused session event" };
-        var saved = persist(opened.ledger);
-        if (!saved.ok) return saved;
+      })[0] || null;
+      var sessionEvent = {
+        id: "intelligence-session:" + today,
+        category: "operation",
+        title: "Intelligence page session",
+        detail: "Session recorded through the APEXVOIDX-owned experience path; " +
+          "this is an operational observation, not a claim outcome.",
+        component: "intelligence-page",
+        tags: ["session"],
+        outcome: "neutral"
+      };
+      if (priorSession) {
+        /* Back-index an existing same-day CLR session without writing a
+           duplicate CLR event. The original event timestamp is retained. */
+        if (learningKernel && typeof learningKernel.capture === "function") {
+          var indexed = learningKernel.capture(Object.assign({}, sessionEvent,
+            { at: priorSession.at }));
+          if (!indexed || indexed.ok !== true)
+            return { ok: false, reason: indexed && indexed.reason ||
+              "APEXVOIDX session index refused" };
+        } else if (requireKernel) {
+          return { ok: false, reason: "APEXVOIDX Learning Kernel unavailable" };
+        }
+      } else {
+        var recorded = capture(sessionEvent);
+        if (!recorded || recorded.ok !== true)
+          return { ok: false, reason: recorded && recorded.reason ||
+            "APEXVOIDX session event could not be queued" };
       }
+      if (requireKernel && (!learningKernel ||
+          typeof learningKernel.status !== "function" ||
+          learningKernel.status().available !== true))
+        return { ok: false, reason: "APEXVOIDX Learning Kernel unavailable" };
       var drained = drainQueue(false);
       var latest = openLedger();
       if (!latest.ok) return latest;
       return { ok: true, ledger: latest.ledger,
         restored: opened.restored, recovered: opened.recovered,
-        pendingEvents: drained.remaining || 0 };
+        pendingEvents: drained.remaining || 0,
+        learningKernel: learningKernel && learningKernel.status
+          ? learningKernel.status() : { available: false } };
     }
 
     function capture(event) {
