@@ -3,6 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 const resilience = require("../site/assets/resilience.js");
 const hode = require("../site/assets/hode.js");
+const runtime = require("../site/assets/runtime.js");
 const kernelApi = require("../site/assets/learning-kernel.js");
 
 function memoryStorage() {
@@ -155,6 +156,126 @@ test("Learning Kernel: export/import preserves history and rejects rollback or d
   assert.strictEqual(fork.capture(event({ detail: "Independent fork." })).ok, true);
   assert.strictEqual(fork.importState(longer).ok, false,
     "different prefix cannot silently replace a local history");
+});
+
+test("Learning Kernel: provider gateway requires both AI-call and memory-read permission and never writes", () => {
+  const kernel = kernelApi.createKernel({ storage: memoryStorage(), hode });
+  assert.strictEqual(kernel.capture(event()).ok, true);
+  let permissions = runtime.defaultPermissions();
+  const access = kernel.createProviderAccess({
+    runtime, provider: "model-a", getPermissions: () => permissions
+  });
+  assert.strictEqual(access.read({ component: "oddity-scanner" }).ok, false,
+    "native mode denies AI access even when native memory exists");
+
+  permissions = runtime.setMode(permissions, "assisted").state;
+  permissions = runtime.grant(permissions, {
+    kind: "provider", provider: "model-a"
+  }).state;
+  assert.strictEqual(access.read({ component: "oddity-scanner" }).ok, false,
+    "provider grant alone does not grant memory access");
+  permissions = runtime.grant(permissions, {
+    kind: "memoryRead", store: "learning-kernel"
+  }).state;
+  const result = access.read({ component: "oddity-scanner",
+    tags: ["failure"], text: "scanner fault" });
+  assert.strictEqual(result.ok, true);
+  assert.strictEqual(result.access, "read-only");
+  assert.strictEqual(result.provider, "model-a");
+  assert.strictEqual(result.count, 1);
+  assert.strictEqual(result.matches[0].event.id, "evt-001");
+  assert.strictEqual(result.matches[0].classification,
+    "recorded-observation-not-validated-guidance");
+  assert.strictEqual(access.capabilities.write, false);
+  assert.strictEqual(access.capabilities.delete, false);
+  assert.strictEqual(access.capabilities.export, false);
+  assert.strictEqual(access.write({ category: "success" }).ok, false,
+    "provider write is refused even when native memory is readable");
+  assert.strictEqual(kernel.status().events, 2,
+    "provider read creates a native audit event without rewriting the source record");
+  assert.ok(kernel.exportState().export.events.some(e =>
+    e.id === "evt-001" && e.hash));
+});
+
+test("Learning Kernel: per-agent memory access is isolated and provider identity is checked", () => {
+  const kernel = kernelApi.createKernel({ storage: memoryStorage(), hode });
+  assert.strictEqual(kernel.capture(event()).ok, true);
+  let permissions = runtime.defaultPermissions();
+  permissions = runtime.setMode(permissions, "assisted").state;
+  permissions = runtime.grant(permissions, {
+    kind: "provider", provider: "model-a"
+  }).state;
+  permissions = runtime.grant(permissions, {
+    kind: "agent", agent: "agent-1", provider: "model-a",
+    permissions: { aiCall: true, memoryRead: ["learning-kernel"] }
+  }).state;
+  const agentAccess = kernel.createProviderAccess({
+    runtime, provider: "model-a", agent: "agent-1",
+    getPermissions: () => permissions
+  });
+  assert.strictEqual(agentAccess.read({ component: "oddity-scanner" }).ok, true);
+  const ghostAccess = kernel.createProviderAccess({
+    runtime, provider: "model-a", agent: "agent-ghost",
+    getPermissions: () => permissions
+  });
+  assert.strictEqual(ghostAccess.read({ component: "oddity-scanner" }).ok, false);
+  const mismatchedProvider = kernel.createProviderAccess({
+    runtime, provider: "model-b", agent: "agent-1",
+    getPermissions: () => permissions
+  });
+  assert.strictEqual(mismatchedProvider.read({ component: "oddity-scanner" }).ok, false);
+});
+
+test("Learning Kernel: provider replacement and removal do not alter canonical native memory", () => {
+  const kernel = kernelApi.createKernel({ storage: memoryStorage(), hode });
+  assert.strictEqual(kernel.capture(event()).ok, true);
+  const before = kernel.exportState().export;
+  const registry = runtime.createRegistry();
+  assert.strictEqual(registry.register({
+    id: "model-a", kind: "ai", capabilities: ["reasoning"]
+  }).ok, true);
+  let permissions = runtime.defaultPermissions();
+  permissions = runtime.setMode(permissions, "assisted").state;
+  permissions = runtime.grant(permissions, {
+    kind: "provider", provider: "model-a"
+  }).state;
+  permissions = runtime.grant(permissions, {
+    kind: "memoryRead", store: "learning-kernel"
+  }).state;
+  const oldAccess = kernel.createProviderAccess({
+    runtime, provider: "model-a", getPermissions: () => permissions
+  });
+  assert.strictEqual(oldAccess.read({ component: "oddity-scanner" }).ok, true);
+
+  const replacement = registry.replace("model-a", {
+    id: "model-b", kind: "ai", capabilities: ["reasoning", "analysis"]
+  });
+  assert.strictEqual(replacement.ok, true);
+  permissions = runtime.revoke(permissions, {
+    kind: "provider", provider: "model-a"
+  }).state;
+  permissions = runtime.grant(permissions, {
+    kind: "provider", provider: "model-b"
+  }).state;
+  assert.strictEqual(oldAccess.read({ component: "oddity-scanner" }).ok, false,
+    "replaced provider loses access immediately");
+  const newAccess = kernel.createProviderAccess({
+    runtime, provider: "model-b", getPermissions: () => permissions
+  });
+  assert.strictEqual(newAccess.read({ component: "oddity-scanner" }).ok, true);
+  permissions = runtime.revoke(permissions, {
+    kind: "provider", provider: "model-b"
+  }).state;
+  permissions = runtime.setMode(permissions, "native").state;
+  assert.strictEqual(newAccess.read({ component: "oddity-scanner" }).ok, false,
+    "provider removal and native mode deny future reads");
+  const after = kernel.exportState().export;
+  assert.ok(after.events.some(e => e.id === "evt-001"));
+  assert.strictEqual(after.events[0].hash, before.events[0].hash,
+    "provider lifecycle cannot rewrite a pre-existing canonical record");
+  assert.strictEqual(kernel.retrieve({
+    component: "oddity-scanner", tags: ["failure"]
+  }).ok, true, "native retrieval remains available without any provider");
 });
 
 test("Learning Kernel: specialist claim outcomes remain linked observations, not operational failure labels", () => {
