@@ -473,3 +473,28 @@ test("native-store save refuses a silent storage drop", () => {
   assert.throws(() => adapter.save([record]), /read-back mismatch|could not be verified/i);
   assert.strictEqual(backing[ns.KEY], undefined);
 });
+
+test("legacy corruption marker requires reviewed recovery and clears only after confirmed export", () => {
+  const backing = {};
+  const storage = {
+    getItem(k) { return Object.prototype.hasOwnProperty.call(backing, k) ? backing[k] : null; },
+    setItem(k, v) { backing[k] = String(v); },
+    removeItem(k) { delete backing[k]; }
+  };
+  const adapter = ns.storageAdapter(storage);
+  const markerBytes = "{preserved legacy corruption}";
+  backing[ns.KEY] = "[]";
+  backing[ns.CORRUPT_KEY] = markerBytes;
+  assert.equal(adapter.recoveryRequired(), true,
+    "legacy corruption marker is a recovery condition even when current value parses");
+  const pkg = adapter.exportRecoveryPackage();
+  adapter.noteRecoveryExportStarted(pkg.id);
+  adapter.confirmRecoveryExport(pkg.id);
+  const result = adapter.startEmpty({
+    exportConfirmationId: pkg.id, ownerConfirmedEmpty: true
+  });
+  assert.equal(result.startedEmpty, true);
+  assert.equal(backing[ns.KEY], "[]");
+  assert.equal(Object.prototype.hasOwnProperty.call(backing, ns.CORRUPT_KEY), false,
+    "marker is cleared only after the exact external recovery snapshot was confirmed");
+});
