@@ -139,13 +139,13 @@ test("A118 real tree: storage surface pinned, clean", () => {
   assert.equal(s.storageDistinctSessionKeys, 1);
   assert.equal(s.storageDistinctCacheNames, 2);
   assert.equal(s.storageDistinctCompiledKeys, 1);
-  assert.equal(s.storageKeyRefs, 240);
+  assert.equal(s.storageKeyRefs, 244);
   assert.equal(s.storagePatternRefs, 18);
   assert.equal(s.storageDynamicSites, 85);
   assert.equal(s.storageDirectWriteSites, 23);
   assert.equal(s.storageInjectedWriteSites, 28);
-  assert.equal(s.storageHelperCalls, 34);
-  assert.equal(s.storageQuarantineRegexes, 14);
+  assert.equal(s.storageHelperCalls, 37);
+  assert.equal(s.storageQuarantineRegexes, 18);
   assert.equal(s.storageKnownLegacy, 2);
   assert.equal(Object.keys(storage.PINNED_MODULES).length, 27);
   assert.equal(storage.COMPILED_BUNDLES.size, 10);
@@ -189,7 +189,7 @@ test("A118 clean fixtures: pinned shapes stay clean", () => {
   /* Pinned cache name + prefix in the service worker. */
   expectClean(auditFixture({
     "site/sw.js":
-      "var CACHE_VERSION = \"rsi1-v1\";\n" +
+      "var CACHE_VERSION = \"rsi1-v2\";\n" +
       "var SHELL_CACHE = \"apexvoidx-shell-\" + CACHE_VERSION;\n" +
       "var CACHE_PREFIX = \"apexvoidx-\";\n" +
       "caches.open(SHELL_CACHE);\n" +
@@ -225,7 +225,7 @@ test("A118 key shape convention", () => {
     "oddity-learning-v1.quarantine.20261228034224.2",
     "apexvoidx-native-browsing-v2-lease",
     "apexvoidx-platform-v1.lease",
-    "apexvoidx-shell-rsi1-v1", "apexvoidx-nb-tab",
+    "apexvoidx-shell-rsi1-v2", "apexvoidx-nb-tab",
   ]) assert.equal(storage.keyShapeOk(ok), true, ok);
   for (const bad of [
     "foo", "apexvoidx-new", "apexvoidx-new-v",
@@ -286,7 +286,7 @@ test("A118 new surface, access growth, direct writes", () => {
   }), "new-storage-surface", 1, "site/assets/console.js");
   expectRule(auditFixture({
     "site/assets/console.js": CONSOLE_EXACT +
-      "caches.open(\"apexvoidx-shell-rsi1-v1\");\n",
+      "caches.open(\"apexvoidx-shell-rsi1-v2\");\n",
   }), "new-storage-surface", 1, "site/assets/console.js");
   /* Read/reference growth beyond the pinned count,
    * isolated: key references stay at the pin. Console
@@ -429,7 +429,7 @@ test("A118 quarantine pattern drift and key-ref growth", () => {
   const regexLines = real.split("\n")
     .filter((line) => line.includes(".corrupt(?:") ||
       line.includes("\\.quarantine\\.[0-9]"));
-  assert.equal(regexLines.length, 8); // 7 .corrupt slot patterns (incl. dotted native-store) + learning timestamped quarantine
+  assert.equal(regexLines.length, 9); // 8 .corrupt slot patterns (incl. dotted native-store + ACI) + learning timestamped quarantine
   const fixture = (lines) =>
     lines.map((line, i) =>
       "var RE" + i + " =\n" + line + "\n").join("");

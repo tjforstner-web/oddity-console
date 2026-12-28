@@ -2012,7 +2012,30 @@
     if (!s) throw new Error("unknown strategy " + strategyId);
     s.status = "reverted";
     store.audit("strategy-reverted", strategyId + " " + (reason || "owner"));
-    store.persist(); return s;
+    /* Persist failure must surface, never read as silent success
+       (same contract as runCycle): the returned copy carries
+       ok/persisted/persistError/warning. A copy, not the live
+       strategy record, so the surfacing fields never serialize
+       into stored state. A throwing persist() surfaces the same
+       way; unknown strategy above still throws. */
+    var persisted = false, persistError = null;
+    try { persisted = store.persist() === true; }
+    catch (e) {
+      persistError = { ok: false, reason: "persist-threw",
+        error: String((e && e.message) || e) };
+    }
+    if (!persisted && !persistError)
+      persistError = store.lastPersist || { ok: false,
+        reason: "persist-returned-false" };
+    var out = cloneJson(s);
+    out.ok = persisted; out.persisted = persisted;
+    out.persistError = persisted ? null : persistError;
+    out.warning = persisted ? null
+      : "ACI strategy revert did NOT persist (" +
+        (persistError.reason || "unknown") +
+        (persistError.error ? ": " + persistError.error : "") +
+        "); the revert is in memory only and will not survive reload.";
+    return out;
   }
 
   /* ---- Full compounding cycle ----

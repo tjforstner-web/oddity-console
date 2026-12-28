@@ -43,7 +43,8 @@
   /* Quarantine stores (Milestones A11/A12/A14/A17/A23/A24): for
      the CE assessment store, the unknowns register, the prediction
      ledger/resolutions, the platform store, the learning-
-     experiment store, and the three-role pipeline store, the main
+     experiment store, the three-role pipeline store, the native
+     store, and the ACI store, the main
      key and
      its first quarantine key are static inventory. Numbered
      quarantine keys (".corrupt.2" .. ".corrupt.100", the exact
@@ -95,6 +96,20 @@
   var NATIVE_STORE_KEY = "apexvoidx.native-store.v1";
   var NATIVE_STORE_QUARANTINE_RE =
     /^apexvoidx\.native-store\.v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
+  /* ACI store (Step 1 reconciled): aci.js quarantines corrupt /
+     version-refused bytes byte-for-byte under ".corrupt" ..
+     ".corrupt.100" (dotted base, dots escaped). Main + first
+     quarantine slot are static inventory and numbered slots are
+     discovered by collectStores, following the native-store
+     pattern, so stewardship backup creation covers the preserved
+     ACI evidence instead of silently dropping it (stewardship.js
+     already recognised these names on restore, recon B; without
+     discovery here a backup could never contain them). The
+     legacy "apexvoidx.aci.v1.corrupt-backup" key stays a separate
+     exact inventory entry, never matched by this pattern. */
+  var ACI_KEY = "apexvoidx.aci.v1";
+  var ACI_QUARANTINE_RE =
+    /^apexvoidx\.aci\.v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
   /* Learning quarantine (RSI Step 1): learning.js preserves
      corrupt vault / learning / ACI bytes under timestamped
      "<key>.quarantine.<14-digit timestamp>[.n]" keys. Those
@@ -135,6 +150,9 @@
     return typeof name === "string" &&
       NATIVE_STORE_QUARANTINE_RE.test(name);
   }
+  function isAciQuarantineKey(name) {
+    return typeof name === "string" && ACI_QUARANTINE_RE.test(name);
+  }
   function isLearningQuarantineKey(name) {
     return typeof name === "string" &&
       LEARNING_QUARANTINE_RE.test(name);
@@ -144,7 +162,7 @@
       isPredictionQuarantineKey(name) || isPlatformQuarantineKey(name) ||
       isLearningExperimentQuarantineKey(name) ||
       isThreeRoleQuarantineKey(name) ||
-      isNativeStoreQuarantineKey(name) ||
+      isNativeStoreQuarantineKey(name) || isAciQuarantineKey(name) ||
       isLearningQuarantineKey(name);
   }
   /* Learning-quarantine keys actually present in a storage
@@ -183,11 +201,14 @@
   function nativeStoreQuarantineKeys() {
     return quarantineKeysFor(NATIVE_STORE_KEY);
   }
+  function aciQuarantineKeys() {
+    return quarantineKeysFor(ACI_KEY);
+  }
   function allQuarantineKeys() {
     return ceQuarantineKeys().concat(unknownsQuarantineKeys(),
       predictionQuarantineKeys(), platformQuarantineKeys(),
       learningExperimentQuarantineKeys(), threeRoleQuarantineKeys(),
-      nativeStoreQuarantineKeys());
+      nativeStoreQuarantineKeys(), aciQuarantineKeys());
   }
   var KNOWN_STORES = [
     "oddity-intelligence-signals-v1", "oddity-intelligence-vault-v1",
@@ -208,7 +229,8 @@
     PLATFORM_KEY, PLATFORM_KEY + ".corrupt",
     LEARNING_EXPERIMENT_KEY, LEARNING_EXPERIMENT_KEY + ".corrupt",
     THREE_ROLE_KEY, THREE_ROLE_KEY + ".corrupt",
-    NATIVE_STORE_KEY + ".corrupt"
+    NATIVE_STORE_KEY + ".corrupt",
+    ACI_KEY + ".corrupt"
   ];
   /* Restore allowlist: static inventory plus every legitimate CE /
      unknowns / prediction / platform / learning-experiment /
@@ -925,6 +947,9 @@
     NATIVE_STORE_KEY: NATIVE_STORE_KEY,
     isNativeStoreQuarantineKey: isNativeStoreQuarantineKey,
     nativeStoreQuarantineKeys: nativeStoreQuarantineKeys,
+    ACI_KEY: ACI_KEY,
+    isAciQuarantineKey: isAciQuarantineKey,
+    aciQuarantineKeys: aciQuarantineKeys,
     isLearningQuarantineKey: isLearningQuarantineKey,
     discoverLearningQuarantineKeys: discoverLearningQuarantineKeys,
     isQuarantineKey: isQuarantineKey,

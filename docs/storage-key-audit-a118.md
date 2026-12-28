@@ -269,3 +269,17 @@ timestamped learning-quarantine pattern are hash-pinned too
 aci/atomic-store/console/learning/native-store updated to exact
 measured values; no rule was removed or loosened. The snapshot
 above is kept as history.
+
+## Re-measure 2026-12-28 (Step 1 reconciliation, not deployed)
+
+Recon A/B/C merged plus integrator follow-ups re-measured:
+key refs 240 -> 244 (atomic-store 39 -> 41: ACI main key now
+referenced twice plus `apexvoidx.aci.v1.corrupt` inventoried;
+stewardship 14 -> 16: legacy preservation keys pinned),
+governed-helper calls 34 -> 37 (writer-lease wiring),
+quarantine regexes 14 -> 18 (atomic-store and stewardship
+each carry the same 9 patterns, hash-pinned identically),
+cache names `apexvoidx-{shell,runtime}-rsi1-v2`. Distinct
+local keys stay 33; enumeration stays 7 (atomic 4, learning 3).
+No rule was removed or loosened; pins moved to exact measured
+values only.

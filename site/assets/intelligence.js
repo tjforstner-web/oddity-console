@@ -800,14 +800,17 @@
                 if (captured && captured.persisted === false)
                   warnings.push("Vault outcome persisted, but the ACI outcome capture did NOT persist; ACI memory may diverge after reload.");
                 var cycle = window.ApexACI.runCycle(aciStore);
+                /* runCycle exposes its own persist result
+                   (ok/persisted/warning, recon-a): surface that
+                   verdict as-is. Never re-persist here — a second
+                   write succeeding would mask the cycle's own
+                   failed write and misreport what was stored. */
                 if (cycle && cycle.quarantined)
                   warnings.push("ACI is quarantined (fixed policy only): " +
                     (cycle.reason || "no strategy testing/applying") + ".");
-                /* runCycle does not expose its persist result
-                   (aci.js); re-persist explicitly so a failed
-                   cycle write is checked here, not assumed. */
-                if (aciStore.persist && aciStore.persist() === false)
-                  warnings.push("ACI cycle state did NOT persist; strategy changes from this cycle will not survive reload.");
+                else if (!cycle || cycle.ok !== true)
+                  warnings.push((cycle && cycle.warning) ||
+                    "ACI cycle state did NOT persist; strategy changes from this cycle will not survive reload.");
               }
             } catch (error) {
               warnings.push("ACI update failed (" + error.message +

@@ -52,7 +52,7 @@ test("A17 inventory: platform main + first quarantine in KNOWN_STORES, shape obj
   assert.ok(A.KNOWN_STORES.includes(Q1));
   assert.equal(new Set(A.KNOWN_STORES).size, A.KNOWN_STORES.length,
     "no duplicate inventory entries");
-  assert.equal(A.KNOWN_STORES.length, 31); // RSI Step 1: + native-store .corrupt (main already inventoried); A24 three-role before that
+  assert.equal(A.KNOWN_STORES.length, 32); // Step 1 reconciled: + ACI .corrupt (31 after RSI Step 1 native-store .corrupt); A24 three-role before that
   assert.equal(A.PLATFORM_KEY, KEY);
   assert.equal(PF.PLATFORM_KEY, KEY,
     "inventory key matches the platform flow's own key");
@@ -88,7 +88,7 @@ test("A17 quarantine key pattern: exactly the keys platform-flow can create", ()
   assert.equal(A.platformQuarantineKeys()[0], Q1);
   assert.equal(A.platformQuarantineKeys()[99], KEY + ".corrupt.100");
   assert.equal(new Set(ALLOWED).size, ALLOWED.length);
-  assert.equal(ALLOWED.length, A.KNOWN_STORES.length + 792); // RSI Step 1: +99 native-store .corrupt.2-.100 slots over the prior +693
+  assert.equal(ALLOWED.length, A.KNOWN_STORES.length + 891); // Step 1 reconciled: +99 ACI .corrupt.2-.100 slots over the prior +792
 });
 
 test("A17 producer: corrupt platform bytes quarantined byte-for-byte, never overwritten", () => {

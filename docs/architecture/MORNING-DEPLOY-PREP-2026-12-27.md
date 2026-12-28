@@ -3574,3 +3574,19 @@ unfilled, and the go/no-go gate above still governs: a go must
 name the exact successor commit after re-prep, silence is not a
 go, rating stays 3.8/5, Gate A CONDITIONAL FAIL and Gate B
 FAIL/BLOCKED are unchanged by this addendum.
+
+## Step 1 reconciliation addendum (2026-12-28, NOT deployed)
+
+Step 1 recon A/B/C merged on `step1/reconciled-2026-12-28`
+(Native Store UI + ACI runCycle surfacing, stewardship
+quarantine predicate + legacy experiment demotion, writer-lease
+wiring) plus integrator follow-ups (intelligence cycle verdict,
+revertStrategy persist surfacing, ACI `.corrupt` backup
+discovery): `site/sw.js` `CACHE_VERSION` is now
+`rsi1-v2` (the RSI Step 1 addendum above, `rsi1-v1`, stands as
+written). Asset total re-pinned 7,452,278 -> 7,473,943 bytes
+(156 files, zero headroom); KNOWN_STORES 31 -> 32 and storage-key
+pins re-measured. Nothing here is deployed or published;
+production `main`/`gh-pages` are untouched, the go/no-go gate
+above still governs, rating stays 3.8/5, Gate A CONDITIONAL
+FAIL and Gate B FAIL/BLOCKED are unchanged by this addendum.

@@ -167,3 +167,12 @@ tools/release-audit.js and the exact pins in
 tests/a92-asset-audit.test.js were re-pinned to the new exact
 measured total (zero headroom kept). The measured table above is
 the original A92 snapshot and is kept as history.
+
+## Re-pin 2026-12-28 (Step 1 reconciliation, not deployed)
+
+Recon A/B/C merged plus integrator follow-ups changed shipped
+JS/SW bytes with no file added or removed: still 156 files,
+total 7,452,278 -> **7,473,943 bytes** (+21,665), precached
+55 files 1,973,816 -> 1,995,467 bytes, largest file unchanged
+(444,179). `ASSET_TOTAL_BUDGET_BYTES` and the exact pins were
+re-pinned to the new exact measured total (zero headroom kept).

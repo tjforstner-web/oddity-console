@@ -72,7 +72,7 @@ test("A23 inventory: main + first quarantine in KNOWN_STORES, shape object", () 
   assert.ok(A.KNOWN_STORES.includes(Q1));
   assert.equal(new Set(A.KNOWN_STORES).size, A.KNOWN_STORES.length,
     "no duplicate inventory entries");
-  assert.equal(A.KNOWN_STORES.length, 31); // RSI Step 1: + native-store .corrupt (main already inventoried); A24 three-role before that
+  assert.equal(A.KNOWN_STORES.length, 32); // Step 1 reconciled: + ACI .corrupt (31 after RSI Step 1 native-store .corrupt); A24 three-role before that
   assert.equal(A.LEARNING_EXPERIMENT_KEY, KEY);
   // The key evaluation-ui.js actually reads (it owns no export).
   const ui = fs.readFileSync(
@@ -119,7 +119,7 @@ test("A23 quarantine key pattern: exactly .corrupt and .corrupt.2-.100", () => {
   assert.equal(A.learningExperimentQuarantineKeys()[99],
     KEY + ".corrupt.100");
   assert.equal(new Set(ALLOWED).size, ALLOWED.length);
-  assert.equal(ALLOWED.length, A.KNOWN_STORES.length + 792); // RSI Step 1: +99 native-store .corrupt.2-.100 slots over the prior +693
+  assert.equal(ALLOWED.length, A.KNOWN_STORES.length + 891); // Step 1 reconciled: +99 ACI .corrupt.2-.100 slots over the prior +792
 });
 
 test("A23 collect: numbered quarantine discovered gap-tolerantly, bytes preserved", () => {
