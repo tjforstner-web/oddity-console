@@ -566,9 +566,10 @@
         detail: "Task " + taskId + "; type " + taskType +
           "; status " + status + "; tests passed " + passed +
           "; tests failed " + failed + "; source ref " + sourceRef +
-          ". Source code, diffs, raw logs and secrets are intentionally omitted.",
+          ". Owner-entered report; test counts are not CI-attested. Source code, diffs, raw logs and secrets are intentionally omitted.",
         component: component,
-        tags: ["development-task", "type:" + taskType, "status:" + status],
+        tags: ["development-task", "capture:owner-entered",
+          "type:" + taskType, "status:" + status],
         outcome: status
       });
     }
