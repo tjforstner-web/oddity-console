@@ -1622,7 +1622,16 @@
        copy; it never overwrites or mutates the original vault. Archival
        or deletion must only follow a verified export. */
     exportVerified: function () {
-      var payload = api.exportState();
+      var payload;
+      try { payload = api.exportState(); }
+      catch (error) {
+        var reason = "Verified export refused: " +
+          String(error && error.message || error);
+        lastPersistenceFailure = reason;
+        return { payload: null, text: null, count: 0, checksum: null,
+          verified: false, reason: reason, preservationInventoryComplete: false,
+          preservationArchiveCount: 0, capacityWarning: false };
+      }
       var text = JSON.stringify(payload);
       var reread = JSON.parse(text);
       var hash = 0;
@@ -1642,6 +1651,9 @@
                    ? reread.preservation.archives.length : 0,
                preservationInventoryComplete: preservationOk,
                verified: vaultOk && preservationOk,
+               reason: !vaultOk ? "Vault re-read/count verification failed" :
+                 !preservationOk ? (payload.preservation &&
+                   payload.preservation.reason || "preservation archive inventory incomplete") : null,
                capacityWarning: payload.vault.length >= 450 };
     },
     vaultCapacity: function () {
