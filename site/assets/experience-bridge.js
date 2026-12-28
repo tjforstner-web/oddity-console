@@ -589,6 +589,74 @@
       };
     }
 
+    /* Owner-confirmed application of an existing validated CLR lesson.
+       This records an observed application only; it cannot validate,
+       approve, promote or alter the lesson or any production strategy. */
+    function recordValidatedLessonApplication(input) {
+      var raw = isObject(input) ? input : {};
+      var lessonId = boundedText(raw.lessonId, 120);
+      var taskId = boundedText(raw.taskId, 120);
+      var outcome = boundedText(raw.outcome, 40);
+      if (!lessonId || !/^[A-Za-z0-9._:-]{1,120}$/.test(lessonId) ||
+          !taskId || !/^[A-Za-z0-9._:-]{1,120}$/.test(taskId) ||
+          ["success", "failure"].indexOf(outcome) < 0)
+        return { ok: false,
+          reason: "lesson application requires valid lesson/task identifiers and a resolved success/failure outcome" };
+      var opened = openLedger();
+      if (!opened.ok)
+        return { ok: false, reason: opened.reason ||
+          "CLR unavailable; no lesson application was recorded" };
+      var lessons = opened.ledger._lessons();
+      var lesson = lessons && lessons[lessonId];
+      if (!lesson || (lesson.stage !== "validated" &&
+          lesson.stage !== "approved"))
+        return { ok: false,
+          reason: "only an existing validated/approved CLR lesson can be recorded as applied" };
+      var prefix = "owner-confirmed task:" + taskId + ";";
+      var prior = (Array.isArray(lesson.applications)
+        ? lesson.applications : []).filter(function (item) {
+          return item && typeof item.context === "string" &&
+            item.context.indexOf(prefix) === 0;
+        })[0] || null;
+      var context = prefix + " reported outcome:" + outcome;
+      if (prior) {
+        if (prior.context === context)
+          return { ok: true, duplicate: true, persisted: true,
+            indexed: true, lessonId: lessonId, taskId: taskId };
+        return { ok: false,
+          reason: "task reference already has a different recorded application outcome; correction must be handled as a separate audited review" };
+      }
+      var applied = opened.ledger.recordApplication(lessonId, {
+        context: context, success: outcome === "success"
+      });
+      if (!applied || applied.ok !== true)
+        return { ok: false, reason: applied && applied.reason ||
+          "CLR refused lesson application" };
+      var saved = persist(opened.ledger);
+      if (!saved.ok)
+        return { ok: false, reason: saved.reason ||
+          "lesson application transaction could not be committed" };
+      var index = capture({
+        id: "lesson-application:" + lessonId + ":" + taskId,
+        relatedId: lessonId,
+        category: "evaluation",
+        title: "Validated lesson application recorded",
+        detail: "CLR lesson " + lessonId + "; owner-confirmed task " +
+          taskId + "; owner-reported operational outcome " + outcome +
+          ". The application remains in the CLR specialist record; this is not independent verification of an external claim.",
+        component: "learning-kernel",
+        tags: ["lesson-application", "owner-confirmed",
+          "lesson:" + lessonId, "status:" + outcome],
+        outcome: outcome
+      });
+      return { ok: true, persisted: true, duplicate: false,
+        indexed: !!(index && index.ok === true),
+        indexStatus: index && index.status || "unavailable",
+        indexReason: index && index.reason || null,
+        lessonId: lessonId, taskId: taskId,
+        application: applied.application || null };
+    }
+
     function handleDevelopmentTask(event) {
       var d = isObject(event && event.detail) ? event.detail : {};
       var taskId = boundedText(d.taskId, 120);
@@ -618,7 +686,16 @@
       if (sourceRef !== "not-supplied" &&
           !/^[A-Za-z0-9._#:-]{1,80}$/.test(sourceRef))
         return { ok: false, reason: "source reference must be a short commit, PR or issue identifier; URLs and free text are refused" };
-      return capture({
+      var wantsApplication = d.applyValidatedLesson === true;
+      if (d.applyValidatedLesson !== undefined &&
+          typeof d.applyValidatedLesson !== "boolean")
+        return { ok: false, reason: "lesson application confirmation must be an explicit boolean" };
+      var lessonId = boundedText(d.appliedLessonId, 120);
+      if (wantsApplication && (!lessonId ||
+          !/^[A-Za-z0-9._:-]{1,120}$/.test(lessonId) ||
+          ["success", "failure"].indexOf(status) < 0))
+        return { ok: false, reason: "confirming lesson application requires a valid lesson ID and a resolved success/failure task outcome" };
+      var recorded = capture({
         id: "development-task:" + taskId,
         relatedId: sourceRef === "not-supplied" ? taskId : sourceRef,
         category: categories[taskType],
@@ -631,6 +708,14 @@
         tags: ["development-task", "capture:owner-entered",
           "type:" + taskType, "status:" + status],
         outcome: status
+      });
+      if (!recorded || recorded.ok !== true || !wantsApplication)
+        return recorded;
+      var application = recordValidatedLessonApplication({
+        lessonId: lessonId, taskId: taskId, outcome: status
+      });
+      return Object.assign({}, recorded, {
+        lessonApplication: application
       });
     }
 
@@ -1004,6 +1089,7 @@
       prepareOperation: prepareOperation, initializeSession: initializeSession,
       capture: capture, drain: drainQueue, status: status,
       handleDevelopmentTask: handleDevelopmentTask,
+      recordValidatedLessonApplication: recordValidatedLessonApplication,
       handleComponentFailure: handleComponentFailure,
       handleNativeStoreRecord: handleNativeStoreRecord,
       handleScannerOperation: handleScannerOperation,
