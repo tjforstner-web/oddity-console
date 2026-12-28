@@ -32,7 +32,19 @@
         } catch (eventError) { /* Native Store save remains authoritative */ }
       }
       render("Stored offline-native investigation: " + record.id);
-    } catch (e) { render("Not stored: " + e.message); }
+    } catch (e) {
+      var failureClass = /storage|quota|setItem|write/i.test(String(e && e.message || ""))
+        ? "storage-write" : "input-validation";
+      try {
+        if (window.dispatchEvent && window.CustomEvent)
+          window.dispatchEvent(new window.CustomEvent(
+            "apexvoidx-component-failure", { detail: {
+              component: "native-store", phase: "record-create",
+              failureClass: failureClass
+            } }));
+      } catch (eventError) { /* Store error display remains authoritative */ }
+      render("Not stored: " + e.message);
+    }
   });
   document.getElementById("native-search-input").addEventListener("input", function () { render(); });
   document.getElementById("native-store-export").addEventListener("click", function () {
