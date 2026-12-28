@@ -77,7 +77,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-The browser acceptance test serves the candidate `site/` directory locally and uses isolated browser storage and synthetic fixtures. It does not publish the site or write to the owner's browser profile. GitHub Actions dependencies are pinned to immutable commit SHAs, and Dependabot checks npm and GitHub Actions updates weekly. Review update pull requests and require the full regression/browser checks before merging.
+The browser acceptance test serves the candidate `site/` directory locally and uses isolated browser storage and synthetic fixtures. It does not publish the site or write to the owner's browser profile. GitHub Actions dependencies are pinned to immutable commit SHAs, and Dependabot checks npm and GitHub Actions updates weekly. Review update pull requests and require the full regression/browser checks before merging. The candidate source is verified separately by `SOURCE-SHA256SUMS`; the existing `SHA256SUMS` remains the immutable manifest for the currently released `gh-pages` specialist assets. This lets development changes be tested without silently changing the production baseline.
 
 ## Publishing
 
