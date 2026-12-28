@@ -583,12 +583,14 @@
           shared.some(function (f) { return /^(structure|counter|origin|flag):/.test(f); });
       }).length;
       var netRate = support + diluting ? support / (support + diluting) : 0;
-      var verified = support >= SPEC.lessonMinSupport &&
+      var supportVerified = support >= SPEC.lessonMinSupport &&
         netRate >= SPEC.lessonMinNetRate &&
         features.some(function (f) { return /^(structure|counter|origin|flag):/.test(f); });
       return { id: L.id, signal: L.signal, action: L.action, support: support,
         diluting: diluting, netRate: Math.round(netRate * 1000) / 1000,
-        verified: verified,
+        supportVerified: supportVerified,
+        verified: false,
+        verificationStatus: "support-only-unverified",
         supportIds: Array.from(L.supportIds), features: features };
     }).filter(function (L) { return L.features.length >= 1; });
   }
