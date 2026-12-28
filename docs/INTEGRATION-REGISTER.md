@@ -79,7 +79,8 @@ The following work has been committed to `integration/recovery-2026-12-28`, not 
 - Selectively copied the competitive engine, unknowns register, native intelligence/store, prediction ledger, and stewardship modules, their UI adapters, and the associated Intelligence page markup/styles.
 - Added eight associated Node test files and five architecture/governance documents from the development branch.
 - Connected owner-marked Vault outcomes to the matching ACI investigation through the shared learning API. Outcome corrections replace prior ACI labels; reset retracts them. The Intelligence UI now delegates synchronization to that shared path and runs the advisory ACI validation cycle only after a successfully saved non-null outcome.
-- Added `docs/EXPERIENCE-LOOP.md` to document the verified claim path, data-store boundaries, and remaining Native Browsing/CLR integration work.
+- Added `docs/EXPERIENCE-LOOP.md` to document the verified claim path, data-store boundaries, and remaining integration work.
+- Added `experience-bridge.js` on the Intelligence page. It projects redacted Vault outcomes and Native Browsing task summaries into the existing CLR ledger, preserving the separation between claim learning, task metrics, and operational resilience. The bridge reads the task summary from same-browser storage; the pinned `native-browsing.js` source remains unchanged.
 - Kept the separate `express-js-on-vercel` repository out of this integration.
 
 ## Post-surge opportunity watch
@@ -121,7 +122,7 @@ This is a path/content inventory, not proof that every module has been browser-t
 
 ## Verification status and limitations
 
-This register is based on repository metadata, branch comparisons, selected file inspections, and GitHub Actions runs on the integration branch. The source commit `60ecc686cecf37e96967f4d78ab237fd3019a7d7` completed 185/185 Node tests and the ACI hash-manifest check. These automated checks do **not** establish browser end-to-end correctness, live deployment equivalence, a complete security audit, or real-world learning improvement. Those require separate, recorded checks; the PR remains draft.
+This register is based on repository metadata, branch comparisons, selected file inspections, and GitHub Actions runs on the integration branch. The latest verified test commit `d5252de7dfe5edb228a2b1189cf4bdb56cc50956` completed 188/188 Node tests; the ACI hash-manifest and production byte-identity checks also passed. These automated checks do **not** establish browser end-to-end correctness, live deployment equivalence, a complete security audit, or real-world learning improvement. Those require separate, recorded checks; the PR remains draft.
 
 ## Change log
 
@@ -129,3 +130,5 @@ This register is based on repository metadata, branch comparisons, selected file
 - 2026-12-28: Added the Post-Surge Opportunity Watch specification and linked it from the roadmap/register. Added a first low-cost validation hypothesis around reducing repeated investigative work without sacrificing evidence quality. No production branch, live site, UI image, benchmark, paid service, or spending authorization changed.
 
 - 2026-12-28: Closed the Scanner/Vault-to-ACI claim outcome synchronization gap; added capture/flip/retraction regression coverage and documented the loop. GitHub Actions passed 185/185 Node tests plus the ACI hash-manifest check. Browser and real-world learning validation remain open.
+
+- 2026-12-28: Added a redacted CLR event bridge for owner-marked Vault outcomes and Native Browsing task summaries. Preserved the pinned Native Browsing source unchanged; hash-manifest and byte-identity checks passed. Regression suite passed 188/188. Browser verification remains open.
