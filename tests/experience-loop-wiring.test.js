@@ -96,3 +96,16 @@ test("experience loop wiring: APEXVOIDX Learning Kernel owns first-party event i
   assert.match(intelligence, /requireKernel: true/);
   assert.match(intelligence, /APEXVOIDX Learning Kernel:/);
 });
+
+test("experience loop wiring: owner can export and restore the operational index separately", () => {
+  const html = read("site/intelligence/index.html");
+  const intelligence = read("site/assets/intelligence.js");
+  assert.match(html, /id="learning-kernel-export"/);
+  assert.match(html, /id="learning-kernel-import"/);
+  assert.match(html, /Specialist records and their evidence remain in their own stores/);
+  assert.match(intelligence, /function bindLearningKernelTransfer\(\)/);
+  assert.match(intelligence, /createKernel\(\)\.exportState\(\)/);
+  assert.match(intelligence, /createKernel\(\)\.importState\(payload\)/);
+  assert.match(intelligence, /Backup exceeds the 5 MB safety limit/);
+  assert.match(intelligence, /learning kernel transfer/);
+});
