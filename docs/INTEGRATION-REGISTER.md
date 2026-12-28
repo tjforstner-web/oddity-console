@@ -1,5 +1,18 @@
 # ApexVoidX Integration Register
 
+## Latest integration state (2026-12-28)
+
+This section supersedes older snapshot statements below where they differ. Current inspected integration head at the time of this update: `integration/recovery-2026-12-28`; PR #1 remains a draft against `main`. The integration branch does not touch `main` or `gh-pages`.
+
+- The consolidated branch includes the platform-first homepage, domain overview, competitive engine, unknowns register, native intelligence/store, prediction ledger, stewardship, experience bridge, APEXVOIDX Learning Kernel v1, and associated tests/docs.
+- ALK v1 is the first APEXVOIDX-owned, provider-independent operational experience index. It is wired into the shared bridge before CLR projection and is visible in Scanner preflight and the Intelligence health panel. It does not replace ACI, CLR, HODE, Vault/calibration, or Native Browsing specialist records.
+- Latest fully verified run before the most recent ALK input-validation tightening: 223/223 Node tests and the specialist hash/production-copy check passed. The new validation changes are pending fresh CI at this snapshot. Browser acceptance is still outstanding.
+- The improvement branch was reviewed file-by-file, not merged wholesale. Its four unique paths were: `docs/avx-m45-baseline-and-evidence.md`, `scripts/real-record-benchmark.js`, and the sealed benchmark case/label JSON files. The historical AVX-M45 narrative is preserved in `docs/archive/AVX-M45-2026-12-26-HISTORICAL.md`; executable benchmark code and sealed labels/cases remain isolated on their source branch to protect the blind evaluation.
+- Divergent scorer, learning, Intelligence, homepage, and preview files were not wholesale copied because they conflict with integration work, could alter frozen scoring/publication behavior, or would change UI design. In particular, `grader.js` and `SHA256SUMS` remain governed by the pinned production baseline.
+- `preview/ui-cleanup-2026-12-23` has no common Git ancestor with `main`; its contents were treated as a snapshot for path-level reconciliation, not a merge candidate. `gh-pages` is a separate publishing mirror, not a feature branch.
+- Remaining merge gates: current-head CI, browser tests (desktop and mobile), CSP/runtime checks, storage quota/reload/import-export tests in an actual browser, review of specialist data boundaries, and explicit owner approval. No deployment or public merge is implied.
+
+
 **Snapshot date:** 2026-12-28  
 **Repository:** `tjforstner-web/oddity-console`  
 **Default branch at inspection:** `main`  
@@ -43,7 +56,7 @@ No pull requests were returned by the connected GitHub search for this repositor
 
 ## Integration candidates identified on the competitive-engine branch
 
-The branch adds or modifies the following groups relative to main:
+The branch adds or modifies the following groups relative to main (inventory from an earlier snapshot; see latest state above):
 
 - Competitive engine: `site/assets/competitive-engine.js`, `competitive-engine-ui.js`.
 - Native intelligence and store: `native-intelligence.js`, `native-intelligence-ui.js`, `native-store.js`, `native-store-ui.js`.
