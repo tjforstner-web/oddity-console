@@ -154,6 +154,7 @@ test("experience bridge: interrupted two-key write recovers without losing prior
     recordId: "recover-1", outcome: "held", score: 61, aciSync: "synced"
   } });
   assert.strictEqual(first.ok, true, "event is safely queued despite interrupted CLR commit");
+  assert.strictEqual(first.status, "queued");
   assert.strictEqual(first.drainOk, false);
   assert.strictEqual(first.remaining, 1);
   assert.ok(storage.getItem("apexvoidx-clr-ledger-v1-pending"),
@@ -211,7 +212,7 @@ test("experience bridge: Scanner operation records only redacted metadata", () =
   assert.strictEqual(ev.category, "scan");
   assert.strictEqual(ev.outcome, "neutral");
   assert.strictEqual(state.events.filter(e =>
-    e.evidenceRef === "experience-bridge:scanner:scan-42").length, 1);
+    e.evidenceRef === "experience-bridge:scanner:scan-42|related-record:scan-42").length, 1);
   assert.match(ev.detail, /claim_check/);
   assert.doesNotMatch(JSON.stringify(ev), /private claim text|private\.example|https:\/\//);
 });
@@ -350,6 +351,7 @@ test("experience bridge: bounded queue retains events while CLR is unavailable a
     component: "development", tags: ["offline"], outcome: "neutral"
   });
   assert.strictEqual(captured.ok, true);
+  assert.strictEqual(captured.status, "queued");
   assert.strictEqual(captured.drainOk, false);
   assert.strictEqual(captured.remaining, 1);
   assert.strictEqual(offline.status().pending, 1);
@@ -358,6 +360,7 @@ test("experience bridge: bounded queue retains events while CLR is unavailable a
     resilience, CustomEvent: CustomEventMock });
   const drained = online.drain();
   assert.strictEqual(drained.ok, true);
+  assert.strictEqual(drained.status, "committed");
   assert.strictEqual(drained.accepted, 1);
   assert.strictEqual(drained.remaining, 0);
   assert.strictEqual(online.status().pending, 0);
@@ -467,7 +470,7 @@ test("experience bridge: development and bug-audit events are redacted and local
   assert.strictEqual(result.ok, true);
   const state = readLedger(storage).exportState().state;
   const event = state.events.find(e => e.evidenceRef ===
-    "experience-bridge:development-task:audit-2026-12-28-01");
+    "experience-bridge:development-task:audit-2026-12-28-01|related-record:commit:abc123");
   assert.ok(event);
   assert.strictEqual(event.category, "bug");
   assert.strictEqual(event.outcome, "failure");
