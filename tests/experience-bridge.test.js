@@ -389,7 +389,7 @@ test("experience bridge: prepareOperation retrieves CLR and ACI without mutating
   const calls = [];
   const ledger = { beginOperation: input => {
     calls.push(input);
-    return { ok: true, lessons: [{ id: "clr-lesson-1" }], recognized: [] };
+    return { ok: true, lessons: [{ lesson: { id: "clr-lesson-1", stage: "validated", title: "Verified lesson", prevention: "Check the evidence chain." }, score: 3 }], recognized: [] };
   } };
   const aciState = { quarantined: false, events: [], strategies: [] };
   const before = JSON.stringify(aciState);
@@ -405,11 +405,40 @@ test("experience bridge: prepareOperation retrieves CLR and ACI without mutating
     tags: ["provenance"], context: { evidenceStances: ["unknown"] } });
   assert.strictEqual(result.ok, true);
   assert.strictEqual(result.clr.ok, true);
-  assert.strictEqual(result.clr.lessons[0].id, "clr-lesson-1");
+  assert.strictEqual(result.clr.lessons[0].lesson.id, "clr-lesson-1");
   assert.strictEqual(result.aci.action, "verify-source-independence");
   assert.strictEqual(result.aci.lessons[0].id, "aci-lesson-1");
   assert.strictEqual(calls.length, 1);
   assert.strictEqual(JSON.stringify(aciState), before);
+});
+
+
+test("experience bridge: unvalidated lessons are retained as candidates but never surfaced as guidance", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, CustomEvent: CustomEventMock });
+  const result = bridge.prepareOperation({
+    ledger: { beginOperation: () => ({
+      ok: true,
+      lessons: [
+        { lesson: { id: "lesson-validated", stage: "validated",
+          title: "Validated", prevention: "Use verified evidence." }, score: 4 },
+        { lesson: { id: "lesson-proposed", stage: "proposed",
+          title: "Proposal", prevention: "Unverified suggestion." }, score: 2 }
+      ],
+      recognized: [{ lessonId: "lesson-proposed", stage: "proposed",
+        prevention: "Unverified suggestion." }],
+      applyPrevention: true
+    }) }
+  });
+  assert.strictEqual(result.clr.ok, true);
+  assert.deepStrictEqual(result.clr.lessons.map(x => x.lesson.id),
+    ["lesson-validated"]);
+  assert.deepStrictEqual(result.clr.candidateLessons.map(x => x.id),
+    ["lesson-proposed"]);
+  assert.strictEqual(result.clr.recognized.length, 0);
+  assert.strictEqual(result.clr.preventionSuggested, false,
+    "candidate lessons cannot activate prevention guidance");
 });
 
 test("experience bridge: prepareOperation isolates CLR failure from ACI and refuses fabricated ACI output", () => {
