@@ -36,11 +36,32 @@
     }
     /* Restore allowlist incl. numbered CE quarantine keys
        (.corrupt.2-.100) that a backup may legitimately contain even
-       when absent locally; falls back to the static inventory. */
+       when absent locally; falls back to the static inventory.
+       The predicate additionally covers backup-only
+       quarantine/corrupt keys a static list cannot enumerate —
+       timestamped learning-quarantine keys created in another
+       browser above all, plus dotted native-store/ACI .corrupt
+       slots — via atomic-store's anchored isKnownStoreName and
+       stewardship's anchored isQuarantineKey. Unknown/traversal
+       names match neither and stay refused. */
     function allowedStoreNames() {
       var a = window.ApexAtomicStore;
       return typeof a.backupAllowlist === "function"
         ? a.backupAllowlist() : a.KNOWN_STORES;
+    }
+    function allowedStoreNamePredicate(name) {
+      var a = window.ApexAtomicStore;
+      var s = window.ApexStewardship;
+      return (a && typeof a.isKnownStoreName === "function" &&
+          a.isKnownStoreName(name) === true) ||
+        (s && typeof s.isQuarantineKey === "function" &&
+          s.isQuarantineKey(name) === true);
+    }
+    function restoreOpts(extra) {
+      var opts = { allowedStoreNames: allowedStoreNames(),
+        allowedStoreNamePredicate: allowedStoreNamePredicate };
+      Object.keys(extra || {}).forEach(function (k) { opts[k] = extra[k]; });
+      return opts;
     }
     function sayUnavailable() {
       out.textContent = "Stewardship unavailable: atomic-store module " +
@@ -135,7 +156,7 @@
         try {
           if (unavailable()) { sayUnavailable(); return; }
           var summary = window.ApexStewardship.inspectBackupFile(content,
-            { allowedStoreNames: allowedStoreNames() });
+            restoreOpts());
           pendingContent = content; pendingSummary = summary;
           if (confirmBtn) confirmBtn.disabled = false;
           out.textContent = "Backup file internally consistent (preview only — live stores NOT changed): " +
@@ -203,7 +224,7 @@
         if (unavailable()) { sayUnavailable(); return; }
         result = window.ApexStewardship.restoreBackupToStorage(
           window.localStorage, pendingContent,
-          { ownerApproved: true, allowedStoreNames: allowedStoreNames() });
+          restoreOpts({ ownerApproved: true }));
         /* Keep the rollback downloadable in EVERY outcome: partial
            and uncertain restores need the way back most. */
         if (result.rollbackFile) {

@@ -391,12 +391,16 @@
      the file and keeps it; creating/serializing one persists nothing.
      Import is refused on corrupt JSON, wrong shape/version, secret-like
      fields, tamper-evidence mismatch, unknown store names (when an
-     allowlist is given), or read-error placeholders. Overwrite requires
-     explicit owner approval and yields a rollback snapshot first.
+     allowlist and/or allowedStoreNamePredicate is given — the
+     predicate covers backup-only quarantine/corrupt keys a static
+     list cannot enumerate), or read-error placeholders. Overwrite
+     requires explicit owner approval and yields a rollback
+     snapshot first.
      File shape is the pre-A15 five fields, plus `absentStores` only
      when recorded absences exist (A15); both shapes parse, anything
-     else is refused. Recorded-absent names pass the same allowlist
-     as present stores — a backup must never delete a key outside it. */
+     else is refused. Recorded-absent names pass the same
+     allowlist/predicate as present stores — a backup must never
+     delete a key outside it. */
   var MAX_BACKUP_FILE_CHARS = 16 * 1024 * 1024;
   var BACKUP_FILE_KEYS = ["version", "createdAt", "manifest", "stores", "integrity"];
   var BACKUP_FILE_KEYS_WITH_ABSENT = BACKUP_FILE_KEYS.concat(["absentStores"]);
@@ -457,16 +461,23 @@
   var THREE_ROLE_KIND = "apexvoidx-three-role-pipeline";
   var THREE_ROLE_VERSION = "three-role-v1";
   var THREE_ROLE_ROLES = ["discoverer", "investigator", "verifier"];
-  /* Quarantine keys the CE / unknowns / prediction / platform /
-     learning-experiment / three-role stores can create (the
-     learning-experiment store has no quarantine producer yet —
-     evaluation-ui refuses in place — so its slots are preserved
-     if present, normally absent; three-role-store.js does
-     quarantine corrupt pipeline bytes)
-     (".corrupt", then ".corrupt.2" .. ".corrupt.100"; ".corrupt.1"
-     never). Mirrors atomic-store.js, which owns the
-     inventory/allowlist; this copy only drives preview warnings,
-     never acceptance. */
+  /* Quarantine/corrupt keys producers can create (Step 1 recon B):
+     CE / unknowns / prediction / platform / learning-experiment /
+     three-role / native-store / ACI numbered slots (".corrupt",
+     then ".corrupt.2" .. ".corrupt.100"; ".corrupt.1" never — the
+     native-store and ACI bases are dotted, so their dots are
+     escaped, never wildcards), timestamped learning quarantine
+     ("<vault|learning|aci>.quarantine.<14-digit timestamp>[.n]",
+     mirroring atomic-store.js LEARNING_QUARANTINE_RE exactly), and
+     two exact legacy preservation keys (no suffix pattern: a
+     suffixed lookalike is unknown and refused). Atomic-store owns
+     the static inventory; this copy drives preview warnings AND,
+     when a caller passes it (or atomic isKnownStoreName) as
+     opts.allowedStoreNamePredicate, restore acceptance for
+     backup-only keys a static allowlist cannot enumerate (a
+     timestamped learning-quarantine key created in another
+     browser). Every pattern is anchored: traversal, prefix/suffix
+     smuggling and unknown bases never match. */
   var CE_QUARANTINE_RE =
     /^apexvoidx-ce-assessments-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
   var UNKNOWNS_QUARANTINE_RE =
@@ -479,9 +490,19 @@
     /^apexvoidx-learning-experiment-store-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
   var THREE_ROLE_QUARANTINE_RE =
     /^apexvoidx-three-role-pipeline-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
-  function isCeQuarantineKey(name) { return CE_QUARANTINE_RE.test(name); }
+  var NATIVE_STORE_QUARANTINE_RE =
+    /^apexvoidx\.native-store\.v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
+  var ACI_QUARANTINE_RE =
+    /^apexvoidx\.aci\.v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
+  var LEARNING_QUARANTINE_RE =
+    /^(?:oddity-intelligence-vault-v1|oddity-learning-v1|apexvoidx\.aci\.v1)\.quarantine\.[0-9]{14}(?:\.[1-9][0-9]*)?$/;
+  var LEGACY_PRESERVATION_KEYS = ["apexvoidx-clr-ledger-v1-quarantine",
+    "apexvoidx.aci.v1.corrupt-backup"];
+  function isCeQuarantineKey(name) {
+    return typeof name === "string" && CE_QUARANTINE_RE.test(name);
+  }
   function isUnknownsQuarantineKey(name) {
-    return UNKNOWNS_QUARANTINE_RE.test(name);
+    return typeof name === "string" && UNKNOWNS_QUARANTINE_RE.test(name);
   }
   function isPredictionQuarantineKey(name) {
     return typeof name === "string" && PREDICTION_QUARANTINE_RE.test(name);
@@ -497,11 +518,27 @@
     return typeof name === "string" &&
       THREE_ROLE_QUARANTINE_RE.test(name);
   }
+  function isNativeStoreQuarantineKey(name) {
+    return typeof name === "string" &&
+      NATIVE_STORE_QUARANTINE_RE.test(name);
+  }
+  function isAciQuarantineKey(name) {
+    return typeof name === "string" && ACI_QUARANTINE_RE.test(name);
+  }
+  function isLearningQuarantineKey(name) {
+    return typeof name === "string" &&
+      LEARNING_QUARANTINE_RE.test(name);
+  }
+  function isLegacyPreservationKey(name) {
+    return LEGACY_PRESERVATION_KEYS.indexOf(name) >= 0;
+  }
   function isQuarantineKey(name) {
     return isCeQuarantineKey(name) || isUnknownsQuarantineKey(name) ||
       isPredictionQuarantineKey(name) || isPlatformQuarantineKey(name) ||
       isLearningExperimentQuarantineKey(name) ||
-      isThreeRoleQuarantineKey(name);
+      isThreeRoleQuarantineKey(name) ||
+      isNativeStoreQuarantineKey(name) || isAciQuarantineKey(name) ||
+      isLearningQuarantineKey(name) || isLegacyPreservationKey(name);
   }
   function quarantineLabel(name) {
     return isCeQuarantineKey(name) ? "CE assessment quarantine"
@@ -510,7 +547,65 @@
       : isLearningExperimentQuarantineKey(name)
         ? "learning-experiment quarantine"
       : isThreeRoleQuarantineKey(name) ? "three-role quarantine"
+      : isNativeStoreQuarantineKey(name) ? "native-store quarantine"
+      : isLearningQuarantineKey(name) ? "learning quarantine"
+      : isAciQuarantineKey(name) ? "ACI quarantine"
+      : isLegacyPreservationKey(name) ? "legacy quarantine"
       : "unknowns register quarantine";
+  }
+  /* Hard shape gate applied under any allowlist/predicate: even a
+     permissive caller predicate (e.g. () => true) can never make a
+     traversal or prototype-polluting name restorable. No legitimate
+     store name contains whitespace, a slash/backslash, a control
+     character, a leading/trailing dot or consecutive dots. */
+  function isSafeStoreName(name) {
+    return typeof name === "string" && !!name &&
+      name !== "__proto__" && name !== "constructor" &&
+      name !== "prototype" &&
+      !/[\s\/\\\u0000-\u001f\u007f]/.test(name) &&
+      name.charAt(0) !== "." &&
+      name.charAt(name.length - 1) !== "." &&
+      name.indexOf("..") < 0;
+  }
+  /* Allowlist opts (Step 1 recon B): opts.allowedStoreNames (static
+     array, as before) and/or opts.allowedStoreNamePredicate
+     (function name -> exactly true) are a union. The predicate is
+     how backup-only quarantine/corrupt keys — timestamped learning
+     quarantine above all — become restorable without enumerating
+     them statically; pass isQuarantineKey above or atomic-store
+     isKnownStoreName. Fail-closed throughout: a non-function
+     predicate, a predicate that throws, or a truthy-but-not-true
+     return never allows a name. Neither opt given preserves the
+     historical no-allowlist behaviour for internal callers. */
+  function hasStoreAllowlist(opts) {
+    return !!opts && (opts.allowedStoreNames != null ||
+      opts.allowedStoreNamePredicate != null);
+  }
+  function validateStoreAllowlist(opts) {
+    if (opts.allowedStoreNames != null &&
+        (!Array.isArray(opts.allowedStoreNames) ||
+         !opts.allowedStoreNames.length))
+      throw new Error("allowedStoreNames must be a non-empty array when given");
+    if (opts.allowedStoreNamePredicate != null &&
+        typeof opts.allowedStoreNamePredicate !== "function")
+      throw new Error("allowedStoreNamePredicate must be a function when given");
+  }
+  function storeNameAllowed(name, opts) {
+    if (!isSafeStoreName(name)) return false;
+    if (Array.isArray(opts.allowedStoreNames) &&
+        opts.allowedStoreNames.indexOf(name) >= 0) return true;
+    if (typeof opts.allowedStoreNamePredicate === "function") {
+      var verdict;
+      try { verdict = opts.allowedStoreNamePredicate(name); }
+      catch (e) {
+        throw new Error("restore refused: allowedStoreNamePredicate " +
+          "failed for store " + name + " (" +
+          (e && e.message ? e.message : String(e)) +
+          "); failing closed, nothing allowed on a predicate error");
+      }
+      return verdict === true;
+    }
+    return false;
   }
   function looksLikeCeStore(s) {
     return !!(s && typeof s === "object" && !Array.isArray(s) &&
@@ -692,8 +787,8 @@
       else if (EXPECTED_OBJECT_STORES.indexOf(n) >= 0 && shape !== "object")
         warnings.push("store " + n + " shape is " + shape +
           ", expected a state object for this known store");
-      else if (shape === "scalar" && Array.isArray(opts.allowedStoreNames) &&
-          opts.allowedStoreNames.indexOf(n) >= 0)
+      else if (shape === "scalar" && hasStoreAllowlist(opts) &&
+          storeNameAllowed(n, opts))
         warnings.push("store " + n + " holds a scalar/null value, not a " +
           "record list or state object: shape implausible for a known store");
     });
@@ -778,16 +873,16 @@
   }
   function checkRestorable(backup, opts) {
     /* Returns present store names; recorded-absent names are
-       validated here too (same allowlist — deleting a key outside
-       it is refused exactly like overwriting one). */
+       validated here too (same allowlist/predicate — deleting a key
+       outside it is refused exactly like overwriting one, including
+       a recorded-absent quarantine key). */
     opts = opts || {};
     var names = Object.keys(backup.stores).sort();
     var absentStores = normalizeAbsentStores(backup.absentStores, backup.stores);
-    if (opts.allowedStoreNames != null) {
-      if (!Array.isArray(opts.allowedStoreNames) || !opts.allowedStoreNames.length)
-        throw new Error("allowedStoreNames must be a non-empty array when given");
+    if (hasStoreAllowlist(opts)) {
+      validateStoreAllowlist(opts);
       var unknown = names.concat(absentStores).filter(function (n) {
-        return opts.allowedStoreNames.indexOf(n) < 0; });
+        return !storeNameAllowed(n, opts); });
       if (unknown.length)
         throw new Error("restore refused: unknown store name(s) not in allowlist: " +
           unknown.join(", "));
@@ -861,6 +956,7 @@
         currentStores == null ? null : currentStores, opts);
       writes = restoreWrites(result.restored,
         { allowedStoreNames: opts.allowedStoreNames,
+          allowedStoreNamePredicate: opts.allowedStoreNamePredicate,
           absentStores: result.absentStores });
       if (result.rollbackSnapshot) {
         rollbackFile = serializeBackupFile(result.rollbackSnapshot);
@@ -872,6 +968,7 @@
         checkRestorable(rollbackParsed, opts);
         restoreWrites(rollbackParsed.stores,
           { allowedStoreNames: opts.allowedStoreNames,
+            allowedStoreNamePredicate: opts.allowedStoreNamePredicate,
             absentStores: backupAbsentStores(rollbackParsed) });
       }
     } catch (e) {
@@ -1330,7 +1427,12 @@
     isPlatformQuarantineKey: isPlatformQuarantineKey,
     isLearningExperimentQuarantineKey: isLearningExperimentQuarantineKey,
     isThreeRoleQuarantineKey: isThreeRoleQuarantineKey,
+    isNativeStoreQuarantineKey: isNativeStoreQuarantineKey,
+    isAciQuarantineKey: isAciQuarantineKey,
+    isLearningQuarantineKey: isLearningQuarantineKey,
+    isLegacyPreservationKey: isLegacyPreservationKey,
     isQuarantineKey: isQuarantineKey,
+    isSafeStoreName: isSafeStoreName,
     MAX_BACKUP_FILE_CHARS: MAX_BACKUP_FILE_CHARS,
     MAX_NESTING_DEPTH: MAX_NESTING_DEPTH,
     selfCriticize: selfCriticize, grantAuthority: grantAuthority,
