@@ -78,6 +78,7 @@ async function main() {
       reducedMotion: "reduce"
     });
     const page = await context.newPage();
+    await page.setViewportSize({ width: 375, height: 812 });
     page.on("pageerror", error => pageErrors.push(String(error.message || error)));
     page.on("request", request => {
       const url = new URL(request.url());
@@ -85,9 +86,35 @@ async function main() {
         externalRequests.push(request.url());
     });
 
+    // Capture the pre-fix mobile state for the review record.
+    const responsiveArtifactDir = path.join(process.cwd(), "artifacts");
+    fs.mkdirSync(responsiveArtifactDir, { recursive: true });
+    await page.goto(origin + "/", { waitUntil: "networkidle" });
+    await page.screenshot({
+      path: path.join(responsiveArtifactDir, "console-before-375.png"),
+      animations: "disabled"
+    });
+    const responsiveBaseline = await page.evaluate(() => {
+      const toggle = document.querySelector("#mobile-menu-toggle");
+      const nav = document.querySelector("#primary-nav");
+      const hero = document.querySelector(".design-hero");
+      return {
+        viewport: { width: innerWidth, height: innerHeight },
+        menuToggleDisplay: toggle && getComputedStyle(toggle).display,
+        navClientWidth: nav && nav.clientWidth,
+        navScrollWidth: nav && nav.scrollWidth,
+        documentScrollWidth: document.documentElement.scrollWidth,
+        heroClientWidth: hero && hero.clientWidth,
+        dropdownButtons: Array.from(document.querySelectorAll(".dd > button")).map(b => ({
+          label: b.textContent.trim(), expanded: b.getAttribute("aria-expanded"),
+          controls: b.getAttribute("aria-controls")
+        }))
+      };
+    });
+    console.log("Responsive 375px baseline:", JSON.stringify(responsiveBaseline));
+
     // Public front door and Scanner workflow: this mode creates a search link
     // but does not call X or send the query to a third party.
-    await page.goto(origin + "/", { waitUntil: "networkidle" });
     await page.locator("#hero-scanner-button").click({ force: true });
     await page.locator("#oddity-scanner-drawer").waitFor({ state: "visible" });
     await page.locator("#scanner-mode").selectOption("x_trending_phrase");
