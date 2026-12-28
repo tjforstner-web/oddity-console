@@ -296,6 +296,7 @@
       var provider = text(config.provider, 120);
       var agent = config.agent === undefined || config.agent === null
         ? null : text(config.agent, 120);
+      var localProvider = config.local === true;
       var getPermissions = typeof config.getPermissions === "function"
         ? config.getPermissions : null;
 
@@ -327,6 +328,14 @@
         if (!memoryAuth || memoryAuth.allowed !== true)
           return denied("learning-kernel read is not authorized: " +
             (memoryAuth && memoryAuth.reason || "permission refused"));
+        if (!localProvider) {
+          var egressRequest = { action: "egress" };
+          if (agent) egressRequest.agent = agent;
+          var egressAuth = runtimeApi.authorize(permissions, egressRequest);
+          if (!egressAuth || egressAuth.allowed !== true)
+            return denied("external provider memory egress is not authorized: " +
+              (egressAuth && egressAuth.reason || "egress permission refused"));
+        }
 
         query = isObject(query) ? query : {};
         var request = {
@@ -370,7 +379,8 @@
         if (!audit || audit.ok !== true)
           return denied("provider memory read audit could not be committed; context withheld");
         return { ok: true, access: "read-only", provider: provider,
-          agent: agent, matches: matches, count: matches.length,
+          agent: agent, localProvider: localProvider,
+          matches: matches, count: matches.length,
           auditEventId: audit.id,
           classification: "observations-only; not verified facts or validated guidance" };
       }
