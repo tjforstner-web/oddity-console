@@ -196,10 +196,22 @@
      Updates Brier calibration and per-check weights. Idempotent per
      entry: re-marking first reverses the previous lesson. */
   function recordOutcome(entryId, outcome) {
-    var entries = vault();
+    lastPersistenceFailure = null;
+    var entries;
+    try { entries = vault(); }
+    catch (error) {
+      lastPersistenceFailure = String(error && error.message || error);
+      return null;
+    }
     var entry = entries.find(function (e) { return e && e.id === entryId; });
-    if (!entry) return null;
-    if (outcome !== true && outcome !== false && outcome !== null) return null;
+    if (!entry) {
+      lastPersistenceFailure = "Outcome was not recorded: Vault entry was not found.";
+      return null;
+    }
+    if (outcome !== true && outcome !== false && outcome !== null) {
+      lastPersistenceFailure = "Outcome was not recorded: invalid outcome value.";
+      return null;
+    }
     /* Grandfathered local records are kept, but an unchecked,
        learned-check, or otherwise non-grader-shaped record must
        never be marked: marking is what feeds click calibration
@@ -208,7 +220,12 @@
        happens before any mutation or write. (validateEntry is a
        hoisted declaration below; its tables are initialized at
        load, before any call.) */
-    if (validateEntry(entry, 0)) return null;
+    var validationProblem = validateEntry(entry, 0);
+    if (validationProblem) {
+      lastPersistenceFailure = "Outcome was not recorded: entry validation failed (" +
+        String(validationProblem.reason || "invalid record") + ").";
+      return null;
+    }
     var s = state();
     function apply(entry, outcome, direction) {
       var error = (outcome ? 1 : 0) - (entry.originalScore !== undefined ? entry.originalScore : entry.score) / 100;
