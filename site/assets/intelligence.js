@@ -1328,9 +1328,21 @@
       }
       var opened = experienceBridge.initializeSession();
       if (!opened || opened.ok !== true) {
-        el.textContent = "Shared experience ledger refused to load: " +
+        var bridgeHealth = experienceBridge.status();
+        var kernelHealth = bridgeHealth.learningKernel || { available: false };
+        el.textContent = "";
+        el.appendChild(textElement("p", "signal-observation",
+          "APEXVOIDX Learning Kernel: " +
+          (kernelHealth.available
+            ? kernelHealth.events + " canonical experience record(s), " +
+              (kernelHealth.chainValid ? "integrity valid" : "integrity INVALID") +
+              "; provider-independent and AI not required."
+            : "unavailable — " + (kernelHealth.error || "status unavailable") + ".")));
+        el.appendChild(textElement("p", "signal-observation",
+          "CLR operational ledger unavailable: " +
           String(opened && opened.reason || "unknown persistence error") +
-          ". Original data is preserved; grading and Vault remain unaffected.";
+          ". Canonical APEXVOIDX memory is retained independently where its health above is valid. " +
+          "Original specialist data is preserved; grading and Vault remain unaffected."));
         return;
       }
       var ledger = opened.ledger;
