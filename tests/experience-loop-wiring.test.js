@@ -195,3 +195,30 @@ test("experience loop wiring: manual development and audit capture uses sanitize
   assert.match(bridge, /test counts must be whole numbers/);
   assert.match(bridge, /URLs and free text are refused/);
 });
+
+
+test("experience loop wiring: owner-reviewed lesson lifecycle is grounded in ALK and gated by CLR", () => {
+  const html = read("site/intelligence/index.html");
+  const intelligence = read("site/assets/intelligence.js");
+  const bridge = read("site/assets/experience-bridge.js");
+  assert.match(html, /id="clr-lesson-proposal-form"/);
+  assert.match(html, /id="clr-lesson-source-events"/);
+  assert.match(html, /id="clr-lesson-validation-form"/);
+  assert.match(html, /id="clr-lesson-validation-cases"/);
+  assert.match(html, /id="clr-lesson-approval-form"/);
+  assert.match(html, /id="clr-lesson-owner-confirmation"/);
+  assert.match(html, /does not authenticate case provenance or prove real-world transfer/);
+  assert.match(intelligence, /function bindOperationalLessonGovernance\(\)/);
+  assert.match(intelligence, /experienceBridge\.lessonInventory\(\)/);
+  assert.match(intelligence, /experienceBridge\.proposeOperationalLesson/);
+  assert.match(intelligence, /experienceBridge\.validateOperationalLesson/);
+  assert.match(intelligence, /experienceBridge\.approveOperationalLesson/);
+  assert.match(bridge, /function lessonInventory\(\)/);
+  assert.match(bridge, /function proposeOperationalLesson\(input\)/);
+  assert.match(bridge, /function validateOperationalLesson\(input\)/);
+  assert.match(bridge, /function approveOperationalLesson\(input\)/);
+  assert.match(bridge, /every source ID must resolve to a retained ALK failure\/near-failure observation/);
+  assert.match(bridge, /caseProvenance/);
+  assert.match(bridge, /ownerConfirmed !== true/);
+  assert.match(bridge, /does not establish independent case provenance or real-world transfer/);
+});
