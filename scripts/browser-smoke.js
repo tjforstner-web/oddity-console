@@ -114,6 +114,124 @@ async function main() {
     await page.locator("#clr-panel").waitFor({ state: "visible" });
     await page.waitForFunction(() =>
       (document.querySelector("#clr-panel") || {}).textContent.includes("APEXVOIDX Learning Kernel"));
+    // Exercise the entire APEXVOIDX-owned lifecycle in Chromium:
+    // ALK failures -> native candidate -> raw case gate -> owner approval
+    // -> retrieval after reload -> explicit task application.
+    const nativeLessonId = "browser-native-persistence-lesson";
+    const seeded = await page.evaluate(() => {
+      const kernel = window.ApexLearningKernel.createKernel({
+        storage: window.localStorage, hode: window.ApexHODE
+      });
+      const inputs = [
+        {
+          id: "browser-native-failure-001", category: "bug",
+          title: "Browser Scanner persistence failure",
+          detail: "Synthetic browser-smoke operational failure fixture.",
+          component: "scanner-runtime", tags: ["browser-smoke", "storage"],
+          outcome: "failure"
+        },
+        {
+          id: "browser-native-failure-002", category: "bug",
+          title: "Browser Scanner retry failure",
+          detail: "Synthetic browser-smoke operational retry fixture.",
+          component: "scanner-runtime", tags: ["browser-smoke", "retry"],
+          outcome: "near-failure"
+        }
+      ];
+      return inputs.map(event => kernel.capture(event).ok);
+    });
+    assert.deepStrictEqual(seeded, [true, true],
+      "smoke fixtures are committed to the real browser-local ALK");
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForFunction(() =>
+      document.querySelector("#clr-lesson-governance-status") &&
+      document.querySelector("#clr-lesson-source-events").options.length >= 3);
+
+    await page.locator("#clr-lesson-source-events").selectOption([
+      "browser-native-failure-001", "browser-native-failure-002"
+    ]);
+    await page.locator("#clr-lesson-proposal-id").fill(nativeLessonId);
+    await page.locator("#clr-lesson-proposal-title").fill(
+      "Verify Scanner persistence before retry");
+    await page.locator("#clr-lesson-proposal-root").fill(
+      "Persistence state was not verified before retry.");
+    await page.locator("#clr-lesson-proposal-correction").fill(
+      "Verify the durable record before retrying.");
+    await page.locator("#clr-lesson-proposal-prevention").fill(
+      "Run a persistence integrity precheck before retry.");
+    await page.locator("#clr-lesson-proposal-tags").fill(
+      "browser-smoke,storage,retry");
+    await page.locator('#clr-lesson-proposal-form button[type="submit"]').click();
+    await page.waitForFunction(() =>
+      document.querySelector("#clr-lesson-governance-status").textContent
+        .includes("saved in APEXVOIDX native governance as PROPOSED"));
+
+    const treatment = Array.from({ length: 8 }, (_, i) => ({
+      caseId: "browser-treatment-" + (i + 1), success: true
+    }));
+    const control = Array.from({ length: 8 }, (_, i) => ({
+      caseId: "browser-control-" + (i + 1), success: i < 4
+    }));
+    await page.locator("#clr-lesson-validation-id").selectOption(nativeLessonId);
+    await page.locator("#clr-lesson-validation-cases").fill(JSON.stringify({
+      treatment, control
+    }));
+    await page.locator('#clr-lesson-validation-form button[type="submit"]').click();
+    await page.waitForFunction(() =>
+      document.querySelector("#clr-lesson-governance-status").textContent
+        .includes("PASSED the APEXVOIDX internal comparison gate"));
+
+    await page.locator("#clr-lesson-approval-id").selectOption(nativeLessonId);
+    await page.locator("#clr-lesson-owner-confirmation").check();
+    await page.locator('#clr-lesson-approval-form button[type="submit"]').click();
+    await page.waitForFunction(() =>
+      document.querySelector("#clr-lesson-governance-status").textContent
+        .includes("OWNER-APPROVED for operational guidance"));
+
+    const nativeState = await page.evaluate(() => ({
+      governance: JSON.parse(localStorage.getItem(
+        "apexvoidx-learning-governance-v1") || "null"),
+      kernel: localStorage.getItem("apexvoidx-learning-kernel-v2")
+    }));
+    assert.ok(nativeState.governance &&
+      nativeState.governance.records.some(record =>
+        record.action === "owner-approved" &&
+        record.lessonId === "browser-native-persistence-lesson"),
+      "native owner approval is persisted in APEXVOIDX governance state");
+    assert.ok(kernelEvents(nativeState.kernel).some(event =>
+      event.id === "native-lesson-approved:" + nativeLessonId),
+      "native lesson approval is indexed in APEXVOIDX operational memory");
+
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForFunction(id =>
+      !!document.querySelector('#development-validated-lesson-list option[value="' + id + '"]'),
+      nativeLessonId);
+    await page.locator("#development-task-type").selectOption("bug-fix");
+    await page.locator("#development-task-status").selectOption("success");
+    await page.locator("#development-task-id").fill("browser-native-task-01");
+    await page.locator("#development-component").fill("scanner-runtime");
+    await page.locator("#development-applied-lesson-id").fill(nativeLessonId);
+    await page.locator("#development-apply-validated-lesson").check();
+    await page.locator('#development-operation-form button[type="submit"]').click();
+    await page.waitForFunction(() =>
+      document.querySelector("#development-operation-status").textContent
+        .includes("Validated APEXVOIDX-native lesson application saved"));
+    const nativeApplication = await page.evaluate(() => JSON.parse(
+      localStorage.getItem("apexvoidx-learning-governance-v1") || "null"));
+    assert.ok(nativeApplication.records.some(record =>
+      record.action === "application-recorded" &&
+      record.lessonId === "browser-native-persistence-lesson" &&
+      record.payload.taskId === "browser-native-task-01"),
+      "owner-confirmed application is recorded in native governance");
+
+    await page.reload({ waitUntil: "networkidle" });
+    const nativeAfterReload = await page.evaluate(() => JSON.parse(
+      localStorage.getItem("apexvoidx-learning-governance-v1") || "null"));
+    assert.ok(nativeAfterReload.records.some(record =>
+      record.action === "application-recorded" &&
+      record.lessonId === "browser-native-persistence-lesson"),
+      "native lesson application survives browser reload");
+
     const lessonId = "lesson-stale-hash-2026-12-21";
     await page.waitForFunction(id =>
       !!document.querySelector('#development-validated-lesson-list option[value="' + id + '"]'),
