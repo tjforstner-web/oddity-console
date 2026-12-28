@@ -728,6 +728,42 @@
       });
     }
 
+    function handleAciOutcome(event) {
+      var d = isObject(event && event.detail) ? event.detail : {};
+      var recordId = boundedText(d.recordId, 120);
+      var state = boundedText(d.outcomeState, 40);
+      var actions = ["routine", "verify-source-independence",
+        "require-counter-evidence", "abstain-ungradeable"];
+      var needed = d.neededAction == null ? null : boundedText(d.neededAction, 80);
+      var taken = d.actionTaken == null ? null : boundedText(d.actionTaken, 80);
+      var signalCount = d.signalCount;
+      var strategyCount = d.appliedStrategyCount;
+      if (!recordId || ["held", "failed", "retracted"].indexOf(state) < 0 ||
+          d.persisted !== true || d.origin !== "native-core" ||
+          d.labelSource !== "owner-entered-vault" ||
+          (needed !== null && actions.indexOf(needed) < 0) ||
+          (taken !== null && actions.indexOf(taken) < 0) ||
+          !Number.isSafeInteger(signalCount) || signalCount < 0 || signalCount > 1000 ||
+          !Number.isSafeInteger(strategyCount) || strategyCount < 0 || strategyCount > 1000)
+        return { ok: false, reason: "ACI outcome reference is invalid or not persisted" };
+      return capture({
+        id: "aci-outcome:" + recordId + ":" + state,
+        relatedId: recordId,
+        category: "evaluation",
+        title: "ACI owner-labelled outcome reference recorded",
+        detail: "ACI record " + recordId + "; owner-entered Vault label " + state +
+          "; needed action " + (needed || "unavailable") +
+          "; action taken " + (taken || "unavailable") +
+          "; outcome signal count " + signalCount +
+          "; applied strategy count " + strategyCount +
+          ". This is an owner-entered label, not an independently verified claim fact; ACI remains authoritative for claim-learning semantics.",
+        component: "aci",
+        tags: ["specialist-record", "aci-outcome",
+          "label-source:owner-entered", "label:" + state],
+        outcome: "neutral"
+      });
+    }
+
     function handleNativeBrowsing(event) {
       var d = isObject(event && event.detail) ? event.detail : {};
       var eventStatus = boundedText(d.taskStatus, 40);
@@ -822,6 +858,7 @@
       target.addEventListener("apexvoidx-native-browsing-finalized", handleNativeBrowsing);
       target.addEventListener("apexvoidx-aci-investigation-recorded", handleAciInvestigation);
       target.addEventListener("apexvoidx-hode-decision-recorded", handleHodeDecision);
+      target.addEventListener("apexvoidx-aci-outcome-recorded", handleAciOutcome);
       attached = true;
       return { attached: true };
     }
@@ -837,6 +874,7 @@
       handleNativeBrowsing: handleNativeBrowsing,
       handleAciInvestigation: handleAciInvestigation,
       handleHodeDecision: handleHodeDecision,
+      handleAciOutcome: handleAciOutcome,
       keys: { ledger: KEY, pin: PIN, pending: PENDING,
         quarantine: QUARANTINE, pendingQuarantine: PENDING_QUARANTINE,
         queue: QUEUE_KEY, queueQuarantine: QUEUE_QUARANTINE } };
