@@ -127,13 +127,40 @@
 
     function handleNativeBrowsing(event) {
       var d = isObject(event && event.detail) ? event.detail : {};
-      var taskId = boundedText(d.taskId, 120);
-      if (!taskId) return { ok: false, reason: "native task id missing" };
-      var status = boundedText(d.taskStatus, 40) || "unknown";
-      var actions = boundedCount(d.actionsRun);
-      var evidence = boundedCount(d.newEvidence);
       var ledgerLength = boundedCount(d.ledgerLength);
-      var stopReason = boundedText(d.stopReason, 240) || "unrecorded";
+      var taskId = boundedText(d.taskId, 120);
+      var taskSummary = null;
+      /* The pinned Native Browsing event intentionally exposes only a
+         minimal status/count signal. Recover its exact task id and
+         bounded summary from the same-browser ledger, matching the
+         event's ledger length; never modify the pinned source module. */
+      if (!taskId && storage) {
+        try {
+          var nativeState = JSON.parse(storage.getItem(
+            "apexvoidx-native-browsing-v2") || "null");
+          var entries = nativeState && Array.isArray(nativeState.ledger)
+            ? nativeState.ledger : [];
+          if (entries.length === ledgerLength) {
+            for (var i = entries.length - 1; i >= 0; i--) {
+              if (entries[i] && entries[i].kind === "task-summary") {
+                taskId = boundedText(entries[i].taskId, 120);
+                taskSummary = isObject(entries[i].taskSummary)
+                  ? entries[i].taskSummary : null;
+                break;
+              }
+            }
+          }
+        } catch (e) { /* no summary available; fail closed below */ }
+      }
+      if (!taskId) return { ok: false, reason: "matching native task summary unavailable" };
+      var status = boundedText(d.taskStatus, 40) ||
+        boundedText(taskSummary && taskSummary.status, 40) || "unknown";
+      var actions = Number.isSafeInteger(d.actionsRun)
+        ? boundedCount(d.actionsRun) : boundedCount(taskSummary && taskSummary.actionsRun);
+      var evidence = Number.isSafeInteger(d.newEvidence)
+        ? boundedCount(d.newEvidence) : boundedCount(taskSummary && taskSummary.newEvidence);
+      var stopReason = boundedText(d.stopReason, 240) ||
+        boundedText(taskSummary && taskSummary.stopReason, 240) || "unrecorded";
       var detail = "Task " + taskId + "; status " + status +
         "; actions " + actions + "; new evidence items " + evidence +
         "; native ledger length " + ledgerLength + "; stop reason " + stopReason +
