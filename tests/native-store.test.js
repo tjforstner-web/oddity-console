@@ -262,6 +262,12 @@ test("Native Store recovery controls are present and wired to export, confirmati
   assert.match(html, /native-store-recovery-reviewed/);
   assert.match(ui, /inspectRecoveryPackage/);
   assert.match(ui, /prepareRecoveryRecords/);
+  assert.match(ui, /Restore /);
+  assert.match(ui, /records added after this backup/);
+  assert.match(ui, /adapter\.startEmpty/);
+  assert.match(ui, /Start the Native Store empty with 0 records/);
+  assert.match(html, /records added afterwards/);
+  assert.match(html, /Browser storage is local to this origin and is not a backup/);
   assert.match(ui, /adapter\.recover\(preparedRecoveryRecords, \{ exportConfirmationId:/);
 });
 
