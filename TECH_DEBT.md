@@ -9,4 +9,6 @@ This file records known limitations without expanding the v1.0 implementation sc
 5. **Provider integration and isolation are incomplete.** The permission-gated provider context gateway is an interface, not a connected provider adapter or hardened isolation boundary against compromised same-origin page code. Upgrade path: build replaceable adapters and security-reviewed isolation with explicit data-egress tests.
 6. **Development capture is not automatically attested.** The current development/audit capture is manual and browser-local, not an authenticated GitHub Actions or private CI ingestion pipeline. Upgrade path: add least-privilege, provenance-verifiable CI ingestion only after security and privacy review.
 
+7. **Real-world intelligence-efficiency gains are not yet measured.** The current test suites establish bounded mechanisms and regression behavior; they do not establish independent user-level time savings, cost savings, improved decision quality or positive ROI against a real workflow baseline. Upgrade path: pre-register a real-use comparison with a defined baseline, representative cases, quality/safety guardrails and independently auditable outcome evidence before making measurable efficiency claims.
+
 These limitations must remain visible in v1.0 documentation and release claims. Do not attempt to resolve them as opportunistic v1.0 work.

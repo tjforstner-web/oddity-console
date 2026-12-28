@@ -7,7 +7,7 @@
 
 ## Purpose
 
-APEXVOIDX is an independent, model-agnostic **Intelligence Efficiency Engine** that helps people investigate, preserve and evaluate evidence and make more reliable decisions with less unnecessary work, while keeping uncertainty visible and demonstrating improvement rather than declaring it.
+APEXVOIDX is an independent, model-agnostic **Intelligence Efficiency Engine** that makes investigation and evidence workflows more traceable, reusable and efficient, with uncertainty visible and AI providers optional. The system is designed to reduce wasted work; this v1.0 release does not claim independently measured time/cost savings, user-efficiency improvements or real-world learning transfer.
 
 ## v1.0 Definition of Done
 
