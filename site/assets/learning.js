@@ -1430,8 +1430,118 @@
     }
   }
 
+  function resolveImportConflict(entryId, fingerprint, decision) {
+    lastPersistenceFailure = null;
+    if (decision !== "keep-existing" &&
+        decision !== "create-alternate-draft") {
+      lastPersistenceFailure = "Conflict decision must be keep-existing or create-alternate-draft.";
+      return { ok: false, reason: lastPersistenceFailure };
+    }
+    var expectedRaw;
+    try { expectedRaw = localStorage.getItem(VAULT_KEY); }
+    catch (error) {
+      lastPersistenceFailure = "Could not snapshot Vault before conflict review: " +
+        String(error && error.message || error);
+      return { ok: false, reason: lastPersistenceFailure };
+    }
+    var entries;
+    try { entries = vault(); }
+    catch (error) {
+      lastPersistenceFailure = String(error && error.message || error);
+      return { ok: false, reason: lastPersistenceFailure };
+    }
+    var entry = entries.find(function (item) { return item && item.id === entryId; });
+    if (!entry) {
+      lastPersistenceFailure = "Conflict review refused: current Vault record was not found.";
+      return { ok: false, reason: lastPersistenceFailure };
+    }
+    if (!Array.isArray(entry.history)) entry.history = [];
+    var conflict = entry.history.find(function (item) {
+      return item && item.type === "import-conflict" &&
+        item.fingerprint === fingerprint;
+    });
+    if (!conflict) {
+      lastPersistenceFailure = "Conflict review refused: preserved import conflict was not found.";
+      return { ok: false, reason: lastPersistenceFailure };
+    }
+    var priorResolution = entry.history.find(function (item) {
+      return item && item.type === "import-conflict-resolution" &&
+        item.fingerprint === fingerprint;
+    });
+    if (priorResolution) {
+      return { ok: true, persisted: true, duplicate: true,
+        decision: priorResolution.decision,
+        alternateId: priorResolution.alternateId || null };
+    }
+
+    var alternate = null;
+    if (decision === "create-alternate-draft") {
+      if (!isPlainObject(conflict.incoming)) {
+        lastPersistenceFailure = "The incoming record was capped to a fingerprint only; it cannot be recreated as a draft.";
+        return { ok: false, reason: lastPersistenceFailure };
+      }
+      if (hashString(canonical(conflict.incoming)) !== fingerprint) {
+        lastPersistenceFailure = "Preserved incoming record fingerprint failed verification; no changes were made.";
+        return { ok: false, reason: lastPersistenceFailure };
+      }
+      var incomingProblem = validateEntry(conflict.incoming, 0);
+      if (incomingProblem) {
+        lastPersistenceFailure = "Preserved incoming record failed validation: " +
+          incomingProblem.reason;
+        return { ok: false, reason: lastPersistenceFailure };
+      }
+      alternate = cloneJSON(conflict.incoming);
+      stripPublicationState(alternate);
+      var baseId = "import-alt-" +
+        hashString(String(entry.id) + "|" + String(fingerprint)).slice(0, 20);
+      var alternateId = baseId, suffix = 1;
+      while (entries.some(function (item) { return item && item.id === alternateId; })) {
+        alternateId = baseId + "-" + suffix++;
+      }
+      alternate.id = alternateId;
+      var importedOutcome = alternate.outcome === undefined ? null : alternate.outcome;
+      alternate.outcome = null;
+      delete alternate.resolvedAt;
+      if (!Array.isArray(alternate.history)) alternate.history = [];
+      appendHistory(alternate, { type: "import-conflict-alternate-created",
+        fingerprint: fingerprint, sourceId: conflict.incoming.id,
+        from: importedOutcome, to: null,
+        system: "owner-import-conflict-review" });
+      var alternateProblem = validateEntry(alternate, 0);
+      if (alternateProblem) {
+        lastPersistenceFailure = "Alternate draft failed validation: " +
+          alternateProblem.reason;
+        return { ok: false, reason: lastPersistenceFailure };
+      }
+    }
+
+    appendHistory(entry, { type: "import-conflict-resolution",
+      fingerprint: fingerprint,
+      decision: decision === "keep-existing"
+        ? "owner-kept-existing" : "owner-created-separate-draft",
+      alternateId: alternate ? alternate.id : null,
+      currentRecordId: entry.id,
+      system: "owner-import-conflict-review" });
+    var entryProblem = validateEntry(entry, 0);
+    if (entryProblem) {
+      lastPersistenceFailure = "Conflict review history failed validation: " +
+        entryProblem.reason;
+      return { ok: false, reason: lastPersistenceFailure };
+    }
+    if (alternate) entries.push(alternate);
+    if (!write(VAULT_KEY, entries, expectedRaw)) {
+      return { ok: false, persisted: false,
+        reason: lastPersistenceFailure || "Conflict review was not persisted." };
+    }
+    return { ok: true, persisted: true, duplicate: false,
+      decision: decision, recordId: entry.id,
+      alternateId: alternate ? alternate.id : null,
+      alternateOutcomeReset: !!alternate };
+  }
+
   var api = {
     vault: vault,
+    resolveImportConflict: resolveImportConflict,
     adjustmentFor: adjustmentFor,
     persistenceStatus: function () {
       return { ok: !lastPersistenceFailure, reason: lastPersistenceFailure };
