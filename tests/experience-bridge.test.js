@@ -555,6 +555,15 @@ test("experience bridge: Intelligence session initialization uses one recoverabl
     .filter(e => e.title === "Intelligence page session");
   assert.strictEqual(events.length, 1, "one session marker per UTC day");
   assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1-pending"), null);
+  const kernel = kernelApi.createKernel({ storage, resilience, hode });
+  const exported = kernel.exportState();
+  assert.strictEqual(exported.ok, true);
+  const sessionId = "intelligence-session:" +
+    new Date().toISOString().slice(0, 10);
+  assert.strictEqual(exported.export.events.filter(e =>
+    e.id === sessionId).length, 1,
+    "the same session is indexed once in APEXVOIDX canonical memory");
+  assert.strictEqual(kernel.verify().ok, true);
 });
 
 
