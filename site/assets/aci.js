@@ -1991,7 +1991,13 @@
   function runCycle(store, labelledCases) {
     var state = store.state;
     if (state.quarantined)
-      return { quarantined: true, developed: [], tests: [], deferred: [],
+      return { ok: false, persisted: false, quarantined: true,
+        developed: [], tests: [], deferred: [],
+        persistError: { ok: false, corrupt: true,
+          status: state.corrupt ? state.corrupt.status : "quarantined",
+          reason: state.corrupt ? state.corrupt.reason : "quarantined" },
+        warning: "ACI cycle did NOT run or persist (quarantined); " +
+          "no strategy changes were applied or stored.",
         corrupt: state.corrupt || null,
         reason: state.corrupt
           ? "stored ACI state " + state.corrupt.status + " (" +
@@ -2034,11 +2040,33 @@
     var reverted = monitorHarm(state, store.audit);
     store.audit("cycle", "candidates " + developed.candidates.length +
       " tests " + tests.length + " reverted " + reverted.length);
-    var persisted = store.persist();
-    return { weaknesses: developed.weaknesses, candidates: developed.candidates,
+    /* Persist failure must surface, never read as silent success:
+       in-memory strategy/test changes above are NOT stored unless
+       persist() confirms. ok/persisted/persistError/warning carry
+       the failure (with the store's own lastPersist detail) so
+       callers cannot mistake an unpersisted cycle for a stored
+       one. A throwing persist() is surfaced the same way. */
+    var persisted = false, persistError = null;
+    try { persisted = store.persist() === true; }
+    catch (e) {
+      persistError = { ok: false, reason: "persist-threw",
+        error: String((e && e.message) || e) };
+    }
+    if (!persisted && !persistError)
+      persistError = store.lastPersist || { ok: false,
+        reason: "persist-returned-false" };
+    return { ok: persisted, weaknesses: developed.weaknesses,
+      candidates: developed.candidates,
       tests: tests.map(function (t) { return { id: t.strategy.id,
         status: t.strategy.status, test: t.test }; }),
       deferred: deferred, reverted: reverted, persisted: persisted,
+      persistError: persisted ? null : persistError,
+      warning: persisted ? null
+        : "ACI cycle state did NOT persist (" +
+          (persistError.reason || "unknown") +
+          (persistError.error ? ": " + persistError.error : "") +
+          "); strategy changes from this cycle are in memory only " +
+          "and will not survive reload.",
       summary: summarise(store.state) };
   }
   function labelledCasesFromState(state) {
