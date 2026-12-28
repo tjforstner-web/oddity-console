@@ -28,7 +28,7 @@ test("aci: fixed policy structural categories; routine needs positive structure"
     sourceTier: "reporting", corroboration: 1 }), "verify-source-independence");
 });
 
-test("aci: lesson transfers across subjects/wording, not across structure", () => {
+test("aci: caller-labelled support is retained but not promoted to verified guidance", () => {
   const store = memStore();
   ["health", "crypto", "news"].forEach((subj, i) => {
     store.captureInvestigation({ id: "i" + i, context: collapse(subj), score: 85 });
@@ -37,14 +37,18 @@ test("aci: lesson transfers across subjects/wording, not across structure", () =
   });
   const unseen = aci.plan(collapse("other"), store.state);
   assert.strictEqual(unseen.action, "require-counter-evidence");
-  assert.ok(unseen.lessons.length >= 1);
+  const supported = aci.deriveLessons(store.state.events);
+  assert.ok(supported.length >= 1 && supported.every((lesson) =>
+    lesson.supportVerified === true && lesson.verified === false &&
+    lesson.verificationStatus === "support-only-unverified"));
+  assert.strictEqual(unseen.lessons.length, 0);
   const sound = aci.plan({ ...collapse("other"), rawSources: 3,
     independentSources: 3, counterSourceStatus: "present" }, store.state);
   assert.notStrictEqual(sound.action, "require-counter-evidence");
   assert.ok(!("score" in unseen) && !("published" in unseen));
 });
 
-test("aci: arms vs fixed/sham; verified-only apply; harmful revert", () => {
+test("aci: arms vs fixed/sham; caller-labelled threshold cannot auto-apply", () => {
   const store = memStore();
   ["health", "crypto", "news"].forEach((subj, i) => {
     store.captureInvestigation({ id: "i" + i, context: collapse(subj), score: 85 });
@@ -66,7 +70,10 @@ test("aci: arms vs fixed/sham; verified-only apply; harmful revert", () => {
   assert.ok(cand && cand.status === "candidate");
   assert.strictEqual(aci.testAndApply(store, cand.id, cases.slice(0, 3)).strategy.status,
     "candidate"); // insufficient holdout applies nothing
-  assert.strictEqual(aci.testAndApply(store, cand.id, cases).strategy.status, "applied");
+  const threshold = aci.testAndApply(store, cand.id, cases);
+  assert.strictEqual(threshold.test.verdict, "threshold-met-unverified");
+  assert.strictEqual(threshold.test.evidenceStatus, "caller-supplied-unverified");
+  assert.strictEqual(threshold.strategy.status, "candidate");
   for (let i = 0; i < 2; i++) {
     const p = aci.plan(collapse("news"), store.state);
     store.captureInvestigation({ id: "h" + i, context: collapse("news"),
@@ -74,7 +81,8 @@ test("aci: arms vs fixed/sham; verified-only apply; harmful revert", () => {
     store.captureOutcome({ id: "h" + i, outcome: true, score: 50,
       neededAction: "routine" });
   }
-  assert.strictEqual(store.state.strategies.find((s) => s.id === cand.id).status, "reverted");
+  assert.strictEqual(store.state.strategies.find((s) => s.id === cand.id).status, "candidate");
+  assert.strictEqual(aci.plan(collapse("news"), store.state).appliedStrategyIds.length, 0);
   assert.ok(aci.verifyAudit(store.state));
 });
 
@@ -263,5 +271,28 @@ test("aci fix2: sham order-invariant; leakage excluded; rejected retests fresh",
   const retest = aci.testAndApply(store, "strategy-rej", fresh.concat(bad));
   assert.strictEqual(retest.test.retest, true);
   assert.strictEqual(retest.test.excludedTestedCases, 24);
-  assert.strictEqual(retest.strategy.status, "applied");
+  assert.strictEqual(retest.test.verdict, "threshold-met-unverified");
+  assert.strictEqual(retest.strategy.status, "candidate");
+});
+
+test("aci: corrupt state is byte-preserved, uniquely archived, and never overwritten", () => {
+  const backing = new Map([[aci.ACI_KEY, "{not-json"]);
+  const storage = {
+    getItem: key => backing.has(key) ? backing.get(key) : null,
+    setItem: (key, value) => backing.set(key, String(value))
+  };
+  const raw = backing.get(aci.ACI_KEY);
+  const store = aci.createStore(storage);
+  store.load();
+  assert.strictEqual(store.state.corrupt, true);
+  assert.strictEqual(store.state.quarantined, true);
+  assert.strictEqual(backing.get(aci.ACI_KEY), raw);
+  assert.strictEqual(backing.get(aci.ACI_KEY + ".corrupt-backup"), raw);
+  const event = store.captureInvestigation({ id: "corrupt-case",
+    context: { claim: "A sufficiently long test claim", sourceTier: "reporting" } });
+  assert.strictEqual(event.persisted, false);
+  assert.strictEqual(backing.get(aci.ACI_KEY), raw);
+  const second = aci.createStore(storage);
+  second.load();
+  assert.strictEqual(backing.get(aci.ACI_KEY + ".corrupt-backup.1"), raw);
 });
