@@ -61,4 +61,6 @@ test("experience loop wiring: Scanner and Native Store event payloads omit claim
     nativeStore.indexOf('"apexvoidx-native-store-recorded"') + 350
   );
   assert.doesNotMatch(storeEvent, /claim:|evidence:/);
+  assert.match(nativeStore, /apexvoidx-component-failure/);
+  assert.match(nativeStore, /failureClass/);
 });
