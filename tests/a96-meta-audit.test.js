@@ -202,6 +202,10 @@ function addCompiledLegacy(dir) {
       "<meta property=\"og:title\" content=\"Legacy og\">" +
       "<meta name=\"twitter:card\" " +
       "content=\"summary_large_image\">" +
+      /* A110 known-legacy pin: the real compiled pages
+       * carry one render-blocking classic head script
+       * (the head-link guard). */
+      "<script src=\"../assets/console.js\"></script>" +
       "</head><body><h1>Legacy</h1>" +
       /* A87 known-legacy pin: one empty-alt img per page. */
       "<img src=\"../assets/console.css\" alt=\"\">" +
