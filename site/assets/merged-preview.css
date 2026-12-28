@@ -81,3 +81,7 @@ main#content{background:#000000}
 code{color:#f2d38a;overflow-wrap:anywhere}
 @media(max-width:760px){.primary-nav{flex:1 0 100%;flex-wrap:nowrap;justify-content:space-between;gap:2px}.dd>button{padding:10px 1px;font-size:14px;white-space:nowrap}.dd-menu{right:auto;left:0}.dd:nth-child(3) .dd-menu,.dd:nth-child(4) .dd-menu{right:0;left:auto}}
 @media (prefers-reduced-motion:reduce){.design-cover-stage,.design-live-glow,.design-dna,.design-dna-strands polyline,.design-dna-strands path,.design-dna-code,.design-eyelid,.design-orb,.fg-orb,.design-main{animation:none!important}.design-cover-stage{transform:none}.design-eyelid{transform:rotate(var(--tilt,0deg)) scaleY(0)}.design-orb,.fg-orb{opacity:.55}}
+
+/* ApexVoidX platform-first front door (integration branch only). */
+.design-value{max-width:650px;margin:0;color:#e0ddd5;font-size:clamp(16px,1.7vw,19px);line-height:1.65;text-shadow:0 4px 18px rgba(0,0,0,.9)}
+.design-identity{margin:0;color:#d9b56a;font-size:11px;letter-spacing:2.2px;line-height:1.7;text-shadow:0 4px 18px rgba(0,0,0,.9)}
