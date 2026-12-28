@@ -16,6 +16,8 @@ test("experience loop wiring: homepage loads resilience and bridge before Scanne
   assert.ok(scriptIndex(html, "assets/resilience.js") >= 0);
   assert.ok(scriptIndex(html, "assets/learning-kernel.js") >
     scriptIndex(html, "assets/resilience.js"));
+  assert.ok(scriptIndex(html, "assets/learning-governance.js") >
+    scriptIndex(html, "assets/learning-kernel.js"));
   assert.ok(scriptIndex(html, "assets/experience-bridge.js") >
     scriptIndex(html, "assets/learning-kernel.js"));
   assert.ok(scriptIndex(html, "assets/console.js") >
@@ -45,6 +47,8 @@ test("experience loop wiring: Intelligence loads verifier before bridge consumer
   assert.ok(scriptIndex(html, "../assets/resilience.js") >= 0);
   assert.ok(scriptIndex(html, "../assets/learning-kernel.js") >
     scriptIndex(html, "../assets/resilience.js"));
+  assert.ok(scriptIndex(html, "../assets/learning-governance.js") >
+    scriptIndex(html, "../assets/learning-kernel.js"));
   assert.ok(scriptIndex(html, "../assets/experience-bridge.js") >
     scriptIndex(html, "../assets/learning-kernel.js"));
   assert.ok(scriptIndex(html, "../assets/native-browsing.js") >
@@ -182,8 +186,10 @@ test("experience loop wiring: manual development and audit capture uses sanitize
   assert.match(html, /owner-reported operational feedback/);
   assert.match(html, /Do not enter source code, claim text, raw logs/);
   assert.match(intelligence, /development-validated-lesson-list/);
-  assert.match(intelligence, /lesson\.stage !== "validated"/);
-  assert.match(intelligence, /lesson\.stage !== "approved"/);
+  assert.match(intelligence, /var native = lesson\.store === "apexvoidx-native"/);
+  assert.match(intelligence, /lesson\.stage === "validated"/);
+  assert.match(intelligence, /lesson\.stage === "approved"/);
+  assert.match(intelligence, /applicationList\.appendChild\(item\)/);
   assert.match(intelligence, /function bindDevelopmentTaskCapture\(\)/);
   assert.match(intelligence, /experienceBridge\.handleDevelopmentTask/);
   assert.match(intelligence, /applyValidatedLesson:\s*!!/);
@@ -194,4 +200,40 @@ test("experience loop wiring: manual development and audit capture uses sanitize
   assert.match(intelligence, /local-task-/);
   assert.match(bridge, /test counts must be whole numbers/);
   assert.match(bridge, /URLs and free text are refused/);
+});
+
+
+test("experience loop wiring: owner-reviewed lesson lifecycle is grounded in ALK and gated by CLR", () => {
+  const html = read("site/intelligence/index.html");
+  const intelligence = read("site/assets/intelligence.js");
+  const bridge = read("site/assets/experience-bridge.js");
+  const governance = read("site/assets/learning-governance.js");
+  assert.match(html, /id="clr-lesson-proposal-form"/);
+  assert.match(html, /id="clr-lesson-source-events"/);
+  assert.match(html, /id="clr-lesson-validation-form"/);
+  assert.match(html, /id="clr-lesson-validation-cases"/);
+  assert.match(html, /id="clr-lesson-approval-form"/);
+  assert.match(html, /id="clr-lesson-owner-confirmation"/);
+  assert.match(html, /id="native-lesson-export"/);
+  assert.match(html, /id="native-lesson-import"/);
+  assert.match(html, /restore that index first, then import this file/);
+  assert.match(intelligence, /function downloadGovernance/);
+  assert.match(intelligence, /learningGovernance\.exportState\(\)/);
+  assert.match(intelligence, /learningGovernance\.importState\(payload\)/);
+  assert.match(html, /does not authenticate case provenance or prove real-world transfer/);
+  assert.match(intelligence, /function bindOperationalLessonGovernance\(\)/);
+  assert.match(intelligence, /experienceBridge\.lessonInventory\(\)/);
+  assert.match(intelligence, /experienceBridge\.proposeOperationalLesson/);
+  assert.match(intelligence, /experienceBridge\.validateOperationalLesson/);
+  assert.match(intelligence, /experienceBridge\.approveOperationalLesson/);
+  assert.match(bridge, /function lessonInventory\(\)/);
+  assert.match(bridge, /learningGovernance\.propose/);
+  assert.match(bridge, /learningGovernance\.validate/);
+  assert.match(bridge, /learningGovernance\.approve/);
+  assert.match(bridge, /ownerConfirmed: wantsApplication/);
+  assert.match(governance, /function createGovernance/);
+  assert.match(governance, /every source ID must resolve to a retained ALK failure\/near-failure observation/);
+  assert.match(governance, /caseProvenance: "caller-supplied cases"/);
+  assert.match(governance, /ownerConfirmed !== true/);
+  assert.match(governance, /unknown APEXVOIDX lesson/);
 });

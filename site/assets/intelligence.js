@@ -1347,20 +1347,9 @@
       }
       var ledger = opened.ledger;
       var restored = opened.restored === true;
-      var lessonList = document.getElementById("development-validated-lesson-list");
-      if (lessonList && typeof ledger._lessons === "function") {
-        lessonList.textContent = "";
-        var lessonIndex = ledger._lessons();
-        Object.keys(lessonIndex || {}).forEach(function (id) {
-          var lesson = lessonIndex[id];
-          if (!lesson || (lesson.stage !== "validated" &&
-              lesson.stage !== "approved")) return;
-          var option = document.createElement("option");
-          option.value = id;
-          option.label = String(lesson.title || id) + " (" + lesson.stage + ")";
-          lessonList.appendChild(option);
-        });
-      }
+      /* The APEXVOIDX governance binder owns the lesson picker and
+         merges native lessons with explicitly labelled legacy CLR entries.
+         Do not clear or repopulate it from this CLR-only panel. */
       var quarantined = false;
       var sup = clr.createSupervisor();
       sup.register("evidence-core", { critical: true });
@@ -1470,7 +1459,9 @@
           if (application.ok === true) {
             message += application.duplicate
               ? " This task's lesson application was already recorded; no duplicate was added."
-              : " Validated lesson application saved in CLR" +
+              : (application.store === "apexvoidx-native"
+                  ? " Validated APEXVOIDX-native lesson application saved"
+                  : " Legacy CLR lesson application saved") +
                 (application.indexCommitted
                   ? " and indexed in APEXVOIDX memory."
                   : "; its APEXVOIDX index projection is " +
@@ -1487,6 +1478,243 @@
           String(error && error.message || error).slice(0, 180);
       }
     });
+  }
+
+  /* Owner-reviewed operational lesson lifecycle. Candidates are grounded
+     in ALK failure IDs; caller-supplied evaluation data remains labelled. */
+  function bindOperationalLessonGovernance() {
+    var proposalForm = document.getElementById("clr-lesson-proposal-form");
+    var validationForm = document.getElementById("clr-lesson-validation-form");
+    var approvalForm = document.getElementById("clr-lesson-approval-form");
+    var sourceSelect = document.getElementById("clr-lesson-source-events");
+    var validationSelect = document.getElementById("clr-lesson-validation-id");
+    var approvalSelect = document.getElementById("clr-lesson-approval-id");
+    var applicationList = document.getElementById("development-validated-lesson-list");
+    var exportButton = document.getElementById("native-lesson-export");
+    var importInput = document.getElementById("native-lesson-import");
+    var transferNote = document.getElementById("native-lesson-transfer-note");
+    var status = document.getElementById("clr-lesson-governance-status");
+    if (!proposalForm || !validationForm || !approvalForm ||
+        !sourceSelect || !validationSelect || !approvalSelect || !status)
+      return;
+
+    function option(select, value, label) {
+      var item = document.createElement("option");
+      item.value = value;
+      item.textContent = label;
+      select.appendChild(item);
+    }
+    function refresh() {
+      if (!experienceBridge ||
+          typeof experienceBridge.lessonInventory !== "function") {
+        status.textContent = "Lesson governance unavailable: shared experience bridge is not loaded.";
+        return;
+      }
+      var inventory = experienceBridge.lessonInventory();
+      if (!inventory || inventory.ok !== true) {
+        status.textContent = "Lesson inventory unavailable: " +
+          String(inventory && inventory.reason || "unknown local storage error").slice(0, 180);
+        return;
+      }
+      [sourceSelect, validationSelect, approvalSelect].forEach(function (select) {
+        select.textContent = "";
+      });
+      option(sourceSelect, "", "Select a recorded failure observation");
+      option(validationSelect, "", "Select a proposed lesson");
+      option(approvalSelect, "", "Select a validated lesson");
+      if (applicationList) applicationList.textContent = "";
+
+      (inventory.sourceEvents || []).forEach(function (event) {
+        var when = event.at ? new Date(event.at).toLocaleString() : "date unknown";
+        var label = when + " · " + event.component + " · " +
+          event.outcome + " · " + event.title;
+        var item = document.createElement("option");
+        item.value = event.id;
+        item.textContent = label;
+        item.dataset.component = event.component;
+        sourceSelect.appendChild(item);
+      });
+      (inventory.lessons || []).forEach(function (lesson) {
+        var native = lesson.store === "apexvoidx-native";
+        var label = lesson.title + " [" + lesson.stage + "; " +
+          (native ? "APEXVOIDX" : "legacy CLR") + "]";
+        if (native &&
+            (lesson.stage === "proposed" || lesson.stage === "recorded"))
+          option(validationSelect, lesson.id, label);
+        if (native && lesson.stage === "validated")
+          option(approvalSelect, lesson.id, label);
+        if (applicationList &&
+            (lesson.stage === "validated" || lesson.stage === "approved")) {
+          var item = document.createElement("option");
+          item.value = lesson.id;
+          item.label = String(lesson.title || lesson.id) +
+            " (" + lesson.stage + "; " +
+            (native ? "APEXVOIDX" : "legacy CLR") + ")";
+          applicationList.appendChild(item);
+        }
+      });
+      status.textContent = (inventory.sourceEvents || []).length +
+        " retained failure/near-failure observations available; " +
+        (inventory.lessons || []).length +
+        " lesson record(s): APEXVOIDX native governance owns new lessons; legacy CLR records retain their specialist authority.";
+    }
+
+    proposalForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var selected = Array.prototype.slice.call(sourceSelect.selectedOptions || [])
+        .filter(function (item) { return !!item.value; });
+      var components = Array.from(new Set(selected.map(function (item) {
+        return item.dataset.component || "";
+      })));
+      if (selected.length < 1 || selected.length > 3 ||
+          components.length !== 1 || !components[0]) {
+        status.textContent = "Choose 1–3 failure observations from the same component.";
+        return;
+      }
+      var tagsInput = document.getElementById("clr-lesson-proposal-tags");
+      var tags = tagsInput ? tagsInput.value.split(",").map(function (tag) {
+        return tag.trim();
+      }).filter(Boolean) : [];
+      var payload = {
+        id: document.getElementById("clr-lesson-proposal-id").value.trim(),
+        title: document.getElementById("clr-lesson-proposal-title").value.trim(),
+        component: components[0],
+        rootCause: document.getElementById("clr-lesson-proposal-root").value.trim(),
+        correction: document.getElementById("clr-lesson-proposal-correction").value.trim(),
+        prevention: document.getElementById("clr-lesson-proposal-prevention").value.trim(),
+        tags: tags,
+        sourceEventIds: selected.map(function (item) { return item.value; })
+      };
+      try {
+        var result = experienceBridge.proposeOperationalLesson(payload);
+        if (!result || result.ok !== true)
+          throw new Error(result && result.reason || "APEXVOIDX native governance refused proposal");
+        var proposalMessage = "Candidate " + payload.id +
+          " saved in APEXVOIDX native governance as PROPOSED" +
+          (result.indexCommitted
+            ? " and indexed in APEXVOIDX memory."
+            : "; its ALK reference is " + (result.indexStatus || "queued") + ".");
+        proposalForm.reset();
+        refresh();
+        status.textContent = proposalMessage;
+      } catch (error) {
+        status.textContent = "Lesson proposal not saved: " +
+          String(error && error.message || error).slice(0, 200);
+      }
+    });
+
+    validationForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var id = validationSelect.value;
+      var payloadText = document.getElementById("clr-lesson-validation-cases").value;
+      try {
+        var evidence = JSON.parse(payloadText);
+        var result = experienceBridge.validateOperationalLesson({
+          id: id, evidence: evidence
+        });
+        if (result && result.persisted && result.validation) {
+          var v = result.validation;
+          var validationMessage = "Validation attempt " + v.attempts +
+            (v.validated ? " PASSED the APEXVOIDX internal comparison gate: " :
+              " FAILED the APEXVOIDX internal comparison gate: ") +
+            v.treatmentWins + "/" + v.treatmentN + " treatment vs " +
+            v.controlWins + "/" + v.controlN + " control (" +
+            (v.improvement * 100).toFixed(1) + " percentage-point difference). " +
+            (v.validated
+              ? "Lesson is internally validated; owner approval remains a separate step."
+              : "Failure was retained. Lesson remains proposed; use fresh case IDs for a new attempt.");
+          validationForm.reset();
+          refresh();
+          status.textContent = validationMessage;
+        } else {
+          status.textContent = "Validation was not recorded: " +
+            String(result && result.reason || "invalid raw case evidence").slice(0, 220);
+        }
+      } catch (error) {
+        status.textContent = "Validation input refused: " +
+          String(error && error.message || error).slice(0, 220) +
+          ". Use JSON with treatment/control arrays and raw boolean outcomes.";
+      }
+    });
+
+    approvalForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var confirmation = document.getElementById("clr-lesson-owner-confirmation");
+      var result = experienceBridge.approveOperationalLesson({
+        id: approvalSelect.value,
+        ownerConfirmed: !!(confirmation && confirmation.checked)
+      });
+      if (!result || result.ok !== true) {
+        status.textContent = "Owner approval not recorded: " +
+          String(result && result.reason || "approval refused").slice(0, 200);
+        return;
+      }
+      var approvalMessage = "Lesson " + result.lesson.id +
+        " is now OWNER-APPROVED for operational guidance. This does not authorize production changes, deployment, or publication.";
+      approvalForm.reset();
+      refresh();
+      status.textContent = approvalMessage;
+    });
+
+    function downloadGovernance(filename, value) {
+      var blob = new Blob([JSON.stringify(value, null, 2)],
+        { type: "application/json" });
+      var url = URL.createObjectURL(blob);
+      var anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    }
+    if (exportButton) exportButton.addEventListener("click", function () {
+      try {
+        if (!experienceBridge || !experienceBridge.learningGovernance)
+          throw new Error("APEXVOIDX native governance unavailable");
+        var exported = experienceBridge.learningGovernance.exportState();
+        if (!exported || exported.ok !== true || !exported.export)
+          throw new Error(exported && exported.reason || "lesson history verification failed");
+        downloadGovernance("apexvoidx-native-learning-governance-backup.json",
+          exported.export);
+        if (transferNote) transferNote.textContent =
+          "Verified native lesson history exported (" +
+          exported.export.length + " lifecycle records). Export the matching Experience Index separately too.";
+      } catch (error) {
+        if (transferNote) transferNote.textContent =
+          "Native lesson export refused: " +
+          String(error && error.message || error).slice(0, 180);
+      }
+    });
+    if (importInput) importInput.addEventListener("change", async function () {
+      var file = importInput.files && importInput.files[0];
+      if (!file) return;
+      try {
+        if (file.size > 5242880)
+          throw new Error("Backup exceeds the 5 MB safety limit.");
+        var payload = JSON.parse(await file.text());
+        if (!experienceBridge || !experienceBridge.learningGovernance)
+          throw new Error("APEXVOIDX native governance unavailable");
+        var result = experienceBridge.learningGovernance.importState(payload);
+        if (!result || result.ok !== true)
+          throw new Error(result && result.reason || "native lesson import refused");
+        if (transferNote) transferNote.textContent =
+          "Imported " + result.imported +
+          " chain-verified native lesson lifecycle record(s). Existing history was preserved. Ensure the matching ALK Experience Index backup is also restored.";
+        refresh();
+      } catch (error) {
+        if (transferNote) transferNote.textContent =
+          "Native lesson import refused: " +
+          String(error && error.message || error).slice(0, 180) +
+          ". Existing lesson history was not replaced.";
+      } finally {
+        importInput.value = "";
+      }
+    });
+
+    if (window.addEventListener)
+      window.addEventListener("apexvoidx-clr-updated", refresh);
+    refresh();
   }
 
   /* APEXVOIDX-owned operational index backup. This is intentionally
@@ -1582,6 +1810,7 @@
    ["runtime controls", bindRuntimeControls],
    ["learning kernel transfer", bindLearningKernelTransfer],
    ["development event capture", bindDevelopmentTaskCapture],
+   ["operational lesson governance", bindOperationalLessonGovernance],
    ["resilience panel", renderResilience],
    ["vault render", renderVault]].forEach(function (step) {
     safeStep(step[0], step[1]);
