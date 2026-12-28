@@ -86,6 +86,31 @@
   var THREE_ROLE_KEY = "apexvoidx-three-role-pipeline-v1";
   var THREE_ROLE_QUARANTINE_RE =
     /^apexvoidx-three-role-pipeline-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
+  /* Native store (RSI Step 1): native-store.js quarantines
+     corrupt/unsupported-version bytes byte-for-byte under
+     ".corrupt" .. ".corrupt.100". Main + quarantine slots join
+     the inventory/allowlist following the A11/A17/A23/A24
+     pattern so stewardship backup/restore covers them instead
+     of silently dropping the preserved evidence. */
+  var NATIVE_STORE_KEY = "apexvoidx.native-store.v1";
+  var NATIVE_STORE_QUARANTINE_RE =
+    /^apexvoidx\.native-store\.v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
+  /* Learning quarantine (RSI Step 1): learning.js preserves
+     corrupt vault / learning / ACI bytes under timestamped
+     "<key>.quarantine.<14-digit timestamp>[.n]" keys. Those
+     names cannot be enumerated in a static allowlist, so
+     collectStores discovers the ones actually present by
+     enumerating storage keys (when the storage object supports
+     length/key) and backupAllowlist(storage) names the ones
+     present in that storage for restore. A learning-quarantine
+     key present only in a backup file (created in another
+     browser) is recognised by isKnownStoreName /
+     isLearningQuarantineKey, but a restore path that only
+     passes the static allowlist array will still refuse it —
+     that caller must pass backupAllowlist(localStorage) or a
+     predicate; named here, not hidden. */
+  var LEARNING_QUARANTINE_RE =
+    /^(?:oddity-intelligence-vault-v1|oddity-learning-v1|apexvoidx\.aci\.v1)\.quarantine\.[0-9]{14}(?:\.[1-9][0-9]*)?$/;
   function isCeQuarantineKey(name) {
     return typeof name === "string" && CE_QUARANTINE_RE.test(name);
   }
@@ -106,11 +131,36 @@
     return typeof name === "string" &&
       THREE_ROLE_QUARANTINE_RE.test(name);
   }
+  function isNativeStoreQuarantineKey(name) {
+    return typeof name === "string" &&
+      NATIVE_STORE_QUARANTINE_RE.test(name);
+  }
+  function isLearningQuarantineKey(name) {
+    return typeof name === "string" &&
+      LEARNING_QUARANTINE_RE.test(name);
+  }
   function isQuarantineKey(name) {
     return isCeQuarantineKey(name) || isUnknownsQuarantineKey(name) ||
       isPredictionQuarantineKey(name) || isPlatformQuarantineKey(name) ||
       isLearningExperimentQuarantineKey(name) ||
-      isThreeRoleQuarantineKey(name);
+      isThreeRoleQuarantineKey(name) ||
+      isNativeStoreQuarantineKey(name) ||
+      isLearningQuarantineKey(name);
+  }
+  /* Learning-quarantine keys actually present in a storage
+     object, via key enumeration. Returns [] when enumeration
+     is unsupported; throws only when enumeration itself fails
+     partway, so callers can surface incomplete discovery
+     instead of silently omitting preserved bytes. */
+  function discoverLearningQuarantineKeys(storage) {
+    if (!storage || typeof storage.key !== "function" ||
+        typeof storage.length !== "number") return [];
+    var found = [];
+    for (var i = 0; i < storage.length; i++) {
+      var name = storage.key(i);
+      if (isLearningQuarantineKey(name)) found.push(name);
+    }
+    return found.sort();
   }
   function quarantineKeysFor(mainKey) { // every slot that store can claim
     var keys = [mainKey + ".corrupt"];
@@ -130,10 +180,14 @@
   function threeRoleQuarantineKeys() {
     return quarantineKeysFor(THREE_ROLE_KEY);
   }
+  function nativeStoreQuarantineKeys() {
+    return quarantineKeysFor(NATIVE_STORE_KEY);
+  }
   function allQuarantineKeys() {
     return ceQuarantineKeys().concat(unknownsQuarantineKeys(),
       predictionQuarantineKeys(), platformQuarantineKeys(),
-      learningExperimentQuarantineKeys(), threeRoleQuarantineKeys());
+      learningExperimentQuarantineKeys(), threeRoleQuarantineKeys(),
+      nativeStoreQuarantineKeys());
   }
   var KNOWN_STORES = [
     "oddity-intelligence-signals-v1", "oddity-intelligence-vault-v1",
@@ -153,7 +207,8 @@
     UNKNOWNS_KEY + ".corrupt",
     PLATFORM_KEY, PLATFORM_KEY + ".corrupt",
     LEARNING_EXPERIMENT_KEY, LEARNING_EXPERIMENT_KEY + ".corrupt",
-    THREE_ROLE_KEY, THREE_ROLE_KEY + ".corrupt"
+    THREE_ROLE_KEY, THREE_ROLE_KEY + ".corrupt",
+    NATIVE_STORE_KEY + ".corrupt"
   ];
   /* Restore allowlist: static inventory plus every legitimate CE /
      unknowns / prediction / platform / learning-experiment /
@@ -162,11 +217,21 @@
      another browser), not just locally.
      Keys those stores can never create (".corrupt.1", ".corrupt.101",
      ...) stay refused as unknown. */
-  function backupAllowlist() {
+  /* With a storage object, also name the timestamped
+     learning-quarantine keys actually present there (they
+     cannot be listed statically). Enumeration failure is
+     surfaced by throwing, never by silently returning an
+     allowlist that would refuse preserved bytes on restore. */
+  function backupAllowlist(storage) {
     var names = KNOWN_STORES.slice();
     allQuarantineKeys().forEach(function (k) {
       if (names.indexOf(k) < 0) names.push(k);
     });
+    if (storage) {
+      discoverLearningQuarantineKeys(storage).forEach(function (k) {
+        if (names.indexOf(k) < 0) names.push(k);
+      });
+    }
     return names;
   }
   function isKnownStoreName(name) {
@@ -288,13 +353,26 @@
       catch (e) { corrupt.push(k); stores[k] = { __corruptRaw: String(raw) }; }
     }
     keys.forEach(function (k) { collectOne(k, false); });
+    var discoveryError = null;
     if (discover) {
       allQuarantineKeys().forEach(function (k) {
         if (keys.indexOf(k) < 0) collectOne(k, true);
       });
+      /* Timestamped learning-quarantine keys cannot be probed;
+         discover the ones present by enumeration. If
+         enumeration fails, say so in discoveryError instead of
+         presenting an inventory that silently omits them. */
+      try {
+        discoverLearningQuarantineKeys(storage).forEach(function (k) {
+          if (keys.indexOf(k) < 0 &&
+              !Object.prototype.hasOwnProperty.call(rawByKey, k))
+            collectOne(k, true);
+        });
+      } catch (e) { discoveryError = e.message; }
     }
     return { stores: stores, present: present, missing: missing, corrupt: corrupt,
       discoveredQuarantineKeys: discovered,
+      discoveryError: discoveryError,
       raw: rawByKey, readErrorKeys: readErrorKeys,
       coverage: present.length + "/" + (keys.length + discovered.length) };
   }
@@ -790,6 +868,11 @@
     THREE_ROLE_KEY: THREE_ROLE_KEY,
     isThreeRoleQuarantineKey: isThreeRoleQuarantineKey,
     threeRoleQuarantineKeys: threeRoleQuarantineKeys,
+    NATIVE_STORE_KEY: NATIVE_STORE_KEY,
+    isNativeStoreQuarantineKey: isNativeStoreQuarantineKey,
+    nativeStoreQuarantineKeys: nativeStoreQuarantineKeys,
+    isLearningQuarantineKey: isLearningQuarantineKey,
+    discoverLearningQuarantineKeys: discoverLearningQuarantineKeys,
     isQuarantineKey: isQuarantineKey,
     backupAllowlist: backupAllowlist, isKnownStoreName: isKnownStoreName,
     MAX_LEASE_TTL_MS: MAX_LEASE_TTL_MS,
