@@ -276,7 +276,7 @@ test("aci fix2: sham order-invariant; leakage excluded; rejected retests fresh",
 });
 
 test("aci: corrupt state is byte-preserved, uniquely archived, and never overwritten", () => {
-  const backing = new Map([[aci.ACI_KEY, "{not-json"]);
+  const backing = new Map([[aci.ACI_KEY, "{not-json"]]);
   const storage = {
     getItem: key => backing.has(key) ? backing.get(key) : null,
     setItem: (key, value) => backing.set(key, String(value))
