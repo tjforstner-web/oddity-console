@@ -19,7 +19,7 @@
 - Evidence Foundation: structured claim/evidence record; it does not turn missing source capture into corroboration.
 - HODE: evidence-to-decision trace and cross-mission analysis.
 - Native Browsing: separate append-only operational evidence/task ledger with pre-registered task predictions and task-only outcome metrics. Those metrics are not claim grades or governed claim Brier. Its pinned source file remains unchanged by this integration.
-- CLR: separate advisory resilience/operational ledger. The new `experience-bridge.js` receives redacted Vault outcome events and Native Browsing finalization events, then persists them through the existing CLR chain and pinned-head checks. The Vault projection omits claim text and evidence passages. The Native Browsing bridge reads the exact task summary from same-browser local storage, matching the event's ledger length; it does not alter the pinned Native Browsing module. All CLR projections use `outcome: neutral` so claim truth or task status is not misrepresented as platform success.
+- CLR: separate advisory resilience/operational ledger. The new `experience-bridge.js` receives redacted Vault outcome events and Native Browsing finalization events, then persists them through the existing CLR chain and pinned-head checks. The Vault projection omits claim text and evidence passages. The Native Browsing bridge reads the task summary from same-browser local storage only after the Native Browsing module's own migration and hash-chain verification succeed, and the event's ledger length and status match. It does not alter the pinned Native Browsing module. All CLR projections use `outcome: neutral` so claim truth or task status is not misrepresented as platform success.
 - Native Store, prediction ledger, stewardship, competitive engine, and unknowns register remain specialist modules with their own data contracts. Their presence on the Intelligence page does not by itself prove that every module participates in one shared learning loop.
 
 ## Verified in this integration
@@ -29,9 +29,9 @@
 - A correction replaces the matching ACI outcome; reset retracts it.
 - The Intelligence UI delegates synchronization to the shared learning API and starts the advisory ACI cycle after a saved non-null outcome.
 - Redacted Vault and Native Browsing summaries are projected into the existing CLR ledger; the pinned Native Browsing source remains byte-identical to its production counterpart.
-- CLR persistence verifies its chain and pinned head before appending; corrupt/forked state is preserved in quarantine rather than overwritten.
+- CLR persistence verifies its chain and pinned head before appending; corrupt/forked state is preserved in quarantine rather than overwritten. A pending transaction envelope makes interrupted two-key local-storage writes recoverable on the next operation.
 - Regression coverage exercises ACI capture/correction/retraction, redacted CLR event capture, Native Browsing summary recovery, and CLR tamper quarantine.
-- GitHub Actions on the latest verified source/test commit reports 189/189 Node tests passing and the ACI hash-manifest check passing.
+- GitHub Actions on the latest verified source/test commit reports 191/191 Node tests passing and the ACI hash-manifest check passing.
 
 ## Remaining work before claiming a fully unified platform
 
