@@ -82,6 +82,13 @@
     var pendingRecoveryExports = Object.create(null);
     var confirmedRecoveryExports = Object.create(null);
     var recoveryExportCounter = 0;
+    var hasLoaded = false, lastLoadedRaw = null;
+    var leaseApi = root && root.ApexStorageLease;
+    if (!leaseApi && typeof require === "function") {
+      try { leaseApi = require("./storage-lease.js"); } catch (ignore) {}
+    }
+    var writerLease = leaseApi && typeof leaseApi.createLease === "function"
+      ? leaseApi.createLease(storage, KEY + ".write-lease.v1") : null;
 
     function fail(message, cause) {
       var error = new Error(message);
@@ -290,24 +297,42 @@
     }
     return {
       load: function () {
-        return inspectStored();
+        var records = inspectStored();
+        lastLoadedRaw = storage.getItem(KEY);
+        hasLoaded = true;
+        return records;
       },
       save: function (records) {
-        // Never use a caller-supplied subset to overwrite bytes that have not
-        // first been read and verified from the authoritative store.
-        inspectStored();
         validateRecords(records, "records to save");
-        var serialized = JSON.stringify(records);
-        try {
+        if (!writerLease)
+          throw fail("native store writer lease unavailable; write refused");
+        var expectedRaw = hasLoaded ? lastLoadedRaw : null;
+        if (!hasLoaded) {
+          var initialRaw;
+          try { initialRaw = storage.getItem(KEY); }
+          catch (e) { throw fail("native store could not be read before first save", e); }
+          if (initialRaw !== null && initialRaw !== undefined)
+            throw fail("native store already contains records; load it before saving to avoid a stale overwrite");
+        }
+        var committed = writerLease.withLease(function () {
+          var currentRaw = storage.getItem(KEY);
+          if (currentRaw !== expectedRaw)
+            throw fail("native store changed since last load; concurrent write conflict, reload before retry");
+          inspectStored();
+          var serialized = JSON.stringify(records);
           storage.setItem(KEY, serialized);
           if (storage.getItem(KEY) !== serialized)
             throw new Error("native store write read-back mismatch; persistence not confirmed");
           var written = JSON.parse(storage.getItem(KEY));
           validateRecords(written, "records read back after save");
-        } catch (e) {
-          throw fail("native store write failed or could not be verified; persistence not confirmed", e);
-        }
-        return records;
+          lastLoadedRaw = serialized;
+          hasLoaded = true;
+          return records;
+        });
+        if (!committed || committed.ok !== true)
+          throw fail("native store write refused: " +
+            (committed && committed.reason || "writer lease could not be acquired"));
+        return committed.value;
       },
       inspectRecoveryPackage: inspectRecoveryPackage,
       prepareRecoveryRecords: prepareRecoveryRecords,
@@ -329,14 +354,27 @@
           throw fail("start empty is available only while the Native Store is damaged or quarantined");
         if (state.lockRaw && typeof storage.removeItem !== "function")
           throw fail("start empty blocked: storage adapter cannot clear the quarantine lock");
-        try {
+        if (!writerLease)
+          throw fail("start empty blocked: writer lease unavailable");
+        var committed = writerLease.withLease(function () {
+          var latest = captureRecoveryState();
+          if (recoveryStateFingerprint(latest) !== confirmedFingerprint)
+            throw fail("start empty blocked: storage changed while waiting for writer lease; export and confirm again");
+          if (!recoveryNeeded(latest))
+            throw fail("start empty is available only while the Native Store is damaged or quarantined");
+          if (latest.lockRaw && typeof storage.removeItem !== "function")
+            throw fail("start empty blocked: storage adapter cannot clear the quarantine lock");
           storage.setItem(KEY, "[]");
           if (storage.getItem(KEY) !== "[]")
             throw new Error("empty store could not be verified after writing");
-          if (state.lockRaw) storage.removeItem(LOCK_KEY);
-        } catch (e) {
-          throw fail("start empty failed; keep the confirmed external recovery package and quarantine archive", e);
-        }
+          if (latest.lockRaw) storage.removeItem(LOCK_KEY);
+          lastLoadedRaw = "[]";
+          hasLoaded = true;
+          return true;
+        });
+        if (!committed || committed.ok !== true || committed.value !== true)
+          throw fail("start empty failed; keep the confirmed external recovery package and quarantine archive: " +
+            (committed && committed.reason || "writer lease could not be acquired"));
         delete confirmedRecoveryExports[exportId];
         return { records: [], count: 0, startedEmpty: true };
       },
@@ -397,17 +435,30 @@
         if (state.lockRaw && typeof storage.removeItem !== "function")
           throw fail("recovery blocked: storage adapter cannot clear the quarantine lock");
         var serialized = JSON.stringify(records);
-        try {
+        if (!writerLease)
+          throw fail("recovery blocked: writer lease unavailable");
+        var committed = writerLease.withLease(function () {
+          var latest = captureRecoveryState();
+          if (recoveryStateFingerprint(latest) !== confirmedFingerprint)
+            throw fail("recovery blocked: storage changed while waiting for writer lease; export and confirm again");
+          if (!recoveryNeeded(latest))
+            throw fail("native store does not currently require recovery");
+          if (latest.lockRaw && typeof storage.removeItem !== "function")
+            throw fail("recovery blocked: storage adapter cannot clear the quarantine lock");
           storage.setItem(KEY, serialized);
           if (storage.getItem(KEY) !== serialized)
             throw new Error("recovered bytes did not verify after storage write");
           var written = JSON.parse(storage.getItem(KEY));
           if (!Array.isArray(written) || written.some(function (r) { return !verifyRecord(r); }))
             throw new Error("recovered records failed post-write integrity verification");
-          if (state.lockRaw) storage.removeItem(LOCK_KEY);
-        } catch (e) {
-          throw fail("native store recovery failed; the exported copy remains the recovery source", e);
-        }
+          if (latest.lockRaw) storage.removeItem(LOCK_KEY);
+          lastLoadedRaw = serialized;
+          hasLoaded = true;
+          return true;
+        });
+        if (!committed || committed.ok !== true || committed.value !== true)
+          throw fail("native store recovery failed; the exported copy remains the recovery source: " +
+            (committed && committed.reason || "writer lease could not be acquired"));
         delete confirmedRecoveryExports[exportId];
         return records;
       },
