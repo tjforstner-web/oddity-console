@@ -39,6 +39,8 @@ jobs:
           cache: npm
       - name: Install exact locked browser-test dependency
         run: npm ci
+      - name: Run complete Node regression suite
+        run: npm test
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Run candidate-site browser acceptance smoke
