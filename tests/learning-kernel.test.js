@@ -340,7 +340,14 @@ test("Learning Kernel: specialist claim outcomes remain linked observations, not
 });
 
 test("Learning Kernel: silent storage drops are reported as unpersisted", () => {
-  const storage = { getItem: () => null, setItem: () => {} };
+  const data = new Map();
+  const storage = {
+    getItem: key => data.has(key) ? data.get(key) : null,
+    setItem: (key, value) => {
+      if (key !== "apexvoidx-learning-kernel-v2") data.set(key, String(value));
+    },
+    removeItem: key => data.delete(key)
+  };
   const kernel = kernelApi.createKernel({ storage, resilience, hode });
   const result = kernel.capture(event());
   assert.strictEqual(result.ok, false);
