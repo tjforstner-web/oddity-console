@@ -58,6 +58,12 @@
       ? hashApi.stableStringify : stable;
     var hashFn = hashApi && typeof hashApi.sha256Hex === "function"
       ? hashApi.sha256Hex : null;
+    var leaseApi = root && root.ApexStorageLease;
+    if (!leaseApi && typeof require === "function") {
+      try { leaseApi = require("./storage-lease.js"); } catch (ignore) {}
+    }
+    var writerLease = leaseApi && typeof leaseApi.createLease === "function"
+      ? leaseApi.createLease(storage, KEY + ".write-lease.v1") : null;
 
     function initial() {
       return { version: VERSION, events: [], length: 0, head: "genesis" };
@@ -122,7 +128,8 @@
       var raw;
       try { raw = storage.getItem(KEY); }
       catch (e) { return refusal("learning-kernel storage read failed"); }
-      if (raw === null || raw === undefined) return { ok: true, state: initial(), restored: false };
+      if (raw === null || raw === undefined)
+        return { ok: true, state: initial(), restored: false, raw: null };
       var parsed;
       try { parsed = JSON.parse(raw); }
       catch (e) {
@@ -134,20 +141,26 @@
         quarantine(raw);
         return refusal(checked.reason + "; original preserved in quarantine");
       }
-      return { ok: true, state: parsed, restored: true };
+      return { ok: true, state: parsed, restored: true, raw: raw };
     }
-    function save(state) {
+    function save(state, expectedRaw) {
       var checked = verifyState(state);
       if (!checked.ok) return checked;
-      try {
+      if (!writerLease)
+        return refusal("learning-kernel writer lease unavailable; write refused");
+      var committed = writerLease.withLease(function () {
+        var currentRaw = storage.getItem(KEY);
+        if (currentRaw !== expectedRaw)
+          return refusal("learning-kernel changed since read; concurrent write conflict, reload before retry");
         var serialized = JSON.stringify(state);
         storage.setItem(KEY, serialized);
         if (storage.getItem(KEY) !== serialized)
           return refusal("learning-kernel write read-back mismatch; persistence not confirmed");
-        return { ok: true, head: state.head, length: state.length };
-      } catch (e) {
-        return refusal("learning-kernel write/read-back failed; persistence not confirmed");
-      }
+        return { ok: true, head: state.head, length: state.length, raw: serialized };
+      });
+      if (!committed || committed.ok !== true) return refusal(
+        committed && committed.reason || "learning-kernel writer lease could not be acquired");
+      return committed.value;
     }
     function normalize(raw) {
       if (!isObject(raw) || CATEGORIES.indexOf(raw.category) < 0)
@@ -209,7 +222,7 @@
       state.events.push(record);
       state.length = state.events.length;
       state.head = record.hash;
-      var saved = save(state);
+      var saved = save(state, opened.raw);
       if (!saved.ok) return saved;
       return { ok: true, duplicate: false, committed: true,
         id: record.id, seq: record.seq, head: state.head };
@@ -290,7 +303,7 @@
           return refusal("learning-kernel divergent history refused");
       }
       var candidate = clone(input);
-      var saved = save(candidate);
+      var saved = save(candidate, opened.raw);
       return saved.ok ? { ok: true, imported: incoming.length,
         head: candidate.head } : saved;
     }
