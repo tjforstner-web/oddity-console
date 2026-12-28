@@ -236,9 +236,7 @@
             quarantine(raw);
             return { ok: false, reason: "pinned CLR state mismatch; preserved in quarantine" };
           }
-          var imported = pin && typeof ledger.restoreLocalState === "function"
-            ? ledger.restoreLocalState(parsed, pin)
-            : ledger.importState(parsed);
+          var imported = ledger.importState(parsed);
           if (!imported || imported.ok !== true) {
             quarantine(raw);
             return { ok: false, reason: imported && imported.reason ||
