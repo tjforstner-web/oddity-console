@@ -513,22 +513,37 @@
         return { ok: false, reason: kernelStatus.error ||
           "APEXVOIDX Learning Kernel unavailable" };
 
-      /* CLR is a specialist operational projection. If it is available,
-         reuse a same-day entry or queue this session once. If it is not,
-         preserve the canonical APEXVOIDX event and report CLR separately. */
+      /* Queue the specialist projection before attempting CLR access.
+         If CLR is damaged/offline, the canonical event remains indexed
+         and its secondary projection remains recoverable in the queue. */
+      var queuedSession = enqueue(sessionEvent);
+      if (!queuedSession || queuedSession.ok !== true)
+        return { ok: false, reason: queuedSession && queuedSession.reason ||
+          "Intelligence session could not be queued",
+          learningKernel: kernelStatus };
+
       var opened = openLedger();
       if (!opened.ok) return { ok: false,
         reason: opened.reason || "CLR unavailable",
-        learningKernel: kernelStatus, canonicalCommitted: !!(canonical && canonical.ok) };
+        learningKernel: kernelStatus, canonicalCommitted: !!(canonical && canonical.ok),
+        pendingEvents: status().pending };
       var priorSession = opened.ledger._events().some(function (ev) {
         return ev.title === "Intelligence page session" &&
           String(ev.at).slice(0, 10) === today;
       });
-      if (!priorSession) {
-        var queued = enqueue(sessionEvent);
-        if (!queued || queued.ok !== true)
-          return { ok: false, reason: queued && queued.reason ||
-            "Intelligence session could not be queued",
+      if (priorSession) {
+        /* Avoid a duplicate same-day CLR session; the ALK event above
+           still ensures that canonical native history is complete. */
+        var pendingQueue = readQueue();
+        if (!pendingQueue.ok)
+          return { ok: false, reason: pendingQueue.reason,
+            learningKernel: kernelStatus };
+        var withoutDuplicateSession = pendingQueue.events.filter(function (ev) {
+          return ev.id !== sessionEvent.id;
+        });
+        if (withoutDuplicateSession.length !== pendingQueue.events.length &&
+            !writeQueue(withoutDuplicateSession))
+          return { ok: false, reason: "Could not acknowledge duplicate CLR session projection",
             learningKernel: kernelStatus };
       }
       var drained = drainQueue(false);
