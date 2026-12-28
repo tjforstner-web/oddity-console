@@ -453,6 +453,40 @@
  *                  23 shipped woff2 files, 88 stacks
  *                  all generic-backed; clean, empty
  *                  known-legacy pin set.
+ *   storage-key    A118: browser-storage key inventory
+ *                  audit over every site JS file and
+ *                  inline script, rules in
+ *                  tools/storage-key-audit.js (every
+ *                  localStorage/sessionStorage/
+ *                  injected-storage/Cache Storage key
+ *                  or name pinned per module, key-shape
+ *                  namespacing convention with the one
+ *                  legacy session key pinned, storage
+ *                  access in a module/type with no
+ *                  pinned surface, direct-write sites
+ *                  pinned exactly so a write bypassing
+ *                  the governed atomic-store/CAS
+ *                  helpers fails closed, dynamic-key
+ *                  access signatures, IndexedDB and
+ *                  cookie/OPFS surfaces pinned at
+ *                  zero, enumeration and obfuscated
+ *                  global access, quarantine-regex
+ *                  hash pins, compiled bundles
+ *                  count/pin only). A49 owns sinks/CSP,
+ *                  A90 the SW cache lifecycle, A112 JS
+ *                  syntax; none inventoried storage
+ *                  keys. Findings carry path + rule +
+ *                  counts only; key names and stored
+ *                  values are never echoed. Measured
+ *                  f4ff545 tree: 63 JS files (53
+ *                  hand-written, 10 compiled), 27
+ *                  modules with storage, local sites
+ *                  94, session 6, injected 65, cache
+ *                  10, IndexedDB/adjacent 0, distinct
+ *                  keys 32 local / 1 session / 2 cache
+ *                  / 1 compiled, direct-write sites
+ *                  23; clean, legacy session key the
+ *                  only known-legacy shape pin.
  *   asset-weight   A92: shipped-asset weight + orphan audit.
  *                  Every file under site/ is inventoried (bytes,
  *                  referenced vs unreferenced, precached vs not;
@@ -567,6 +601,16 @@
  * JS-injected fonts are invisible, @import font loading
  * stays A102/A49's surface, and font magic checks are
  * header truth, not glyph/table validity.
+ * A118 storage-key is static only: no browser runs and
+ * no storage is read, so runtime storage behaviour
+ * (contents, quota, eviction, cross-tab races) and
+ * physical-device behaviour (owner item A8) are
+ * unproven; key resolution is same-file constant
+ * propagation, computed keys are pinned by dynamic
+ * signature count rather than value, injected storage
+ * is classified by receiver shape not provenance, and
+ * storage reached through renamed-method aliases is
+ * invisible.
  * A104 json-data checks shape, not truth: text content, link
  * liveness (never fetched), claim accuracy, and the seed's
  * deep nested payload below container types are unverified;
@@ -602,6 +646,7 @@ const scriptLoadingAudit = require("./script-loading-audit.js");
 const jsSyntaxAudit = require("./js-syntax-audit.js");
 const pwaManifestAudit = require("./pwa-manifest-audit.js");
 const fontLoadingAudit = require("./font-loading-audit.js");
+const storageKeyAudit = require("./storage-key-audit.js");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -2411,6 +2456,16 @@ function audit(rootDir) {
   for (const finding of fontLoading.findings)
     add("font-loading", finding.path, finding.detail);
 
+  /* ---- storage-key (A118) ----
+   * Browser-storage key inventory over shipped JS and
+   * inline scripts; per-module surface/key/dynamic pins
+   * in tools/storage-key-audit.js. */
+  const storageKey = storageKeyAudit.auditTree(root);
+  for (const key of Object.keys(storageKey.summary))
+    summary[key] = storageKey.summary[key];
+  for (const finding of storageKey.findings)
+    add("storage-key", finding.path, finding.detail);
+
   findings.sort((a, b) =>
     a.check < b.check ? -1 : a.check > b.check ? 1
     : a.path < b.path ? -1 : a.path > b.path ? 1
@@ -2611,6 +2666,48 @@ function main(argv) {
       s.fontCspStyleOtherPages +
       "; known-legacy pinned occurrences: " +
       s.fontKnownLegacy);
+    console.log("  storage-key: " + s.storageJsFiles +
+      " js files (" + s.storageHandWrittenFiles +
+      " hand-written, " + s.storageCompiledFiles +
+      " compiled), inline scripts " +
+      s.storageInlineScripts + "; modules with storage " +
+      s.storageModulesWithStorage +
+      "; local sites " + s.storageLocalSites +
+      " (get " + s.storageLocalGet + ", set " +
+      s.storageLocalSet + ", remove " +
+      s.storageLocalRemove + ", ref " + s.storageLocalRef +
+      "), session sites " + s.storageSessionSites +
+      " (get " + s.storageSessionGet + ", set " +
+      s.storageSessionSet + ", ref " +
+      s.storageSessionRef + "), injected sites " +
+      s.storageInjectedSites + " (get " +
+      s.storageInjectedGet + ", set " +
+      s.storageInjectedSet + ", remove " +
+      s.storageInjectedRemove + "), cache sites " +
+      s.storageCacheSites + " (open " +
+      s.storageCacheOpen + ", delete " +
+      s.storageCacheDelete + ", keys " +
+      s.storageCacheKeys + "); indexeddb sites " +
+      s.storageIndexedDbSites + ", adjacent sites " +
+      s.storageAdjacentSites + ", enumeration " +
+      s.storageEnumerationSites + ", obfuscated " +
+      s.storageObfuscatedSites +
+      "; distinct keys local " +
+      s.storageDistinctLocalKeys + ", session " +
+      s.storageDistinctSessionKeys + ", cache " +
+      s.storageDistinctCacheNames + ", compiled " +
+      s.storageDistinctCompiledKeys + "; key refs " +
+      s.storageKeyRefs + " (pattern " +
+      s.storagePatternRefs + "); dynamic-key sites " +
+      s.storageDynamicSites + "; direct-write sites " +
+      s.storageDirectWriteSites +
+      ", injected-write sites " +
+      s.storageInjectedWriteSites +
+      "; governed-helper calls " + s.storageHelperCalls +
+      "; quarantine regexes " +
+      s.storageQuarantineRegexes +
+      "; known-legacy pinned occurrences: " +
+      s.storageKnownLegacy);
     console.log("  assets: " + s.assetFiles + " files, " +
       s.assetTotalBytes + " bytes total (budget " +
       ASSET_TOTAL_BUDGET_BYTES + "); largest " +
