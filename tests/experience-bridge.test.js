@@ -517,8 +517,12 @@ test("experience bridge: prepareOperation isolates CLR failure from ACI and refu
     clr: false, aci: { plan: () => { throw new Error("must not run"); } },
     context: {}
   });
-  assert.strictEqual(missing.aci, null);
-  assert.strictEqual(missing.ok, false);
+  assert.strictEqual(missing.aci, null,
+    "missing context must not fabricate an ACI plan");
+  assert.strictEqual(missing.clr, null);
+  assert.strictEqual(missing.kernel.ok, true,
+    "native kernel preflight may succeed without ACI or CLR");
+  assert.strictEqual(missing.ok, true);
 });
 
 
