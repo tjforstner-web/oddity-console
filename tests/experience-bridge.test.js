@@ -120,3 +120,36 @@ test("experience bridge: refused/no-task Native Browsing event is not misattribu
   assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1"), null,
     "no prior task summary is copied as if it were a new task");
 });
+
+
+test("experience bridge: interrupted two-key write recovers without losing prior event", () => {
+  const storage = memoryStorage();
+  const originalSet = storage.setItem;
+  let failPinOnce = true;
+  storage.setItem = (key, value) => {
+    if (key === "apexvoidx-clr-pin-v1" && failPinOnce) {
+      failPinOnce = false;
+      throw new Error("simulated quota interruption");
+    }
+    originalSet(key, value);
+  };
+  const target = eventTarget();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, CustomEvent: CustomEventMock });
+  const first = bridge.handleVaultOutcome({ detail: {
+    recordId: "recover-1", outcome: "held", score: 61, aciSync: "synced"
+  } });
+  assert.strictEqual(first.ok, false, "first write reports interruption honestly");
+  assert.ok(storage.getItem("apexvoidx-clr-ledger-v1-pending"),
+    "verified pending transaction remains available for recovery");
+  const second = bridge.handleVaultOutcome({ detail: {
+    recordId: "recover-2", outcome: "failed", score: 29, aciSync: "synced"
+  } });
+  assert.strictEqual(second.ok, true, "next operation recovers then appends");
+  assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1-pending"), null);
+  const events = readLedger(storage).exportState().state.events
+    .filter(e => e.component === "oddity-vault");
+  assert.deepStrictEqual(events.map(e => e.title).sort(), [
+    "Vault outcome recorded: failed", "Vault outcome recorded: held"
+  ]);
+});
