@@ -211,7 +211,7 @@ function diagnose(result, base) {
   return reason || "unknown";
 }
 
-function retrieveForArmfunction retrieveForArm(arm, lessonStorage) {
+function retrieveForArm(arm, lessonStorage) {
   if (arm === "A") return { retrieved: false, lessonId: null,
     actions: [], store: null };
   const store = clr.createLedgerStore(lessonStorage,
