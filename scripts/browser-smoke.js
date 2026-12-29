@@ -296,6 +296,7 @@ async function main() {
     await page.locator("#scanner-query").fill(claimText);
     await page.locator("#claim-subject").selectOption("science");
     await page.locator("#claim-source").selectOption("primary");
+    await page.locator("#claim-corroboration").selectOption("3");
     await page.locator("#claim-url").fill("https://agency.example/reports/threshold-2026");
     await page.locator("#claim-passage").fill(
       "The agency confirmed the measured threshold was exceeded during its 2026 review.");
@@ -314,12 +315,14 @@ async function main() {
       const recordCheck = window.ApexVoidXScannerEvidenceCapture.validateRecord(entry.claimRecord);
       const baseline = window.OddityGrader.grade({
         claim: text, subject: "science", source: "primary",
-        corroboration: 0, extraordinary: "ordinary", flags: []
+        corroboration: 3, extraordinary: "ordinary", flags: []
       }, null);
       return {
         score: entry.score,
         unchangedScore: baseline.score,
         evidenceState: entry.claimRecord.evidenceState,
+        assertedCorroboration: entry.claimRecord.assertedCorroboration,
+        corroborationDiscrepancy: entry.claimRecord.corroborationDiscrepancy,
         passageCount: entry.claimRecord.evidence.length,
         sourceCount: entry.claimRecord.sources.length,
         searched: entry.claimRecord.investigation.searched,
@@ -342,6 +345,9 @@ async function main() {
       "no counter-search is fabricated");
     assert.strictEqual(claimCapture.passageCount, 1);
     assert.strictEqual(claimCapture.sourceCount, 1);
+    assert.strictEqual(claimCapture.assertedCorroboration, 3);
+    assert.strictEqual(claimCapture.corroborationDiscrepancy, 3,
+      "three operator-asserted corroborations remain discrepant from zero qualifying passage roots");
     assert.strictEqual(claimCapture.score, claimCapture.unchangedScore,
       "evidence integration must not change the frozen grade");
     assert.strictEqual(claimCapture.sourceRoleVerified, false,
