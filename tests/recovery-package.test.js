@@ -67,17 +67,16 @@ function components(storage, flags) {
     }
   };
   const nativeBrowsing = {
-    PERSISTENCE_KEY:nativeKey,
-    exportPersistentState(raw) {
-      return {ok:true,format:"apexvoidx-native-browsing-state-v1",
-        state:{enabled:false,autoInitiate:false,running:false,lease:null,
-          pendingIntent:null,ledger:[]}};
+    createState() {
+      return {enabled:false,autoInitiate:false,running:false,lease:null,
+        pendingIntent:null,ledger:[],task:null};
     },
-    preparePersistentImport(raw, payload) {
-      return {ok:true,state:Object.assign({},payload.state,{enabled:false,
-        autoInitiate:false,running:false,lease:null,pendingIntent:null}),
-        importedEntries:0,totalEntries:(payload.state.ledger||[]).length};
-    }
+    migrateState(input) {
+      return input && Array.isArray(input.ledger)
+        ? {ok:true,state:Object.assign(this.createState(),input)}
+        : {ok:false,error:"invalid synthetic Native Browsing state"};
+    },
+    chainValid() { return true; }
   };
   const signalsTransfer = {
     exportState() { return {schemaVersion:2,signals:[]}; },
