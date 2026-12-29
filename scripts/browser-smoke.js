@@ -893,7 +893,7 @@ async function main() {
         .includes("GitHub import failed"));
     const offlineImportStatus = await emptyRecoveryPage.locator(
       "#github-actions-import-status").innerText();
-    assert.match(offlineImportStatus, /fetch failed|network|offline/i,
+    assert.match(offlineImportStatus, /fetch failed|failed to fetch|network|offline/i,
       "public CI importer reports a network failure without crashing");
     assert.strictEqual(offlineGitHubRequests.length, 1,
       "the only offline GitHub request was caused by the explicit user click");
