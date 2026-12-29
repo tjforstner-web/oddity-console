@@ -1406,6 +1406,56 @@
   }
   /* Manual local emitter for sanitized development/audit metadata.
      There is intentionally no GitHub token, network call or raw-log field. */
+  function bindPublicGitHubActionsImport() {
+    var button = document.getElementById("github-actions-import");
+    var note = document.getElementById("github-actions-import-status");
+    if (!button || !note) return;
+    button.addEventListener("click", async function (event) {
+      event.preventDefault();
+      if (!window.ApexGitHubCiImporter ||
+          typeof window.ApexGitHubCiImporter.createImporter !== "function" ||
+          !window.fetch || !experienceBridge ||
+          typeof experienceBridge.capture !== "function") {
+        note.textContent = "GitHub import unavailable: public importer, browser fetch, or local APEXVOIDX memory is unavailable. No request was made.";
+        return;
+      }
+      button.disabled = true;
+      note.textContent = "Reading up to 20 completed public GitHub Actions run summaries. No token, logs or artifacts are requested.";
+      try {
+        var importer = window.ApexGitHubCiImporter.createImporter({
+          fetch: window.fetch.bind(window),
+          capture: function (operationalEvent) {
+            return experienceBridge.capture(operationalEvent);
+          }
+        });
+        var result = await importer.importRecent();
+        var summary = "Scanned " + (result.scanned || 0) +
+          " recent run summary/summaries; accepted " + (result.accepted || 0) +
+          " operational observation(s); committed " + (result.committed || 0) +
+          "; retained in local retry queue " + (result.queued || 0) +
+          "; skipped " + (result.skipped || 0) +
+          "; rejected " + (result.failed || 0) + ".";
+        if (result.ok !== true) {
+          note.textContent = "GitHub import incomplete: " +
+            String(result.reason || "one or more observations could not be accepted").slice(0, 200) +
+            " " + summary;
+        } else if (!result.accepted) {
+          note.textContent = "No new eligible completed run summaries were accepted. " +
+            summary + " Repeated imports are deduplicated by stable run ID.";
+        } else {
+          note.textContent = "Read-only GitHub import finished. " + summary +
+            " Stable run IDs make repeated imports idempotent; only metadata was saved.";
+        }
+      } catch (error) {
+        note.textContent = "GitHub import failed: " +
+          String(error && error.message || error).slice(0, 200) +
+          ". Existing APEXVOIDX memory was not replaced.";
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
   function bindDevelopmentTaskCapture() {
     var form = document.getElementById("development-operation-form");
     var note = document.getElementById("development-operation-status");
@@ -1897,6 +1947,7 @@
    ["runtime controls", bindRuntimeControls],
    ["learning kernel transfer", bindLearningKernelTransfer],
    ["development event capture", bindDevelopmentTaskCapture],
+   ["public GitHub Actions import", bindPublicGitHubActionsImport],
    ["operational lesson governance", bindOperationalLessonGovernance],
    ["resilience panel", renderResilience],
    ["vault render", renderVault]].forEach(function (step) {
