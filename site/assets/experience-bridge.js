@@ -1317,8 +1317,23 @@
         return {ok:false, reason:"CLR export returned an invalid state"};
       var pin = {length:state.length, head:state.head,
         lessonsDigest:state.lessonsDigest};
-      if (!validState(state, pin))
-        return {ok:false, reason:"CLR export failed integrity-pin verification"};
+      if (typeof pin.lessonsDigest !== "string" ||
+          !Number.isInteger(pin.length) || pin.length !== state.events.length ||
+          typeof pin.head !== "string")
+        return {ok:false, reason:"CLR export is missing a valid length, head or lessons digest"};
+      var directCheck = opened.ledger.verify();
+      if (!directCheck || directCheck.ok !== true)
+        return {ok:false, reason:"CLR source ledger verification failed: " +
+          String(directCheck && directCheck.reason || "unknown chain error")};
+      var verifier = resilience.createLedger();
+      var imported = verifier.importState(state);
+      if (!imported || imported.ok !== true)
+        return {ok:false, reason:"CLR export failed round-trip import verification: " +
+          String(imported && imported.reason || "import refused")};
+      var rechecked = verifier.verify();
+      if (!rechecked || rechecked.ok !== true)
+        return {ok:false, reason:"CLR export failed round-trip chain verification: " +
+          String(rechecked && rechecked.reason || "chain refused")};
       return {ok:true, export:{
         format:"apexvoidx-experience-bridge-v1",
         ledger:state, pin:pin, queue:queue.events.slice()
