@@ -192,6 +192,34 @@
       });
     });
 
+    var sharedPairs = Object.create(null);
+    sources.forEach(function (source) {
+      var sharedId = string(source.sharedOriginWith, 200);
+      if (!sharedId || sharedId === String(source.id)) return;
+      var pair = [String(source.id), sharedId].sort(compare);
+      var pairKey = pair.join("|");
+      if (sharedPairs[pairKey]) return;
+      sharedPairs[pairKey] = true;
+      var sharedGroup = "origin:shared:" + encode(pair[0]) + ":" + encode(pair[1]);
+      appendNode(nodes, byId, {
+        id: sharedGroup, kind: "origin-group", layer: "provenance",
+        originId: null, memberSourceIds: pair,
+        authentication: "not-established"
+      });
+      pair.forEach(function (sourceId) {
+        var memberId = sourceNodes[sourceId];
+        if (!memberId) {
+          memberId = "source-missing:" + encode(sourceId);
+          if (!byId[memberId]) appendNode(nodes, byId, {
+            id: memberId, kind: "source-ancestor", layer: "sources",
+            sourceId: sourceId, resolution: "unresolved-shared-origin",
+            sourceAuthentication: "not-established"
+          });
+        }
+        edges.push(edge(memberId, sharedGroup, "shares-origin-with",
+          "recorded-shared-origin-assertion"));
+      });
+    });
     var groups = Object.create(null);
     sources.forEach(function (source) {
       var originId = string(source.originId || source.id, 200);
@@ -324,6 +352,10 @@
       if (graph.integrity && graph.integrity.digest !== sha(unsigned(graph)))
         errors.push("graph digest mismatch");
       if (Array.isArray(graph.nodes) && Array.isArray(graph.edges)) {
+        graph.edges.forEach(function (item) {
+          if (!item || EDGE_TYPES.indexOf(item.relation) < 0)
+            errors.push("unsupported provenance edge relation");
+        });
         topologicalOrder(graph.nodes, graph.edges);
       } else errors.push("nodes/edges arrays missing");
       if (!errors.length) {
@@ -348,13 +380,11 @@
       if (!outgoing[item.from]) outgoing[item.from] = [];
       outgoing[item.from].push(item.to);
     });
-    var found = [], queue = [[nodeId]], seen = Object.create(null);
-    while (queue.length) {
+    var found = [], queue = [[nodeId]], maxPaths = 32;
+    while (queue.length && found.length < maxPaths) {
       var path = queue.shift(), current = path[path.length - 1];
       if (current === claim) { found.push(path); continue; }
-      if (seen[current]) continue;
-      seen[current] = true;
-      (outgoing[current] || []).forEach(function (next) {
+      (outgoing[current] || []).slice().sort(compare).forEach(function (next) {
         if (path.indexOf(next) < 0) queue.push(path.concat([next]));
       });
     }
