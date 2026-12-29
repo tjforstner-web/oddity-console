@@ -846,13 +846,51 @@ async function main() {
     assert.ok(emptyRecoveryResult.quarantine,
       "the damaged record remains in the quarantine archive after the explicit empty start");
     assert.strictEqual(emptyRecoveryResult.lock, null);
+    // Verify local operational capture remains usable without network.
+    // This is done last because offline mode intentionally blocks navigation.
+    const offlineGitHubRequests = [];
+    emptyRecoveryPage.on("request", request => {
+      if (request.url().startsWith("https://api.github.com/"))
+        offlineGitHubRequests.push(request.url());
+    });
+    await context.setOffline(true);
+    await emptyRecoveryPage.locator("#github-actions-import").click();
+    await emptyRecoveryPage.waitForFunction(() =>
+      (document.querySelector("#github-actions-import-status") || {}).textContent
+        .includes("GitHub import failed"));
+    const offlineImportStatus = await emptyRecoveryPage.locator(
+      "#github-actions-import-status").innerText();
+    assert.match(offlineImportStatus, /fetch failed|network|offline/i,
+      "public CI importer reports a network failure without crashing");
+    assert.strictEqual(offlineGitHubRequests.length, 1,
+      "the only offline GitHub request was caused by the explicit user click");
+
+    await emptyRecoveryPage.locator("#development-task-type").selectOption("bug-scan");
+    await emptyRecoveryPage.locator("#development-task-status").selectOption("near-failure");
+    await emptyRecoveryPage.locator("#development-task-id").fill("offline-operations-demo-01");
+    await emptyRecoveryPage.locator("#development-tests-passed").fill("1");
+    await emptyRecoveryPage.locator("#development-tests-failed").fill("0");
+    await emptyRecoveryPage.locator("#development-component").fill("offline-runtime");
+    await emptyRecoveryPage.locator("#development-operation-form button[type='submit']").click();
+    await emptyRecoveryPage.waitForFunction(() =>
+      (document.querySelector("#development-operation-status") || {}).textContent
+        .includes("committed to the local APEXVOIDX experience index"));
+    const offlineCapture = await emptyRecoveryPage.evaluate(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return state && state.events.find(event =>
+        event.id === "development-task:offline-operations-demo-01");
+    });
+    assert.ok(offlineCapture,
+      "local operational observation commits to ALK with network disconnected");
+    assert.strictEqual(offlineCapture.outcome, "near-failure");
+    assert.strictEqual(offlineCapture.component, "offline-runtime");
     await emptyRecoveryPage.close();
 
 
     assert.deepStrictEqual(pageErrors, [], "no uncaught browser runtime errors");
     assert.deepStrictEqual(externalRequests, [],
       "smoke tests must not cause external data egress");
-    console.log("Browser smoke passed: Scanner, explicit tokenless GitHub CI summary import + repeat deduplication, ALK persistence/reload, native lesson proposal/validation/approval/application, owner correction + reload, owner retraction + guidance exclusion, legacy CLR application, CLR-outage isolation, preservation-package repair, record-count warning, and confirmed Start empty.");
+    console.log("Browser smoke passed: Scanner, explicit tokenless GitHub CI summary import + repeat deduplication, offline local operational capture, ALK persistence/reload, native lesson proposal/validation/approval/application, owner correction + reload, owner retraction + guidance exclusion, legacy CLR application, CLR-outage isolation, preservation-package repair, record-count warning, and confirmed Start empty.");
   } finally {
     if (browser) await browser.close();
     if (baselineServer) await new Promise(resolve => baselineServer.close(resolve));
