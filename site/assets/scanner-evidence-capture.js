@@ -34,6 +34,9 @@
       throw new Error("The inspected source passage must contain at least 20 characters.");
     var role = ROLES.includes(input.sourceRole) ? input.sourceRole : "unknown";
     var stance = STANCES.includes(input.sourceStance) ? input.sourceStance : "unknown";
+    var sourceSearchQuery = text(input.sourceSearchQuery, 500);
+    if (sourceSearchQuery && sourceSearchQuery.length < 3)
+      throw new Error("Source search query must contain at least 3 characters.");
     var now = new Date().toISOString();
     var sources = [{
       id: "source-primary",
@@ -92,9 +95,9 @@
       evidence: evidence,
       assertedCorroboration: asserted,
       investigation: {
-        searched: true,
-        searchedAt: now,
-        query: claim,
+        searched: !!sourceSearchQuery,
+        searchedAt: sourceSearchQuery ? now : null,
+        query: sourceSearchQuery || null,
         counterSearched: counterSearched,
         counterQuery: counterSearched ? counterQuery : null,
         counterSearchedAt: counterSearched ? now : null,
