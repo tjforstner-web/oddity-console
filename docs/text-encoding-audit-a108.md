@@ -131,3 +131,7 @@ change is additive tooling plus one fixture byte-shape
 alignment; no `site/` file, frozen grader, or production
 state is touched, so undo has no shipped-byte
 consequences.
+
+## Re-measure 2026-12-29 (F1 resilience hardening)
+
+The F1 historical-lesson collision repair adds 3,437 bytes to the shipped JavaScript source. The exact text inventory is now 4,292,784 bytes (previous pin 4,289,347); file counts and encoding classifications are unchanged. No text encoding defect was found; the updated byte pin is measurement-only.
