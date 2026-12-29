@@ -89,7 +89,10 @@ self.addEventListener("periodicsync", function (e) {
     var scope = scopeUrl();
     if (url.origin !== self.location.origin ||
         url.pathname.indexOf(scope.pathname) !== 0) return false;
-    return request.mode === "navigate" || STATIC_EXTENSION.test(url.pathname);
+    if (STATIC_EXTENSION.test(url.pathname)) return true;
+    return request.mode === "navigate" &&
+      (url.pathname === scope.pathname ||
+       url.pathname === scope.pathname + "intelligence/");
   }
 
   function trimCache(cache) {
