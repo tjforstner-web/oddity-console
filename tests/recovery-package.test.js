@@ -25,11 +25,10 @@ function components(storage, flags) {
     original:{key:"apexvoidx.native-store.v1",raw:null},
     quarantine:[], lock:{key:"apexvoidx.native-store.v1.quarantine-lock.v1",raw:null}
   };
+  const vaultPayload = {schemaVersion:1,exportedAt:"2026-12-29T10:00:00.000Z",
+    vault:[],learning:{weights:{},resolved:0,events:0},aci:null};
   const vault = {
-    exportState() {
-      return {schemaVersion:1,exportedAt:"2026-12-29T10:00:00.000Z",
-        vault:[],learning:{weights:{},resolved:0,events:0},aci:null};
-    },
+    exportVerified() { return {verified:true,payload:vaultPayload}; },
     importState(payload) {
       storage.setItem("oddity-intelligence-vault-v1", JSON.stringify(payload.vault));
       storage.setItem("oddity-learning-v1", JSON.stringify(payload.learning));
