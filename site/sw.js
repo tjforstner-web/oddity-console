@@ -112,7 +112,8 @@ self.addEventListener("periodicsync", function (e) {
       cache: "reload",
       redirect: "follow"
     }).then(function (response) {
-      if (!response || !response.ok || response.type !== "basic") return false;
+      if (!response || !response.ok || response.type !== "basic" ||
+          !isAllowedUrl(response.url || url.href)) return false;
       var policy = (response.headers.get("Cache-Control") || "").toLowerCase();
       if (policy.indexOf("no-store") >= 0 ||
           policy.indexOf("private") >= 0) return false;
@@ -168,7 +169,8 @@ self.addEventListener("periodicsync", function (e) {
     if (!isCacheableRequest(request)) return;
     event.respondWith(caches.open(CACHE_NAME).then(function (cache) {
       return fetch(request).then(function (response) {
-        if (response && response.ok && response.type === "basic") {
+        if (response && response.ok && response.type === "basic" &&
+            isAllowedUrl(response.url || request.url)) {
           var policy = (response.headers.get("Cache-Control") || "").toLowerCase();
           if (policy.indexOf("no-store") < 0 &&
               policy.indexOf("private") < 0) {
