@@ -653,6 +653,12 @@ async function main() {
     await claimCard.locator('button[data-outcome="held"]').click();
     assert.strictEqual(await page.evaluate(() => document.activeElement.id), "vault-count",
       "Vault retains a stable keyboard focus target after outcome rerender");
+    const primaryCalibration = await page.locator("#vault-calibration").innerText();
+    assert.match(primaryCalibration, /Vault claim calibration/);
+    assert.match(primaryCalibration, /Brier/);
+    assert.match(primaryCalibration, /10-bin ECE/);
+    assert.match(primaryCalibration, /N=1/);
+    assert.match(primaryCalibration, /owner-reported outcomes/);
     assert.strictEqual(await page.locator("#vault-count").getAttribute("role"), "status");
     const restoredClaimCard = page.locator("#vault-results .signal-card")
       .filter({ hasText: claimText });
