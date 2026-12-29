@@ -1,0 +1,73 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+global.ApexEvidenceFoundation = require("../site/assets/evidence-foundation.js");
+const capture = require("../site/assets/scanner-evidence-capture.js");
+
+const base = {
+  claim: "The agency confirmed the measured value exceeded the stated threshold in 2026.",
+  sourceUrl: "https://agency.example/report",
+  sourceRole: "primary",
+  sourceStance: "supporting",
+  sourcePassage: "The agency confirmed the measured value exceeded the stated threshold.",
+  sourceInspected: true,
+  counterSearched: true,
+  counterQuery: "agency measured value did not exceed threshold evidence",
+  assertedCorroboration: 0
+};
+
+test("Scanner capture creates a validated passage-level evidence record", () => {
+  const record = capture.capture(base);
+  assert.equal(record.schema, "ef-v1");
+  assert.equal(record.evidenceState, "supported");
+  assert.equal(record.sources.length, 1);
+  assert.equal(record.evidence.length, 1);
+  assert.equal(record.evidence[0].passage, base.sourcePassage);
+  assert.equal(record.investigation.coder, "owner-reported");
+  assert.equal(record.investigation.counterSearched, true);
+  assert.equal(global.ApexEvidenceFoundation.validateClaimRecord(record).ok, true);
+});
+
+test("contradictory passage is preserved and produces contested state", () => {
+  const record = capture.capture({
+    ...base,
+    counterSourceUrl: "https://independent.example/review",
+    counterSourceRole: "reporting",
+    counterPassage: "The independent review found the measured value did not exceed the stated threshold."
+  });
+  assert.equal(record.sources.length, 2);
+  assert.equal(record.evidence.length, 2);
+  assert.equal(record.evidenceState, "contested");
+  assert.equal(global.ApexEvidenceFoundation.validateClaimRecord(record).ok, true);
+});
+
+test("missing owner inspection confirmation is rejected", () => {
+  assert.throws(() => capture.capture({...base, sourceInspected:false}), /Confirm that you inspected/);
+});
+
+test("missing or malformed source URL is rejected", () => {
+  assert.throws(() => capture.capture({...base, sourceUrl:"javascript:alert(1)"}), /public HTTP or HTTPS URL/);
+});
+
+test("source passage is required and bounded by minimum useful length", () => {
+  assert.throws(() => capture.capture({...base, sourcePassage:"too short"}), /at least 20 characters/);
+});
+
+test("counter-search requires a query and contradictory source requires an attested search", () => {
+  assert.throws(() => capture.capture({...base, counterQuery:""}), /actual query/);
+  assert.throws(() => capture.capture({...base, counterSearched:false,
+    counterSourceUrl:"https://independent.example/review",
+    counterPassage:"The independent review found the value did not exceed the threshold."}),
+    /Mark the contradictory-source search/);
+});
+
+test("counter URL and passage must be supplied as a pair", () => {
+  assert.throws(() => capture.capture({...base,
+    counterSourceUrl:"https://independent.example/review"}), /must be supplied together/);
+});
+
+test("unknown/social sources do not become qualifying support", () => {
+  const record = capture.capture({...base, sourceRole:"social"});
+  assert.equal(record.evidenceState, "insufficient-evidence");
+  assert.equal(record.evidenceSummary.qualifyingSupportingRoots, 0);
+});
