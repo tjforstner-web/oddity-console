@@ -680,11 +680,47 @@
       return lesson.stage === "proposed" ||
         lesson.stage === "recorded";
     }
+    function optField(v, max) {
+      return v === null || (typeof v === "string" &&
+        v.length > 0 && v.length <= max && v === v.trim());
+    }
+    /* Append-time validation mirrors fresh-load verification. */
+    function validEventFields(r) {
+      return isObj(r) && CATEGORIES.indexOf(r.category) >= 0 &&
+        typeof r.title === "string" &&
+        typeof r.detail === "string" &&
+        typeof r.component === "string" &&
+        Array.isArray(r.tags) &&
+        !r.tags.some(function (x) { return typeof x !== "string"; }) &&
+        r.title.length <= 300 && r.detail.length <= 2000 &&
+        r.component.length <= 120 && r.tags.length <= 24 &&
+        !!r.title.trim() && !!r.detail.trim() && !!r.component.trim() &&
+        !r.tags.some(function (x) {
+          return !x.trim() || x.length > 120 || x !== x.trim(); }) &&
+        typeof r.at === "string" && r.at.length <= 40 &&
+        isFinite(Date.parse(r.at)) &&
+        Date.parse(r.at) <= Date.now() + MAX_FUTURE_MS &&
+        ["success", "failure", "near-failure", "neutral"]
+          .indexOf(r.outcome) >= 0 &&
+        optField(r.rootCause, 1000) &&
+        optField(r.correction, 1000) &&
+        optField(r.prevention, 1000) &&
+        optField(r.evidenceRef, 300) &&
+        r.title === r.title.trim() &&
+        r.detail === r.detail.trim() &&
+        r.component === r.component.trim();
+    }
     function append(ev) {
+      if (events.length >= MAX_EVENTS)
+        throw new Error("CLR ledger event cap reached (" +
+          MAX_EVENTS + "); append refused without mutation");
       var rec = clone(ev);
       rec.seq = events.length + 1;
       rec.at = nowFn();
       rec.prev = head();
+      if (!validEventFields(rec))
+        throw new Error("CLR ledger append refused: event fields " +
+          "would fail fresh-load verification");
       rec.hash = hash(stable([rec.seq, rec.at, rec.prev,
         rec.category, rec.title, rec.detail, rec.component,
         rec.tags, rec.outcome, rec.rootCause, rec.correction,
@@ -693,41 +729,13 @@
       refreshPins();
       return clone(rec);
     }
-    function optField(v, max) {
-      return v === null || (typeof v === "string" &&
-        v.length > 0 && v.length <= max && v === v.trim());
-    }
     function verifyChain(list) {
       var prev = "genesis";
       for (var i = 0; i < list.length; i++) {
         var r = list[i];
         if (!isObj(r) || r.seq !== i + 1 || r.prev !== prev)
           return { ok: false, at: i + 1, reason: "chain link broken" };
-        if (CATEGORIES.indexOf(r.category) < 0 ||
-            typeof r.title !== "string" ||
-            typeof r.detail !== "string" ||
-            typeof r.component !== "string" ||
-            !Array.isArray(r.tags) ||
-            r.tags.some(function (x) { return typeof x !== "string"; }) ||
-            r.title.length > 300 || r.detail.length > 2000 ||
-            r.component.length > 120 || r.tags.length > 24 ||
-            !r.title.trim() || !r.detail.trim() ||
-            !r.component.trim() ||
-            r.tags.some(function (x) {
-              return !x.trim() || x.length > 120 ||
-                x !== x.trim(); }) ||
-            typeof r.at !== "string" || r.at.length > 40 ||
-            !isFinite(Date.parse(r.at)) ||
-            Date.parse(r.at) > Date.now() + 86400000 ||
-            ["success", "failure", "near-failure", "neutral"]
-              .indexOf(r.outcome) < 0 ||
-            !optField(r.rootCause, 1000) ||
-            !optField(r.correction, 1000) ||
-            !optField(r.prevention, 1000) ||
-            !optField(r.evidenceRef, 300) ||
-            r.title !== r.title.trim() ||
-            r.detail !== r.detail.trim() ||
-            r.component !== r.component.trim())
+        if (!validEventFields(r))
           return { ok: false, at: i + 1,
             reason: "event field types invalid" };
         var expect = hash(stable([r.seq, r.at, r.prev, r.category,
@@ -739,7 +747,6 @@
       }
       return { ok: true, length: list.length, head: prev };
     }
-
 
     function shapeValidValidation(v) {
       return isObj(v) &&
@@ -1291,6 +1298,15 @@
       },
       seedHistorical: function () {
         var added = [];
+        var neededEvents = HISTORICAL.filter(function (h) {
+          var existing = lessons[h.id];
+          return !existing || existing.prevention !== h.prevention ||
+            existing.title !== h.title || existing.rootCause !== h.rootCause ||
+            existing.correction !== h.correction || existing.evidenceRef !== h.evidenceRef;
+        }).length;
+        if (events.length + neededEvents > MAX_EVENTS)
+          return refuse("ledger event cap reached (" + MAX_EVENTS +
+            "); historical seed refused without mutation");
         HISTORICAL.forEach(function (h) {
           var existing = lessons[h.id];
           if (existing) {
@@ -1395,6 +1411,9 @@
             "preserved across reloads." });
       },
       proposeLesson: function (input) {
+        if (events.length >= MAX_EVENTS)
+          return refuse("ledger event cap reached (" + MAX_EVENTS +
+            "); proposal refused without mutation");
         var raw = clone(input);
         if (!isObj(raw)) return refuse("lesson must be an object");
         var id = str(raw.id, 120), title = str(raw.title, 300);
@@ -1426,9 +1445,9 @@
           revision: 0, supersedes: null, supersededBy: null,
           usedCaseIdsPruned: 0, confidence: 0 };
         append({ category: "operation",
-          title: "Lesson proposed: " + title,
-          detail: "Proposed lesson recorded; not validated, " +
-            "not approved, not applied to production.",
+          title: "Lesson proposed",
+          detail: "Proposed lesson recorded: " + title +
+            ". Not validated, not approved, not applied to production.",
           component: lessons[id].component, tags: tags,
           outcome: "neutral", rootCause: lessons[id].rootCause,
           correction: lessons[id].correction,
@@ -1442,6 +1461,9 @@
          {caseId, success===true}. Case ids must be unique and
          disjoint across arms. */
       validateLesson: function (id, evidence) {
+        if (events.length >= MAX_EVENTS)
+          return refuse("ledger event cap reached (" + MAX_EVENTS +
+            "); validation refused without mutation");
         var lesson = lessons[id];
         if (!lesson) return refuse("unknown lesson");
         if (lesson.stage !== "proposed" && lesson.stage !== "recorded")
@@ -1543,6 +1565,9 @@
             "not approvable from caller cases" });
       },
       approveLesson: function (id, approval) {
+        if (events.length >= MAX_EVENTS)
+          return refuse("ledger event cap reached (" + MAX_EVENTS +
+            "); approval refused without mutation");
         var lesson = lessons[id];
         if (!lesson) return refuse("unknown lesson");
         if (lesson.stage !== "validated")
@@ -1617,6 +1642,9 @@
       /* Retrieval BEFORE a related operation, plus weakness
          recognition against historical failure signatures. */
       beginOperation: function (input) {
+        if (events.length >= MAX_EVENTS)
+          return refuse("ledger event cap reached (" + MAX_EVENTS +
+            "); operation refused without mutation");
         var raw = clone(input);
         if (!isObj(raw) || !str(raw.description, 500))
           return refuse("operation requires a description");
@@ -1697,6 +1725,9 @@
           applyPrevention: recognized.length > 0 });
       },
       recordApplication: function (lessonId, input) {
+        if (events.length >= MAX_EVENTS)
+          return refuse("ledger event cap reached (" + MAX_EVENTS +
+            "); application refused without mutation");
         var lesson = lessons[lessonId];
         if (!lesson) return refuse("unknown lesson");
         if (lesson.stage !== "validated" &&
@@ -1755,6 +1786,9 @@
       },
       /* ---- Lesson Loop v1 ---- */
       captureEpisode: function (input) {
+        if (events.length >= MAX_EVENTS)
+          return refuse("ledger event cap reached (" + MAX_EVENTS +
+            "); episode capture refused without mutation");
         var token = isObj(input) ? input.mechanismToken : null;
         var raw = clone(input);
         if (!isObj(raw)) return refuse("episode must be an object");
@@ -1836,6 +1870,9 @@
         return advisory({ episode: clone(ep) });
       },
       proposeLessonFromEpisode: function (episodeId) {
+        if (events.length >= MAX_EVENTS)
+          return refuse("ledger event cap reached (" + MAX_EVENTS +
+            "); episode lesson proposal refused without mutation");
         var ep = episodes.filter(function (e) {
           return e.id === episodeId; })[0];
         if (!ep) return refuse("unknown episode");
@@ -2021,6 +2058,9 @@
           candidateUnverified: lesson.stage === "proposed" });
       },
       evaluateLesson: function (lessonId, input) {
+        if (events.length >= MAX_EVENTS)
+          return refuse("ledger event cap reached (" + MAX_EVENTS +
+            "); evaluation refused without mutation");
         var lesson = lessons[lessonId];
         if (!lesson) return refuse("unknown lesson");
         var raw = isObj(clone(input)) ? clone(input) : {};
