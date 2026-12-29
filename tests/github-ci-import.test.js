@@ -180,3 +180,25 @@ test("importer recovers its busy state when AbortController construction fails",
   assert.strictEqual(second.ok, false);
   assert.doesNotMatch(second.reason, /already running/);
 });
+
+
+test("importer enforces a hard request deadline without AbortController and resets busy state", async () => {
+  let calls = 0;
+  const importer = importerApi.createImporter({
+    AbortController: null,
+    timeoutMs: 1000,
+    fetch: async () => {
+      calls++;
+      if (calls === 1) return new Promise(() => {});
+      return response({workflow_runs: []});
+    },
+    capture: () => ({ok: true})
+  });
+  const timedOut = await importer.importRecent();
+  assert.strictEqual(timedOut.ok, false);
+  assert.match(timedOut.reason, /request timed out/);
+  const retried = await importer.importRecent();
+  assert.strictEqual(retried.ok, true);
+  assert.strictEqual(retried.scanned, 0);
+  assert.strictEqual(calls, 2);
+});
