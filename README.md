@@ -52,6 +52,10 @@ This is the first operational layer, **not yet the complete learning system**. A
 | `site/log/`, `site/story/`, `site/disclosure/`, `site/faq/`, `site/projects/` | Static site sections |
 | `site/` | Complete static publish artifact |
 
+## Quick product demo
+
+See [docs/DEMO.md](docs/DEMO.md) for a six-minute local walkthrough of Scanner, native experience capture, lesson proposal/validation/owner approval, task application, audited correction, and retraction. The demo uses synthetic outcomes and a private browser profile; it does not demonstrate real-world learning improvement or deploy anything.
+
 ## Preview and checks
 
 From the repository root:
