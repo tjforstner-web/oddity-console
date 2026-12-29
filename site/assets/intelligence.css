@@ -236,3 +236,13 @@ main#content:focus{outline:none}
 .intelligence-layer-content { padding: 0 1rem 1rem; }
 .layer-intro { margin: .8rem 0; color: var(--muted); font-size: .86rem; }
 @media (max-width: 760px) { .core-loop-overview { grid-template-columns: 1fr; } .maturity-matrix li { flex-direction: column; gap: .3rem; } }
+
+
+.intelligence-noscript {
+  margin: 1rem auto; width: min(1120px, calc(100% - 2rem));
+  padding: .9rem 1rem; border: 1px solid var(--gold-deep);
+  border-radius: .5rem; background: var(--surface); color: var(--fg);
+  font-size: .9rem; line-height: 1.5;
+}
+.intelligence-noscript a { color: var(--gold); text-decoration: underline; }
+#vault-count:focus { outline: 3px solid #f2d38a; outline-offset: 3px; border-radius: .25rem; }
