@@ -513,6 +513,11 @@
       var today = new Date().toISOString().slice(0, 10);
       var sessionEvent = {
         id: "intelligence-session:" + today,
+        /* Stable UTC-day timestamp: every browser profile creates the
+           same canonical session envelope for the same day. Without this,
+           the same deterministic ID acquires different hash-chain links
+           on separate profiles and blocks safe first-time recovery. */
+        at: today + "T00:00:00.000Z",
         category: "operation",
         title: "Intelligence page session",
         detail: "Session recorded through the APEXVOIDX-owned experience path; " +
