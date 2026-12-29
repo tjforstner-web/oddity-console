@@ -45,7 +45,7 @@ function startStaticServer(siteRoot = SITE) {
       }
       res.writeHead(200, {
         "content-type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream",
-        "cache-control": "no-store",
+        "cache-control": "public, max-age=0, must-revalidate",
         "x-content-type-options": "nosniff"
       });
       res.end(data);
