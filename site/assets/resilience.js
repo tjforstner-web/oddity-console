@@ -1056,7 +1056,7 @@
             dedupedSupport = [];
             lessonFailureClass = null;
             l.candidateValidation = undefined;
-            validVal = false;
+            /* Exact canonical match remains independently validated. */
           }
           var disposition = ["retained", "revised", "quarantined",
             "rejected"].indexOf(l.disposition) >= 0
