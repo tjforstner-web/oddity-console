@@ -233,8 +233,6 @@
       if (!isObject(c.vault) || c.vault.schemaVersion !== 1 ||
           !Array.isArray(c.vault.vault) || c.vault.vault.length > 10000)
         throw new Error("Vault component failed basic schema/size validation.");
-      if (storage.getItem("apexvoidx.aci.v1") != null && c.vault.aci == null)
-        throw new Error("Current device has ACI state but the backup has no ACI component; restore refused.");
       var kernelCheck = kernel.verifyExport(c.experienceIndex);
       if (!kernelCheck || kernelCheck.ok !== true)
         throw new Error("Learning Kernel component failed SHA-256 chain verification.");
