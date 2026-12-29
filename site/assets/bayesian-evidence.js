@@ -136,7 +136,7 @@
       posteriorProbability: calculatedPosterior,
       appliedLikelihoodRatios: ratios.length,
       nonNeutralLikelihoodRatios: ratios.filter(function (ratio) { return ratio !== 1; }).length,
-      distinctEvidenceRoots: inspected.observations.length,
+      uniqueEvidenceObservations: inspected.observations.length,
       duplicateEvidenceExcluded: inspected.duplicateEvidenceExcluded,
       observations: inspected.observations,
       updated: calculatedPosterior !== round(prior, 8),
