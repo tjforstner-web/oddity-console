@@ -286,6 +286,17 @@
        only; feeding them into scoring mixed performance systems and
        risked cohort label leakage. Formula and inputs unchanged. */
     var graded = window.OddityGrader.grade(input, null);
+    var bayesianAssessment = null;
+    try {
+      if (window.ApexBayesianEvidence &&
+          typeof window.ApexBayesianEvidence.assess === "function") {
+        bayesianAssessment = window.ApexBayesianEvidence.assess(claimRecord, graded.score);
+      } else {
+        recordComponentFailure("bayesian-evidence", "assess", "module-unavailable");
+      }
+    } catch (bayesianError) {
+      recordComponentFailure("bayesian-evidence", "assess", "calculation-invalid");
+    }
     var aciSpecialistRecord = null;
     var hodeTraceVerified = false;
     var vaultPersisted = false;
@@ -294,7 +305,8 @@
       claim: claim, subject: subject, score: graded.score, band: graded.band,
       checks: graded.checks, filedAt: new Date().toISOString(), outcome: null,
       originalScore: graded.score, history: [{ type: "filed", at: new Date().toISOString(),
-        score: graded.score, system: "claim" }]
+        score: graded.score, system: "claim" }],
+      bayesianAssessment: bayesianAssessment
     };
     if (sourceUrl) entry.sourceUrl = sourceUrl;
     /* Evidence capture is part of the Core Loop. The native EF record is
@@ -541,9 +553,18 @@
       var passageStatus = entry.claimRecord.evidence.length + " passage(s) recorded; counter-search " +
         (entry.claimRecord.investigation.counterSearched
           ? "owner-reported as performed" : "not recorded") + ".";
+      var bayesStatus = entry.bayesianAssessment
+        ? "Bayesian evidence posterior " +
+          (entry.bayesianAssessment.posteriorProbability * 100).toFixed(2) +
+          "% from prior " +
+          (entry.bayesianAssessment.priorProbability * 100).toFixed(2) +
+          "%; policy " + entry.bayesianAssessment.policyStatus +
+          "; non-neutral LRs " + entry.bayesianAssessment.nonNeutralLikelihoodRatios +
+          ". This is separate from the frozen grade."
+        : "Bayesian evidence update unavailable; frozen grade is unchanged.";
       var resultSummary = gradeStatus + " Evidence state: " +
         entry.claimRecord.evidenceState + ". " + passageStatus + " " +
-        vaultStatus + " " + sourceStatus + " Checks: " + checkText +
+        bayesStatus + " " + vaultStatus + " " + sourceStatus + " Checks: " + checkText +
         (entry.aciAction ? ". ACI next action: " + entry.aciAction +
           " (advisory; does not alter the frozen grade)." : "");
       return {
