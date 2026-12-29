@@ -7,6 +7,9 @@
   var statusEntries = [];
   var statusLogReady = false;
   var history = [];
+  var historyState = "ok";
+  var historyRaw = null;
+  var historyQuarantineKey = null;
   var elements = {};
   var lastDrawerOpener = null;
 
@@ -73,17 +76,98 @@
     }
   }
 
-  function readHistory() {
+  function quarantineHistoryBytes(raw) {
+    if (typeof raw !== "string") return null;
     try {
-      var stored = localStorage.getItem(HISTORY_KEY);
-      if (!stored) return [];
-      var parsed = JSON.parse(stored);
-      if (!Array.isArray(parsed)) throw new Error("Saved history is not a list.");
-      return parsed.filter(validHistoryEntry).slice(0, HISTORY_LIMIT);
+      if (typeof localStorage.key === "function" &&
+          typeof localStorage.length === "number") {
+        for (var i = 0; i < localStorage.length; i++) {
+          var existingKey = localStorage.key(i);
+          if (existingKey &&
+              existingKey.indexOf(HISTORY_KEY + ".quarantine.") === 0 &&
+              localStorage.getItem(existingKey) === raw) return existingKey;
+        }
+      }
+      var base = HISTORY_KEY + ".quarantine." +
+        new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14);
+      var candidate = base, suffix = 1, existing;
+      while (true) {
+        existing = localStorage.getItem(candidate);
+        if (existing === raw) return candidate;
+        if (existing === null || existing === undefined) break;
+        suffix += 1;
+        if (suffix > 1000) return null;
+        candidate = base + "." + suffix;
+      }
+      var atomic = window.ApexAtomicStore;
+      if (atomic && typeof atomic.compareAndSwap === "function") {
+        var cas = atomic.compareAndSwap(localStorage, {
+          key: candidate, expected: null, value: raw
+        });
+        if (cas && cas.ok) return candidate;
+        if (cas && cas.conflict && cas.actualValue === raw) return candidate;
+        return null;
+      }
+      localStorage.setItem(candidate, raw);
+      return localStorage.getItem(candidate) === raw ? candidate : null;
     } catch (error) {
-      terminal("Could not read local history: " + error.message, "ERROR");
+      return null;
+    }
+  }
+
+  function readHistory() {
+    var stored;
+    try {
+      stored = localStorage.getItem(HISTORY_KEY);
+    } catch (error) {
+      historyState = "read-failed";
+      historyRaw = null;
+      historyQuarantineKey = null;
+      terminal("Local scan history could not be read (" + error.message +
+        "). History writes are disabled until browser storage is accessible.", "ERROR");
       return [];
     }
+    historyRaw = stored === undefined ? null : stored;
+    historyQuarantineKey = null;
+    if (historyRaw === null || historyRaw === "") {
+      historyState = "ok";
+      return [];
+    }
+
+    var parsed;
+    try {
+      parsed = JSON.parse(historyRaw);
+    } catch (error) {
+      parsed = null;
+    }
+    var valid = Array.isArray(parsed);
+    var seen = Object.create(null);
+    if (valid) {
+      for (var i = 0; i < parsed.length; i++) {
+        var item = parsed[i];
+        if (!validHistoryEntry(item) || seen[item.id]) {
+          valid = false;
+          break;
+        }
+        seen[item.id] = true;
+      }
+    }
+    if (!valid) {
+      historyState = "corrupt";
+      history = [];
+      historyQuarantineKey = quarantineHistoryBytes(historyRaw);
+      terminal("Local scan history is corrupt (" +
+        (Array.isArray(parsed) ? "malformed or duplicate records" : "invalid JSON or non-list data") +
+        "). Original bytes " +
+        (historyQuarantineKey
+          ? "preserved byte-exactly at " + historyQuarantineKey
+          : "could not be quarantined and remain untouched") +
+        ". New history writes are blocked; import a valid history backup or explicitly clear history after preserving it.",
+        "WARN");
+      return [];
+    }
+    historyState = "ok";
+    return parsed.slice(0, HISTORY_LIMIT);
   }
 
   function validHistoryEntry(entry) {
@@ -96,9 +180,51 @@
       typeof entry.summary === "string";
   }
 
-  function saveHistory() {
+  function saveHistory(allowCorruptRecovery) {
+    if (historyState === "read-failed") {
+      terminal("Scan history was not saved: local storage is still unreadable.", "ERROR");
+      return false;
+    }
+    if (historyState === "corrupt") {
+      if (allowCorruptRecovery !== true) {
+        terminal("Scan history was not saved: corrupt original data is preserved; use an explicit import or clear action to recover.", "WARN");
+        return false;
+      }
+      if (!historyQuarantineKey) {
+        terminal("Scan history recovery refused: the original corrupt bytes could not be quarantined, so they remain untouched.", "ERROR");
+        return false;
+      }
+    }
+
+    var nextRaw = JSON.stringify(history);
     try {
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+      var actual = localStorage.getItem(HISTORY_KEY);
+      actual = actual === undefined ? null : actual;
+      if (actual !== historyRaw) {
+        terminal("Scan history changed in another tab. Reload this page before saving to avoid overwriting newer data.", "ERROR");
+        return false;
+      }
+      var atomic = window.ApexAtomicStore;
+      if (atomic && typeof atomic.compareAndSwap === "function") {
+        var result = atomic.compareAndSwap(localStorage, {
+          key: HISTORY_KEY, expected: historyRaw, value: nextRaw
+        });
+        if (!result || !result.ok) {
+          terminal("Could not save scan history safely (" +
+            (result && result.reason || "concurrent change") +
+            "). Existing bytes were left in place.", "ERROR");
+          return false;
+        }
+      } else {
+        localStorage.setItem(HISTORY_KEY, nextRaw);
+        if (localStorage.getItem(HISTORY_KEY) !== nextRaw) {
+          terminal("Could not verify the saved scan history. Persistence is unconfirmed.", "ERROR");
+          return false;
+        }
+      }
+      historyRaw = nextRaw;
+      historyState = "ok";
+      historyQuarantineKey = null;
       renderHistory();
       updateTelemetry();
       return true;
@@ -490,6 +616,13 @@
   }
 
   function recordScan(mode, query, summary, results) {
+    if (historyState !== "ok") {
+      terminal("Scan completed, but scan history was not changed because stored history is " +
+        historyState + ". Recover it explicitly with a valid import or confirmed clear.",
+        "WARN");
+      return false;
+    }
+    var previous = history.slice();
     history.unshift({
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
       scannedAt: new Date().toISOString(),
@@ -499,7 +632,11 @@
       resultCount: results.length
     });
     history = history.slice(0, HISTORY_LIMIT);
-    saveHistory();
+    if (saveHistory()) return true;
+    history = previous;
+    renderHistory();
+    updateTelemetry();
+    return false;
   }
 
   function showFieldError(field, errorEl, message) {
@@ -526,8 +663,11 @@
       renderResults(outcome.results, mode === "copycat_check"
         ? "No likely phrase overlap in the local status log."
         : "No matching records.");
-      recordScan(mode, query, outcome.summary, outcome.results);
-      terminal(mode + ": " + outcome.summary, "OK");
+      var historySaved = recordScan(mode, query, outcome.summary, outcome.results);
+      terminal(mode + ": " + outcome.summary +
+        (historySaved ? " Scan history saved."
+          : " Scan history NOT saved; see the storage warning."),
+        historySaved ? "OK" : "WARN");
     } catch (error) {
       terminal(error.message, "ERROR");
       if (/username/i.test(error.message)) {
@@ -642,14 +782,24 @@
       throw new Error("Expected an Oddity Scanner JSON export with schemaVersion 1 and a history list.");
     }
     var imported = payload.history.map(normalizeImportedEntry);
+    var previous = history.slice();
+    var recoveringCorrupt = historyState === "corrupt";
+    if (historyState === "read-failed")
+      throw new Error("History import refused: existing scan history cannot be read. Restore browser storage access and reload before importing.");
     var seen = new Set();
-    history = imported.concat(history).filter(function (entry) {
-      if (seen.has(entry.id)) return false;
-      seen.add(entry.id);
-      return true;
-    }).slice(0, HISTORY_LIMIT);
-    if (!saveHistory()) throw new Error("Import was validated but could not be saved to localStorage.");
-    terminal("Imported " + imported.length + " valid history record(s).", "OK");
+    history = (recoveringCorrupt ? imported : imported.concat(history))
+      .filter(function (entry) {
+        if (seen.has(entry.id)) return false;
+        seen.add(entry.id);
+        return true;
+      }).slice(0, HISTORY_LIMIT);
+    if (!saveHistory(recoveringCorrupt)) {
+      history = previous;
+      throw new Error("Import was validated but could not be saved safely. Existing local history was left unchanged.");
+    }
+    terminal("Imported " + imported.length + " valid history record(s)." +
+      (recoveringCorrupt ? " Corrupt original remains in quarantine at " +
+        historyQuarantineKey + "." : ""), "OK");
   }
 
   function bindEvents() {
@@ -678,15 +828,50 @@
       }
     });
     elements.clearButton.addEventListener("click", function () {
-      if (!history.length) { terminal("History is already empty."); return; }
-      if (!window.confirm("Clear all local scan history? This cannot be undone.")) return;
-      history = [];
+      if (historyState === "ok" && !history.length) {
+        terminal("History is already empty.");
+        return;
+      }
+      if (!window.confirm("Clear local scan history? This cannot be undone. Corrupt data, when present, must already have an exact quarantine copy.")) return;
       try {
-        localStorage.removeItem(HISTORY_KEY);
+        var actual = localStorage.getItem(HISTORY_KEY);
+        actual = actual === undefined ? null : actual;
+        if (historyState === "read-failed") {
+          terminal("Could not clear history: browser storage is still unreadable.", "ERROR");
+          return;
+        }
+        if (actual !== historyRaw) {
+          terminal("History changed in another tab. Reload before clearing to avoid deleting newer data.", "ERROR");
+          return;
+        }
+        if (historyState === "corrupt" && !historyQuarantineKey) {
+          terminal("Clear refused: the corrupt original could not be quarantined and remains untouched.", "ERROR");
+          return;
+        }
+        var atomic = window.ApexAtomicStore;
+        if (atomic && typeof atomic.compareAndSwap === "function") {
+          var result = atomic.compareAndSwap(localStorage, {
+            key: HISTORY_KEY, expected: historyRaw, value: null
+          });
+          if (!result || !result.ok) {
+            terminal("Could not clear history safely; existing bytes were left in place.", "ERROR");
+            return;
+          }
+        } else {
+          localStorage.removeItem(HISTORY_KEY);
+          if (localStorage.getItem(HISTORY_KEY) !== null) {
+            terminal("Could not verify that local history was cleared.", "ERROR");
+            return;
+          }
+        }
+        history = [];
+        historyRaw = null;
+        historyState = "ok";
+        historyQuarantineKey = null;
         renderHistory();
         updateTelemetry();
         renderResults([], "History cleared.");
-        terminal("Local scan history cleared.");
+        terminal("Local scan history cleared. Any corrupt original remains in its quarantine copy.");
       } catch (error) {
         terminal("Could not clear local history: " + error.message, "ERROR");
       }
