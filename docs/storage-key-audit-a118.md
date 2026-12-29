@@ -324,7 +324,7 @@ moved to exact measured values only.
 
 ## Re-measure 2026-12-28 (Step 2 P1/P2/P3 blocking-defect fixes, not deployed)
 
-Cache names moved to `apexvoidx-{shell,runtime}-step2-v4` with
+Cache names moved to `apexvoidx-{shell,runtime}-step2-v7` with
 the shell-byte fixes; no storage key was added or removed and
 every count is unchanged from the Step 2 final-verification
 re-measure above. No rule was removed or loosened; pins moved
