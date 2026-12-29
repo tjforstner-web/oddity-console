@@ -4,9 +4,9 @@ Oddity Console is the public record for ApexVoidX. The static site source is `si
 
 ## Homepage scanner
 
-The homepage at `site/index.html` contains the Oddity Scanner drawer. `site/assets/console.js` implements its four modes, local telemetry, status-log lookup, and browser-local history. History can be exported to or imported from JSON and cleared from the drawer.
+The homepage at `site/index.html` contains the Oddity Scanner drawer. `site/assets/console.js` implements five modes: X high-profile search, X recent-post search, local copycat phrase comparison, local status-log lookup, and claim check. Scan history and telemetry are browser-local; history can be exported, imported, and cleared from the drawer.
 
-X modes create public X search links; they do not scrape X or claim access to private data. Copycat checks compare text only with the bundled `site/data/status-log.json` records. Neither feature verifies tokens, contracts, or investment claims. **$STILLCOMP has not launched and no contract exists.**
+The two X modes create public X search links; they do not scrape X, fetch posts, or access private data. Copycat comparison checks wording only against the bundled `site/data/status-log.json` records. Claim check is a deterministic 2–98 heuristic based on the operator's selected subject, source tier, corroboration count, extraordinariness, and warning flags. It does not fetch the original source, independently corroborate the claim, or determine truth. The evidence record marks search and counter-search as not performed. These tools do not verify tokens or contracts. **$STILLCOMP has not launched and no contract exists.**
 
 The old `/scanner/` URL redirects to the integrated homepage. Its previous standalone scanner scripts are no longer part of the site.
 
@@ -32,6 +32,14 @@ Use the Intelligence page's Add Signal form to capture a topic, observation, sou
 | `site/log/`, `site/story/`, `site/disclosure/`, `site/faq/`, `site/projects/` | Static site sections |
 | `site/` | Complete static publish artifact |
 
+## Two-minute demo
+
+1. Start the local preview as shown below and open `http://localhost:8080/`.
+2. Open **Oddity Scanner**. Keep **Claim check → Intelligence** selected, paste `A new battery chemistry doubles verified cycle life in independent testing.`, choose the subject and the source/corroboration assumptions, then run the scan. The result shows the heuristic grade and its check contributions; the verdict is saved to this browser's local Vault and scan history.
+3. Follow **Open Oddity Intelligence** to the Intelligence page. The Verdict Vault shows the saved record. In **Add Signal**, enter a topic, observation, and source URL, then choose **Save as Draft**. Confirm it appears under Draft Signals. Drafts remain in this browser until exported; they are not published to the website.
+
+This demo exercises local grading and persistence, not live evidence research. The scanner does not visit the supplied source URL or independently check the claim. Use **Status-log lookup** to search the bundled project records, or either X mode to open an X-hosted public search.
+
 ## Preview and checks
 
 From the repository root:
@@ -42,7 +50,7 @@ python3 -m http.server 8080 --directory site
 
 Open <http://localhost:8080/>. The scanner loads its status data from the relative path `data/status-log.json`.
 
-Run the existing story-counter check with `node scripts/test-counter.mjs`. Check scanner JavaScript syntax with `node --check site/assets/console.js` and validate the status data with `python3 -m json.tool site/data/status-log.json`.
+Run the complete automated suite with `node --test tests/*.test.js`. Run the story-counter check with `node scripts/test-counter.mjs`. Check scanner JavaScript syntax with `node --check site/assets/console.js` and validate the status data with `python3 -m json.tool site/data/status-log.json`. The scanner interaction regressions run the shipped `console.js` against a minimal DOM VM and verify claim grading, local Vault/history persistence across restart, invalid-profile rejection, and local status-log lookup.
 
 ## Publishing
 
