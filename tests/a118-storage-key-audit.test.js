@@ -113,8 +113,8 @@ test("A118 real tree: storage surface pinned, clean", () => {
   assert.equal(s.storageCompiledFiles, 10);
   assert.equal(s.storageInlineScripts, 14);
   assert.equal(s.storageModulesWithStorage, 28);
-  assert.equal(s.storageLocalSites, 112);
-  assert.equal(s.storageLocalGet, 49);
+  assert.equal(s.storageLocalSites, 111);
+  assert.equal(s.storageLocalGet, 48);
   assert.equal(s.storageLocalSet, 15);
   assert.equal(s.storageLocalRemove, 4);
   assert.equal(s.storageLocalRef, 38);
@@ -139,9 +139,9 @@ test("A118 real tree: storage surface pinned, clean", () => {
   assert.equal(s.storageDistinctSessionKeys, 1);
   assert.equal(s.storageDistinctCacheNames, 2);
   assert.equal(s.storageDistinctCompiledKeys, 1);
-  assert.equal(s.storageKeyRefs, 281);
-  assert.equal(s.storagePatternRefs, 26);
-  assert.equal(s.storageDynamicSites, 90);
+  assert.equal(s.storageKeyRefs, 282);
+  assert.equal(s.storagePatternRefs, 27);
+  assert.equal(s.storageDynamicSites, 89);
   assert.equal(s.storageDirectWriteSites, 21);
   assert.equal(s.storageInjectedWriteSites, 32);
   assert.equal(s.storageHelperCalls, 42);
