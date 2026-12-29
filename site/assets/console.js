@@ -404,6 +404,71 @@
     } catch (error) { return null; }
   }
 
+  function captureClaimEvidence() {
+    function readSlot(suffix, required) {
+      var suffixText = suffix ? "-" + suffix : "";
+      var name = byId("claim-evidence-name" + suffixText).value.trim();
+      var urlText = byId("claim-evidence-url" + suffixText).value.trim();
+      var role = byId("claim-evidence-role" + suffixText).value;
+      var stance = byId("claim-evidence-stance" + suffixText).value;
+      var origin = byId("claim-evidence-origin" + suffixText).value.trim();
+      var passage = byId("claim-evidence-passage" + suffixText).value.trim();
+      var supplied = !!(name || urlText || origin || passage);
+      if (!supplied && !required) return null;
+      if (!name || name.length < 2)
+        throw new Error("Evidence source " + (suffix || "1") + ": enter the source name.");
+      if (!urlText)
+        throw new Error("Evidence source " + (suffix || "1") + ": enter its HTTPS URL.");
+      if (!passage || passage.length < 20 || passage.length > 2000)
+        throw new Error("Evidence source " + (suffix || "1") + ": the exact passage must be 20–2,000 characters.");
+      if (!["primary", "expert", "reporting", "social", "anonymous", "unknown"].includes(role))
+        throw new Error("Evidence source " + (suffix || "1") + ": source role is invalid.");
+      if (!["supporting", "contradicting", "neutral", "unknown"].includes(stance))
+        throw new Error("Evidence source " + (suffix || "1") + ": evidence stance is invalid.");
+      var parsed;
+      try { parsed = new URL(urlText); }
+      catch (error) { throw new Error("Evidence source " + (suffix || "1") + ": URL is not valid."); }
+      if (parsed.protocol !== "https:" || !parsed.hostname ||
+          parsed.username || parsed.password || /[\\s\\\\]/.test(urlText))
+        throw new Error("Evidence source " + (suffix || "1") + ": use a public HTTPS URL without credentials or whitespace.");
+      var id = "source-" + (suffix || "1");
+      return {
+        source: {
+          id: id,
+          name: name,
+          url: parsed.href,
+          originId: origin || ("domain:" + parsed.hostname.toLowerCase()),
+          role: role,
+          stance: stance
+        },
+        evidence: {
+          sourceId: id,
+          stance: stance,
+          passage: passage,
+          url: parsed.href,
+          quality: role
+        }
+      };
+    }
+
+    var first = readSlot("", true);
+    var second = readSlot("2", false);
+    var sources = [first.source];
+    var evidence = [first.evidence];
+    if (second) {
+      sources.push(second.source);
+      evidence.push(second.evidence);
+    }
+    return {
+      sources: sources,
+      evidence: evidence,
+      missingEvidence: [
+        "Source names, roles, URLs, passages, stances, and origin groups are operator-supplied; ApexVoidX did not fetch or independently verify them.",
+        "No automated independent-source discovery or counter-evidence search was performed."
+      ]
+    };
+  }
+
   function gradeClaim(claim) {
     var subject = elements.claimSubject.value;
     var flags = [];
@@ -415,8 +480,26 @@
       corroboration: Number(elements.claimCorroboration.value),
       extraordinary: elements.claimExtraordinary.value, flags: flags
     };
-    /* Learned adjustment needs the check keys first: grade once to learn
-       the keys, then re-grade with the adjustment applied. */
+    var capturedEvidence = captureClaimEvidence();
+    if (!window.ApexEvidenceFoundation)
+      throw new Error("Evidence foundation is unavailable; this claim was not graded or filed.");
+    var claimRecord = window.ApexEvidenceFoundation.createClaimRecord({
+      claim: claim,
+      sources: capturedEvidence.sources,
+      evidence: capturedEvidence.evidence,
+      sourceUrl: capturedEvidence.sources[0].url,
+      assertedCorroboration: input.corroboration,
+      investigation: { searched: false, counterSearched: false },
+      missingEvidence: capturedEvidence.missingEvidence
+    });
+    var claimRecordCheck = window.ApexEvidenceFoundation.validateClaimRecord(claimRecord);
+    if (!claimRecordCheck.ok)
+      throw new Error("Evidence record validation failed; claim was not graded or filed (" +
+        claimRecordCheck.errors.join("; ") + ").");
+    var evidenceSummary = claimRecord.evidenceSummary;
+    /* The frozen heuristic score is preserved. Evidence is now stored
+       beside it, with independently recomputed roots and an honest
+       insufficient/contested state until a separately recorded search. */
     /* Scoring frozen (Tyson 2026-12-23): vault click-outcome weights
        no longer move grades. Click outcomes are retrospective-local
        only; feeding them into scoring mixed performance systems and
@@ -429,34 +512,34 @@
       originalScore: graded.score, history: [{ type: "filed", at: new Date().toISOString(),
         score: graded.score, system: "claim" }]
     };
-    /* Evidence foundation ef-v1: structured claim record beside the
-       frozen grade. Scanner captures no sources/passages, so state
-       is honestly not-investigated and corroboration stays asserted. */
-    try {
-      if (window.ApexEvidenceFoundation) {
-        entry.claimRecord = window.ApexEvidenceFoundation.createClaimRecord({
-          claim: claim, assertedCorroboration: input.corroboration,
-          investigation: { searched: false, counterSearched: false } });
-      }
-    } catch (error) { /* evidence record failure never blocks grading */ }
+    /* A validated, provenance-labelled evidence record accompanies
+       the frozen score. Operator-supplied source roles and passages
+       remain unverified; no source URL is fetched by this static app. */
+    entry.claimRecord = claimRecord;
+    entry.evidenceCapture = {
+      provenance: "operator-supplied; not fetched or independently verified",
+      automatedSearchPerformed: false,
+      counterSearchPerformed: false,
+      evidenceState: claimRecord.evidenceState,
+      sourceCount: capturedEvidence.sources.length,
+      supportingRoots: evidenceSummary.supportingRoots,
+      contradictingRoots: evidenceSummary.contradictingRoots,
+      qualifyingSupportingRoots: evidenceSummary.qualifyingSupportingRoots,
+      qualifyingContradictingRoots: evidenceSummary.qualifyingContradictingRoots,
+      nonQualifyingPassages: evidenceSummary.nonQualifyingPassages,
+      orphanedPassages: evidenceSummary.orphanedPassages,
+      corroborationDiscrepancy: claimRecord.corroborationDiscrepancy
+    };
     /* ACI (2026-12-21): structural compounding learning. Plan first,
        capture every investigation; policy-only, never alters the grade
        or publishes. Failure here never blocks grading. */
     try {
       if (window.ApexACI) {
         var aciStore = window.ApexACI.createStore(localStorage); aciStore.load();
-        /* Honest unknowns, derived from what the Scanner actually
-           captured (OIC 2026-12-22): it records NO original source,
-           NO counter-source attempt, and NO evidence stance, so
-           contested / raw-vs-independent split are null (unknown —
-           never asserted false, never raw=independent, which would
-           fabricate structure:independently-confirmed), counter is
-           absent-unrecorded, and stance is ["unknown"]. The
-           operator's corroboration count is carried as claimed
-           corroboration only. Unknown floors the ACI action at
-           verify-source-independence (stance-unknown +
-           counter:absent-unrecorded); it never reads as checked,
-           uncontested, or independently confirmed. */
+        /* ACI receives no inferred independence or verified stance.
+           The captured URL/passage metadata is operator-supplied only;
+           it remains absent from automated retrieval and counter-search
+           evidence until a separate, auditable browsing operation runs. */
         var aciCtx = { claim: claim, subject: subject, sourceTier: input.source,
           corroboration: input.corroboration, extraordinary: input.extraordinary,
           flags: flags,
@@ -464,10 +547,12 @@
           independentSources: null,
           counterSourceStatus: "absent-unrecorded",
           evidenceStances: ["unknown"], contested: null };
-        entry.evidenceCapture = {
-          counterSourceStatus: "absent-unrecorded", stance: "unknown",
-          contested: null, rawSources: null, independentSources: null,
-          basis: "Scanner captures no original/counter source; these are unknown, not checked-absent or uncontested" };
+        entry.aciEvidenceState = {
+          counterSourceStatus: "not-searched",
+          sourceRetrieval: "not-performed",
+          independenceVerification: "not-performed",
+          basis: "Evidence capture is operator-supplied; no automated retrieval or counter-search occurred"
+        };
         var aciPlan = window.ApexACI.plan(aciCtx, aciStore.state);
         entry.aciAction = aciPlan.action;
         entry.aciBaselineAction = aciPlan.baselineAction;
@@ -488,12 +573,9 @@
       entry.aciPersisted = false;
       terminal("ACI capture failed (" + error.message + "); grading proceeds on fixed policy and this investigation is not in ACI memory.", "WARN");
     }
-    /* HODE decision record (2026-12-22): bind this conclusion to its
-       trace — evidence descriptor hash, counter-evidence absence
-       recorded as absence, exact policy versions. The Scanner captures
-       no original source, so the single evidence ref is the
-       operator-selected source tier, labelled as such; nothing is
-       dressed up as fetched evidence. Advisory; never alters grade. */
+    /* HODE decision trace binds the score to the actual captured
+       source descriptors. Every passage remains explicitly operator-
+       supplied and unverified; no retrieval is implied. Advisory only. */
     try {
       if (window.ApexHODE) {
         entry.decision = window.ApexHODE.decisionRecord({
@@ -502,11 +584,18 @@
           policyVersions: {
             grader: window.OddityGrader.VERSION || null,
             aci: window.ApexACI ? window.ApexACI.SPEC.version : null },
-          counterEvidenceStatus: "absent-unrecorded",
-          evidence: [{ label: "Scanner source tier: " + input.source
-              + " (operator-selected; no original source captured)",
-            stance: "unknown", sourceRole: "unspecified",
-            provenance: "operator-selected tier, not fetched, UNVERIFIED" }]
+          counterEvidenceStatus: "not-searched",
+          evidence: capturedEvidence.sources.map(function (source, index) {
+            return {
+              label: source.name + " — " + source.url,
+              stance: "unknown",
+              assertedStance: source.stance,
+              sourceRole: source.role,
+              provenance: "operator-supplied URL and passage; not fetched or independently verified",
+              passageHash: window.ApexEvidenceFoundation.passageFingerprint(
+                capturedEvidence.evidence[index].passage)
+            };
+          })
         });
       }
     } catch (error) { /* trace failure never blocks grading; absence is visible in Vault */ }
@@ -557,19 +646,28 @@
       var checkText = entry.checks.map(function (check) {
         return check.label + " (" + (check.base ? "" : check.points >= 0 ? "+" : "") + check.points + ")";
       }).join(" · ");
+      var evidence = entry.evidenceCapture;
+      var evidenceLine = "Evidence state: " + evidence.evidenceState +
+        " · sources " + evidence.sourceCount +
+        " · supporting roots " + evidence.supportingRoots +
+        " · contradicting roots " + evidence.contradictingRoots +
+        " · qualifying support " + evidence.qualifyingSupportingRoots +
+        " · qualifying contradiction " + evidence.qualifyingContradictingRoots + ".";
+      var provenanceLine = "Evidence passages are operator-supplied, not fetched or independently verified; no automated search or counter-search occurred. The frozen heuristic score still uses the selected source tier and asserted corroboration.";
       return {
         results: [{
-          title: "Intelligence verdict: " + entry.score + "/100 · " + entry.band,
-          summary: checkText + (entry.filedToVault
-            ? ". Filed to the local vault; mark the outcome when reality resolves it."
-            : ". NOT filed to the local vault: " + (entry.vaultError || "vault save failed") + " This verdict will not survive reload.") + (entry.aciAction ? " ACI investigative action: " + entry.aciAction + " (advisory; Scanner records no counter-source/stance/raw-vs-independent split, so those ACI fields are honestly unknown (contested/raw/independent null, stance unknown, counter absent-unrecorded), never fabricated as checked or independently confirmed)." : ""),
+          title: "Heuristic assessment: " + entry.score + "/100 · " + entry.band,
+          summary: checkText + ". " + evidenceLine + " " + provenanceLine +
+            (entry.filedToVault
+              ? " Filed to the local vault; record the outcome when reality resolves it."
+              : " NOT filed to the local vault: " + (entry.vaultError || "vault save failed") + " This record will not survive reload.") +
+            (entry.aciAction ? " ACI next action (advisory): " + entry.aciAction + "." : ""),
           date: new Date(entry.filedAt).toLocaleDateString("en-CA") + " · " + entry.subject,
-          url: "intelligence/",
-          linkLabel: "Open Oddity Intelligence"
+          url: "intelligence/#vault",
+          linkLabel: "Open Verdict Vault"
         }],
-        summary: "Intelligence verdict " + entry.score + "/100 (" + entry.band + ")" +
-          (entry.filedToVault ? ", filed to local vault."
-            : ", NOT filed to local vault (see warning).")
+        summary: "Heuristic assessment " + entry.score + "/100 (" + entry.band + "); " +
+          evidenceLine + (entry.filedToVault ? " filed to local vault." : " NOT filed to local vault.")
       };
     }
     if (mode === "x_high_profile") {
@@ -635,6 +733,7 @@
   function clearFieldErrors() {
     showFieldError(elements.query, elements.queryError, "");
     showFieldError(elements.profile, elements.profileError, "");
+    showFieldError(elements.claimEvidencePassage, elements.claimEvidenceError, "");
   }
 
   function executeScan() {
@@ -660,6 +759,12 @@
       if (/username/i.test(error.message)) {
         showFieldError(elements.profile, elements.profileError, error.message);
         elements.profile.focus();
+      } else if (/evidence source|evidence foundation|evidence record/i.test(error.message)) {
+        showFieldError(elements.claimEvidencePassage, elements.claimEvidenceError, error.message);
+        elements.claimEvidencePassage.focus();
+        if (/source 2/i.test(error.message)) {
+          byId("claim-evidence-passage-2").focus();
+        }
       } else if (/phrase|claim/i.test(error.message)) {
         showFieldError(elements.query, elements.queryError, error.message);
         elements.query.focus();
@@ -909,6 +1014,19 @@
       claimCorroboration: byId("claim-corroboration"),
       claimExtraordinary: byId("claim-extraordinary"),
       claimFlags: byId("claim-flags"),
+      claimEvidenceName: byId("claim-evidence-name"),
+      claimEvidenceUrl: byId("claim-evidence-url"),
+      claimEvidenceRole: byId("claim-evidence-role"),
+      claimEvidenceStance: byId("claim-evidence-stance"),
+      claimEvidenceOrigin: byId("claim-evidence-origin"),
+      claimEvidencePassage: byId("claim-evidence-passage"),
+      claimEvidenceName2: byId("claim-evidence-name-2"),
+      claimEvidenceUrl2: byId("claim-evidence-url-2"),
+      claimEvidenceRole2: byId("claim-evidence-role-2"),
+      claimEvidenceStance2: byId("claim-evidence-stance-2"),
+      claimEvidenceOrigin2: byId("claim-evidence-origin-2"),
+      claimEvidencePassage2: byId("claim-evidence-passage-2"),
+      claimEvidenceError: byId("claim-evidence-error"),
       profileLabel: byId("scanner-profile-label"),
       help: byId("scanner-mode-help"),
       terminal: byId("scanner-terminal"),
