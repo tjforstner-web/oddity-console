@@ -784,6 +784,7 @@
     var imported = payload.history.map(normalizeImportedEntry);
     var previous = history.slice();
     var recoveringCorrupt = historyState === "corrupt";
+    var recoveredQuarantineKey = historyQuarantineKey;
     if (historyState === "read-failed")
       throw new Error("History import refused: existing scan history cannot be read. Restore browser storage access and reload before importing.");
     var seen = new Set();
@@ -799,7 +800,7 @@
     }
     terminal("Imported " + imported.length + " valid history record(s)." +
       (recoveringCorrupt ? " Corrupt original remains in quarantine at " +
-        historyQuarantineKey + "." : ""), "OK");
+        recoveredQuarantineKey + "." : ""), "OK");
   }
 
   function bindEvents() {
