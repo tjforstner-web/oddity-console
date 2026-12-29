@@ -1526,7 +1526,7 @@ const SHELL_PAGES = ["index.html", "intelligence/index.html"];
  * in the largest single file fails the gate until a deliberate
  * re-pin lands with its reason in docs/asset-weight-audit-a92.md.
  * Never raise a ceiling just to make the audit pass. */
-const ASSET_TOTAL_BUDGET_BYTES = 7571966; // Step 2 final-verification fixes measured exact (evidence/eval/idempotency/sentinel)
+const ASSET_TOTAL_BUDGET_BYTES = 7590920; // Step 2 P1/P2/P3 blocking-defect fixes measured exact (fail-closed ACI/retention recompute)
 const ASSET_LARGEST_BUDGET_BYTES = 444179;
 /* Known-unreferenced shipped files at A92, classified honestly.
  * Kept, not deleted (owner no-delete rule); relinking or removal

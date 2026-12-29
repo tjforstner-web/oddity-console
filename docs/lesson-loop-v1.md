@@ -187,7 +187,42 @@ booleans, or its own evaluation (no self-promotion/self-validation).
 - `seedHistorical` no longer demotes an approved historical lesson or
   wipes its applications/attempts on reload; import restores an
   approved historical lesson only when the hash-chained approval
-  event is present.
+  event is present and matches the exact shape `approveLesson`
+  appends (category/detail/component/tags/outcome/prevention/
+  evidenceRef) — a forged title-only approval event restores
+  nothing. Historical restore strips loop fields
+  (failureClass/prescription/trigger/support/candidateValidation)
+  and restores canonical catalogue content, so forged loop
+  privilege cannot ride on a validated historical lesson.
+- Retention is recomputed, never trusted (P2): the orphan and
+  retained rules do not depend on the removable `failureClass`
+  field — every non-historical lesson imports as a candidate, a
+  candidate with no resolving failure-episode support keeps no
+  applications and no retained disposition, and a claimed
+  `retained` survives import/merge only when the canonical
+  consistency-checked applications still meet the retain criteria
+  (>= 3 successes, zero failures) with resolving support
+  (historical lessons support-exempt). Inconsistent
+  success/outcome pairs are rejected whole and counted, never
+  normalized into a success; counting is canonical everywhere.
+  Support is required at application and at evaluation for
+  candidates, orphan candidates never retrieve as advisory
+  guards, and a caller lesson cannot acquire support by id
+  collision. Restrictive dispositions stay sticky.
+- The Intelligence hook fails closed on ACI (P1): success is
+  earned only by an executed capture/retract with
+  `persisted === true` plus, on the capture path, a checked cycle
+  with `ok`/`persisted === true`. Absent ACI module/method or an
+  undefined persist verdict warns same-interaction and records
+  through the failure-episode path, never as a success
+  application (behavioural vm/DOM-stub regression tests click the
+  real outcome buttons). A valid supplied application timestamp
+  is preserved exactly (absent means now, invalid is refused);
+  `occurredAt`/`candidateValidation` drops and every other import
+  drop/demotion/truncation are counted or named in
+  `importReport`, and sentinel quarantine key/error plus
+  `emptyAmbiguous` are surfaced in both the hook warnings and
+  the CLR panel.
 - Caps are explicit: event/lesson/application caps refuse with a
   reason; retrieval-log and used-case-id pruning are counted on the
   record/status, never silent.
@@ -267,7 +302,12 @@ to weaken the baseline or sham.
   producer exists in v1.
 - Hash chain / lessons digest are unkeyed tamper-evidence, not
   cryptography or provenance authentication. A fully consistent
-  rewrite is indistinguishable without an external anchor.
+  rewrite — including a fully shape-consistent forged approval
+  event — is indistinguishable without an external anchor.
+  Imported candidate applications/support are likewise unkeyed:
+  retention recompute stops inconsistent or unsupported claims,
+  not a fully self-consistent fabricated record, and a retained
+  candidate remains advisory/unvalidated regardless.
 - localStorage has no true atomic CAS; the lease is cooperative.
   The residual race window is the one atomic-store.js discloses.
 - Whole-medium loss: the sentinel detects ledger+pin loss only

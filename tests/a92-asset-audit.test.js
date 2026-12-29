@@ -252,7 +252,7 @@ test("A92 real tree: exact asset state pinned, gate clean", () => {
   assert.equal(result.ok, true);
   const s = result.summary;
   assert.equal(s.assetFiles, 156);
-  assert.equal(s.assetTotalBytes, 7571966);
+  assert.equal(s.assetTotalBytes, 7590920);
   assert.equal(s.assetLargestBytes, 444179);
   assert.equal(s.assetLargestPath,
     "site/images/annexation-error-002.jpg");
@@ -260,7 +260,7 @@ test("A92 real tree: exact asset state pinned, gate clean", () => {
   assert.equal(s.assetUnreferencedFiles, 8);
   assert.equal(s.assetUnreferencedBytes, 894535);
   assert.equal(s.assetPrecachedFiles, 55);
-  assert.equal(s.assetPrecachedBytes, 2093478);
+  assert.equal(s.assetPrecachedBytes, 2112426);
   /* Ceilings are the measured values: zero headroom. */
   assert.equal(ASSET_TOTAL_BUDGET_BYTES, s.assetTotalBytes);
   assert.equal(ASSET_LARGEST_BUDGET_BYTES, s.assetLargestBytes);
@@ -331,7 +331,7 @@ test("A92 mutation: total shipped bytes over budget is caught", () => {
       "<img src=\"images/huge.jpg\" alt=\"huge\"></body>"));
   });
   expectFinding(result, "asset-weight",
-    /total shipped bytes \d+ exceed pinned budget 7571966 by \d+ bytes/);
+    /total shipped bytes \d+ exceed pinned budget 7590920 by \d+ bytes/);
 });
 
 test("A92 mutation: seeded new orphan is caught, contents withheld", () => {
@@ -419,11 +419,11 @@ test("A92 CLI: human summary and JSON carry the asset inventory", () => {
     { cwd: ROOT, encoding: "utf8" });
   assert.match(human, /release-audit: PASS/);
   assert.match(human,
-    /assets: 156 files, 7571966 bytes total \(budget 7571966\)/);
+    /assets: 156 files, 7590920 bytes total \(budget 7590920\)/);
   assert.match(human, /unreferenced 8 files, 894535 bytes/);
   const json = JSON.parse(execFileSync(process.execPath,
     [TOOL, "--json"], { cwd: ROOT, encoding: "utf8" }));
   assert.equal(json.ok, true);
   assert.equal(json.assets.length, 156);
-  assert.equal(json.summary.assetTotalBytes, 7571966);
+  assert.equal(json.summary.assetTotalBytes, 7590920);
 });

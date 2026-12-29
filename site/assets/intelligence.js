@@ -783,48 +783,78 @@
                Candidate lessons are advisory guards only and never
                drive prevention or alter the grade/publication. */
             var clrHook = clrBeginPersistenceOperation();
-            var aciPersistOk = true;
+            /* Fail closed: success is earned only by an executed
+               capture/retract whose persist result is exactly
+               true (plus, on the capture path, a checked cycle
+               with ok/persisted exactly true). An absent ACI
+               module or method, or a missing/undefined persist
+               verdict, is a failure: warned same-interaction and
+               recorded through the CLR failure-episode path,
+               never as a success application. */
+            var aciPersistOk = false;
             try {
-              if (window.ApexACI && pair[1] === null) {
-                var aciStoreR = window.ApexACI.createStore(localStorage); aciStoreR.load();
-                if (aciStoreR.retractOutcome) {
+              if (!window.ApexACI ||
+                  typeof window.ApexACI.createStore !== "function") {
+                warnings.push("Vault outcome persisted, but ACI is unavailable (module not loaded); ACI memory did NOT capture this outcome and may diverge after reload.");
+              } else if (pair[1] === null) {
+                var aciStoreR = window.ApexACI.createStore(localStorage);
+                if (!aciStoreR ||
+                    typeof aciStoreR.load !== "function" ||
+                    typeof aciStoreR.retractOutcome !== "function") {
+                  warnings.push("Vault outcome reset persisted, but the ACI retraction could not run (retractOutcome unavailable); ACI memory may diverge after reload.");
+                } else {
+                  aciStoreR.load();
                   var retracted = aciStoreR.retractOutcome(entry.id);
-                  if (retracted && retracted.persisted === false) {
-                    aciPersistOk = false;
-                    warnings.push("Vault outcome reset persisted, but the ACI retraction did NOT persist; ACI memory may diverge after reload.");
+                  if (retracted && retracted.persisted === true) {
+                    aciPersistOk = true;
+                  } else {
+                    warnings.push("Vault outcome reset persisted, but the ACI retraction did NOT verifiably persist; ACI memory may diverge after reload.");
                   }
                 }
-              } else if (window.ApexACI && pair[1] !== null) {
-                var aciStore = window.ApexACI.createStore(localStorage); aciStore.load();
-                /* neededAction derived inside captureOutcome from
-                   baseline/actionTaken (counterfactual outcome-derived
-                   proxy, disclosed in aci.js) so its source is honestly
-                   "outcome-derived", not "supplied": correct + escalated
-                   earns helpful credit, wrong is harmful only if a
-                   stronger action existed. */
-                var captured = aciStore.captureOutcome({ id: entry.id, outcome: pair[1],
-                  score: entry.score,
-                  baselineAction: entry.aciBaselineAction,
-                  actionTaken: entry.aciAction,
-                  appliedStrategyIds: entry.aciAppliedStrategyIds || [] });
-                if (captured && captured.persisted === false) {
-                  aciPersistOk = false;
-                  warnings.push("Vault outcome persisted, but the ACI outcome capture did NOT persist; ACI memory may diverge after reload.");
-                }
-                var cycle = window.ApexACI.runCycle(aciStore);
-                /* runCycle exposes its own persist result
-                   (ok/persisted/warning, recon-a): surface that
-                   verdict as-is. Never re-persist here — a second
-                   write succeeding would mask the cycle's own
-                   failed write and misreport what was stored. */
-                if (cycle && cycle.quarantined) {
-                  aciPersistOk = false;
-                  warnings.push("ACI is quarantined (fixed policy only): " +
-                    (cycle.reason || "no strategy testing/applying") + ".");
-                } else if (!cycle || cycle.ok !== true) {
-                  aciPersistOk = false;
-                  warnings.push((cycle && cycle.warning) ||
-                    "ACI cycle state did NOT persist; strategy changes from this cycle will not survive reload.");
+              } else {
+                var aciStore = window.ApexACI.createStore(localStorage);
+                if (!aciStore ||
+                    typeof aciStore.load !== "function" ||
+                    typeof aciStore.captureOutcome !== "function") {
+                  warnings.push("Vault outcome persisted, but the ACI outcome capture could not run (captureOutcome unavailable); ACI memory may diverge after reload.");
+                } else {
+                  aciStore.load();
+                  /* neededAction derived inside captureOutcome from
+                     baseline/actionTaken (counterfactual outcome-derived
+                     proxy, disclosed in aci.js) so its source is honestly
+                     "outcome-derived", not "supplied": correct + escalated
+                     earns helpful credit, wrong is harmful only if a
+                     stronger action existed. */
+                  var captured = aciStore.captureOutcome({ id: entry.id, outcome: pair[1],
+                    score: entry.score,
+                    baselineAction: entry.aciBaselineAction,
+                    actionTaken: entry.aciAction,
+                    appliedStrategyIds: entry.aciAppliedStrategyIds || [] });
+                  var captureOk = !!(captured &&
+                    captured.persisted === true);
+                  if (!captureOk) {
+                    warnings.push("Vault outcome persisted, but the ACI outcome capture did NOT verifiably persist; ACI memory may diverge after reload.");
+                  }
+                  if (typeof window.ApexACI.runCycle !== "function") {
+                    warnings.push("ACI cycle could not run (runCycle unavailable); strategy state was not verifiably persisted.");
+                  } else {
+                    var cycle = window.ApexACI.runCycle(aciStore);
+                    /* runCycle exposes its own persist result
+                       (ok/persisted/warning, recon-a): surface that
+                       verdict as-is. Never re-persist here — a second
+                       write succeeding would mask the cycle's own
+                       failed write and misreport what was stored. */
+                    if (cycle && cycle.quarantined) {
+                      warnings.push("ACI is quarantined (fixed policy only): " +
+                        (cycle.reason || "no strategy testing/applying") + ".");
+                    } else if (!cycle || cycle.ok !== true ||
+                        cycle.persisted !== true) {
+                      warnings.push((cycle && cycle.warning) ||
+                        "ACI cycle state did NOT verifiably persist; strategy changes from this cycle will not survive reload.");
+                    } else if (captureOk) {
+                      aciPersistOk = true;
+                    }
+                  }
                 }
               }
             } catch (error) {
@@ -1478,6 +1508,45 @@
   /* Lesson Loop v1 operation hook (CLR operational authority).
      Fault-isolated and never silent: a CLR load/persist failure
      becomes a same-interaction warning; the Vault outcome stands. */
+  function clrQuarantineNote(info) {
+    if (!info) return "no stored bytes to quarantine";
+    var parts = [];
+    [["ledger", info.quarantineKey, info.quarantineError],
+     ["pin", info.pinQuarantineKey, info.pinQuarantineError],
+     ["sentinel", info.sentinelQuarantineKey,
+       info.sentinelQuarantineError]].forEach(function (row) {
+      if (row[1]) parts.push("byte-exact " + row[0] +
+        " copy quarantined at " + row[1]);
+      else if (row[2]) parts.push(row[0] +
+        " quarantine copy FAILED (" + row[2] + ")");
+    });
+    return parts.length ? parts.join("; ")
+      : "no stored bytes to quarantine";
+  }
+  function clrImportDropSummary(report) {
+    if (!report) return null;
+    var parts = [];
+    ["droppedEpisodes", "droppedApplicationsInvalid",
+     "inconsistentApplicationsDropped",
+     "filteredApplicationFieldsDropped", "applicationsTruncated",
+     "duplicateApplicationsDropped", "duplicateSupportIdsDropped",
+     "invalidSupportIdsDropped", "supportIdsTruncated",
+     "orphanApplicationsDropped", "droppedLessonsInvalid",
+     "usedCaseIdsDropped", "prescriptionActionsDropped",
+     "linkageFieldsDropped"].forEach(function (k) {
+      if (report[k]) parts.push(k + "=" + report[k]);
+    });
+    ["unresolvedSupportEpisodeIds", "stageDemoted",
+     "approvalClaimsRejected", "retainedDemoted",
+     "historicalLoopFieldsStripped", "occurredAtDropped",
+     "candidateValidationDropped",
+     "candidateValidationAtDropped"].forEach(function (k) {
+      if (report[k] && report[k].length)
+        parts.push(k + "=" + report[k].length +
+          " (" + report[k].slice(0, 5).join(", ") + ")");
+    });
+    return parts.length ? parts.join(", ") : null;
+  }
   function clrBeginPersistenceOperation() {
     try {
       if (!window.ApexResilience ||
@@ -1492,16 +1561,8 @@
         return { store: store,
           error: "CLR ledger refused stored state (" +
             (store.corrupt ? store.corrupt.status + ": " +
-              store.corrupt.reason : "unknown") + ")" +
-            (store.corrupt && (store.corrupt.quarantineKey ||
-                store.corrupt.pinQuarantineKey)
-              ? "; byte-exact copy quarantined at " +
-                (store.corrupt.quarantineKey ||
-                  store.corrupt.pinQuarantineKey)
-              : store.corrupt && (store.corrupt.quarantineError ||
-                  store.corrupt.pinQuarantineError)
-                ? "; quarantine copy FAILED"
-                : "; no stored bytes to quarantine") +
+              store.corrupt.reason : "unknown") + "); " +
+            clrQuarantineNote(store.corrupt) +
             "; lesson retrieval unavailable, stored bytes preserved" };
       var begun = store.ledger.beginOperation({
         description: "Persist ACI outcome capture and cycle",
@@ -1511,14 +1572,17 @@
       return { store: store, begun: begun,
         operationId: "aci-outcome-" + Date.now() + "-" +
           Math.random().toString(36).slice(2, 10),
-        warnings: (loaded.importReport &&
-            (loaded.importReport.droppedEpisodes ||
-             loaded.importReport.orphanApplicationsDropped ||
-             loaded.importReport.unresolvedSupportEpisodeIds
-               .length)
-          ? ["CLR lesson ledger import dropped unresolved/" +
-             "orphan records (see load report)"]
-          : []).concat(loaded.pinAbsentUnverifiable
+        warnings: (clrImportDropSummary(loaded.importReport)
+          ? ["CLR lesson ledger import drops/demotions: " +
+             clrImportDropSummary(loaded.importReport)]
+          : []).concat(begun && begun.ok === false
+          ? ["CLR lesson retrieval refused (" +
+             (begun.reason || "unknown") + ")"]
+          : []).concat(loaded.emptyAmbiguous
+          ? ["CLR lesson ledger: no ledger, pin or sentinel " +
+             "was present; first run and whole-medium clear " +
+             "are indistinguishable"]
+          : loaded.pinAbsentUnverifiable
           ? ["CLR lesson ledger loaded without a pin or " +
              "sentinel: first-load trust is unverifiable"]
           : loaded.sentinelAbsentLegacy
@@ -1540,7 +1604,7 @@
         warnings.push(w + "."); });
       var ledger = hook.store.ledger;
       (hook.candidateIds || []).forEach(function (id) {
-        ledger.recordLessonApplication(id, {
+        var recordedApp = ledger.recordLessonApplication(id, {
           context: "ACI outcome persistence operation; persist " +
             (persistOk ? "succeeded" : "FAILED") +
             " and the result was checked and surfaced.",
@@ -1564,15 +1628,23 @@
             : ["check-persist-result", "surface-failure",
                "preserve-evidence"],
           baselineActions: ["check-persist-result"] });
-        ledger.evaluateLesson(id, {});
+        if (!recordedApp || recordedApp.ok !== true)
+          warnings.push("CLR lesson application was NOT recorded (" +
+            ((recordedApp && recordedApp.reason) || "unknown") + ").");
+        var evaluated = ledger.evaluateLesson(id, {});
+        if (!evaluated || evaluated.ok !== true)
+          warnings.push("CLR lesson evaluation was refused (" +
+            ((evaluated && evaluated.reason) || "unknown") + ").");
       });
       if (!persistOk) {
         var ep = ledger.captureEpisode({
           operationKind: "aci-capture", component: "aci-store",
           failureClass: "persistence-result-unchecked",
           outcome: "failure",
-          detail: "ACI outcome/cycle persistence failed during " +
-            "outcome marking; the persist result was checked and " +
+          detail: "ACI outcome/cycle persistence did not " +
+            "verifiably succeed during outcome marking (absent " +
+            "module/method, missing persist verdict, quarantine, " +
+            "or persist failure); the result was checked and " +
             "the failure surfaced same-interaction instead of " +
             "reading as recorded memory.",
           evidenceClass: "independently-observed",
@@ -1585,14 +1657,24 @@
           observedFacts: { persistOk: false,
             persistResultChecked: true, surfaced: true,
             readbackVerified: false, errorReason: null } });
-        if (ep.ok) ledger.proposeLessonFromEpisode(ep.episode.id);
+        if (ep.ok) {
+          var proposed = ledger.proposeLessonFromEpisode(
+            ep.episode.id);
+          if (!proposed || proposed.ok !== true)
+            warnings.push("CLR candidate lesson was NOT recorded (" +
+              ((proposed && proposed.reason) || "unknown") + ").");
+        } else {
+          warnings.push("CLR failure episode was NOT recorded (" +
+            (ep.reason || "unknown") + ").");
+        }
       }
       if (hook.store.isDirty()) {
         var persisted = hook.store.persist();
         if (!persisted.ok)
           warnings.push("CLR lesson-loop state did NOT persist (" +
-            (persisted.reason || "unknown") +
-            "); episode/lesson records are in memory only and " +
+            (persisted.reason || "unknown") + "); " +
+            clrQuarantineNote(persisted) +
+            "; episode/lesson records are in memory only and " +
             "will not survive reload.");
       }
     } catch (error) {
@@ -1652,7 +1734,8 @@
           persistNote = " Learning ledger did NOT persist (" +
             (persisted.reason || "unknown") +
             (persisted.error ? ": " + persisted.error : "") +
-            "); records above are in memory only and will not " +
+            "); " + clrQuarantineNote(persisted) +
+            "; records above are in memory only and will not " +
             "survive reload.";
       }
       var st = ledger.status();
@@ -1681,20 +1764,14 @@
         (backup.ok && backup.verifiedRestore ? "yes" : "no") +
         (corrupt ? ". Stored ledger failed verification (" +
           corrupt.status + ": " + corrupt.reason + "): " +
-          ((corrupt.quarantineKey || corrupt.pinQuarantineKey)
-            ? "byte-exact copy quarantined at " +
-              (corrupt.quarantineKey || corrupt.pinQuarantineKey) +
-              ", original preserved"
-            : (corrupt.quarantineError ||
-                corrupt.pinQuarantineError)
-              ? "quarantine copy FAILED (" +
-                (corrupt.quarantineError ||
-                  corrupt.pinQuarantineError) +
-                "), original preserved"
-              : "no stored bytes to quarantine, " +
-                "original preserved") +
+          clrQuarantineNote(corrupt) +
+          ", original preserved" +
           "; showing a fresh ledger, capture/persist refused " +
           "until the owner resolves the stored bytes." : "") +
+        (clrImportDropSummary(loaded.importReport)
+          ? " Import drops/demotions: " +
+            clrImportDropSummary(loaded.importReport) + "."
+          : "") +
         (loaded.pinAbsentUnverifiable
           ? " No pin or sentinel was present: first-load " +
             "trust unverifiable."

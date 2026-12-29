@@ -618,7 +618,7 @@ test("wiring: console non-array overwrite gone; persist returns checked in conso
   const intelSrc = fs.readFileSync(
     path.join(__dirname, "../site/assets/intelligence.js"), "utf8");
   assert.match(intelSrc, /var recorded = window\.OddityLearning\.recordOutcome/);
-  assert.match(intelSrc, /captured\.persisted === false/);
+  assert.match(intelSrc, /captured\.persisted === true/);
   assert.match(intelSrc, /Export refused/);
   assert.match(intelSrc, /resolveImportConflict/);
 });

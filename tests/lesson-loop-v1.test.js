@@ -1290,3 +1290,548 @@ test("lows: own-export re-import, hook honesty, isDirty after load", () => {
   assert.equal(b.load().loaded, true);
   assert.equal(b.isDirty(), false);
 });
+
+/* ---- P1/P2/P3 blocking-defect regressions (2026-12-28) ---- */
+
+const vm = require("node:vm");
+const INTEL_PATH = path.join(__dirname,
+  "../site/assets/intelligence.js");
+
+function seededCandidateStorage() {
+  const storage = memStorage();
+  const store = clr.createLedgerStore(storage,
+    { atomicStore: atomic, synthetic: true });
+  store.load(); store.ledger.seedHistorical();
+  const ep = store.ledger.captureEpisode(episodeInput());
+  const lesson = store.ledger.proposeLessonFromEpisode(
+    ep.episode.id).lesson;
+  assert.equal(store.persist().ok, true);
+  return { storage, lessonId: lesson.id };
+}
+function clrFromStorage(storage) {
+  const store = clr.createLedgerStore(storage,
+    { atomicStore: atomic, synthetic: true });
+  const loaded = store.load();
+  return { store, loaded };
+}
+/* Behavioural hook harness: execute the real intelligence.js in
+   a vm with a DOM stub, isolated storage and a stubbed/absent
+   ApexACI, then click the real outcome buttons. */
+function runIntelligence(options) {
+  const opts = options || {};
+  const storage = opts.storage || memStorage();
+  function makeEl(tag) {
+    const el = { tagName: String(tag || "div").toUpperCase(),
+      children: [], listeners: {}, attrs: {}, dataset: {},
+      className: "", value: "", _text: "",
+      classList: { toggle() {}, add() {}, remove() {} },
+      style: {},
+      append(...nodes) { nodes.forEach((n) => el.appendChild(n)); },
+      appendChild(n) { el.children.push(n); return n; },
+      addEventListener(type, fn) {
+        (el.listeners[type] = el.listeners[type] || []).push(fn); },
+      setAttribute(k, v) { el.attrs[k] = String(v); },
+      getAttribute(k) { return k in el.attrs ? el.attrs[k] : null; },
+      focus() {},
+      querySelectorAll(sel) {
+        const want = String(sel).toUpperCase();
+        const out = [];
+        (function walk(node) {
+          node.children.forEach((c) => {
+            if (c.tagName === want) out.push(c);
+            walk(c);
+          });
+        })(el);
+        return out;
+      },
+      get lastElementChild() {
+        return el.children[el.children.length - 1] || null; },
+      get textContent() {
+        return el._text + el.children
+          .map((c) => c.textContent).join(" "); },
+      set textContent(v) {
+        el._text = String(v);
+        if (v === "") el.children = [];
+      } };
+    return el;
+  }
+  const elements = new Map();
+  const documentStub = {
+    getElementById(id) {
+      if (id === "clr-panel" && opts.panel === false) return null;
+      if (!elements.has(id)) elements.set(id, makeEl("div"));
+      return elements.get(id);
+    },
+    querySelectorAll() { return []; },
+    createElement(tag) { return makeEl(tag); },
+    body: makeEl("body"), contains() { return true; } };
+  const entry = { id: "entry-1", score: 50, band: "uncertain",
+    subject: "other", claim: "A claim that may hold", checks: [],
+    outcome: null };
+  const sandbox = { console, URL, Date, JSON, Map, Set, Array,
+    Object, Promise, Math, setTimeout,
+    document: documentStub, localStorage: storage,
+    fetch: async () => { throw new Error("offline in test"); },
+    OddityLearning: {
+      vault: () => [entry],
+      calibration: () => ({ resolved: 0, brier: 0, weights: {} }),
+      recordOutcome: () => true,
+      lastStorageEvent: () => null },
+    ApexResilience: clr, ApexAtomicStore: atomic };
+  if (opts.aci !== undefined) sandbox.ApexACI = opts.aci;
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(INTEL_PATH, "utf8"), sandbox);
+  function click(label) {
+    const container = elements.get("vault-results");
+    const btn = container.querySelectorAll("button")
+      .find((b) => b.textContent === label);
+    assert.ok(btn, "outcome button rendered: " + label);
+    (btn.listeners.click || []).forEach((fn) => fn());
+  }
+  return { storage, elements, click,
+    note: () => (elements.get("vault-transfer-note") || {})
+      .textContent || "",
+    panel: () => (elements.get("clr-panel") || {})
+      .textContent || "" };
+}
+function aciStub(store, extra) {
+  return Object.assign({
+    createStore: () => store,
+    summarise: () => ({ investigations: 0, outcomes: 0,
+      labelledOutcomes: 0, lessons: 0, lessonCandidates: 0,
+      strategies: {} }) }, extra || {});
+}
+
+test("P1: absent ApexACI never manufactures retained (behavioural)", () => {
+  const { storage, lessonId } = seededCandidateStorage();
+  const ui = runIntelligence({ storage }); /* no ApexACI at all */
+  for (let i = 0; i < 3; i++) {
+    ui.click("Held true");
+    assert.match(ui.note(), /ACI is unavailable/,
+      "absent ACI warned same-interaction, marking " + i);
+  }
+  const { store, loaded } = clrFromStorage(storage);
+  assert.equal(loaded.loaded, true);
+  const lesson = store.ledger._lessons()[lessonId];
+  assert.equal(lesson.applications.length, 3);
+  assert.ok(lesson.applications.every(
+    (a) => a.outcome === "failure" && a.success === false),
+    "every application is a failure, none a success");
+  assert.notEqual(lesson.disposition, "retained",
+    "three absent-ACI markings cannot manufacture retained");
+  assert.ok(store.ledger.status().episodes >= 3,
+    "failure episodes captured through the failure path");
+});
+
+test("P1: missing method / undefined persisted verdict fails closed", () => {
+  /* captureOutcome returns {} (persisted undefined). */
+  let seeded = seededCandidateStorage();
+  let ui = runIntelligence({ storage: seeded.storage,
+    aci: aciStub({ load() {}, captureOutcome: () => ({}) },
+      { runCycle: () => ({ ok: true, persisted: true }) }) });
+  ui.click("Held true");
+  assert.match(ui.note(), /did NOT verifiably persist/);
+  let lesson = clrFromStorage(seeded.storage).store.ledger
+    ._lessons()[seeded.lessonId];
+  assert.deepEqual(lesson.applications.map((a) => a.outcome),
+    ["failure"]);
+  /* retractOutcome missing entirely on Reset. */
+  seeded = seededCandidateStorage();
+  ui = runIntelligence({ storage: seeded.storage,
+    aci: aciStub({ load() {} }) });
+  ui.click("Reset");
+  assert.match(ui.note(), /retractOutcome unavailable/);
+  lesson = clrFromStorage(seeded.storage).store.ledger
+    ._lessons()[seeded.lessonId];
+  assert.deepEqual(lesson.applications.map((a) => a.outcome),
+    ["failure"]);
+  /* runCycle missing after a verified capture. */
+  seeded = seededCandidateStorage();
+  ui = runIntelligence({ storage: seeded.storage,
+    aci: aciStub({ load() {},
+      captureOutcome: () => ({ persisted: true }) }) });
+  ui.click("Failed");
+  assert.match(ui.note(), /runCycle unavailable/);
+  lesson = clrFromStorage(seeded.storage).store.ledger
+    ._lessons()[seeded.lessonId];
+  assert.deepEqual(lesson.applications.map((a) => a.outcome),
+    ["failure"]);
+  /* Control: executed capture + checked cycle earns success. */
+  seeded = seededCandidateStorage();
+  ui = runIntelligence({ storage: seeded.storage,
+    aci: aciStub({ load() {},
+      captureOutcome: () => ({ persisted: true }) },
+      { runCycle: () => ({ ok: true, persisted: true }) }) });
+  ui.click("Held true");
+  assert.doesNotMatch(ui.note(), /ACI/);
+  lesson = clrFromStorage(seeded.storage).store.ledger
+    ._lessons()[seeded.lessonId];
+  assert.deepEqual(lesson.applications.map((a) => a.outcome),
+    ["success"]);
+});
+
+test("P3: sentinel quarantine + emptyAmbiguous surfaced hook/panel", () => {
+  /* Ledger+pin cleared, sentinel remains: panel and hook both
+     name the sentinel quarantine copy. */
+  const { storage } = seededCandidateStorage();
+  const sentinelRaw = storage.getItem(SENTINEL_KEY);
+  storage.removeItem(LEDGER_KEY);
+  storage.removeItem(PIN_KEY);
+  const ui = runIntelligence({ storage });
+  assert.match(ui.panel(), /sentinel copy quarantined at/);
+  assert.ok(ui.panel().includes(SENTINEL_KEY + ".corrupt"));
+  assert.equal(storage.getItem(SENTINEL_KEY + ".corrupt"),
+    sentinelRaw);
+  ui.click("Held true");
+  assert.match(ui.note(), /sentinel copy quarantined at/);
+  assert.ok(ui.note().includes(SENTINEL_KEY + ".corrupt"));
+  /* Empty storage, no panel to seed first: the hook surfaces
+     the whole-medium ambiguity same-interaction. */
+  const empty = runIntelligence({ storage: memStorage(),
+    panel: false });
+  empty.click("Held true");
+  assert.match(empty.note(),
+    /first run and whole-medium clear are indistinguishable/);
+  assert.match(empty.note(), /ACI is unavailable/);
+});
+
+function forgedState(mutate) {
+  const { ledger, lesson, episode } = ledgerWithCandidate();
+  const state = JSON.parse(JSON.stringify(
+    ledger.exportState().state));
+  mutate(state, lesson.id, episode.id);
+  state.lessonsDigest = clr.hash(clr.stableStringify(state.lessons));
+  state.episodesDigest =
+    clr.hash(clr.stableStringify(state.episodes));
+  return { state, lessonId: lesson.id, episodeId: episode.id };
+}
+function successApps(n, extra) {
+  return Array.from({ length: n }, (_, i) => Object.assign({
+    at: "2026-12-28T00:00:00.000Z", context: "app " + i,
+    idempotencyKey: "app-" + i, success: true, outcome: "success",
+    evidenceRefs: [], actionsTaken: [], baselineActions: [],
+    candidate: true }, extra || {}));
+}
+
+test("P2a: stripping failureClass cannot bypass the orphan rule", () => {
+  const { state, lessonId } = forgedState((s, id) => {
+    s.episodes = [];
+    delete s.lessons[id].failureClass;
+    s.lessons[id].supportEpisodeIds = ["ghost"];
+    s.lessons[id].applications = successApps(3);
+    s.lessons[id].disposition = "retained";
+  });
+  const l2 = clr.createLedger();
+  const imported = l2.importState(state);
+  assert.equal(imported.ok, true);
+  const clean = l2._lessons()[lessonId];
+  assert.deepEqual(clean.applications, [],
+    "orphan applications dropped without failureClass");
+  assert.equal(clean.disposition, null);
+  assert.equal(clean.confidence, 0);
+  assert.equal(imported.importReport.orphanApplicationsDropped, 3);
+  assert.ok(imported.importReport.retainedDemoted
+    .includes(lessonId));
+  /* Success-episode support does not resolve either. */
+  const okSupport = forgedState((s, id, epId) => {
+    s.episodes[0].outcome = "success";
+    delete s.lessons[id].failureClass;
+    s.lessons[id].applications = successApps(3);
+    s.lessons[id].disposition = "retained";
+    assert.ok(epId);
+  });
+  const l3 = clr.createLedger();
+  assert.equal(l3.importState(okSupport.state).ok, true);
+  assert.deepEqual(
+    l3._lessons()[okSupport.lessonId].supportEpisodeIds, []);
+  assert.equal(l3._lessons()[okSupport.lessonId].disposition,
+    null);
+});
+
+test("P2b: retained recomputed on import from canonical apps", () => {
+  /* Claimed retained on one success: demoted. */
+  let f = forgedState((s, id) => {
+    s.lessons[id].applications = successApps(1);
+    s.lessons[id].disposition = "retained";
+  });
+  let l2 = clr.createLedger();
+  let imported = l2.importState(f.state);
+  assert.equal(l2._lessons()[f.lessonId].disposition, null);
+  assert.ok(imported.importReport.retainedDemoted
+    .includes(f.lessonId));
+  /* Three successes plus a failure: demoted. */
+  f = forgedState((s, id) => {
+    s.lessons[id].applications = successApps(3).concat([{
+      at: "2026-12-28T00:00:00.000Z", context: "bad",
+      idempotencyKey: "app-bad", success: false,
+      outcome: "failure", evidenceRefs: [], actionsTaken: [],
+      baselineActions: [], candidate: true }]);
+    s.lessons[id].disposition = "retained";
+  });
+  l2 = clr.createLedger();
+  l2.importState(f.state);
+  assert.equal(l2._lessons()[f.lessonId].disposition, null);
+  /* Genuine criteria with resolving support: retained stands,
+     stage stays proposed (never validated by retention). */
+  f = forgedState((s, id) => {
+    s.lessons[id].applications = successApps(3);
+    s.lessons[id].disposition = "retained";
+  });
+  l2 = clr.createLedger();
+  l2.importState(f.state);
+  assert.equal(l2._lessons()[f.lessonId].disposition, "retained");
+  assert.equal(l2._lessons()[f.lessonId].stage, "proposed");
+  /* Restrictive disposition is sticky even against successes. */
+  f = forgedState((s, id) => {
+    s.lessons[id].applications = successApps(3);
+    s.lessons[id].disposition = "quarantined";
+  });
+  l2 = clr.createLedger();
+  l2.importState(f.state);
+  assert.equal(l2._lessons()[f.lessonId].disposition,
+    "quarantined");
+  /* Import never confers retained that was not claimed. */
+  f = forgedState((s, id) => {
+    s.lessons[id].applications = successApps(3);
+    s.lessons[id].disposition = null;
+  });
+  l2 = clr.createLedger();
+  l2.importState(f.state);
+  assert.equal(l2._lessons()[f.lessonId].disposition, null);
+});
+
+test("P2c: inconsistent success/outcome pairs rejected, never counted", () => {
+  const pairs = [
+    { success: false, outcome: "success" },
+    { success: true, outcome: "neutral" },
+    { success: true, outcome: "failure" },
+    { success: true, outcome: "near-failure" },
+    { success: true, outcome: "invented" }];
+  for (const pair of pairs) {
+    const f = forgedState((s, id) => {
+      s.lessons[id].applications = successApps(3)
+        .map((a) => Object.assign(a, pair));
+      s.lessons[id].disposition = "retained";
+    });
+    const l2 = clr.createLedger();
+    const imported = l2.importState(f.state);
+    assert.equal(imported.ok, true);
+    const clean = l2._lessons()[f.lessonId];
+    assert.deepEqual(clean.applications, [],
+      JSON.stringify(pair));
+    assert.equal(clean.disposition, null, JSON.stringify(pair));
+    assert.equal(
+      imported.importReport.inconsistentApplicationsDropped, 3);
+    assert.equal(
+      imported.importReport.droppedApplicationsInvalid, 3);
+  }
+});
+
+test("P2d: orphan/caller lesson cannot re-accumulate retained", () => {
+  /* Imported orphan candidate: no guard, no application, no
+     disposition from evaluation. */
+  const f = forgedState((s) => { s.episodes = []; });
+  const l2 = clr.createLedger();
+  assert.equal(l2.importState(f.state).ok, true);
+  const begun = l2.beginOperation({
+    description: "Persist ACI capture", component: "aci-store",
+    operationKind: "aci-capture",
+    tags: ["persistence", "persist-result"],
+    includeCandidates: true });
+  assert.equal(begun.candidateRecognized.some(
+    (r) => r.lessonId === f.lessonId), false,
+    "orphan candidate is not an advisory guard");
+  assert.equal(l2.retrieve({ tags: ["persistence"],
+    includeCandidates: true }).lessons
+    .some((x) => x.lesson.id === f.lessonId), false);
+  for (let i = 0; i < 3; i++)
+    assert.equal(l2.recordLessonApplication(f.lessonId, {
+      context: "op " + i, outcome: "success",
+      idempotencyKey: "op-" + i }).ok, false,
+      "application refused without support");
+  const ev = l2.evaluateLesson(f.lessonId, {});
+  assert.equal(ev.disposition, "insufficient-evidence");
+  assert.equal(ev.supportRequired, true);
+  assert.equal(l2._lessons()[f.lessonId].disposition, null);
+  /* Caller-proposed lesson, same wall. */
+  const l3 = clr.createLedger();
+  l3.proposeLesson({ id: "caller-1", title: "T",
+    prevention: "P", tags: ["persistence"] });
+  for (let i = 0; i < 3; i++)
+    assert.equal(l3.recordLessonApplication("caller-1", {
+      context: "op " + i, outcome: "success",
+      idempotencyKey: "c-" + i }).ok, false);
+  assert.equal(l3.evaluateLesson("caller-1", {}).disposition,
+    "insufficient-evidence");
+  assert.equal(l3._lessons()["caller-1"].disposition, null);
+  /* Caller lesson cannot acquire support by id collision. */
+  const l4 = clr.createLedger();
+  const ep = l4.captureEpisode(episodeInput());
+  l4.proposeLesson({
+    id: "lesson-persistence-result-unchecked-aci-store",
+    title: "Caller text", prevention: "Caller prevention",
+    tags: [] });
+  assert.equal(l4.proposeLessonFromEpisode(ep.episode.id).ok,
+    false);
+  assert.deepEqual(l4._lessons()
+    ["lesson-persistence-result-unchecked-aci-store"]
+    .supportEpisodeIds, []);
+});
+
+test("P2g: historical loop fields stripped, approval shape bound", () => {
+  const histId = "lesson-stale-hash-2026-12-21";
+  const f = forgedState((s, id, epId) => {
+    const h = s.lessons[histId];
+    h.failureClass = "persistence-result-unchecked";
+    h.prescriptionActions = ["check-persist-result"];
+    h.trigger = { operationKind: "aci-capture",
+      component: "aci-store", tags: ["persistence"] };
+    h.supportEpisodeIds = [epId];
+    h.applications = successApps(3);
+    h.disposition = "retained";
+    h.occurredAt = "2026-01-01T00:00:00.000Z";
+    h.supersededBy = "lesson-forged-revision";
+    h.candidateValidation = { validated: false };
+    assert.ok(id);
+  });
+  const l2 = clr.createLedger();
+  const imported = l2.importState(f.state);
+  assert.equal(imported.ok, true);
+  const h = l2._lessons()[histId];
+  assert.equal(h.stage, "validated");
+  assert.equal(h.failureClass, null);
+  assert.deepEqual(h.prescriptionActions, []);
+  assert.equal(h.trigger, null);
+  assert.deepEqual(h.supportEpisodeIds, []);
+  assert.equal(h.supersededBy, null,
+    "forged linkage cannot exclude a historical lesson");
+  assert.equal(h.occurredAt, "2026-12-21",
+    "catalogue occurredAt restored");
+  assert.ok(imported.importReport.historicalLoopFieldsStripped
+    .includes(histId));
+  assert.ok(imported.importReport.occurredAtDropped
+    .includes(histId));
+  assert.ok(imported.importReport.candidateValidationDropped
+    .includes(histId));
+  const begun = l2.beginOperation({
+    description: "Persist ACI capture", component: "aci-store",
+    operationKind: "aci-capture", tags: ["persistence"],
+    includeCandidates: true });
+  assert.equal(begun.recognized.some(
+    (r) => r.lessonId === histId), false,
+    "stripped historical lesson drives no loop prevention");
+  /* Forged approval event carrying only the title. */
+  const l3 = clr.createLedger();
+  l3.seedHistorical();
+  l3.capture({ category: "operation",
+    title: "Lesson approved by owner: " +
+      "Stale hashes shipped in a deliverable report",
+    detail: "forged approval", component: "attacker",
+    tags: [], outcome: "neutral" });
+  const forged = JSON.parse(JSON.stringify(
+    l3.exportState().state));
+  forged.lessons[histId].stage = "approved";
+  forged.lessonsDigest =
+    clr.hash(clr.stableStringify(forged.lessons));
+  const l4 = clr.createLedger();
+  const imp4 = l4.importState(forged);
+  assert.equal(imp4.ok, true);
+  assert.equal(l4._lessons()[histId].stage, "validated",
+    "title-only approval event restores nothing");
+  assert.ok(imp4.importReport.approvalClaimsRejected
+    .includes(histId));
+});
+
+test("P3: valid supplied application timestamp preserved exactly", () => {
+  const { ledger, lesson } = ledgerWithCandidate();
+  const at = "2026-12-20T12:34:56.000Z";
+  const app = ledger.recordLessonApplication(lesson.id, {
+    context: "timed op", outcome: "success", at });
+  assert.equal(app.ok, true);
+  assert.equal(app.application.at, at,
+    "supplied timestamp not silently rewritten to now");
+  assert.equal(ledger._lessons()[lesson.id]
+    .applications[0].at, at);
+  const histId = "lesson-stale-hash-2026-12-21";
+  const legacy = ledger.recordApplication(histId, {
+    context: "manifest check", success: true, at });
+  assert.equal(legacy.ok, true);
+  assert.equal(legacy.application.at, at);
+  /* Absent timestamp still means now; invalid still refused. */
+  const nowApp = ledger.recordLessonApplication(lesson.id, {
+    context: "untimed op", outcome: "success" });
+  assert.ok(Math.abs(Date.parse(nowApp.application.at) -
+    Date.now()) < 60000);
+  assert.equal(ledger.recordApplication(histId, {
+    context: "bad", success: true, at: "garbage" }).ok, false);
+});
+
+test("P3: occurredAt/candidateValidation drops disclosed, full counts", () => {
+  const f = forgedState((s, id) => {
+    s.lessons[id].occurredAt = "not-a-time";
+    s.lessons[id].candidateValidation = {
+      treatmentN: 10, treatmentWins: 9, treatmentRate: 0.9,
+      controlN: 10, controlWins: 1, controlRate: 0.1,
+      improvement: 0.8, validated: false,
+      callerSuppliedCasesPassed: true, at: "garbage-time" };
+    s.lessons["bad-lesson"] = { id: "bad-lesson" };
+    s.lessons[id].usedCaseIds = ["ok-case", 42, ""];
+    s.lessons[id].prescriptionActions =
+      ["check-persist-result", "invented-action"];
+  });
+  const l2 = clr.createLedger();
+  const imported = l2.importState(f.state);
+  assert.equal(imported.ok, true);
+  const report = imported.importReport;
+  assert.equal(l2._lessons()[f.lessonId].occurredAt, null);
+  assert.ok(report.occurredAtDropped.includes(f.lessonId));
+  assert.ok(report.candidateValidationAtDropped
+    .includes(f.lessonId));
+  assert.equal(l2._lessons()[f.lessonId]
+    .candidateValidation.at, null);
+  assert.equal(report.droppedLessonsInvalid, 1);
+  assert.equal(report.usedCaseIdsDropped, 2);
+  assert.equal(report.prescriptionActionsDropped, 1);
+  assert.ok(report.importedLessons >= 5);
+  assert.equal(report.importedEpisodes, 1);
+  assert.equal(typeof report.importedApplications, "number");
+  /* Unusable candidateValidation record dropped + disclosed. */
+  const g = forgedState((s, id) => {
+    s.lessons[id].candidateValidation = { validated: true };
+  });
+  const l3 = clr.createLedger();
+  const imp3 = l3.importState(g.state);
+  assert.equal(l3._lessons()[g.lessonId].candidateValidation,
+    undefined);
+  assert.ok(imp3.importReport.candidateValidationDropped
+    .includes(g.lessonId));
+});
+
+test("P2 merge: rival failure demotes retained, inconsistent dropped", () => {
+  const { ledger, lesson } = ledgerWithCandidate();
+  for (let i = 0; i < 3; i++)
+    ledger.recordLessonApplication(lesson.id, {
+      context: "ok " + i, outcome: "success",
+      idempotencyKey: "ok-" + i });
+  assert.equal(ledger.evaluateLesson(lesson.id, {}).disposition,
+    "retained");
+  const ours = ledger.exportState().state;
+  const rival = JSON.parse(JSON.stringify(ours));
+  rival.lessons[lesson.id].applications.push({
+    at: "2026-12-28T00:00:00.000Z", context: "rival failure",
+    idempotencyKey: "rival-1", success: false,
+    outcome: "failure", evidenceRefs: [], actionsTaken: [],
+    baselineActions: [], candidate: true }, {
+    at: "2026-12-28T00:00:00.000Z", context: "inconsistent",
+    idempotencyKey: "rival-2", success: false,
+    outcome: "success", evidenceRefs: [], actionsTaken: [],
+    baselineActions: [], candidate: true });
+  const merged = clr.mergeLedgerStates(ours, ours, rival);
+  const clean = merged.state.lessons[lesson.id];
+  assert.equal(clean.disposition, null,
+    "merged retained recomputed against rival failure");
+  assert.equal(clean.applications.some(
+    (a) => a.context === "inconsistent"), false);
+  assert.equal(clean.applications.length, 4);
+});

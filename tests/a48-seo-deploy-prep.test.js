@@ -857,6 +857,11 @@ test("A143 deploy prep: current to a8dd84b, checklist, go/no-go, steps, rollback
     /Step 2 final-verification fixes addendum \(2026-12-28, NOT deployed\)/);
   assert.match(doc, /CACHE_VERSION` is now\s*\n?\s*`step2-v3`/);
   assert.match(doc, /KNOWN_STORES 34 -> 36/);
+  // Step 2 P1/P2/P3 blocking-defect fixes addendum: cache
+  // step2-v4; earlier addenda stand as written.
+  assert.match(doc,
+    /Step 2 P1\/P2\/P3 blocking-defect fixes addendum \(2026-12-28, NOT deployed\)/);
+  assert.match(doc, /CACHE_VERSION` is now\s*\n?\s*`step2-v4`/);
   assert.match(doc, /site\/css\/styles\.css/);
   assert.match(doc, /site\/domains\/crypto\/index\.html/);
   assert.match(doc, /site\/updates\.html/);

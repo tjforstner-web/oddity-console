@@ -3700,3 +3700,37 @@ resilience.js. Nothing here is deployed or published;
 production `main`/`gh-pages` are untouched, the go/no-go gate
 above still governs, rating stays 3.8/5, Gate A CONDITIONAL
 FAIL and Gate B FAIL/BLOCKED are unchanged by this addendum.
+
+## Step 2 P1/P2/P3 blocking-defect fixes addendum (2026-12-28, NOT deployed)
+
+Agent2 code-traced defects fixed on
+`step2/lesson-loop-v1-2026-12-28`: Intelligence outcome marking
+fails closed when ACI is absent, a capture/retract/runCycle
+method is missing, or a persist verdict is undefined (warning
+same-interaction, CLR failure-episode path, never a success
+application; behavioural vm/DOM-stub tests click the real
+outcome buttons, three absent-ACI markings cannot manufacture
+retained); CLR retention is recomputed on import/merge
+independent of the removable failureClass field (orphan
+candidates keep no applications/retained, claimed retained
+survives only on canonical consistency-checked applications
+meeting the retain criteria with resolving support,
+inconsistent success/outcome pairs rejected and counted,
+support required at application/evaluation for candidates,
+historical loop fields stripped and approval bound to the
+exact approval-event shape beyond its title); valid supplied
+application timestamps are preserved exactly, occurredAt/
+candidateValidation drops and full import counts are disclosed
+in `importReport`, and sentinel quarantine key/error plus
+`emptyAmbiguous` surface in the hook and CLR panel. Experiment
+thresholds/results unchanged (honest smoke preserved: B handled
+60/60, A/C 6/60, B recovered 18/35,
+`lessonEffectDemonstrated` false). `site/sw.js`
+`CACHE_VERSION` is now
+`step2-v4` (the addenda above stand as written); asset total
+re-pinned 7,571,966 -> 7,590,920 bytes (156 files, zero
+headroom); SHA256SUMS re-pinned for resilience.js. Nothing here
+is deployed or published; production `main`/`gh-pages` are
+untouched, the go/no-go gate above still governs, rating stays
+3.8/5, Gate A CONDITIONAL FAIL and Gate B FAIL/BLOCKED are
+unchanged by this addendum.

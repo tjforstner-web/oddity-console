@@ -223,3 +223,15 @@ changed shipped JS/SW bytes with no file added or removed under
 largest file unchanged (444,179). `ASSET_TOTAL_BUDGET_BYTES` and
 the exact pins were re-pinned to the new exact measured total
 (zero headroom kept). Synthetic mechanism only; no rating change.
+
+## Re-pin 2026-12-28 (Step 2 P1/P2/P3 blocking-defect fixes, not deployed)
+
+Fail-closed ACI hook, retention recompute and import-disclosure
+fixes in resilience.js / intelligence.js plus SW cache
+`step2-v4` changed shipped JS/SW bytes with no file added or
+removed under `site/`: still 156 files, total 7,571,966 ->
+**7,590,920 bytes** (+18,954), precached 55 files 2,093,478 ->
+2,112,426 bytes, largest file unchanged (444,179).
+`ASSET_TOTAL_BUDGET_BYTES` and the exact pins were re-pinned to
+the new exact measured total (zero headroom kept). Synthetic
+mechanism only; no rating change.

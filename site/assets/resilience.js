@@ -440,21 +440,76 @@
     var out = strList(v, 24, 300);
     return out || null;
   }
-  function sanitizeApplication(a, allowObserved) {
+  /* Canonical application counting: success and outcome are one
+     fact in two fields. Only a consistent pair counts, in either
+     direction, so success:false + outcome:"success" (or
+     success:true + outcome:"neutral") can never manufacture a
+     success, and one record can never count as both. */
+  function applicationCounts(apps) {
+    var counts = { successes: 0, failures: 0, nearFailures: 0,
+      neutral: 0, inconsistent: 0 };
+    (apps || []).forEach(function (a) {
+      if (!isObj(a)) { counts.inconsistent++; return; }
+      if (a.outcome === "success" && a.success === true)
+        counts.successes++;
+      else if (a.outcome === "failure" && a.success === false)
+        counts.failures++;
+      else if (a.outcome === "near-failure" && a.success === false)
+        counts.nearFailures++;
+      else if (a.outcome === "neutral" && a.success === false)
+        counts.neutral++;
+      else if (a.outcome === undefined &&
+          typeof a.success === "boolean") {
+        /* Legacy recordApplication shape: boolean only. */
+        if (a.success) counts.successes++; else counts.failures++;
+      } else counts.inconsistent++;
+    });
+    return counts;
+  }
+  function retainedCriteriaMet(apps) {
+    var counts = applicationCounts(apps);
+    return counts.successes >= MIN_EVALUATION_APPLICATIONS &&
+      counts.failures === 0 && counts.inconsistent === 0;
+  }
+  function sanitizeApplication(a, allowObserved, report) {
     /* Invalid or far-future application timestamps are refused
        (record dropped/refused with disclosure), never silently
-       rewritten to now or preserved as garbage. */
+       rewritten to now or preserved as garbage. An inconsistent
+       success/outcome pair is likewise rejected whole (counted
+       in the import report), never normalized into a success:
+       outcome is canonical when present and success must agree
+       with it exactly; a legacy boolean-only record derives its
+       outcome from the boolean. */
     if (!isObj(a) || typeof a.success !== "boolean" ||
         !str(a.context, 500) || !validTimestamp(a.at)) return null;
-    var outcome = ["success", "failure", "near-failure", "neutral"]
-      .indexOf(a.outcome) >= 0 ? a.outcome
-      : (a.success ? "success" : "failure");
+    var outcome;
+    if (a.outcome === undefined) {
+      outcome = a.success ? "success" : "failure";
+    } else if (["success", "failure", "near-failure", "neutral"]
+        .indexOf(a.outcome) < 0 ||
+        a.success !== (a.outcome === "success")) {
+      if (report) report.inconsistentApplicationsDropped =
+        (report.inconsistentApplicationsDropped || 0) + 1;
+      return null;
+    } else outcome = a.outcome;
     var actions = Array.isArray(a.actionsTaken)
       ? a.actionsTaken.filter(function (x) {
           return PRESCRIPTION_ACTIONS.indexOf(x) >= 0; }) : [];
     var baseline = Array.isArray(a.baselineActions)
       ? a.baselineActions.filter(function (x) {
           return PRESCRIPTION_ACTIONS.indexOf(x) >= 0; }) : [];
+    if (report) {
+      var filtered = (Array.isArray(a.actionsTaken)
+          ? a.actionsTaken.length - actions.length
+          : a.actionsTaken === undefined ? 0 : 1) +
+        (Array.isArray(a.baselineActions)
+          ? a.baselineActions.length - baseline.length
+          : a.baselineActions === undefined ? 0 : 1) +
+        (a.evidenceRefs !== undefined &&
+          !stringRefs(a.evidenceRefs) ? 1 : 0);
+      if (filtered) report.filteredApplicationFieldsDropped =
+        (report.filteredApplicationFieldsDropped || 0) + filtered;
+    }
     var ev = importedEvidence(a.evidenceClass,
       a.declaredEvidenceClass, a.sourceIdentity,
       a.declaredSourceIdentity, allowObserved === true);
@@ -547,11 +602,9 @@
   }
   function loopConfidence(l) {
     var support = (l.supportEpisodeIds || []).length;
-    var apps = l.applications || [];
-    var succ = apps.filter(function (a) {
-      return a.outcome === "success" || a.success === true; }).length;
-    var fail = apps.filter(function (a) {
-      return a.outcome === "failure"; }).length;
+    var counts = applicationCounts(l.applications || []);
+    var succ = counts.successes;
+    var fail = counts.failures;
     var base = support / (support + 2);
     var adj = succ + fail ? (succ - fail) / (succ + fail) * 0.2 : 0;
     return Math.round(Math.max(0, Math.min(0.8, base * 0.8 + adj))
@@ -604,6 +657,28 @@
     }
     function head() {
       return events.length ? events[events.length - 1].hash : "genesis";
+    }
+    /* Resolving support: ids that name a present failure /
+       near-failure episode (matching the lesson failure class
+       when claimed). A candidate lesson with none is an orphan:
+       it cannot record applications, be evaluated to a
+       disposition, or be retrieved as an advisory guard, however
+       it arrived (stripped failureClass, caller proposal, ghost
+       support). Historical validated lessons are exempt. */
+    function resolvingSupport(lesson) {
+      return (lesson.supportEpisodeIds || []).filter(function (sid) {
+        var ep = episodes.filter(function (e) {
+          return e.id === sid; })[0];
+        return !!ep &&
+          (ep.outcome === "failure" ||
+            ep.outcome === "near-failure") &&
+          (!lesson.failureClass ||
+            ep.failureClass === lesson.failureClass);
+      });
+    }
+    function isCandidate(lesson) {
+      return lesson.stage === "proposed" ||
+        lesson.stage === "recorded";
     }
     function append(ev) {
       var rec = clone(ev);
@@ -734,12 +809,30 @@
            / invalid-timestamp / duplicate records are dropped
            and disclosed in the import report; a pinned episode
            may never be lost (checked below). */
+        /* Full import accounting: every drop, demotion, strip and
+           truncation below is counted or named here, never silent.
+           Additive fields; the original counters keep their
+           meaning (droppedEpisodes is invalid + duplicate). */
         var importReport = { droppedEpisodes: 0,
+          invalidEpisodesDropped: 0, duplicateEpisodesDropped: 0,
           droppedApplicationsInvalid: 0,
+          inconsistentApplicationsDropped: 0,
+          filteredApplicationFieldsDropped: 0,
+          applicationsTruncated: 0,
           duplicateApplicationsDropped: 0,
           duplicateSupportIdsDropped: 0,
+          invalidSupportIdsDropped: 0, supportIdsTruncated: 0,
           unresolvedSupportEpisodeIds: [],
-          orphanApplicationsDropped: 0, lessonsDemoted: [] };
+          orphanApplicationsDropped: 0, lessonsDemoted: [],
+          droppedLessonsInvalid: 0, stageDemoted: [],
+          approvalClaimsRejected: [], retainedDemoted: [],
+          historicalLoopFieldsStripped: [],
+          occurredAtDropped: [], candidateValidationDropped: [],
+          candidateValidationAtDropped: [],
+          usedCaseIdsDropped: 0, prescriptionActionsDropped: 0,
+          linkageFieldsDropped: 0,
+          importedEpisodes: 0, importedLessons: 0,
+          importedApplications: 0 };
         var cleanEpisodes = [];
         var seenEpisode = Object.create(null);
         (raw.episodes || []).forEach(function (e) {
@@ -747,8 +840,13 @@
           if (cleanEp && !seenEpisode[cleanEp.id]) {
             seenEpisode[cleanEp.id] = cleanEp;
             cleanEpisodes.push(cleanEp);
-          } else importReport.droppedEpisodes++;
+          } else {
+            importReport.droppedEpisodes++;
+            if (cleanEp) importReport.duplicateEpisodesDropped++;
+            else importReport.invalidEpisodesDropped++;
+          }
         });
+        importReport.importedEpisodes = cleanEpisodes.length;
         /* Lessons rebuilt in known stages. Imported approval is
            never trusted: approved demotes to validated only
            with a shape-valid validation record, else proposed.
@@ -756,10 +854,14 @@
         var cleanLessons = Object.create(null);
         Object.keys(raw.lessons).forEach(function (id) {
           if (id === "__proto__" || id === "constructor" ||
-              id === "prototype") return;
+              id === "prototype") {
+            importReport.droppedLessonsInvalid++; return;
+          }
           var l = raw.lessons[id];
           if (!isObj(l) || l.id !== id || !str(l.title, 300) ||
-              !str(l.prevention, 1000)) return;
+              !str(l.prevention, 1000)) {
+            importReport.droppedLessonsInvalid++; return;
+          }
           var stage = STAGES.indexOf(l.stage) >= 0 ? l.stage
             : "proposed";
           var validVal = shapeValidValidation(l.validation);
@@ -776,40 +878,80 @@
             stage = "validated"; validVal = true;
             /* Approved historical restores approved only when the
                hash-chained owner-approval event is present in this
-               ledger; a bare stage claim never restores approval.
-               (Unkeyed chain: a fully consistent rewrite is
+               ledger AND matches the exact shape approveLesson
+               appends (category, detail, component, tags, outcome,
+               prevention, evidenceRef) — a forged event carrying
+               only the approval title restores nothing. A bare
+               stage claim never restores approval. (Unkeyed chain:
+               a fully shape-consistent rewrite remains
                indistinguishable without an external anchor.) */
             if (importedStage === "approved" && raw.events.some(
                 function (e) {
-                  return e.title ===
-                    "Lesson approved by owner: " + hist.title;
+                  return e.category === "operation" &&
+                    e.title ===
+                      "Lesson approved by owner: " + hist.title &&
+                    e.detail === "Owner approval recorded. " +
+                      "Approval of a lesson is not a production " +
+                      "change; production changes still require " +
+                      "separate explicit authorization." &&
+                    e.component === hist.component &&
+                    Array.isArray(e.tags) &&
+                    e.tags.length === hist.tags.length &&
+                    e.tags.every(function (t, i) {
+                      return t === hist.tags[i]; }) &&
+                    e.outcome === "neutral" &&
+                    e.rootCause === null && e.correction === null &&
+                    e.prevention === hist.prevention &&
+                    e.evidenceRef === hist.evidenceRef;
                 })) stage = "approved";
+          }
+          if (stage !== importedStage) {
+            importReport.stageDemoted.push(id);
+            if (importedStage === "approved")
+              importReport.approvalClaimsRejected.push(id);
           }
           /* Imported validation is caller-asserted; only
              historical report-backed lessons restore validated. */
           var apps = [];
-          if (Array.isArray(l.applications))
+          if (Array.isArray(l.applications)) {
+            if (l.applications.length > 1000)
+              importReport.applicationsTruncated +=
+                l.applications.length - 1000;
             l.applications.slice(0, 1000).forEach(function (a) {
-              var cleanApp = sanitizeApplication(a);
+              var cleanApp = sanitizeApplication(a, false,
+                importReport);
               if (cleanApp) apps.push(cleanApp);
               else importReport.droppedApplicationsInvalid++;
             });
+          }
           var dedupedApps = dedupeApplications(apps);
           apps = dedupedApps.applications;
           importReport.duplicateApplicationsDropped +=
             dedupedApps.dropped;
-          /* Support must resolve to episodes present: duplicate
-             ids dedupe, ghost ids drop with disclosure. A
-             candidate (failureClass) lesson with no resolving
-             support confers no confidence/disposition: its
-             applications are orphan (dropped, disclosed) and a
-             retained disposition demotes to none. Restrictive
+          /* Support must resolve to failure/near-failure episodes
+             present (matching the failure class when one is
+             claimed): duplicate ids dedupe, ghost ids drop with
+             disclosure. The orphan/retention rules below do NOT
+             depend on the removable failureClass field: every
+             non-historical lesson imports as a candidate, and a
+             candidate with no resolving support confers no
+             applications, confidence or retained disposition —
+             stripping failureClass (or proposing a caller lesson)
+             cannot bypass that. Historical report-backed lessons
+             are the sole support-exempt class. Restrictive
              dispositions (quarantined/rejected/revised) stay. */
-          var claimedSupport = Array.isArray(l.supportEpisodeIds)
-            ? l.supportEpisodeIds.filter(function (x) {
+          var rawSupport = Array.isArray(l.supportEpisodeIds)
+            ? l.supportEpisodeIds : [];
+          var claimedSupport = rawSupport.filter(function (x) {
                 return str(x, 160); })
-                .map(function (x) { return x.trim(); })
-                .slice(0, MAX_EPISODES) : [];
+                .map(function (x) { return x.trim(); });
+          importReport.invalidSupportIdsDropped +=
+            rawSupport.length - claimedSupport.length;
+          if (claimedSupport.length > MAX_EPISODES) {
+            importReport.supportIdsTruncated +=
+              claimedSupport.length - MAX_EPISODES;
+            claimedSupport = claimedSupport.slice(0, MAX_EPISODES);
+          }
           var dedupedSupport = Array.from(new Set(claimedSupport));
           importReport.duplicateSupportIdsDropped +=
             claimedSupport.length - dedupedSupport.length;
@@ -819,10 +961,11 @@
           var resolvedSupport = dedupedSupport.filter(
             function (sid) {
               var ep = seenEpisode[sid];
-              return !!ep && (!lessonFailureClass ||
-                (ep.failureClass === lessonFailureClass &&
-                  (ep.outcome === "failure" ||
-                    ep.outcome === "near-failure")));
+              return !!ep &&
+                (ep.outcome === "failure" ||
+                  ep.outcome === "near-failure") &&
+                (!lessonFailureClass ||
+                  ep.failureClass === lessonFailureClass);
             });
           dedupedSupport.forEach(function (sid) {
             if (resolvedSupport.indexOf(sid) < 0 &&
@@ -831,32 +974,116 @@
                 importReport.unresolvedSupportEpisodeIds.length < 100)
               importReport.unresolvedSupportEpisodeIds.push(sid);
           });
-          var failureClass = lessonFailureClass;
+          /* Historical restore strips loop fields: a historical
+             lesson never legitimately carries a failureClass,
+             prescription, trigger or support episodes (the loop
+             mints a separate candidate), so imported ones are
+             forged loop privilege on a validated lesson and are
+             removed, disclosed. Canonical historical content
+             (component/tags/evidence/occurredAt) is restored
+             from the catalogue, not from imported bytes. */
+          var failureClass = hist ? null : lessonFailureClass;
+          var prescriptionActions = Array.isArray(
+              l.prescriptionActions)
+            ? l.prescriptionActions.filter(function (x) {
+                return PRESCRIPTION_ACTIONS.indexOf(x) >= 0; }) : [];
+          importReport.prescriptionActionsDropped +=
+            (Array.isArray(l.prescriptionActions)
+              ? l.prescriptionActions.length : 0) -
+            prescriptionActions.length;
+          var trigger = isObj(l.trigger) ? {
+            operationKind: str(l.trigger.operationKind, 120),
+            component: str(l.trigger.component, 120),
+            tags: strList(l.trigger.tags, 24, 120) || [] } : null;
+          if (hist) {
+            if (lessonFailureClass || prescriptionActions.length ||
+                trigger || dedupedSupport.length ||
+                l.candidateValidation !== undefined)
+              importReport.historicalLoopFieldsStripped.push(id);
+            prescriptionActions = [];
+            trigger = null;
+            resolvedSupport = [];
+          }
           var disposition = ["retained", "revised", "quarantined",
             "rejected"].indexOf(l.disposition) >= 0
             ? l.disposition : null;
-          if (failureClass && resolvedSupport.length === 0) {
-            if (apps.length) {
-              importReport.orphanApplicationsDropped += apps.length;
-              apps = [];
-            }
-            if (disposition === "retained") {
-              disposition = null;
+          if (!hist && resolvedSupport.length === 0 && apps.length) {
+            importReport.orphanApplicationsDropped += apps.length;
+            apps = [];
+          }
+          /* Retained is recomputed on import, never trusted: it
+             survives only when the canonical consistency-checked
+             applications still meet the evaluation retain
+             criteria (>= MIN decisive successes, zero failures)
+             and, for candidates, resolving support is present.
+             Import never confers a retained disposition that was
+             not claimed. Restrictive dispositions stay sticky. */
+          if (disposition === "retained" &&
+              !(retainedCriteriaMet(apps) &&
+                (hist || resolvedSupport.length > 0))) {
+            disposition = null;
+            importReport.retainedDemoted.push(id);
+            if (importReport.lessonsDemoted.indexOf(id) < 0)
               importReport.lessonsDemoted.push(id);
-            }
+          }
+          /* occurredAt: a valid supplied value is preserved; an
+             invalid one, or a historical value that is not the
+             catalogue date, is dropped/replaced with disclosure,
+             never silently rewritten. */
+          var occurredAt;
+          if (hist) {
+            occurredAt = hist.occurredAt;
+            if (l.occurredAt !== undefined &&
+                l.occurredAt !== hist.occurredAt)
+              importReport.occurredAtDropped.push(id);
+          } else if (l.occurredAt === undefined) {
+            occurredAt = null;
+          } else if (validTimestamp(l.occurredAt)) {
+            occurredAt = l.occurredAt;
+          } else {
+            occurredAt = null;
+            importReport.occurredAtDropped.push(id);
+          }
+          var rawUsed = Array.isArray(l.usedCaseIds)
+            ? l.usedCaseIds : [];
+          var usedCaseIds = rawUsed.filter(function (x) {
+                return str(x, 120); })
+              .map(function (x) { return x.trim(); });
+          importReport.usedCaseIdsDropped +=
+            rawUsed.length - usedCaseIds.length +
+            Math.max(0, usedCaseIds.length - 2000);
+          usedCaseIds = usedCaseIds.slice(-2000);
+          /* Linkage consistency: supersededBy only on a revised
+             lesson, supersedes only on a revision. A forged
+             linkage field cannot exclude or re-parent a lesson. */
+          var revision = Number.isInteger(l.revision) &&
+            l.revision >= 0 ? l.revision : 0;
+          var supersedes = str(l.supersedes, 160);
+          var supersededBy = str(l.supersededBy, 160);
+          if (supersededBy && disposition !== "revised") {
+            supersededBy = null;
+            importReport.linkageFieldsDropped++;
+          }
+          if (supersedes && revision === 0) {
+            supersedes = null;
+            importReport.linkageFieldsDropped++;
           }
           var ev = importedEvidence(l.evidenceClass,
             l.declaredEvidenceClass, l.sourceIdentity,
             l.declaredSourceIdentity, !!hist);
-          var clean = { id: id, title: l.title,
-            component: str(l.component, 120) || "unspecified",
-            tags: strList(l.tags) || [],
-            rootCause: str(l.rootCause, 1000),
-            correction: str(l.correction, 1000),
-            prevention: l.prevention,
-            evidenceRef: str(l.evidenceRef, 300),
-            occurredAt: validTimestamp(l.occurredAt)
-              ? l.occurredAt : hist ? hist.occurredAt : null,
+          var clean = { id: id,
+            title: hist ? hist.title : l.title,
+            component: hist ? hist.component
+              : str(l.component, 120) || "unspecified",
+            tags: hist ? hist.tags.slice() : strList(l.tags) || [],
+            rootCause: hist ? hist.rootCause
+              : str(l.rootCause, 1000),
+            correction: hist ? hist.correction
+              : str(l.correction, 1000),
+            prevention: hist ? hist.prevention : l.prevention,
+            evidenceRef: hist ? hist.evidenceRef
+              : str(l.evidenceRef, 300),
+            occurredAt: occurredAt,
             stage: stage,
             validation: hist
               ? { source: "independent build report",
@@ -864,66 +1091,72 @@
               : null,
             attempts: Number.isInteger(l.attempts) &&
               l.attempts >= 0 ? l.attempts : 0,
-            usedCaseIds: Array.isArray(l.usedCaseIds)
-              ? l.usedCaseIds.filter(function (x) {
-                  return str(x, 120); })
-                  .map(function (x) { return x.trim(); })
-                  .slice(-2000) : [],
+            usedCaseIds: usedCaseIds,
             applications: apps,
-            /* Lesson Loop v1 fields, sanitised closed. Disposition
-               is restrictive-only on import (quarantined/rejected/
-               revised exclude retrieval; retained confers no
-               privilege and never a validated stage). Confidence
+            /* Lesson Loop v1 fields, sanitised closed. Confidence
                is recomputed below, never imported as asserted. */
             failureClass: failureClass,
-            prescriptionActions: Array.isArray(l.prescriptionActions)
-              ? l.prescriptionActions.filter(function (x) {
-                  return PRESCRIPTION_ACTIONS.indexOf(x) >= 0; }) : [],
-            trigger: isObj(l.trigger) ? {
-              operationKind: str(l.trigger.operationKind, 120),
-              component: str(l.trigger.component, 120),
-              tags: strList(l.trigger.tags, 24, 120) || [] } : null,
+            prescriptionActions: prescriptionActions,
+            trigger: trigger,
             supportEpisodeIds: resolvedSupport,
-            evidenceClass: ev.evidenceClass,
-            declaredEvidenceClass: ev.declaredEvidenceClass,
-            sourceIdentity: ev.sourceIdentity,
-            declaredSourceIdentity: ev.declaredSourceIdentity,
-            evidenceRefs: stringRefs(l.evidenceRefs) || [],
-            uncertainty: str(l.uncertainty, 500),
+            evidenceClass: hist ? "independently-observed"
+              : ev.evidenceClass,
+            declaredEvidenceClass: hist
+              ? "independently-observed" : ev.declaredEvidenceClass,
+            sourceIdentity: hist ? "independent build report"
+              : ev.sourceIdentity,
+            declaredSourceIdentity: hist ? null
+              : ev.declaredSourceIdentity,
+            evidenceRefs: hist ? [hist.evidenceRef]
+              : stringRefs(l.evidenceRefs) || [],
+            uncertainty: hist ? null : str(l.uncertainty, 500),
             contradictions: stringRefs(l.contradictions) || [],
             disposition: disposition,
-            revision: Number.isInteger(l.revision) && l.revision >= 0
-              ? l.revision : 0,
-            supersedes: str(l.supersedes, 160),
-            supersededBy: str(l.supersededBy, 160),
+            revision: revision,
+            supersedes: supersedes,
+            supersededBy: supersededBy,
             usedCaseIdsPruned: Number.isInteger(l.usedCaseIdsPruned) &&
               l.usedCaseIdsPruned >= 0 ? l.usedCaseIdsPruned : 0,
             confidence: 0 };
           clean.confidence = loopConfidence(clean);
+          importReport.importedApplications += apps.length;
           /* Candidate record retained as unverified provenance
-             only; it never restores a validated stage. */
-          if (!hist && shapeValidValidation(l.candidateValidation) &&
-              l.candidateValidation.validated === false &&
-              l.candidateValidation.callerSuppliedCasesPassed === true)
-            clean.candidateValidation = {
-              treatmentN: l.candidateValidation.treatmentN,
-              treatmentWins: l.candidateValidation.treatmentWins,
-              treatmentRate: l.candidateValidation.treatmentRate,
-              controlN: l.candidateValidation.controlN,
-              controlWins: l.candidateValidation.controlWins,
-              controlRate: l.candidateValidation.controlRate,
-              improvement: l.candidateValidation.improvement,
-              effectiveBar: typeof l.candidateValidation.effectiveBar ===
-                  "number" && isFinite(l.candidateValidation.effectiveBar)
-                ? l.candidateValidation.effectiveBar : 0.15,
-              validated: false, callerSuppliedCasesPassed: true,
-              status: "candidate-unverified",
-              attempts: Number.isInteger(
-                l.candidateValidation.attempts)
-                ? l.candidateValidation.attempts : 0,
-              caseProvenance: "caller-supplied cases (unverified)",
-              at: validTimestamp(l.candidateValidation.at)
-                ? l.candidateValidation.at : null };
+             only; it never restores a validated stage. A present
+             but unusable record, and a dropped invalid `at`, are
+             disclosed in the import report. */
+          if (l.candidateValidation !== undefined) {
+            if (!hist &&
+                shapeValidValidation(l.candidateValidation) &&
+                l.candidateValidation.validated === false &&
+                l.candidateValidation.callerSuppliedCasesPassed ===
+                  true) {
+              if (l.candidateValidation.at !== undefined &&
+                  !validTimestamp(l.candidateValidation.at))
+                importReport.candidateValidationAtDropped.push(id);
+              clean.candidateValidation = {
+                treatmentN: l.candidateValidation.treatmentN,
+                treatmentWins: l.candidateValidation.treatmentWins,
+                treatmentRate: l.candidateValidation.treatmentRate,
+                controlN: l.candidateValidation.controlN,
+                controlWins: l.candidateValidation.controlWins,
+                controlRate: l.candidateValidation.controlRate,
+                improvement: l.candidateValidation.improvement,
+                effectiveBar: typeof l.candidateValidation
+                    .effectiveBar === "number" &&
+                    isFinite(l.candidateValidation.effectiveBar)
+                  ? l.candidateValidation.effectiveBar : 0.15,
+                validated: false, callerSuppliedCasesPassed: true,
+                status: "candidate-unverified",
+                attempts: Number.isInteger(
+                  l.candidateValidation.attempts)
+                  ? l.candidateValidation.attempts : 0,
+                caseProvenance: "caller-supplied cases (unverified)",
+                at: validTimestamp(l.candidateValidation.at)
+                  ? l.candidateValidation.at : null };
+            } else {
+              importReport.candidateValidationDropped.push(id);
+            }
+          }
           cleanLessons[id] = clean;
         });
         /* Negative evidence cannot be dropped or rewritten
@@ -1011,6 +1244,8 @@
         });
         lessons = cleanLessons;
         episodes = cleanEpisodes;
+        importReport.importedLessons =
+          Object.keys(cleanLessons).length;
         refreshPins();
         return advisory({ imported: events.length,
           lessons: Object.keys(lessons).length,
@@ -1305,6 +1540,11 @@
           if (lessonExcluded(l)) return false;
           if (l.stage === "validated" || l.stage === "approved")
             return true;
+          /* An orphan loop candidate (failureClass claimed, no
+             resolving support) never retrieves, even as an
+             advisory guard. */
+          if (l.failureClass && resolvingSupport(l).length === 0)
+            return false;
           return includeCandidates && l.stage === "proposed";
         }).map(function (id) {
           var l = lessons[id], score = 0;
@@ -1360,6 +1600,9 @@
         Object.keys(lessons).forEach(function (id) {
           var l = lessons[id];
           if (!l.failureClass || lessonExcluded(l)) return;
+          /* Orphan candidate: no resolving support, no guard. */
+          if (isCandidate(l) && resolvingSupport(l).length === 0)
+            return;
           var trig = l.trigger || {};
           var hit = (raw.operationKind &&
               trig.operationKind === raw.operationKind) ||
@@ -1425,7 +1668,10 @@
         if (raw.at !== undefined && !validTimestamp(raw.at))
           return refuse("application timestamp invalid or " +
             "far-future; refused, never silently rewritten");
-        var rec = { at: nowFn(), context: raw.context,
+        /* A valid supplied timestamp is preserved exactly;
+           only an absent one means now. */
+        var rec = { at: raw.at !== undefined ? raw.at : nowFn(),
+          context: raw.context,
           idempotencyKey: str(raw.idempotencyKey, 160),
           success: raw.success === true,
           outcome: raw.success ? "success" : "failure" };
@@ -1553,6 +1799,11 @@
           ep.component.toLowerCase().replace(/[^a-z0-9]+/g, "-")
             .replace(/^-|-$/g, "").slice(0, 60);
         var existing = lessons[id];
+        if (existing && existing.failureClass !== ep.failureClass)
+          return refuse("lesson id " + id + " already exists " +
+            "without this failure class; a caller/historical " +
+            "lesson cannot acquire episode support or loop " +
+            "standing by id collision");
         if (existing && !lessonExcluded(existing)) {
           if (existing.supportEpisodeIds.indexOf(ep.id) < 0)
             existing.supportEpisodeIds.push(ep.id);
@@ -1631,6 +1882,15 @@
         if (lessonExcluded(lesson))
           return refuse("lesson is " + lesson.disposition +
             "; applications refused");
+        /* Support is required at application for candidates:
+           an orphan/caller lesson with no resolving failure
+           episode cannot accumulate application outcomes toward
+           a retained disposition. */
+        if (isCandidate(lesson) &&
+            resolvingSupport(lesson).length === 0)
+          return refuse("candidate lesson has no resolving " +
+            "support episode; applications refused until a " +
+            "recorded failure episode supports it");
         if (lesson.applications.length >= 1000)
           return refuse("application record cap reached");
         var token = isObj(input) ? input.mechanismToken : null;
@@ -1645,7 +1905,9 @@
             "far-future; refused, never silently rewritten");
         var ec = evidenceClassOf(raw, token);
         var rec = sanitizeApplication({
-          at: nowFn(), context: raw.context,
+          /* Valid supplied timestamp preserved exactly. */
+          at: raw.at !== undefined ? raw.at : nowFn(),
+          context: raw.context,
           idempotencyKey: str(raw.idempotencyKey, 160),
           success: raw.outcome === "success",
           outcome: raw.outcome, evidenceClass: ec.effective,
@@ -1720,11 +1982,9 @@
           return refuse("owner-directed disposition requires " +
             "owner === true exactly; asserted disposition refused");
         var apps = lesson.applications || [];
-        var succ = apps.filter(function (a) {
-          return a.outcome === "success" || a.success === true;
-        }).length;
-        var fail = apps.filter(function (a) {
-          return a.outcome === "failure"; }).length;
+        var counts = applicationCounts(apps);
+        var succ = counts.successes;
+        var fail = counts.failures;
         /* Sticky disposition: quarantined/rejected/revised is
            never resurrected or loosened by re-evaluation. The
            only exits are owner-directed revise (supersede with
@@ -1757,6 +2017,24 @@
         if (ownerDirected) {
           disposition = raw.disposition;
           basis = "owner-directed (owner === true)";
+        } else if (isCandidate(lesson) &&
+            resolvingSupport(lesson).length === 0) {
+          /* Support is required at evaluation for candidates:
+             no disposition (retained or otherwise) is computed
+             for an orphan/caller lesson, whatever applications
+             it somehow carries. Owner-directed restrictive
+             disposition above remains available. */
+          return advisory({
+            disposition: "insufficient-evidence",
+            currentDisposition: current || null,
+            stage: lesson.stage, successes: succ, failures: fail,
+            decisiveApplications: succ + fail,
+            supportRequired: true,
+            minEvaluationApplications:
+              MIN_EVALUATION_APPLICATIONS,
+            note: "candidate lesson has no resolving support " +
+              "episode; no disposition computed or written, " +
+              "stage unchanged" });
         } else if (succ + fail < MIN_EVALUATION_APPLICATIONS) {
           /* Below the defined N of decisive applications no
              disposition is computed or written: a single
@@ -1948,9 +2226,14 @@
         (o.usedCaseIds || []).concat(r.usedCaseIds || [])));
       winner.usedCaseIdsPruned = Math.max(
         o.usedCaseIdsPruned || 0, r.usedCaseIdsPruned || 0);
+      /* Unioned applications are re-sanitised canonical:
+         inconsistent success/outcome pairs never survive a
+         merge to be counted. */
       winner.applications = dedupeApplications(
         clone((r.applications || []).concat(
-          o.applications || []))).applications.slice(0, 1000);
+          o.applications || [])).map(function (a) {
+            return sanitizeApplication(a);
+          }).filter(Boolean)).applications.slice(0, 1000);
       ["supportEpisodeIds", "contradictions", "evidenceRefs"]
         .forEach(function (k) {
           winner[k] = Array.from(new Set(
@@ -1959,6 +2242,21 @@
       var od = o.disposition, rd = r.disposition;
       winner.disposition = !od ? rd : !rd ? od
         : (dispRank[od] || 0) >= (dispRank[rd] || 0) ? od : rd;
+      /* Orphan/retention rules apply at merge too, independent
+         of failureClass: a non-historical lesson with no support
+         ids keeps no applications, and retained is recomputed
+         from the merged canonical applications (a rival failure
+         application demotes a retained claim). The merged
+         import then re-checks support resolution. */
+      var isHist = HISTORICAL.some(function (h) {
+        return h.id === winner.id; });
+      if (!isHist && !(winner.supportEpisodeIds || []).length)
+        winner.applications = [];
+      if (winner.disposition === "retained" &&
+          !(retainedCriteriaMet(winner.applications) &&
+            (isHist ||
+              (winner.supportEpisodeIds || []).length > 0)))
+        winner.disposition = null;
       winner.supersededBy = o.supersededBy || r.supersededBy || null;
       winner.revision = Math.max(o.revision || 0, r.revision || 0);
       winner.confidence = loopConfidence(winner);
@@ -2334,7 +2632,15 @@
       if (corruptInfo) {
         lastPersist = { ok: false, corrupt: true,
           status: corruptInfo.status, reason: corruptInfo.reason,
-          quarantineKey: corruptInfo.quarantineKey };
+          quarantineKey: corruptInfo.quarantineKey,
+          quarantineError: corruptInfo.quarantineError || null,
+          pinQuarantineKey: corruptInfo.pinQuarantineKey,
+          pinQuarantineError:
+            corruptInfo.pinQuarantineError || null,
+          sentinelQuarantineKey:
+            corruptInfo.sentinelQuarantineKey,
+          sentinelQuarantineError:
+            corruptInfo.sentinelQuarantineError || null };
         return lastPersist;
       }
       for (var attempt = 1; attempt <= 5; attempt++) {
@@ -2462,11 +2768,13 @@
             ledger.exportState().state, rivalState);
           mergeNote = { conflicts: merged.conflicts,
             rivalLength: rivalState.length,
+            rivalImportReport: rivalImport.importReport || null,
             restoredLessons: Object.keys(
               baselineState.lessons || {}).filter(function (id) {
                 return !(rivalState.lessons || {})[id]; }).length };
           var mergedLedger = createLedger({ now: nowFn });
           var imp = mergedLedger.importState(merged.state);
+          mergeNote.importReport = imp.importReport || null;
           if (!imp.ok) {
             lastPersist = { ok: false, reason: "merge-refused",
               error: imp.reason };

@@ -68,6 +68,8 @@ test("A45 budgets: page totals (HTML + unique local assets, uncompressed)", () =
   // 44,561. Re-measured 2026-12-28 after Step 2 Lesson
   // Loop v1 (CLR loop + hardened writer): home 694,425;
   // intelligence 1,714,270; domains/crypto unchanged.
+  // Re-measured after Step 2 P1/P2/P3 fixes: intelligence
+  // 1,733,218 (resilience.js + intelligence.js growth).
   // Budgets below = measured + ~2-3% headroom only.
   assert.ok(home.total <= 715_000, `home ${home.total}`);
   assert.ok(intelligence.total <= 1_770_000, `intelligence ${intelligence.total}`);
@@ -78,15 +80,15 @@ test("A45 budgets: page totals (HTML + unique local assets, uncompressed)", () =
 test("A45 budgets: JS/CSS subtotals and largest single asset per page", () => {
   assert.ok(home.js <= 400_000, `home js ${home.js}`); // measured 388,062 (Step 2; 376,475 RSI Step 1)
   assert.ok(home.css <= 34_000, `home css ${home.css}`); // measured 30,495
-  assert.ok(intelligence.js <= 1_680_000, `intelligence js ${intelligence.js}`); // 1,627,263 (Step 2; 1,540,055 RSI Step 1)
+  assert.ok(intelligence.js <= 1_680_000, `intelligence js ${intelligence.js}`); // 1,646,211 (Step 2 P1/P2/P3; 1,627,263 Step 2)
   assert.ok(intelligence.css <= 34_000, `intelligence css ${intelligence.css}`); // 30,503
   assert.ok(domains.css <= 36_000, `domains css ${domains.css}`); // 32,868
   // Largest asset: home aci.js 128,937; intelligence
-  // resilience.js 174,226 after Step 2 final-verification
-  // fixes (153,373 after review-blocker fixes; aci.js
+  // resilience.js 189,134 after Step 2 P1/P2/P3 fixes
+  // (174,226 after final-verification fixes; aci.js
   // 124,348 after RSI Step 1); domains merged-preview.css.
   assert.ok(home.largest <= 135_000, `home largest ${home.largest}`);
-  assert.ok(intelligence.largest <= 178_000, `intelligence largest ${intelligence.largest}`);
+  assert.ok(intelligence.largest <= 193_000, `intelligence largest ${intelligence.largest}`);
   assert.ok(domains.largest <= 16_000, `domains largest ${domains.largest}`);
 });
 
