@@ -995,31 +995,6 @@
             operationKind: str(l.trigger.operationKind, 120),
             component: str(l.trigger.component, 120),
             tags: strList(l.trigger.tags, 24, 120) || [] } : null;
-          /* A historical ID with altered canonical content is still
-             a historical identity collision. Strip loop authority before
-             the later seedHistorical() repair runs; the UI may retrieve
-             lessons between import and seeding. */
-          var historicalById = HISTORICAL.filter(function (h) {
-            return h.id === id;
-          })[0];
-          var historicalCollision = !!historicalById && !hist;
-          if (historicalCollision) {
-            if (lessonFailureClass || prescriptionActions.length ||
-                trigger || dedupedSupport.length ||
-                l.candidateValidation !== undefined)
-              importReport.historicalLoopFieldsStripped.push(id);
-            if (l.candidateValidation !== undefined)
-              importReport.candidateValidationDropped.push(id);
-            prescriptionActions = [];
-            trigger = null;
-            resolvedSupport = [];
-            dedupedSupport = [];
-            lessonFailureClass = null;
-            failureClass = null;
-            l.candidateValidation = undefined;
-            validVal = false;
-            stage = "proposed";
-          }
           if (hist) {
             if (lessonFailureClass || prescriptionActions.length ||
                 trigger || dedupedSupport.length ||
