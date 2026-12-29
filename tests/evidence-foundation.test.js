@@ -14,6 +14,8 @@ global.localStorage = {
 };
 const ef = require("../site/assets/evidence-foundation.js");
 const grader = require("../site/assets/grader.js");
+global.ApexHODE = require("../site/assets/hode.js");
+global.ApexVoidXEvidenceGraph = require("../site/assets/evidence-graph.js");
 const scannerEvidenceCapture = require("../site/assets/scanner-evidence-capture.js");
 const learning = require("../site/assets/learning.js");
 const meta = { subject: "science", source: "reporting", corroboration: 1, extraordinary: "ordinary", flags: [] };
