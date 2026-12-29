@@ -106,9 +106,10 @@
           typeof bridge.importState !== "function" ||
           typeof bridge.validateState !== "function")
         throw new Error("APEXVOIDX Experience Bridge transfer API is unavailable.");
-      if (!nativeBrowsing || typeof nativeBrowsing.exportPersistentState !== "function" ||
-          typeof nativeBrowsing.preparePersistentImport !== "function")
-        throw new Error("Native Browsing transfer API is unavailable.");
+      if (!nativeBrowsing || typeof nativeBrowsing.migrateState !== "function" ||
+          typeof nativeBrowsing.chainValid !== "function" ||
+          typeof nativeBrowsing.createState !== "function")
+        throw new Error("Native Browsing migration/chain verifier is unavailable.");
       if (!nativeStoreAdapter || typeof nativeStoreAdapter.exportRecoveryPackage !== "function" ||
           typeof nativeStoreAdapter.importJson !== "function" ||
           typeof nativeStoreAdapter.merge !== "function")
@@ -121,6 +122,72 @@
           typeof scannerTransfer.validateState !== "function" ||
           typeof scannerTransfer.importState !== "function")
         throw new Error("Scanner history transfer adapter is unavailable.");
+    }
+
+    var NATIVE_BROWSING_KEY = "apexvoidx-native-browsing-v2";
+
+    function readNativeBrowsing(raw) {
+      if (raw === null || raw === undefined || raw === "")
+        return {ok:true,state:nativeBrowsing.createState()};
+      var parsed;
+      try { parsed = typeof raw === "string" ? JSON.parse(raw) : raw; }
+      catch (error) {
+        return {ok:false,reason:"Native Browsing stored state is unreadable; original bytes preserved."};
+      }
+      var migrated = nativeBrowsing.migrateState(parsed);
+      if (!migrated || migrated.ok !== true ||
+          !nativeBrowsing.chainValid(migrated.state && migrated.state.ledger))
+        return {ok:false,reason:migrated && migrated.error ||
+          "Native Browsing state failed migration or SHA-256 chain verification."};
+      return {ok:true,state:migrated.state};
+    }
+
+    function deprivilegeNativeBrowsing(state) {
+      var copy = ownCopy(state);
+      copy.enabled = false;
+      copy.autoInitiate = false;
+      copy.running = false;
+      copy.lease = null;
+      copy.pendingIntent = null;
+      copy.status = "owner-disabled; imported state requires explicit review";
+      if (copy.task && isObject(copy.task)) {
+        copy.task.status = "paused";
+        copy.task.ownerReviewRequired = true;
+      }
+      return copy;
+    }
+
+    function exportNativeBrowsing(raw) {
+      var loaded = readNativeBrowsing(raw);
+      if (!loaded.ok) return loaded;
+      return {ok:true,format:"apexvoidx-native-browsing-state-v1",
+        state:deprivilegeNativeBrowsing(loaded.state)};
+    }
+
+    function prepareNativeBrowsingImport(currentRaw, input) {
+      if (!isObject(input) ||
+          input.format !== "apexvoidx-native-browsing-state-v1" ||
+          !isObject(input.state))
+        return {ok:false,reason:"Native Browsing backup format is invalid."};
+      var incoming = readNativeBrowsing(input.state);
+      if (!incoming.ok) return incoming;
+      var current = readNativeBrowsing(currentRaw);
+      if (!current.ok)
+        return {ok:false,reason:"Current Native Browsing state is invalid and was not overwritten: " + current.reason};
+      var have = current.state.ledger || [];
+      var got = incoming.state.ledger || [];
+      if (got.length < have.length)
+        return {ok:false,reason:"Native Browsing rollback refused; current evidence ledger is longer."};
+      for (var i = 0; i < have.length; i++) {
+        if (have[i].hash !== got[i].hash ||
+            have[i].entryId !== got[i].entryId)
+          return {ok:false,reason:"Native Browsing divergent history refused; current ledger preserved."};
+      }
+      var chosen = got.length >= have.length ? incoming.state : current.state;
+      return {ok:true,state:deprivilegeNativeBrowsing(chosen),
+        importedEntries:Math.max(0,got.length-have.length),
+        totalEntries:Math.max(have.length,got.length),
+        autoInitiate:false,ownerApprovalRequired:true};
     }
 
     function checksum(payload) {
@@ -151,9 +218,8 @@
           bridge.validateState(bridgeResult.export).ok !== true)
         throw new Error("Experience Bridge export failed ledger/pin/queue validation.");
 
-      var nativeRaw = storage.getItem(nativeBrowsing.PERSISTENCE_KEY ||
-        "apexvoidx-native-browsing-v2");
-      var nativeExport = nativeBrowsing.exportPersistentState(nativeRaw);
+      var nativeRaw = storage.getItem(NATIVE_BROWSING_KEY);
+      var nativeExport = exportNativeBrowsing(nativeRaw);
       if (!nativeExport || nativeExport.ok !== true)
         throw new Error("Native Browsing export refused: " +
           String(nativeExport && nativeExport.reason || "verification failed"));
@@ -243,9 +309,8 @@
       if (!bridgeCheck || bridgeCheck.ok !== true)
         throw new Error("Experience Bridge component failed validation: " +
           String(bridgeCheck && bridgeCheck.reason || "invalid state"));
-      var nativePlan = nativeBrowsing.preparePersistentImport(
-        storage.getItem(nativeBrowsing.PERSISTENCE_KEY || "apexvoidx-native-browsing-v2"),
-        c.nativeBrowsing);
+      var nativePlan = prepareNativeBrowsingImport(
+        storage.getItem(NATIVE_BROWSING_KEY), c.nativeBrowsing);
       if (!nativePlan || nativePlan.ok !== true)
         throw new Error("Native Browsing component failed append-only preflight: " +
           String(nativePlan && nativePlan.reason || "invalid state"));
@@ -383,16 +448,13 @@
           throw new Error("Lesson Governance import refused: " +
             String(result.lessonGovernance && result.lessonGovernance.reason || "validator refused"));
 
-        var nativePlan = nativeBrowsing.preparePersistentImport(
-          storage.getItem(nativeBrowsing.PERSISTENCE_KEY || "apexvoidx-native-browsing-v2"),
-          c.nativeBrowsing);
+        var nativePlan = prepareNativeBrowsingImport(
+          storage.getItem(NATIVE_BROWSING_KEY), c.nativeBrowsing);
         if (!nativePlan || nativePlan.ok !== true)
           throw new Error("Native Browsing import refused: " +
             String(nativePlan && nativePlan.reason || "validator refused"));
-        storage.setItem(nativeBrowsing.PERSISTENCE_KEY || "apexvoidx-native-browsing-v2",
-          json(nativePlan.state));
-        if (storage.getItem(nativeBrowsing.PERSISTENCE_KEY || "apexvoidx-native-browsing-v2") !==
-            json(nativePlan.state))
+        storage.setItem(NATIVE_BROWSING_KEY, json(nativePlan.state));
+        if (storage.getItem(NATIVE_BROWSING_KEY) !== json(nativePlan.state))
           throw new Error("Native Browsing imported state did not verify after storage write");
         result.nativeBrowsing = {
           ok:true, importedEntries:nativePlan.importedEntries,
