@@ -176,3 +176,13 @@ total 7,452,278 -> **7,473,943 bytes** (+21,665), precached
 55 files 1,973,816 -> 1,995,467 bytes, largest file unchanged
 (444,179). `ASSET_TOTAL_BUDGET_BYTES` and the exact pins were
 re-pinned to the new exact measured total (zero headroom kept).
+
+## Re-pin 2026-12-28 (adversarial-review caps, not deployed)
+
+Fake-verified path caps in aci.js / native-intelligence(-ui).js /
+resilience.js plus SW cache rsi1-v3 changed shipped JS/SW bytes
+with no file added or removed: still 156 files, total
+7,473,943 -> **7,478,179 bytes** (+4,236), precached 55 files
+1,995,467 -> 1,999,703 bytes, largest file unchanged (444,179).
+`ASSET_TOTAL_BUDGET_BYTES` and the exact pins were re-pinned to
+the new exact measured total (zero headroom kept).

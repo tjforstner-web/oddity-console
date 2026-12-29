@@ -90,18 +90,42 @@ t('governance: validation recomputed, asserted rates refused', () => {
     { treatment: cases('a2', 8, 8), control: cases('b2', 2, 8) });
   assert.strictEqual(v.ok, true);
   assert.strictEqual(v.validation.improvement, 0.75);
-  assert.strictEqual(l._lessons()['l1'].stage, 'validated');
+  /* Adversarial cap: caller-supplied cases have unverifiable
+     provenance, so passing caps at candidate/unverified — stage
+     stays proposed, never validated, approval/application stay
+     unreachable. Arithmetic + provenance retained. */
+  assert.strictEqual(v.validation.validated, false);
+  assert.strictEqual(v.validation.callerSuppliedCasesPassed, true);
+  assert.strictEqual(v.validation.status, 'candidate-unverified');
+  assert.match(v.validation.caseProvenance, /caller-supplied/);
+  assert.strictEqual(l._lessons()['l1'].stage, 'proposed');
+  assert.strictEqual(l._lessons()['l1'].validation, null);
+  assert.strictEqual(
+    l._lessons()['l1'].candidateValidation.improvement, 0.75);
+  assert.strictEqual(l.approveLesson('l1', { owner: true }).ok, false);
+  assert.strictEqual(l.recordApplication('l1',
+    { context: 'x', success: true }).ok, false);
 });
 
 t('approval owner===true only; production change always refused', () => {
   const l = clr.createLedger();
   l.proposeLesson({ id: 'l2', title: 'T', prevention: 'P', tags: [] });
   assert.strictEqual(l.approveLesson('l2', { owner: true }).ok, false);
+  /* Fabricated perfect caller cases cannot reach validated, so
+     even owner===true cannot approve a caller-case lesson. */
   l.validateLesson('l2',
     { treatment: cases('a', 8, 8), control: cases('b', 0, 8) });
+  assert.strictEqual(l._lessons()['l2'].stage, 'proposed');
+  assert.strictEqual(l.approveLesson('l2', { owner: true }).ok, false);
+  /* Approval path remains only for report-backed historical
+     (stage validated) lessons, owner===true exactly. */
+  l.seedHistorical();
+  const histId = Object.keys(l._lessons())
+    .find(id => l._lessons()[id].stage === 'validated');
+  assert.ok(histId);
   for (const bad of ['true', 1, {}, null])
-    assert.strictEqual(l.approveLesson('l2', { owner: bad }).ok, false);
-  assert.strictEqual(l.approveLesson('l2', { owner: true }).ok, true);
+    assert.strictEqual(l.approveLesson(histId, { owner: bad }).ok, false);
+  assert.strictEqual(l.approveLesson(histId, { owner: true }).ok, true);
   const prod = l.requestProductionChange({ owner: true });
   assert.strictEqual(prod.ok, false);
   assert.strictEqual(prod.requiresOwnerAuthorization, true);

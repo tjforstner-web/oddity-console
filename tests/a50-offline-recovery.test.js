@@ -155,7 +155,7 @@ test("A50 precache list exactly matches root+intelligence referenced assets + on
     bytes += fs.statSync(full).size;
   }
   assert.ok(bytes < 2_000_000, "shell precache budget <2MB, actual " + bytes);
-  assert.equal(w.config.version, "rsi1-v2"); // A52/A54/B24/A57/A87 shell changes (A90 bump)
+  assert.equal(w.config.version, "rsi1-v3"); // A52/A54/B24/A57/A87 shell changes (A90 bump)
   assert.equal(w.config.shellCache, "apexvoidx-shell-" + w.config.version);
   assert.equal(w.config.runtimeCache, "apexvoidx-runtime-" + w.config.version);
 });

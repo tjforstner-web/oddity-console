@@ -3590,3 +3590,20 @@ pins re-measured. Nothing here is deployed or published;
 production `main`/`gh-pages` are untouched, the go/no-go gate
 above still governs, rating stays 3.8/5, Gate A CONDITIONAL
 FAIL and Gate B FAIL/BLOCKED are unchanged by this addendum.
+
+## Adversarial-review caps addendum (2026-12-28, NOT deployed)
+
+Fake-verified paths capped on `step1/reconciled-2026-12-28`: ACI
+lessons are never held-out validated from caller/stored booleans
+(no held-out producer with provenance exists; fabricated lessons
+cannot escalate), native-intelligence acceptance criteria resting
+on caller booleans report callerAsserted/unverified with
+pass:false (pillarComplete stays false), and resilience
+caller-supplied validation cases cap at candidate/unverified
+(stage stays proposed; approval/application unreachable from
+caller cases). `site/sw.js` `CACHE_VERSION` is now
+`rsi1-v3`; asset total re-pinned 7,473,943 -> 7,478,179 bytes
+(zero headroom); SHA256SUMS re-pinned for aci.js/resilience.js.
+Nothing here is deployed or published; production
+`main`/`gh-pages` are untouched, rating stays 3.8/5, Gate A
+CONDITIONAL FAIL and Gate B FAIL/BLOCKED are unchanged.

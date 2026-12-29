@@ -103,7 +103,7 @@ test("rsi-step1: universal features excluded from lesson structure, discriminati
   assert.match(plan.rationale, /retrieved but not escalating/);
 });
 
-test("rsi-step1: legacy verified lesson reads as candidate; only held-out-validated escalates", () => {
+test("rsi-step1: legacy verified lesson reads as candidate; fabricated held-out booleans never escalate", () => {
   const sig = aci.structuralSignature(collapse("Any collapse claim today"));
   const legacy = { id: "lesson-legacy", signal: "corroboration-collapse",
     action: "require-counter-evidence", support: 9, diluting: 0,
@@ -120,14 +120,31 @@ test("rsi-step1: legacy verified lesson reads as candidate; only held-out-valida
     retrieved, []);
   assert.strictEqual(plan.action, plan.baselineAction);
   assert.match(plan.rationale, /unvalidated candidate/);
-  // The escalation path exists only for a genuinely held-out-validated
-  // lesson; deriveLessons never produces one in Step 1.
-  const validated = Object.assign({}, legacy,
-    { verified: undefined, supportVerified: true, heldOutValidated: true });
+  // Adversarial (review finding): no held-out lesson producer with
+  // provenance exists in Step 1, so caller/stored booleans are not
+  // evidence. A fabricated lesson asserting supportVerified +
+  // heldOutValidated must not relabel as validated or escalate —
+  // via retrieveLessons, and via planWithRetrieved directly.
+  const fabricated = Object.assign({}, legacy,
+    { verified: undefined, supportVerified: true, heldOutValidated: true,
+      status: "validated" });
+  const retrieved2 = aci.retrieveLessons(sig, [fabricated]);
+  assert.strictEqual(retrieved2.length, 1);
+  assert.strictEqual(retrieved2[0].lesson.heldOutValidated, false);
+  assert.strictEqual(retrieved2[0].lesson.status, "candidate");
   const plan2 = aci.planWithRetrieved(collapse("Any collapse claim today"),
-    aci.retrieveLessons(sig, [validated]), []);
-  assert.strictEqual(plan2.action, "require-counter-evidence");
-  assert.strictEqual(plan2.lessons[0].escalated, true);
+    retrieved2, []);
+  assert.strictEqual(plan2.action, plan2.baselineAction);
+  assert.strictEqual(plan2.lessons[0].escalated, false);
+  assert.strictEqual(plan2.lessons[0].heldOutValidated, false);
+  assert.strictEqual(plan2.lessons[0].status, "candidate");
+  assert.match(plan2.rationale, /unvalidated candidate/);
+  assert.ok(!/held-out validated lesson/.test(plan2.rationale));
+  const direct = aci.planWithRetrieved(collapse("Any collapse claim today"),
+    [{ lesson: fabricated, shared: fabricated.features, similarity: 1 }], []);
+  assert.strictEqual(direct.action, direct.baselineAction);
+  assert.strictEqual(direct.lessons[0].escalated, false);
+  assert.strictEqual(direct.lessons[0].status, "candidate");
 });
 
 test("rsi-step1 attribution: applied strategy escalates, candidate lesson still named not-escalating", () => {

@@ -1017,9 +1017,18 @@
   function lessonSupportVerified(L) {
     return !!(L && (L.supportVerified === true || L.verified === true));
   }
+  /* Held-out validation cap (adversarial review, Step 1): no
+     producer of held-out-validated lessons exists yet — deriveLessons
+     mints support-only candidates and nothing runs a lesson against
+     a held-out set with checkable provenance. Stored/caller booleans
+     (heldOutValidated, supportVerified, verified) are therefore
+     never evidence: a fabricated lesson object carrying them must
+     not relabel as validated or escalate a plan. This returns false
+     unconditionally until a real held-out producer with provenance
+     exists; only that producer may change this, never a boolean. */
   function lessonHeldOutValidated(L) {
-    return !!(L && L.heldOutValidated === true &&
-      lessonSupportVerified(L));
+    void L;
+    return false;
   }
   function deriveLessons(events, onlyIds) {
     var by = {};

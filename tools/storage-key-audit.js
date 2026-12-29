@@ -258,7 +258,7 @@ function isCandidateKey(key) {
  * re-measured 2026-12-28 after RSI Step 1;
  * atomic-store/stewardship/sw re-measured 2026-12-28
  * after Step 1 reconciliation (ACI .corrupt discovery,
- * stewardship quarantine predicate, cache rsi1-v2).
+ * stewardship quarantine predicate, cache rsi1-v3).
  * surface: type -> op -> access-site ceiling.
  * keys: exact key -> reference-count ceiling.
  * dynamic: dynamic access signature -> site ceiling.
@@ -493,7 +493,7 @@ const PINNED_MODULES = {
   "sw.js": {
     surface: { cache: { open: 4, add: 1, keys: 1, delete: 1, match: 2, put: 1 } },
     keys: {
-      "apexvoidx-shell-rsi1-v2": 5, "apexvoidx-runtime-rsi1-v2": 4,
+      "apexvoidx-shell-rsi1-v3": 5, "apexvoidx-runtime-rsi1-v3": 4,
       "apexvoidx-": 1,
     },
     dynamic: { "*": 1 },

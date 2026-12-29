@@ -16,10 +16,15 @@
 
    Governance stages are distinct and enforced in order:
    recorded -> proposed -> validated -> approved.
-   Validation is recomputed from raw control/treatment case
-   outcomes, never from asserted rates. Approval requires
-   owner === true exactly. This module can never promote,
-   publish or modify production: those requests are refused
+   Caller-supplied control/treatment cases are recomputed from
+   raw outcomes, never from asserted rates, but their provenance
+   is unverifiable here, so passing them caps at candidate/
+   unverified: the stage stays proposed and approval/application
+   remain unreachable from caller cases (adversarial review).
+   Only report-backed historical lessons carry stage validated.
+   Approval requires owner === true exactly. This module can
+   never promote, publish or modify production: those requests
+   are refused
    with requires-owner-authorization, always.
 
    The ledger is hash-chained (FNV-1a, tamper-evident, not
@@ -422,7 +427,7 @@
                 apps.push({ at: str(a.at, 40), context: a.context,
                   success: a.success === true });
             });
-          cleanLessons[id] = { id: id, title: l.title,
+          var clean = { id: id, title: l.title,
             component: str(l.component, 120) || "unspecified",
             tags: strList(l.tags) || [],
             rootCause: str(l.rootCause, 1000),
@@ -443,6 +448,27 @@
                   .map(function (x) { return x.trim(); })
                   .slice(-2000) : [],
             applications: apps };
+          /* Candidate record retained as unverified provenance
+             only; it never restores a validated stage. */
+          if (!hist && shapeValidValidation(l.candidateValidation) &&
+              l.candidateValidation.validated === false &&
+              l.candidateValidation.callerSuppliedCasesPassed === true)
+            clean.candidateValidation = {
+              treatmentN: l.candidateValidation.treatmentN,
+              treatmentWins: l.candidateValidation.treatmentWins,
+              treatmentRate: l.candidateValidation.treatmentRate,
+              controlN: l.candidateValidation.controlN,
+              controlWins: l.candidateValidation.controlWins,
+              controlRate: l.candidateValidation.controlRate,
+              improvement: l.candidateValidation.improvement,
+              validated: false, callerSuppliedCasesPassed: true,
+              status: "candidate-unverified",
+              attempts: Number.isInteger(
+                l.candidateValidation.attempts)
+                ? l.candidateValidation.attempts : 0,
+              caseProvenance: "caller-supplied cases (unverified)",
+              at: str(l.candidateValidation.at, 40) };
+          cleanLessons[id] = clean;
         });
         /* Negative evidence cannot be dropped or rewritten
            against a pinned state. */
@@ -557,9 +583,11 @@
           evidenceRef: lessons[id].evidenceRef });
         return advisory({ lesson: clone(lessons[id]) });
       },
-      /* Validation recomputed from raw outcomes only.
-         treatment/control: arrays of {caseId, success===true}.
-         Case ids must be unique and disjoint across arms. */
+      /* Caller-supplied cases recomputed from raw outcomes only;
+         passing caps at candidate/unverified (stage stays
+         proposed). treatment/control: arrays of
+         {caseId, success===true}. Case ids must be unique and
+         disjoint across arms. */
       validateLesson: function (id, evidence) {
         var lesson = lessons[id];
         if (!lesson) return refuse("unknown lesson");
@@ -604,33 +632,49 @@
         lesson.usedCaseIds = (lesson.usedCaseIds || [])
           .concat(Object.keys(t.ids), Object.keys(c.ids))
           .slice(-2000);
+        /* Cap (adversarial review): cases are caller-supplied with
+           unverifiable provenance, so even a passing recomputation
+           is candidate/unverified evidence only. It never sets
+           stage validated, never enables approval/application.
+           Arithmetic and provenance are retained on the record. */
         var record = { treatmentN: t.n, treatmentWins: t.wins,
           treatmentRate: t.rate, controlN: c.n,
           controlWins: c.wins, controlRate: c.rate,
           improvement: improvement,
-          validated: improvement >= 0.15, attempts: lesson.attempts,
-          caseProvenance: "caller-supplied cases", at: nowFn() };
+          validated: false,
+          callerSuppliedCasesPassed: improvement >= 0.15,
+          status: "candidate-unverified",
+          attempts: lesson.attempts,
+          caseProvenance: "caller-supplied cases (unverified)",
+          at: nowFn() };
         append({ category: "evaluation",
-          title: "Lesson validation " +
-            (record.validated ? "passed" : "failed") + ": " +
-            lesson.title,
-          detail: "Recomputed from raw cases: treatment " +
-            t.wins + "/" + t.n + " vs control " + c.wins + "/" +
-            c.n + "; improvement " + improvement.toFixed(4) + ".",
+          title: "Lesson caller-supplied cases " +
+            (record.callerSuppliedCasesPassed
+              ? "passed bar (candidate/unverified; stage stays " +
+                "proposed)"
+              : "failed bar") + ": " + lesson.title,
+          detail: "Recomputed from raw caller-supplied cases: " +
+            "treatment " + t.wins + "/" + t.n + " vs control " +
+            c.wins + "/" + c.n + "; improvement " +
+            improvement.toFixed(4) + ". Case provenance " +
+            "unverified; not validation.",
           component: lesson.component, tags: lesson.tags.slice(),
-          outcome: record.validated ? "success" : "failure",
+          outcome: record.callerSuppliedCasesPassed
+            ? "neutral" : "failure",
           rootCause: null, correction: null,
           prevention: lesson.prevention,
           evidenceRef: lesson.evidenceRef });
-        if (!record.validated)
+        if (!record.callerSuppliedCasesPassed)
           return refuse("improvement below the 0.15 minimum bar " +
             "over control; " +
             "lesson stays proposed and the failure is retained",
             { validation: record });
-        lesson.stage = "validated";
-        lesson.validation = record;
+        lesson.candidateValidation = record;
         return advisory({ lesson: clone(lesson),
-          validation: record });
+          validation: record,
+          note: "caller-supplied cases passed the bar; candidate/" +
+            "unverified only, stage stays proposed, not validated, " +
+            "not approvable from caller cases" });
       },
       approveLesson: function (id, approval) {
         var lesson = lessons[id];

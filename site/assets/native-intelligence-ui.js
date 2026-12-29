@@ -176,7 +176,9 @@
             (c.limitation ? " — " + c.limitation : ""));
         });
         a.acceptanceCriteria.forEach(function (c) {
-          lines.push("- " + (c.pass ? "PASS" : "FAIL") + " " + c.id + ": " + c.detail);
+          lines.push("- " + (c.pass ? "PASS" :
+            c.callerAsserted ? "UNVERIFIED (caller-asserted)" : "FAIL") +
+            " " + c.id + ": " + c.detail);
         });
         lines.push(a.interpretation);
       }

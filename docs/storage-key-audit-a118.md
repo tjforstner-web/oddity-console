@@ -279,7 +279,7 @@ stewardship 14 -> 16: legacy preservation keys pinned),
 governed-helper calls 34 -> 37 (writer-lease wiring),
 quarantine regexes 14 -> 18 (atomic-store and stewardship
 each carry the same 9 patterns, hash-pinned identically),
-cache names `apexvoidx-{shell,runtime}-rsi1-v2`. Distinct
+cache names `apexvoidx-{shell,runtime}-rsi1-v3`. Distinct
 local keys stay 33; enumeration stays 7 (atomic 4, learning 3).
 No rule was removed or loosened; pins moved to exact measured
 values only.

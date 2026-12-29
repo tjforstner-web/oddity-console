@@ -94,23 +94,41 @@
     var nativeWorksWithoutAi = input.nativeWorksWithoutAi === true &&
       list(input.nativeEvidenceRefs).length > 0;
     var selfImprovement = assessSelfImprovement(input.selfImprovement);
+    /* Acceptance criteria (adversarial review): pass is reserved for
+       checks this module itself computes. Criteria resting on
+       caller-asserted booleans/ids/stage lists never pass here; the
+       caller claim is preserved as callerAsserted with status
+       caller-asserted-unverified. Only no-agi-claim is computed from
+       the supplied claim text, so only it can pass. pillarComplete
+       therefore stays false until independently checkable provenance
+       exists. */
     var criteria = [
-      { id: "native-without-ai", mandatory: true, pass: nativeWorksWithoutAi,
-        detail: "caller-asserted native core with AI disabled and evidence refs (unverified here)" },
-      { id: "owner-autonomous-shared-memory", mandatory: true, pass: sharedMemory,
-        detail: "owner and autonomous modes use identical shared memory ids" },
-      { id: "ai-optional", mandatory: true, pass: aiOptional,
-        detail: "AI is optional/replaceable in both modes, never required" },
-      { id: "capabilities-demonstrated", mandatory: true,
-        pass: CAPABILITIES.every(function (n) { return capabilities[n].demonstrated; }),
+      { id: "native-without-ai", mandatory: true, pass: false,
+        callerAsserted: nativeWorksWithoutAi,
+        status: "caller-asserted-unverified",
+        detail: "caller-asserted native core with AI disabled and evidence refs (unverified here; does not pass)" },
+      { id: "owner-autonomous-shared-memory", mandatory: true, pass: false,
+        callerAsserted: sharedMemory, status: "caller-asserted-unverified",
+        detail: "caller-supplied owner/autonomous shared memory ids identical (unverified here; does not pass)" },
+      { id: "ai-optional", mandatory: true, pass: false,
+        callerAsserted: aiOptional, status: "caller-asserted-unverified",
+        detail: "caller-asserted AI optional/replaceable in both modes (unverified here; does not pass)" },
+      { id: "capabilities-demonstrated", mandatory: true, pass: false,
+        callerAsserted: CAPABILITIES.every(function (n) {
+          return capabilities[n].callerAssertedDemonstrated; }),
+        status: "caller-asserted-unverified",
         detail: "reasoning/memory/investigative/learning/autonomous/knowledge-integrity each demonstrated with independently checkable provenance (caller-asserted refs do not pass)" },
-      { id: "self-improvement-loop", mandatory: true, pass: selfImprovement.loopComplete,
-        detail: "caller-asserted stages experience→capture→remember→retrieve→reason→apply→evaluate→adapt→improve all listed" },
-      { id: "frozen-benchmark-improvement", mandatory: true,
-        pass: selfImprovement.verifiedImprovement,
+      { id: "self-improvement-loop", mandatory: true, pass: false,
+        callerAsserted: selfImprovement.loopComplete,
+        status: "caller-asserted-unverified",
+        detail: "caller-asserted stages experience→capture→remember→retrieve→reason→apply→evaluate→adapt→improve all listed (unverified here; does not pass)" },
+      { id: "frozen-benchmark-improvement", mandatory: true, pass: false,
+        callerAsserted: selfImprovement.suppliedScoresBeatComparators,
+        status: "caller-asserted-unverified",
         detail: "candidate beats fixed and sham on frozen pre-registered held-out benchmark n>=20 with independently checkable provenance (caller-asserted booleans/scores do not pass)" },
       { id: "no-agi-claim", mandatory: true, pass: !prohibitedClaim,
-        detail: "no AGI/ASI/superiority/perfection claim" }
+        callerAsserted: false, status: "computed",
+        detail: "no AGI/ASI/superiority/perfection claim (computed from supplied claim text)" }
     ];
     return { version: VERSION, capabilities: capabilities,
       modes: { ownerMemoryIds: ownerMemory, autonomousMemoryIds: autoMemory,

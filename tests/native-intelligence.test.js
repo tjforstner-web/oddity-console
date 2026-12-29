@@ -27,6 +27,19 @@ test("caller-asserted complete input cannot complete Pillar F", () => {
   assert.strictEqual(a.capabilities.learning.demonstrated, false);
   assert.strictEqual(a.capabilities.learning.callerAssertedDemonstrated, true);
   assert.strictEqual(a.ratingAwarded, null);
+  // Acceptance criteria: caller booleans never pass; the claim is
+  // preserved as callerAsserted/unverified. Only the computed
+  // no-agi-claim criterion can pass.
+  for (const c of a.acceptanceCriteria) {
+    if (c.id === "no-agi-claim") {
+      assert.strictEqual(c.pass, true);
+      assert.strictEqual(c.status, "computed");
+    } else {
+      assert.strictEqual(c.pass, false, c.id);
+      assert.strictEqual(c.callerAsserted, true, c.id);
+      assert.strictEqual(c.status, "caller-asserted-unverified", c.id);
+    }
+  }
   const weak = completeInput();
   weak.capabilities.learning = { evidenceClass: "documented", evidenceRefs: ["doc"], demonstrated: false };
   assert.strictEqual(ni.assess(weak).pillarComplete, false);
