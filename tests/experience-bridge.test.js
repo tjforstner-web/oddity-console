@@ -568,6 +568,33 @@ test("experience bridge: Intelligence session initialization uses one recoverabl
 });
 
 
+test("experience bridge: same-day Intelligence session is deterministic across browser profiles", () => {
+  const sourceStorage = memoryStorage();
+  const targetStorage = memoryStorage();
+  const sourceBridge = bridgeApi.createBridge({
+    storage: sourceStorage, eventTarget: eventTarget(),
+    resilience, hode, CustomEvent: CustomEventMock
+  });
+  const targetBridge = bridgeApi.createBridge({
+    storage: targetStorage, eventTarget: eventTarget(),
+    resilience, hode, CustomEvent: CustomEventMock
+  });
+  assert.strictEqual(sourceBridge.initializeSession().ok, true);
+  assert.strictEqual(targetBridge.initializeSession().ok, true);
+  const sourceKernel = kernelApi.createKernel({ storage: sourceStorage, resilience, hode });
+  const targetKernel = kernelApi.createKernel({ storage: targetStorage, resilience, hode });
+  const sourceExport = sourceKernel.exportState();
+  const targetExport = targetKernel.exportState();
+  assert.strictEqual(sourceExport.ok, true);
+  assert.strictEqual(targetExport.ok, true);
+  assert.deepStrictEqual(sourceExport.export.events, targetExport.export.events,
+    "same-day page sessions must be byte-identical across independent browser profiles");
+  assert.strictEqual(sourceExport.export.events[0].at,
+    new Date().toISOString().slice(0, 10) + "T00:00:00.000Z");
+  assert.strictEqual(targetKernel.importState(sourceExport.export).ok, true,
+    "a clean target profile can verify and restore the same-day session prefix");
+});
+
 test("experience bridge: canonical session is retained when CLR is unavailable", () => {
   const storage = memoryStorage();
   const bridge = bridgeApi.createBridge({
