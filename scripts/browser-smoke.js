@@ -331,7 +331,7 @@ async function main() {
     githubImported = await page.evaluate(() => {
       const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2"));
       return state.events.filter(event =>
-        event.id === "github-actions-run:52600123456");
+        event.id === "github-actions-run:52600123456:attempt:1");
     });
     assert.strictEqual(githubImported.length, 1,
       "reimporting the same run must not duplicate its stable event ID");
