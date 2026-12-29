@@ -250,7 +250,24 @@
   function gradeClaim(claim) {
     var subject = elements.claimSubject.value;
     var sourceUrl = elements.claimUrl.value.trim();
-    if (sourceUrl && !/^https?:\/\/\S+$/i.test(sourceUrl)) throw new Error("Source link must start with http:// or https://");
+    if (!/^https?:\\/\\/\\S+$/i.test(sourceUrl)) throw new Error("Enter the URL of the source you inspected.");
+    var evidenceCapture = window.ApexVoidXScannerEvidenceCapture;
+    if (!evidenceCapture || typeof evidenceCapture.capture !== "function" ||
+        !window.ApexEvidenceFoundation)
+      throw new Error("Core evidence capture is unavailable. The claim was not graded or filed.");
+    var claimRecord = evidenceCapture.capture({
+      recordId: "claim-" + Date.now().toString(36),
+      claim: claim, sourceUrl: sourceUrl,
+      sourceRole: elements.claimSource.value,
+      sourceStance: elements.claimStance.value,
+      sourcePassage: elements.claimPassage.value,
+      sourceInspected: elements.claimSourceInspected.checked,
+      counterSearched: elements.claimCounterSearched.checked,
+      counterQuery: elements.claimCounterQuery.value,
+      counterSourceUrl: elements.claimCounterUrl.value,
+      counterSourceRole: elements.claimCounterSource.value,
+      counterPassage: elements.claimCounterPassage.value
+    });
     var flags = [];
     elements.claimFlags.querySelectorAll("input:checked").forEach(function (box) {
       flags.push(box.value);
@@ -278,19 +295,16 @@
         score: graded.score, system: "claim" }]
     };
     if (sourceUrl) entry.sourceUrl = sourceUrl;
-    /* Evidence foundation ef-v1: structured claim record beside the
-       frozen grade. Scanner captures no sources/passages, so state
-       is honestly not-investigated and corroboration stays asserted. */
-    try {
-      if (window.ApexEvidenceFoundation) {
-        entry.claimRecord = window.ApexEvidenceFoundation.createClaimRecord({
-          claim: claim, assertedCorroboration: input.corroboration,
-          investigation: { searched: false, counterSearched: false } });
-      }
-    } catch (error) {
-      recordComponentFailure("evidence-foundation", "claim-record", "module-exception");
-      /* Evidence record failure never blocks grading. */
-    }
+    /* Evidence capture is part of the Core Loop. The native EF record is
+       validated before grading and is stored beside the unchanged grade. */
+    entry.claimRecord = claimRecord;
+    entry.evidenceCapture = {
+      evidenceState: claimRecord.evidenceState,
+      sourceCount: claimRecord.sources.length,
+      passageCount: claimRecord.evidence.length,
+      counterSearched: claimRecord.investigation.counterSearched,
+      provenance: "owner-reported source inspection; not externally attested"
+    };
     /* ACI (2026-12-21): structural compounding learning. Plan first,
        capture every investigation; policy-only, never alters the grade
        or publishes. Failure here never blocks grading. */
@@ -427,11 +441,23 @@
           policyVersions: {
             grader: window.OddityGrader.VERSION || null,
             aci: window.ApexACI ? window.ApexACI.SPEC.version : null },
-          counterEvidenceStatus: "absent-unrecorded",
-          evidence: [{ label: "Scanner source tier: " + input.source
-              + " (operator-selected; no original source captured)",
-            stance: "unknown", sourceRole: "unspecified",
-            provenance: "operator-selected tier, not fetched, UNVERIFIED" }]
+          counterEvidenceStatus: claimRecord.investigation.counterSearched
+            ? (claimRecord.evidence.some(function (item) {
+                return item.stance === "contradicting";
+              }) ? "recorded-contradiction" : "searched-no-contradictory-passage")
+            : "absent-unrecorded",
+          evidence: claimRecord.evidence.map(function (item) {
+            var source = claimRecord.sources.find(function (candidate) {
+              return candidate.id === item.sourceId;
+            });
+            return {
+              label: source ? source.name + " · " + source.url : "Unresolved source",
+              stance: item.stance,
+              sourceRole: source ? source.role : "unknown",
+              passage: item.passage,
+              provenance: "owner-reported capture; source content not independently authenticated"
+            };
+          })
         });
         if (entry.decision &&
             typeof window.ApexHODE.verifyDecisionRecord === "function") {
@@ -489,12 +515,18 @@
       return {
         results: [{
           title: "Intelligence verdict: " + entry.score + "/100 · " + entry.band,
-          summary: "Based on your selections. Sources not checked. " + (entry.sourceUrl ? "Your link: " + entry.sourceUrl + " · " : "") + checkText + ". Filed to the local vault; mark the outcome when reality resolves it." + (entry.aciAction ? " ACI investigative action: " + entry.aciAction + " (advisory; Scanner records no counter-source/stance/raw-vs-independent split, so those ACI fields are honestly unknown (contested/raw/independent null, stance unknown, counter absent-unrecorded), never fabricated as checked or independently confirmed)." : ""),
+          summary: "Frozen grade from operator selections; evidence state: " + entry.claimRecord.evidenceState +
+            ". " + entry.claimRecord.evidence.length + " source passage(s) recorded; counter-search " +
+            (entry.claimRecord.investigation.counterSearched ? "owner-reported as performed" : "not recorded") +
+            ". Source content is not independently authenticated. " + checkText +
+            ". Filed to the local vault; mark the outcome when reality resolves it." +
+            (entry.aciAction ? " ACI investigative action: " + entry.aciAction + " (advisory; it does not alter the frozen grade)." : ""),
           date: new Date(entry.filedAt).toLocaleDateString("en-CA") + " · " + entry.subject,
           url: "intelligence/",
           linkLabel: "Open Oddity Intelligence"
         }],
-        summary: "Intelligence verdict " + entry.score + "/100 (" + entry.band + "), filed to local vault."
+        summary: "Frozen grade " + entry.score + "/100 (" + entry.band + "); evidence state " +
+        entry.claimRecord.evidenceState + "; filed to local vault."
       };
     }
     if (mode === "x_high_profile") {
@@ -657,6 +689,9 @@
     elements.profileLabel.hidden = !highProfile;
     elements.profile.hidden = !highProfile;
     elements.claimFields.hidden = mode !== "claim_check";
+    [elements.claimUrl, elements.claimPassage, elements.claimSourceInspected].forEach(function (field) {
+      field.required = mode === "claim_check";
+    });
     renderResults([], "Run a scan to see results.");
     if (mode === "x_trending_phrase") {
       elements.queryLabel.textContent = "Trending phrase";
@@ -856,6 +891,14 @@
       claimSubject: byId("claim-subject"),
       claimSource: byId("claim-source"),
       claimUrl: byId("claim-url"),
+      claimPassage: byId("claim-passage"),
+      claimStance: byId("claim-stance"),
+      claimSourceInspected: byId("claim-source-inspected"),
+      claimCounterSearched: byId("claim-counter-searched"),
+      claimCounterQuery: byId("claim-counter-query"),
+      claimCounterUrl: byId("claim-counter-url"),
+      claimCounterSource: byId("claim-counter-source"),
+      claimCounterPassage: byId("claim-counter-passage"),
       claimCorroboration: byId("claim-corroboration"),
       claimExtraordinary: byId("claim-extraordinary"),
       claimFlags: byId("claim-flags"),
