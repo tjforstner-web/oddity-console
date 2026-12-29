@@ -464,6 +464,28 @@ async function main() {
     assert.doesNotMatch(vaultCardText, /independent evidence base/i,
       "Vault must not label unauthenticated host clusters as an independent evidence base");
 
+    const vaultAccessibility = await page.evaluate(() => ({
+      countRole: document.querySelector("#vault-count").getAttribute("role"),
+      countLive: document.querySelector("#vault-count").getAttribute("aria-live"),
+      resultsRole: document.querySelector("#vault-results").getAttribute("role"),
+      resultLabel: document.querySelector("#vault-results").getAttribute("aria-label")
+    }));
+    assert.deepStrictEqual(vaultAccessibility, {
+      countRole: "status", countLive: "polite",
+      resultsRole: "region", resultLabel: "Filed Verdict Vault records"
+    });
+    const claimCard = page.locator("#vault-results .signal-card")
+      .filter({ hasText: claimText });
+    await claimCard.locator('button[data-outcome="held"]').click();
+    assert.strictEqual(await page.evaluate(() => document.activeElement.id), "vault-count",
+      "Vault retains a stable keyboard focus target after outcome rerender");
+    assert.strictEqual(await page.locator("#vault-count").getAttribute("role"), "status");
+    const restoredClaimCard = page.locator("#vault-results .signal-card")
+      .filter({ hasText: claimText });
+    assert.strictEqual(await restoredClaimCard.locator('button[data-outcome="held"]').getAttribute("aria-pressed"), "true");
+    await restoredClaimCard.locator('button[data-outcome="reset"]').click();
+    assert.strictEqual(await page.evaluate(() => document.activeElement.id), "vault-count");
+
     // Intelligence workflow: session persistence, validated lesson discovery,
     // owner-confirmed lesson application, and reload persistence.
     await page.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
