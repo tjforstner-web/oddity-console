@@ -764,15 +764,14 @@
         payload.history.length > 1000) {
       throw new Error("Expected an Oddity Scanner JSON export with schemaVersion 1 and a history list.");
     }
-    var imported = payload.history.map(normalizeImportedEntry);
-    var seen = new Set();
-    history = imported.concat(history).filter(function (entry) {
-      if (seen.has(entry.id)) return false;
-      seen.add(entry.id);
-      return true;
-    }).slice(0, HISTORY_LIMIT);
+    var transfer = window.ApexVoidXScannerHistoryTransfer;
+    if (!transfer || typeof transfer.merge !== "function")
+      throw new Error("Shared Scanner history validator is unavailable.");
+    var merged = transfer.merge(history, payload);
+    history = merged.history;
     if (!saveHistory()) throw new Error("Import was validated but could not be saved to localStorage.");
-    terminal("Imported " + imported.length + " valid history record(s).", "OK");
+    terminal("Imported " + merged.added + " new history record(s); " +
+      merged.duplicates + " exact duplicate(s) retained once.", "OK");
   }
 
   function bindEvents() {
