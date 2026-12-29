@@ -251,6 +251,7 @@
       var rawPreservation = {
         format:"apexvoidx-managed-store-preservation-v1",
         schemaVersion:1,
+        checksumAlgorithm:"HODE-SHA-256",
         exportedAt:new Date().toISOString(),
         items:captureSnapshot(),
         note:"Exact raw strings for named ApexVoidX browser stores and quarantine keys only. Preservation bytes are not an automatic restore authorization."
@@ -291,8 +292,8 @@
 
     function validateRawPreservationPackage(pkg) {
       if (!isObject(pkg) || pkg.format !== "apexvoidx-managed-store-preservation-v1" ||
-          pkg.schemaVersion !== 1 || !Array.isArray(pkg.items) ||
-          typeof pkg.checksum !== "string")
+          pkg.schemaVersion !== 1 || pkg.checksumAlgorithm !== "HODE-SHA-256" ||
+          !Array.isArray(pkg.items) || typeof pkg.checksum !== "string")
         throw new Error("Managed-store preservation package has an unsupported format.");
       var expected = checksum(withoutChecksum(pkg));
       if (expected !== pkg.checksum)
@@ -320,6 +321,7 @@
       var pkg = {
         format:"apexvoidx-managed-store-preservation-v1",
         schemaVersion:1,
+        checksumAlgorithm:"HODE-SHA-256",
         exportedAt:new Date().toISOString(),
         items:captureSnapshot(),
         note:"Exact raw strings for named ApexVoidX browser stores and quarantine keys only. Preservation bytes are not an automatic restore authorization."
