@@ -34,7 +34,7 @@
      is NOT guaranteed. */
 "use strict";
 
-var CACHE_VERSION = "step2-v6";
+var CACHE_VERSION = "step2-v7";
 var SHELL_CACHE = "apexvoidx-shell-" + CACHE_VERSION;
 var RUNTIME_CACHE = "apexvoidx-runtime-" + CACHE_VERSION;
 var CACHE_PREFIX = "apexvoidx-";
