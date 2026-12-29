@@ -543,56 +543,67 @@ test("experience bridge: retrieval is persisted before a related operation", () 
 });
 
 
-test("experience bridge: Intelligence session initialization uses one recoverable writer", () => {
+test("experience bridge: Intelligence session is canonical in ALK and does not fork CLR history", () => {
   const storage = memoryStorage();
   const target = eventTarget();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
     resilience, hode, CustomEvent: CustomEventMock });
   const first = bridge.initializeSession();
   assert.strictEqual(first.ok, true);
+  assert.strictEqual(first.canonicalCommitted, true);
   const second = bridge.initializeSession();
   assert.strictEqual(second.ok, true);
-  const events = readLedger(storage).exportState().state.events
-    .filter(e => e.title === "Intelligence page session");
-  assert.strictEqual(events.length, 1, "one session marker per UTC day");
+  const clrSessionEvents = first.ledger._events().filter(e =>
+    e.title === "Intelligence page session");
+  assert.strictEqual(clrSessionEvents.length, 0,
+    "page-load markers are not written into the legacy CLR chain");
+  assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1"), null,
+    "opening Intelligence alone must not create a profile-specific CLR history");
   assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1-pending"), null);
   const kernel = kernelApi.createKernel({ storage, resilience, hode });
   const exported = kernel.exportState();
   assert.strictEqual(exported.ok, true);
   const sessionId = "intelligence-session:" +
     new Date().toISOString().slice(0, 10);
-  assert.strictEqual(exported.export.events.filter(e =>
-    e.id === sessionId).length, 1,
-    "the same session is indexed once in APEXVOIDX canonical memory");
+  const sessionEvents = exported.export.events.filter(e => e.id === sessionId);
+  assert.strictEqual(sessionEvents.length, 1,
+    "one canonical session marker is indexed per UTC day");
+  assert.strictEqual(sessionEvents[0].at,
+    new Date().toISOString().slice(0, 10) + "T00:00:00.000Z");
   assert.strictEqual(kernel.verify().ok, true);
 });
 
-
-test("experience bridge: same-day Intelligence session is deterministic across browser profiles", () => {
+test("experience bridge: fresh independent profiles restore the same-day session prefix without a CLR fork", () => {
   const sourceStorage = memoryStorage();
   const targetStorage = memoryStorage();
-  const sourceBridge = bridgeApi.createBridge({
-    storage: sourceStorage, eventTarget: eventTarget(),
-    resilience, hode, CustomEvent: CustomEventMock
-  });
-  const targetBridge = bridgeApi.createBridge({
-    storage: targetStorage, eventTarget: eventTarget(),
-    resilience, hode, CustomEvent: CustomEventMock
-  });
+  const sourceBridge = bridgeApi.createBridge({ storage: sourceStorage,
+    eventTarget: eventTarget(), resilience, hode,
+    CustomEvent: CustomEventMock });
+  const targetBridge = bridgeApi.createBridge({ storage: targetStorage,
+    eventTarget: eventTarget(), resilience, hode,
+    CustomEvent: CustomEventMock });
   assert.strictEqual(sourceBridge.initializeSession().ok, true);
   assert.strictEqual(targetBridge.initializeSession().ok, true);
-  const sourceKernel = kernelApi.createKernel({ storage: sourceStorage, resilience, hode });
-  const targetKernel = kernelApi.createKernel({ storage: targetStorage, resilience, hode });
-  const sourceExport = sourceKernel.exportState();
-  const targetExport = targetKernel.exportState();
-  assert.strictEqual(sourceExport.ok, true);
-  assert.strictEqual(targetExport.ok, true);
-  assert.deepStrictEqual(sourceExport.export.events, targetExport.export.events,
-    "same-day page sessions must be byte-identical across independent browser profiles");
-  assert.strictEqual(sourceExport.export.events[0].at,
-    new Date().toISOString().slice(0, 10) + "T00:00:00.000Z");
-  assert.strictEqual(targetKernel.importState(sourceExport.export).ok, true,
-    "a clean target profile can verify and restore the same-day session prefix");
+  const sourceKernel = kernelApi.createKernel({
+    storage: sourceStorage, resilience, hode
+  });
+  const targetKernel = kernelApi.createKernel({
+    storage: targetStorage, resilience, hode
+  });
+  const sourceIndex = sourceKernel.exportState();
+  const targetIndex = targetKernel.exportState();
+  assert.strictEqual(sourceIndex.ok, true);
+  assert.strictEqual(targetIndex.ok, true);
+  assert.deepStrictEqual(sourceIndex.export.events, targetIndex.export.events,
+    "the first session event is byte-identical across browser profiles");
+  assert.strictEqual(targetKernel.importState(sourceIndex.export).ok, true);
+
+  const sourceBackup = sourceBridge.exportState();
+  assert.strictEqual(sourceBackup.ok, true);
+  const restored = targetBridge.importState(sourceBackup.export);
+  assert.strictEqual(restored.ok, true, restored.reason || "portable CLR backup restored");
+  assert.strictEqual(targetStorage.getItem("apexvoidx-clr-ledger-v1") !== null, true,
+    "the verified backup, not a target's page-view marker, becomes the stored CLR history");
 });
 
 test("experience bridge: canonical session is retained when CLR is unavailable", () => {
