@@ -194,6 +194,14 @@ self.addEventListener("periodicsync", function (e) {
           );
         });
       });
-    }));
+    })).catch(function () {
+      return new Response(
+        "ApexVoidX offline: static cache unavailable.",
+        { status: 503, headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Cache-Control": "no-store"
+        } }
+      );
+    });
   });
 })();
