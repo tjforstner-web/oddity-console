@@ -35,7 +35,7 @@
         run.status !== "completed" ||
         CONCLUSIONS.indexOf(run.conclusion) < 0 ||
         !validSha(run.head_sha) ||
-        typeof run.created_at !== "string" ||
+        typeof run.created_at !== "string" || run.created_at.length > 40 ||
         !Number.isFinite(Date.parse(run.created_at)))
       return null;
 
