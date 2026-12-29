@@ -78,7 +78,8 @@ test("importer accepts only completed runs from the pinned repository with valid
       run({id: 3, status: "in_progress"}),
       run({id: 4, repository: {full_name: "somebody-else/fork"}}),
       run({id: 5, head_sha: "not-a-sha"}),
-      run({id: 6, conclusion: "timed_out"})
+      run({id: 6, conclusion: "timed_out"}),
+      run({id: 7, created_at: "2026-12-29T08:00:00Z" + "x".repeat(50)})
     ]}),
     capture: event => {
       events.push(event);
@@ -87,10 +88,10 @@ test("importer accepts only completed runs from the pinned repository with valid
   });
   const result = await importer.importRecent();
   assert.strictEqual(result.ok, true);
-  assert.strictEqual(result.scanned, 6);
+  assert.strictEqual(result.scanned, 7);
   assert.strictEqual(result.accepted, 3);
   assert.strictEqual(result.queued, 3);
-  assert.strictEqual(result.skipped, 3);
+  assert.strictEqual(result.skipped, 4);
   assert.strictEqual(result.failed, 0);
   assert.deepStrictEqual(events.map(e => e.id), [
     "github-actions-run:1", "github-actions-run:2", "github-actions-run:6"
