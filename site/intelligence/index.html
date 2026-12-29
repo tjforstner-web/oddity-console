@@ -368,6 +368,36 @@
           </label>
           <button class="button button-secondary" type="submit">Record owner approval</button>
         </form>
+        <form id="clr-lesson-retraction-form">
+          <h5>4. Retract reusable guidance</h5>
+          <label for="clr-lesson-retraction-id">Proposed, validated or approved lesson</label>
+          <select id="clr-lesson-retraction-id" name="lessonId" required></select>
+          <label for="clr-lesson-retraction-reason">Why this lesson is being withdrawn</label>
+          <textarea id="clr-lesson-retraction-reason" name="reason" rows="2" maxlength="500" required></textarea>
+          <label class="field-help" for="clr-lesson-retraction-confirmation">
+            <input id="clr-lesson-retraction-confirmation" name="ownerConfirmed" type="checkbox" required>
+            I confirm this lesson must no longer be offered as operational guidance.
+          </label>
+          <button class="button button-secondary" type="submit">Retract lesson</button>
+        </form>
+        <form id="clr-lesson-application-correction-form">
+          <h5>5. Correct a recorded lesson application outcome</h5>
+          <label for="clr-lesson-application-correction-id">Existing owner-reported application</label>
+          <select id="clr-lesson-application-correction-id" name="application" required></select>
+          <label for="clr-lesson-application-correction-outcome">Correct outcome</label>
+          <select id="clr-lesson-application-correction-outcome" name="outcome" required>
+            <option value="">Select corrected outcome</option>
+            <option value="success">Success</option>
+            <option value="failure">Failure</option>
+          </select>
+          <label for="clr-lesson-application-correction-reason">Reason for correction</label>
+          <textarea id="clr-lesson-application-correction-reason" name="reason" rows="2" maxlength="500" required></textarea>
+          <label class="field-help" for="clr-lesson-application-correction-confirmation">
+            <input id="clr-lesson-application-correction-confirmation" name="ownerConfirmed" type="checkbox" required>
+            I confirm the previous application outcome was entered incorrectly.
+          </label>
+          <button class="button button-secondary" type="submit">Record outcome correction</button>
+        </form>
         <div class="signal-form" id="native-lesson-backup">
           <h5>4. Export or restore native lesson history</h5>
           <p class="field-help">This backup contains APEXVOIDX lesson proposals, validation outcomes, approvals and application records. Export the matching APEXVOIDX Experience Index separately too; restore that index first, then import this file. Import only extends a matching history prefix and refuses rollback or divergent histories.</p>
