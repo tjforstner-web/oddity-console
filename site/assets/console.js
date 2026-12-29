@@ -305,7 +305,9 @@
       sourceCount: claimRecord.sources.length,
       passageCount: claimRecord.evidence.length,
       counterSearched: claimRecord.investigation.counterSearched,
-      provenance: "owner-reported source inspection; not externally attested"
+      provenance: "owner-reported source inspection; not externally attested",
+      sourceRoleVerified: false,
+      independentSources: null
     };
     /* ACI (2026-12-21): structural compounding learning. Plan first,
        capture every investigation; policy-only, never alters the grade
@@ -313,23 +315,44 @@
     try {
       if (window.ApexACI) {
         var aciStore = window.ApexACI.createStore(localStorage); aciStore.load();
-        /* ACI's current policy adapter is deliberately not yet
-           consuming the new passage-level EF record. Keep ACI's raw /
-           independent source split, contradiction state and stance
-           unknown rather than promoting owner-entered passages into
-           independently verified evidence. This is a separate adapter
-           task; EF remains the authoritative structured claim record. */
-        var aciCtx = { claim: claim, subject: subject, sourceTier: input.source,
-          corroboration: input.corroboration, extraordinary: input.extraordinary,
+        /* ACI consumes EF facts, but never trusts the operator's source-role
+           or corroboration assertions as verified evidence. Source host
+           counts are retained as raw capture only; independence remains
+           unknown until an independent provenance verifier exists. */
+        var hasContradiction = claimRecord.evidence.some(function (item) {
+          return item.stance === "contradicting";
+        });
+        var counterStatus = hasContradiction ? "present"
+          : claimRecord.investigation.counterSearched
+            ? "absent-acknowledged" : "absent-unrecorded";
+        var aciStances = claimRecord.evidence.map(function (item) {
+          return item.stance;
+        });
+        if (!aciStances.length) aciStances = ["unknown"];
+        var aciCtx = {
+          claim: claim, subject: subject, sourceTier: "unknown",
+          corroboration: null, extraordinary: input.extraordinary,
           flags: flags,
-          rawSources: null,
+          rawSources: claimRecord.sources.length,
           independentSources: null,
-          counterSourceStatus: "absent-unrecorded",
-          evidenceStances: ["unknown"], contested: null };
+          counterSourceStatus: counterStatus,
+          evidenceStances: aciStances,
+          contested: claimRecord.evidenceState === "contested"
+        };
         entry.evidenceCapture = {
-          counterSourceStatus: "absent-unrecorded", stance: "unknown",
-          contested: null, rawSources: null, independentSources: null,
-          basis: "Scanner captures no original/counter source; these are unknown, not checked-absent or uncontested" };
+          evidenceState: claimRecord.evidenceState,
+          assertedSourceRole: input.source,
+          sourceRoleVerified: false,
+          stance: aciStances,
+          contested: aciCtx.contested,
+          counterSourceStatus: counterStatus,
+          counterSearchOwnerReported: claimRecord.investigation.counterSearched,
+          rawSources: claimRecord.sources.length,
+          independentSources: null,
+          corroborationAsserted: input.corroboration,
+          corroborationVerified: false,
+          basis: "Source role, search activity and passages are owner-reported; no external source authentication or independent provenance verification was performed"
+        };
         /* The shared coordinator owns cross-system preflight. It reads
            ACI policy state without mutating it; if unavailable, retain the
            direct ACI fallback and never block the frozen grading path. */
