@@ -1,0 +1,242 @@
+"use strict";
+/* Real homepage scanner interaction test.
+   Runs the shipped console.js in a minimal DOM VM, drives the
+   actual form submit handler, and verifies Vault/history persistence.
+   Fetch is local and stubbed to the repository's own status-log JSON;
+   no external source verification is simulated or claimed. */
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const grader = require("../site/assets/grader.js");
+const statusLog = require("../site/data/status-log.json");
+
+const ROOT = path.join(__dirname, "..");
+const CONSOLE_SOURCE = fs.readFileSync(
+  path.join(ROOT, "site/assets/console.js"), "utf8");
+const HISTORY_KEY = "oddity-console-scanner-history-v1";
+const VAULT_KEY = "oddity-intelligence-vault-v1";
+
+class FakeElement {
+  constructor(tagName, id, doc) {
+    this.tagName = String(tagName || "div").toUpperCase();
+    this.id = id || "";
+    this.doc = doc;
+    this.children = [];
+    this.attributes = Object.create(null);
+    this.listeners = Object.create(null);
+    this.className = "";
+    this.hidden = false;
+    this.value = "";
+    this.checked = false;
+    this.files = [];
+    this.parentNode = null;
+    this._text = "";
+    this.classList = {
+      values: new Set(),
+      add: (...names) => names.forEach(name => this.classList.values.add(name)),
+      remove: (...names) => names.forEach(name => this.classList.values.delete(name)),
+      contains: name => this.classList.values.has(name),
+      toggle: (name, force) => {
+        const next = force === undefined
+          ? !this.classList.values.has(name) : !!force;
+        if (next) this.classList.values.add(name);
+        else this.classList.values.delete(name);
+        return next;
+      }
+    };
+  }
+  get textContent() { return this._text; }
+  set textContent(value) {
+    this._text = String(value == null ? "" : value);
+    this.children = [];
+  }
+  addEventListener(type, fn) { this.listeners[type] = fn; }
+  setAttribute(name, value) { this.attributes[name] = String(value); }
+  getAttribute(name) { return this.attributes[name] || null; }
+  appendChild(child) {
+    child.parentNode = this;
+    this.children.push(child);
+    return child;
+  }
+  append(...children) { children.forEach(child => this.appendChild(child)); }
+  querySelectorAll(selector) {
+    if (selector === "input:checked")
+      return this.checkedInputs || [];
+    return [];
+  }
+  contains(node) {
+    if (node === this) return true;
+    return this.children.some(child =>
+      child === node || (typeof child.contains === "function" && child.contains(node)));
+  }
+  focus() { this.doc.activeElement = this; }
+  click() {
+    const handler = this.listeners.click;
+    if (handler) handler({ target: this, preventDefault() {} });
+  }
+  scrollIntoView() {}
+}
+
+function createConsole(seed) {
+  const storage = seed || new Map();
+  const elements = new Map();
+  const listeners = Object.create(null);
+  let doc;
+  function add(id, tagName, value) {
+    const el = new FakeElement(tagName || "div", id, doc);
+    if (value !== undefined) el.value = value;
+    elements.set(id, el);
+    return el;
+  }
+  doc = {
+    readyState: "complete",
+    baseURI: "https://apexvoidx.test/",
+    activeElement: null,
+    documentElement: new FakeElement("html", "documentElement", null),
+    getElementById(id) { return elements.get(id) || null; },
+    createElement(tag) { return new FakeElement(tag, "", doc); },
+    addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+    querySelector() { return null; }
+  };
+
+  const required = [
+    "oddity-scanner-drawer", "scanner-nav-button", "search-nav-button",
+    "hero-scanner-button", "scanner-close-button", "scanner-form",
+    "scanner-mode", "scanner-query", "scanner-query-label",
+    "scanner-query-error", "scanner-profile-error", "scanner-profile",
+    "claim-fields", "claim-subject", "claim-source",
+    "claim-corroboration", "claim-extraordinary", "claim-flags",
+    "scanner-profile-label", "scanner-mode-help", "scanner-terminal",
+    "scanner-results", "telemetry-scans", "telemetry-log-count",
+    "telemetry-last-scan", "telemetry-source", "history-list",
+    "history-export-button", "history-import-button", "history-import-file",
+    "history-clear-button", "mobile-menu-toggle", "primary-nav"
+  ];
+  required.forEach(id => add(id, id === "scanner-form" ? "form" : "div"));
+  add("scanner-mode", "select", "claim_check");
+  add("scanner-query", "input", "");
+  add("scanner-profile", "input", "");
+  add("claim-subject", "select", "technology");
+  add("claim-source", "select", "anonymous");
+  add("claim-corroboration", "select", "0");
+  add("claim-extraordinary", "select", "ordinary");
+  elements.get("oddity-scanner-drawer").hidden = true;
+
+  const map = {
+    getItem(key) { return storage.has(key) ? storage.get(key) : null; },
+    setItem(key, value) { storage.set(key, String(value)); },
+    removeItem(key) { storage.delete(key); }
+  };
+  const window = {
+    OddityGrader: grader,
+    localStorage: map,
+    location: { hash: "" },
+    confirm: () => true,
+    matchMedia: () => ({ matches: true }),
+    setTimeout: fn => { fn(); return 1; }
+  };
+  const sandbox = {
+    window, document: doc, localStorage: map,
+    fetch: async () => ({
+      ok: true, status: 200,
+      json: async () => JSON.parse(JSON.stringify(statusLog))
+    }),
+    URL, console: { log() {}, warn() {}, error() {} },
+    Date, Math, JSON, Promise, Number, String, Array, Object, Set, Map,
+    Intl
+  };
+  vm.runInNewContext(CONSOLE_SOURCE, sandbox, {
+    filename: "site/assets/console.js"
+  });
+  return { elements, storage, window, document: doc, listeners };
+}
+
+function submit(app) {
+  let prevented = false;
+  const handler = app.elements.get("scanner-form").listeners.submit;
+  assert.equal(typeof handler, "function", "scanner form submit handler bound");
+  handler({ preventDefault() { prevented = true; } });
+  assert.equal(prevented, true, "form submission stays in-page");
+}
+
+test("homepage claim flow grades, renders, and persists Vault + scan history", async () => {
+  const app = createConsole();
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  const query = app.elements.get("scanner-query");
+  query.value = "A new battery chemistry doubles verified cycle life in independent testing.";
+  assert.equal(app.elements.get("claim-fields").hidden, false);
+
+  submit(app);
+
+  const results = app.elements.get("scanner-results");
+  const article = results.children.find(node => node.tagName === "ARTICLE");
+  assert.ok(article, "graded result article rendered");
+  assert.match(article.children[0].textContent,
+    /^Intelligence verdict: (?:[2-9]|[1-9][0-9])\/100 · /);
+  assert.match(article.children[1].textContent, /Filed to the local vault/);
+
+  const vault = JSON.parse(app.storage.get(VAULT_KEY));
+  assert.equal(vault.length, 1);
+  assert.equal(vault[0].claim, query.value);
+  assert.ok(vault[0].score >= 2 && vault[0].score <= 98);
+  assert.equal(vault[0].subject, "technology");
+  assert.equal(vault[0].outcome, null);
+  assert.equal(vault[0].evidenceCapture.stance, "unknown");
+  assert.equal(vault[0].evidenceCapture.counterSourceStatus, "absent-unrecorded");
+
+  const history = JSON.parse(app.storage.get(HISTORY_KEY));
+  assert.equal(history.length, 1);
+  assert.equal(history[0].mode, "claim_check");
+  assert.equal(history[0].query, query.value);
+  assert.equal(app.elements.get("telemetry-scans").textContent, "1");
+  assert.match(app.elements.get("scanner-terminal").textContent,
+    /claim_check: Intelligence verdict .* filed to local vault/);
+
+  const restarted = createConsole(app.storage);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(restarted.elements.get("telemetry-scans").textContent, "1");
+  assert.equal(restarted.elements.get("history-list").children.length, 1);
+  assert.equal(JSON.parse(restarted.storage.get(VAULT_KEY)).length, 1);
+});
+
+test("scanner rejects an invalid X profile without filing a scan", () => {
+  const app = createConsole();
+  const mode = app.elements.get("scanner-mode");
+  mode.value = "x_high_profile";
+  mode.listeners.change();
+  app.elements.get("scanner-query").value = "ApexVoidX";
+  app.elements.get("scanner-profile").value = "@bad name";
+
+  submit(app);
+
+  assert.equal(app.elements.get("scanner-profile-error").hidden, false);
+  assert.match(app.elements.get("scanner-profile-error").textContent,
+    /1–15 letters, numbers, or underscores/);
+  assert.equal(app.elements.get("scanner-profile").attributes["aria-invalid"], "true");
+  assert.equal(app.storage.has(HISTORY_KEY), false);
+  assert.equal(app.elements.get("telemetry-scans").textContent, "0");
+  assert.match(app.elements.get("scanner-terminal").textContent, /ERROR.*username/i);
+});
+
+test("status-log lookup loads local data and records a restart-safe result", async () => {
+  const app = createConsole();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const mode = app.elements.get("scanner-mode");
+  mode.value = "log_lookup";
+  mode.listeners.change();
+  app.elements.get("scanner-query").value = "SYSTEM STATUS";
+
+  submit(app);
+
+  const results = app.elements.get("scanner-results");
+  assert.ok(results.children.length > 0);
+  assert.equal(results.children[0].tagName, "ARTICLE");
+  assert.match(results.children[0].children[0].textContent, /SYSTEM STATUS/i);
+  assert.match(app.elements.get("telemetry-source").textContent, /Loaded/);
+  const history = JSON.parse(app.storage.get(HISTORY_KEY));
+  assert.equal(history[0].mode, "log_lookup");
+  assert.match(history[0].summary, /status-log match/i);
+});
