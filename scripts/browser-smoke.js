@@ -360,6 +360,27 @@ async function main() {
     assert.strictEqual(claimCapture.aciAction, "verify-source-independence",
       "ACI must conservatively request source-independence verification");
 
+    // Vault display must not visually promote source-host clusters into
+    // authenticated independence or conceal the owner-reported provenance.
+    await page.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    await page.waitForFunction(text => Array.from(
+      document.querySelectorAll("#vault-results .signal-card")
+    ).some(card => card.textContent.includes(text)), claimText);
+    const vaultCardText = await page.evaluate(text => {
+      const card = Array.from(document.querySelectorAll("#vault-results .signal-card"))
+        .find(item => item.textContent.includes(text));
+      return card ? card.textContent : "";
+    }, claimText);
+    assert.ok(vaultCardText.includes("source-origin clusters"));
+    assert.ok(vaultCardText.includes("not authenticated independent sources"));
+    assert.ok(vaultCardText.includes("claimed role: primary"));
+    assert.ok(vaultCardText.includes("verified role: unknown"));
+    assert.ok(vaultCardText.includes("qualifying, authenticated supporting roots: 0"));
+    assert.ok(vaultCardText.includes("ACI next action: verify-source-independence"));
+    assert.ok(vaultCardText.includes("The agency confirmed the measured threshold was exceeded during its 2026 review."));
+    assert.doesNotMatch(vaultCardText, /independent evidence base/i,
+      "Vault must not label unauthenticated host clusters as an independent evidence base");
+
     const homeKernel = await page.evaluate(() => ({
       learning: !!window.ApexLearningKernel,
       bridge: !!window.ApexExperienceBridge,
