@@ -30,10 +30,10 @@
     "apexvoidx.native-store.v1"
   ];
   var EXCLUSIONS = [
-    "Browser session identifiers, cross-tab leases and pending network intents; imported Native Browsing is paused and auto-initiate is disabled.",
+    "Logical Native Browsing restore removes running/enabled authority, auto-initiate, leases and pending network intents. The exact-byte preservation-only section intentionally retains the original raw value of its named Native Browsing key and is never auto-restored.",
     "Published Intelligence signals; the repository data file remains authoritative and is not copied into local drafts.",
     "Service-worker cache, temporary UI state, computed views and in-memory-only values.",
-    "Browser passwords, cookies, credentials, API keys and other unrelated browser/local-storage keys; these are never enumerated or exported.",
+    "Browser cookies, passwords, browser-profile credentials, sessionStorage and unrelated localStorage keys are not enumerated. User-entered content already present in named ApexVoidX stores may be included; treat recovery files as sensitive.",
     "External websites, provider accounts, GitHub private data, test logs, artifacts and remote files."
   ];
 
