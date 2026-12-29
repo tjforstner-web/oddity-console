@@ -49,7 +49,7 @@ test("A108 real tree: exact text inventory pinned", () => {
     JSON.stringify(result.findings));
   const s = result.summary;
   assert.equal(s.textFiles, 112);
-  assert.equal(s.textBytes, 4300096); // scanner-history console.js growth measured exact
+  assert.equal(s.textBytes, 4299729); // scanner history CAS-only quarantine inventory measured exact
   assert.equal(s.textHtml, 21);
   assert.equal(s.textJs, 63);
   assert.equal(s.textCss, 11);
