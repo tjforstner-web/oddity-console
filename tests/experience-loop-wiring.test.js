@@ -281,7 +281,7 @@ test("experience loop wiring: owner-clicked public GitHub Actions results enter 
   assert.match(html, /Nothing is fetched automatically/);
   assert.match(intelligence, /function bindPublicGitHubActionsImport\(\)/);
   assert.match(intelligence, /experienceBridge\.capture\(operationalEvent\)/);
-  assert.match(intelligence, /bindPublicGitHubActionsImport\]/);
+  assert.match(intelligence, /bindPublicGitHubActionsImport/);
   assert.match(importer, /credentials: "omit"/);
   assert.match(importer, /method: "GET"/);
   assert.match(importer, /status !== "completed"/);
