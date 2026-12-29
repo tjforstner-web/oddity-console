@@ -372,6 +372,50 @@ async function main() {
       event.component === "oddity-scanner"),
       "Scanner completion is captured by APEXVOIDX memory");
 
+    // A failed localStorage write must not be described as a completed Vault filing.
+    const quotaPage = await browser.newPage();
+    await quotaPage.addInitScript(() => {
+      const originalSetItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === "oddity-intelligence-vault-v1") {
+          throw new DOMException("storage quota exceeded", "QuotaExceededError");
+        }
+        return originalSetItem.call(this, key, value);
+      };
+    });
+    await quotaPage.goto(origin + "/?scanner-quota-acceptance=1#oddity-scanner-drawer",
+      { waitUntil: "networkidle" });
+    await quotaPage.waitForFunction(() =>
+      document.querySelector("#oddity-scanner-drawer") &&
+      !document.querySelector("#oddity-scanner-drawer").hidden);
+    await quotaPage.locator("#scanner-mode").selectOption("claim_check");
+    const quotaClaim = "The public agency confirmed the 2026 threshold measurement.";
+    await quotaPage.locator("#scanner-query").fill(quotaClaim);
+    await quotaPage.locator("#claim-subject").selectOption("science");
+    await quotaPage.locator("#claim-source").selectOption("primary");
+    await quotaPage.locator("#claim-corroboration").selectOption("2");
+    await quotaPage.locator("#claim-url").fill("https://agency.example/reports/2026-threshold");
+    await quotaPage.locator("#claim-passage").fill(
+      "The public agency confirmed the 2026 threshold measurement in its annual report.");
+    await quotaPage.locator("#claim-stance").selectOption("supporting");
+    await quotaPage.locator("#claim-source-inspected").check();
+    await quotaPage.locator("#scanner-run-button").click();
+    await quotaPage.waitForFunction(text =>
+      document.querySelector("#scanner-results").textContent.includes(text),
+      "NOT SAVED");
+    const failedVaultStatus = await quotaPage.locator("#scanner-results").innerText();
+    const failedVaultRecordCount = await quotaPage.evaluate(() =>
+      JSON.parse(localStorage.getItem("oddity-intelligence-vault-v1") || "[]").length);
+    assert.match(failedVaultStatus, /Frozen evidence grade:/);
+    assert.match(failedVaultStatus, /NOT SAVED/);
+    assert.match(failedVaultStatus, /not source-authentication confidence or verified truth/);
+    assert.match(await quotaPage.locator("#scanner-terminal").innerText(),
+      /NOT filed: Vault storage failed/);
+    assert.strictEqual(failedVaultRecordCount, 0,
+      "storage failure must not leave a false-success Vault record");
+    assert.doesNotMatch(failedVaultStatus, /Filed to the local vault/i);
+    await quotaPage.close();
+
     // Vault display must not visually promote source-host clusters into
     // authenticated independence or conceal the owner-reported provenance.
     await page.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
