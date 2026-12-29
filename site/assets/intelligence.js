@@ -728,6 +728,39 @@
           card.appendChild(textElement("p", "signal-observation",
             "Capture provenance: owner-confirmed inspection; source role and stance are operator assertions; search activity is owner-reported; remote fetch, source authentication and independence authentication were not performed."));
         }
+        var provenanceGraph = cr.evidenceGraph;
+        var graphApi = window.ApexVoidXEvidenceGraph;
+        if (provenanceGraph && graphApi &&
+            typeof graphApi.validateGraph === "function") {
+          var graphValidation = graphApi.validateGraph(provenanceGraph, cr);
+          var graphHeadline = document.createElement("p");
+          graphHeadline.className = "signal-observation";
+          graphHeadline.textContent = "Evidence Graph " + provenanceGraph.version +
+            " · " + provenanceGraph.nodes.length + " nodes · " +
+            provenanceGraph.edges.length + " edges · provenance DAG " +
+            (graphValidation.ok ? "VERIFIED" : "INVALID") +
+            " · HODE SHA-256 " +
+            String(provenanceGraph.integrity && provenanceGraph.integrity.digest || "").slice(0, 16) +
+            "… · source authentication remains unestablished.";
+          card.appendChild(graphHeadline);
+          var graphDisclosure = document.createElement("details");
+          graphDisclosure.className = "evidence-graph-disclosure";
+          var graphSummary = document.createElement("summary");
+          graphSummary.textContent = "Inspect provenance graph · " +
+            provenanceGraph.nodes.length + " nodes / " + provenanceGraph.edges.length + " edges";
+          graphDisclosure.appendChild(graphSummary);
+          var graphOutput = document.createElement("pre");
+          graphOutput.className = "signal-observation";
+          graphOutput.textContent = (provenanceGraph.topologicalOrder || []).join(" → ") +
+            "\\n\\n" + (provenanceGraph.edges || []).map(function (edge) {
+              return edge.from + " --" + edge.relation + "--> " + edge.to;
+            }).join("\\n");
+          graphDisclosure.appendChild(graphOutput);
+          card.appendChild(graphDisclosure);
+        } else {
+          card.appendChild(textElement("p", "signal-observation",
+            "Evidence Graph: unavailable — legacy or incomplete record. Historical claims are not silently backfilled."));
+        }
         (cr.sources || []).forEach(function (source) {
           card.appendChild(textElement("p", "signal-observation",
             "Source " + source.id + ": " + String(source.url || "URL not supplied").slice(0, 300) +
