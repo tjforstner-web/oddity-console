@@ -380,8 +380,8 @@
       if (!outgoing[item.from]) outgoing[item.from] = [];
       outgoing[item.from].push(item.to);
     });
-    var found = [], queue = [[nodeId]], maxPaths = 32;
-    while (queue.length && found.length < maxPaths) {
+    var found = [], queue = [[nodeId]], maxPaths = 32, visits = 0;
+    while (queue.length && found.length < maxPaths && visits++ < 5000) {
       var path = queue.shift(), current = path[path.length - 1];
       if (current === claim) { found.push(path); continue; }
       (outgoing[current] || []).slice().sort(compare).forEach(function (next) {
