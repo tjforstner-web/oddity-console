@@ -70,8 +70,8 @@
     options = isObject(options) ? options : {};
     var fetchFn = options.fetch;
     var capture = options.capture;
-    var AbortControllerCtor = options.AbortController ||
-      (root && root.AbortController);
+    var AbortControllerCtor = options.AbortController === null
+      ? null : (options.AbortController || (root && root.AbortController));
     var timeoutMs = Number.isInteger(options.timeoutMs) &&
       options.timeoutMs >= 1000 && options.timeoutMs <= 60000
         ? options.timeoutMs : 15000;
