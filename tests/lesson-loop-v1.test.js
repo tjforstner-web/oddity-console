@@ -1835,3 +1835,72 @@ test("P2 merge: rival failure demotes retained, inconsistent dropped", () => {
     (a) => a.context === "inconsistent"), false);
   assert.equal(clean.applications.length, 4);
 });
+
+/* F5 — the CLR caller distinguishes committed data from lease cleanup. */
+test("F5 caller: committed write surfaces lease warning and records exact outcome", () => {
+  const storage = memStorage();
+  const store = clr.createLedgerStore(storage,
+    { atomicStore: atomic, synthetic: true });
+  assert.equal(store.load().loaded, true);
+  store.ledger.seedHistorical();
+  store.ledger.capture({ category: "operation", title: "F5 caller write",
+    detail: "write must commit once", component: "f5-test",
+    tags: [], outcome: "neutral" });
+
+  const realRemove = storage.removeItem;
+  let leaseReleaseAttempts = 0;
+  storage.removeItem = (key) => {
+    if (key === LEDGER_KEY + ".lease") {
+      leaseReleaseAttempts++;
+      throw new Error("lease release blocked");
+    }
+    return realRemove(key);
+  };
+
+  const result = store.persist();
+  assert.equal(result.ok, true, "committed write remains successful");
+  assert.equal(result.writeCommitted, true);
+  assert.equal(result.readbackVerified, true);
+  assert.equal(result.leaseReleaseWarning, true);
+  assert.equal(result.leaseUnreleased, true);
+  assert.equal(result.leaseReleased, false);
+  assert.equal(result.leaseReleaseUncertain, false);
+  assert.equal(result.leaseReleaseOutcome, "write-failed");
+  assert.equal(result.leaseReleaseAttempts, 2);
+  assert.match(result.leaseWarning, /write committed/);
+  assert.equal(leaseReleaseAttempts, 2, "release retried once, write not replayed");
+  assert.ok(storage.getItem(LEDGER_KEY + ".lease"),
+    "lease remains visible after deterministic release failure");
+  assert.equal(store.isDirty(), true,
+    "release-failure episode is captured in memory for the next persist");
+
+  const episode = store.ledger.exportState().state.episodes.find(
+    (e) => e.failureClass === "writer-lease-release-failed");
+  assert.ok(episode, "distinct lease-release episode captured");
+  assert.deepEqual(episode.observedFacts, {
+    persistOk: true, persistResultChecked: true, surfaced: true,
+    readbackVerified: true, writeCommitted: true,
+    leaseReleased: false, leaseUnreleased: true,
+    leaseReleaseUncertain: false,
+    errorReason: "write-failed"
+  });
+
+  /* Simulate owner recovery after confirming no write is in flight. */
+  storage.removeItem = realRemove;
+  realRemove(LEDGER_KEY + ".lease");
+  const recovery = store.persist();
+  assert.equal(recovery.ok, true);
+  assert.equal(recovery.leaseUnreleased, undefined);
+  assert.equal(store.isDirty(), false,
+    "the captured episode is durable after the recovery persist");
+
+  const reloaded = clr.createLedgerStore(storage,
+    { atomicStore: atomic, synthetic: true });
+  assert.equal(reloaded.load().loaded, true);
+  const saved = reloaded.ledger.exportState().state.episodes.find(
+    (e) => e.failureClass === "writer-lease-release-failed");
+  assert.ok(saved, "lease-release episode survives export/import");
+  assert.equal(saved.observedFacts.writeCommitted, true);
+  assert.equal(saved.observedFacts.persistOk, true);
+  assert.equal(saved.observedFacts.leaseReleased, false);
+});

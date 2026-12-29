@@ -930,6 +930,10 @@
       now: spec.now });
     if (!acquired.ok) {
       acquired.leaseReleased = false;
+      acquired.leaseUnreleased = false;
+      acquired.leaseReleaseWarning = false;
+      acquired.leaseReleaseUncertain = false;
+      acquired.leaseReleaseAttempts = 0;
       return acquired;
     }
     var value, failure = null;
@@ -938,19 +942,69 @@
         owner: acquired.lease.owner, leaseKey: acquired.leaseKey,
         expiresAt: acquired.lease.expiresAt });
     } catch (err) { failure = err; }
-    var release = releaseLease(storage, {
-      leaseKey: acquired.leaseKey, owner: spec.owner,
-      token: acquired.lease.token, now: spec.now });
-    var released = release.ok && release.released === true;
+    var releaseSpec = {
+      leaseKey: acquired.leaseKey, owner: acquired.lease.owner,
+      token: acquired.lease.token, now: spec.now };
+    var release = releaseLease(storage, releaseSpec);
+    var initialReleaseReason = release.reason || null;
+    var attempts = 1;
+    function releaseState(result) {
+      var reason = result && result.reason;
+      /* A token mismatch proves our old lease is no longer current,
+         although it is still a coordination warning: another owner
+         holds the key. This differs from an unreleased lease. */
+      if (reason === "lease-held")
+        return { released: true, unreleased: false,
+          warning: true, uncertain: false };
+      /* No record means no writer can be blocked by our lease. */
+      if (reason === "already-absent")
+        return { released: true, unreleased: false,
+          warning: false, uncertain: false };
+      if (result && result.ok === true && result.released === true)
+        return { released: true, unreleased: false,
+          warning: false, uncertain: false };
+      var uncertain = !!result && (result.uncertain === true ||
+        result.released === null || reason === "read-failed" ||
+        reason === "lease-corrupt");
+      return { released: false, unreleased: true,
+        warning: true, uncertain: uncertain };
+    }
+    var state = releaseState(release);
+    if (state.unreleased && release.reason === "write-failed") {
+      /* Retry only explicit write-failed. Token mismatch, corrupt,
+         unsupported, and uncertain reads are terminal: retrying those
+         could target a successor or hide an unknown lease state. */
+      var retry = releaseLease(storage, releaseSpec);
+      attempts++;
+      release = retry;
+      state = releaseState(release);
+    }
+    var released = state.released;
+    var unreleased = state.unreleased;
+    var releaseWarning = state.warning;
+    var uncertain = state.uncertain;
     if (failure) {
       if (failure && typeof failure === "object") {
         failure.leaseReleased = released;
+        failure.leaseUnreleased = unreleased;
+        failure.leaseReleaseWarning = releaseWarning;
+        failure.leaseReleaseUncertain = uncertain;
+        failure.leaseReleaseAttempts = attempts;
+        failure.leaseReleaseInitialReason = initialReleaseReason;
+        failure.leaseReleaseOutcome = release.reason || null;
+        failure.leaseRelease = release;
         failure.leaseKey = acquired.leaseKey;
       }
       throw failure;
     }
     return { ok: true, conflict: false, value: value,
       leaseKey: acquired.leaseKey, leaseReleased: released,
+      leaseUnreleased: unreleased,
+      leaseReleaseWarning: releaseWarning,
+      leaseReleaseUncertain: uncertain,
+      leaseReleaseAttempts: attempts,
+      leaseReleaseInitialReason: initialReleaseReason,
+      leaseReleaseOutcome: release.reason || null,
       release: release };
   }
   var api = { VERSION: "atomic-store-v4-2026-12-27", KNOWN_STORES: KNOWN_STORES.slice(),
