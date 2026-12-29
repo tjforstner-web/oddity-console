@@ -71,6 +71,7 @@ function harness(networkFetch) {
   const self = {
     location: {origin: ORIGIN},
     registration: {scope: SCOPE},
+    caches,
     addEventListener(type, listener) {
       (handlers[type] || (handlers[type] = [])).push(listener);
     },
@@ -90,7 +91,7 @@ function harness(networkFetch) {
   vm.runInNewContext(SOURCE, {
     self, caches, URL, Promise, Response: MockResponse, console
   }, {filename:"site/sw.js"});
-  return {handlers, cache, data, requests, caches, clientClaims: () => clientClaims};
+  return {handlers, cache, data, requests, caches, self, clientClaims: () => clientClaims};
 }
 
 function request(url, method, mode) {
