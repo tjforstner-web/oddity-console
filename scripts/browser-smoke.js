@@ -105,6 +105,7 @@ async function main() {
           total_count: 1,
           workflow_runs: [{
             id: 52600123456,
+            run_attempt: 1,
             name: "GitHub CI import browser smoke",
             head_branch: "tests/github-ci-import",
             head_sha: "b".repeat(40),
@@ -311,7 +312,7 @@ async function main() {
     let githubImported = await page.evaluate(() => {
       const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2"));
       return state.events.filter(event =>
-        event.id === "github-actions-run:52600123456");
+        event.id === "github-actions-run:52600123456:attempt:1");
     });
     assert.strictEqual(githubImported.length, 1,
       "owner-clicked CI summary is added to canonical ALK");
