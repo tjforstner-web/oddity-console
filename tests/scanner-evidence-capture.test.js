@@ -118,10 +118,7 @@ test("Evidence Graph is a deterministic, acyclic provenance DAG with verifiable 
   assert.equal(graph.nodes.find(node => node.kind === "source").independence,
     "not-established");
   assert.equal(graph.nodes.find(node => node.kind === "capture").remoteFetch, false);
-  const same = api.createGraph(
-    global.ApexEvidenceFoundation.createClaimRecord(record),
-    { capturedAt: graph.capturedAt }
-  );
+  const same = api.createGraph(record, { capturedAt: graph.capturedAt });
   assert.equal(same.integrity.digest, graph.integrity.digest);
 });
 
