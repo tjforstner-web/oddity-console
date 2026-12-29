@@ -100,16 +100,14 @@
         candidate = base + "." + suffix;
       }
       var atomic = window.ApexAtomicStore;
-      if (atomic && typeof atomic.compareAndSwap === "function") {
-        var cas = atomic.compareAndSwap(localStorage, {
-          key: candidate, expected: null, value: raw
-        });
-        if (cas && cas.ok) return candidate;
-        if (cas && cas.conflict && cas.actualValue === raw) return candidate;
+      if (!atomic || typeof atomic.compareAndSwap !== "function")
         return null;
-      }
-      localStorage.setItem(candidate, raw);
-      return localStorage.getItem(candidate) === raw ? candidate : null;
+      var cas = atomic.compareAndSwap(localStorage, {
+        key: candidate, expected: null, value: raw
+      });
+      if (cas && cas.ok) return candidate;
+      if (cas && cas.conflict && cas.actualValue === raw) return candidate;
+      return null;
     } catch (error) {
       return null;
     }
