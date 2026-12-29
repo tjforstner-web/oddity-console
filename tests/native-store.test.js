@@ -438,3 +438,33 @@ test("start-empty preserves any existing quarantine archive and refuses healthy 
     "existing quarantine is retained when starting empty");
 });
 
+
+test("Native Store portable merge is append-only and rejects divergent duplicate IDs", () => {
+  const backing = {};
+  const storage = {
+    getItem: key => Object.prototype.hasOwnProperty.call(backing, key) ? backing[key] : null,
+    setItem: (key, value) => { backing[key] = String(value); },
+    removeItem: key => { delete backing[key]; }
+  };
+  const adapter = ns.storageAdapter(storage);
+  const first = ns.createRecord({title:"Existing backup investigation",
+    claim:"Existing local record must remain unchanged."},
+    {now:"2026-12-29T10:00:00.000Z"});
+  const imported = ns.createRecord({title:"Incoming backup investigation",
+    claim:"New portable record should be appended."},
+    {now:"2026-12-29T10:01:00.000Z"});
+  adapter.save([first]);
+  const result = adapter.merge([first, imported]);
+  assert.equal(result.added, 1);
+  assert.equal(result.duplicates, 1);
+  assert.equal(result.total, 2);
+  assert.deepEqual(adapter.load().map(record => record.id), [first.id, imported.id]);
+
+  const beforeConflict = backing[ns.KEY];
+  const divergent = JSON.parse(JSON.stringify(first));
+  divergent.claim = "Different content with the same record ID.";
+  divergent.integrity = first.integrity;
+  assert.throws(() => adapter.merge([divergent]), /ID conflict/);
+  assert.equal(backing[ns.KEY], beforeConflict,
+    "a same-ID divergent import must not overwrite or partially mutate the store");
+});
