@@ -114,7 +114,7 @@
         if (!isObject(payload) || !Array.isArray(payload.workflow_runs))
           throw new Error("GitHub returned an unexpected workflow-runs response.");
         var runs = payload.workflow_runs.slice(0, MAX_RUNS);
-        var scanned = runs.length, accepted = 0, skipped = 0, failed = 0;
+        var scanned = runs.length, accepted = 0, committed = 0, queued = 0, skipped = 0, failed = 0;
         var reasons = [];
         for (var i = 0; i < runs.length; i++) {
           var event = buildEvent(runs[i]);
@@ -128,6 +128,8 @@
                   "APEXVOIDX rejected workflow event").slice(0, 160));
             } else {
               accepted++;
+              if (result.status === "queued") queued++;
+              else if (result.status === "committed") committed++;
             }
           } catch (error) {
             failed++;
@@ -140,6 +142,8 @@
           repository: REPOSITORY,
           scanned: scanned,
           accepted: accepted,
+          committed: committed,
+          queued: queued,
           skipped: skipped,
           failed: failed,
           note: "Only completed public run summaries were considered. Stable run IDs make repeated imports idempotent in APEXVOIDX storage.",
@@ -147,7 +151,7 @@
         };
       } catch (error) {
         return {
-          ok: false, scanned: 0, accepted: 0, skipped: 0, failed: 0,
+          ok: false, scanned: 0, accepted: 0, committed: 0, queued: 0, skipped: 0, failed: 0,
           reason: String(error && error.name === "AbortError"
             ? "GitHub request timed out; no event was imported."
             : error && error.message || "GitHub import failed").slice(0, 240)
