@@ -135,7 +135,7 @@ function makePage(options) {
     this.fields.observation.value = "";
     this.fields.sourceUrl.value = "";
     this.fields.signalStrength.value = "50";
-    this.fields.signalEvidenceGrade = "";
+    this.fields.evidenceGrade.value = "";
     this.fields.category.value = "signals";
     this.fields.tags.value = "";
   };
