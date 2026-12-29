@@ -49,7 +49,7 @@ test("A108 real tree: exact text inventory pinned", () => {
     JSON.stringify(result.findings));
   const s = result.summary;
   assert.equal(s.textFiles, 112);
-  assert.equal(s.textBytes, 4292784); // F1 resilience.js +3,437 bytes, measured exact
+  assert.equal(s.textBytes, 4300096); // scanner-history console.js growth measured exact
   assert.equal(s.textHtml, 21);
   assert.equal(s.textJs, 63);
   assert.equal(s.textCss, 11);
