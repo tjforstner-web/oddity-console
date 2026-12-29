@@ -131,6 +131,11 @@
       sourceAuthentication: false,
       independenceAuthentication: false
     };
+    var graphApi = root.ApexVoidXEvidenceGraph;
+    if (!graphApi || typeof graphApi.createGraph !== "function" ||
+        typeof graphApi.validateGraph !== "function")
+      throw new Error("Production Evidence Graph is unavailable. Claim capture refused.");
+    record.evidenceGraph = graphApi.createGraph(record, { capturedAt: now });
     var validation = validateRecord(record);
     if (!validation.ok)
       throw new Error("Evidence record failed native validation: " + validation.errors.join("; "));
@@ -143,6 +148,13 @@
     var base = ef.validateClaimRecord(record);
     var errors = base && Array.isArray(base.errors) ? base.errors.slice() : [];
     if (!base || base.ok !== true) errors.push("EF-v1 validation failed");
+    var graphApi = root.ApexVoidXEvidenceGraph;
+    if (!graphApi || typeof graphApi.validateGraph !== "function") {
+      errors.push("Production Evidence Graph verifier unavailable");
+    } else {
+      var graphCheck = graphApi.validateGraph(record && record.evidenceGraph, record);
+      if (!graphCheck.ok) errors.push("Evidence Graph invalid: " + graphCheck.errors.join("; "));
+    }
     var att = record && record.captureAttestations;
     if (!att || att.schema !== "scanner-evidence-capture-v1" ||
         att.sourceInspection !== "owner-confirmed" ||
