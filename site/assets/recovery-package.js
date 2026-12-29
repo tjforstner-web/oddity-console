@@ -248,6 +248,15 @@
           preservation.original.key !== (nativeStoreAdapter.KEY || "apexvoidx.native-store.v1"))
         throw new Error("Native Store could not produce its exact raw-byte preservation package.");
 
+      var rawPreservation = {
+        format:"apexvoidx-managed-store-preservation-v1",
+        schemaVersion:1,
+        exportedAt:new Date().toISOString(),
+        items:captureSnapshot(),
+        note:"Exact raw strings for named ApexVoidX browser stores and quarantine keys only. Preservation bytes are not an automatic restore authorization."
+      };
+      rawPreservation.checksum = checksum(rawPreservation);
+
       var bundle = {
         format: FORMAT,
         schemaVersion: VERSION,
@@ -271,12 +280,7 @@
           }
         },
         exclusions: EXCLUSIONS.slice(),
-        rawPreservation: {
-          format:"apexvoidx-managed-store-preservation-v1",
-          schemaVersion:1,
-          items:captureSnapshot(),
-          note:"Exact raw strings for named ApexVoidX browser stores and quarantine keys only. Preservation bytes are not an automatic restore authorization."
-        }
+        rawPreservation: rawPreservation
       };
       bundle.checksum = checksum(bundle);
       var serialized = json(bundle);
