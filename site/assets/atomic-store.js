@@ -942,6 +942,22 @@
       leaseKey: acquired.leaseKey, owner: spec.owner,
       token: acquired.lease.token, now: spec.now });
     var released = release.ok && release.released === true;
+    var releaseRetry = null;
+    /* A failed release may be transient (for example, a one-shot
+       storage exception). Retry once with the same owner/token.
+       If the retry observes the lease already absent, the blocking
+       lease is nevertheless gone; retain that exact reason below. */
+    if (!released) {
+      releaseRetry = releaseLease(storage, {
+        leaseKey: acquired.leaseKey, owner: spec.owner,
+        token: acquired.lease.token, now: spec.now });
+      if (releaseRetry.ok &&
+          (releaseRetry.released === true ||
+           releaseRetry.reason === "already-absent")) {
+        released = true;
+        release = releaseRetry;
+      }
+    }
     if (failure) {
       if (failure && typeof failure === "object") {
         failure.leaseReleased = released;
@@ -951,7 +967,8 @@
     }
     return { ok: true, conflict: false, value: value,
       leaseKey: acquired.leaseKey, leaseReleased: released,
-      release: release };
+      leaseUnreleased: !released,
+      release: release, releaseRetry: releaseRetry };
   }
   var api = { VERSION: "atomic-store-v4-2026-12-27", KNOWN_STORES: KNOWN_STORES.slice(),
     CE_ASSESSMENTS_KEY: CE_ASSESSMENTS_KEY, UNKNOWNS_KEY: UNKNOWNS_KEY,
