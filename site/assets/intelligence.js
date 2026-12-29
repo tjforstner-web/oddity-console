@@ -799,6 +799,12 @@
         btn.type = "button";
         btn.className = "button button-secondary signal-promote";
         btn.textContent = pair[0];
+        btn.dataset.outcome = pair[1] === null ? "reset" : (pair[1] ? "held" : "failed");
+        btn.setAttribute("aria-label",
+          pair[1] === null ? "Reset owner-reported outcome label" :
+          (pair[1] ? "Record owner-reported outcome: held true" :
+            "Record owner-reported outcome: failed"));
+        btn.setAttribute("aria-pressed", String(entry.outcome === pair[1]));
         btn.addEventListener("click", function () {
           var marked = window.OddityLearning.recordOutcome(entry.id, pair[1]);
           /* Outcome synchronization is owned by OddityLearning so
@@ -815,6 +821,11 @@
               console.warn("ACI validation cycle failed; saved vault outcome remains available.", error);
           }
           renderVault();
+          /* renderVault replaces its card DOM. Move focus to the live
+             Vault count so keyboard users retain a stable focus target. */
+          var refreshedCount = document.getElementById("vault-count");
+          if (refreshedCount && typeof refreshedCount.focus === "function")
+            refreshedCount.focus();
         });
         actions.appendChild(btn);
       });
