@@ -178,9 +178,9 @@
                 <legend>Evidence record — required</legend>
                 <p class="field-help" id="claim-evidence-note">Record the actual source you inspected and an exact passage. ApexVoidX does not fetch these URLs or independently verify the text. Source role, stance, and independence group are operator-supplied assertions until separately checked.</p>
                 <label for="claim-evidence-name">Source name</label>
-                <input id="claim-evidence-name" type="text" maxlength="160" autocomplete="off" placeholder="Publisher, institution, dataset, or author">
+                <input id="claim-evidence-name" type="text" required maxlength="160" autocomplete="off" placeholder="Publisher, institution, dataset, or author">
                 <label for="claim-evidence-url">Source URL (HTTPS)</label>
-                <input id="claim-evidence-url" type="url" inputmode="url" maxlength="1000" autocomplete="url" placeholder="https://example.org/report">
+                <input id="claim-evidence-url" type="url" required inputmode="url" maxlength="1000" autocomplete="url" placeholder="https://example.org/report">
                 <label for="claim-evidence-role">Source role</label>
                 <select id="claim-evidence-role">
                   <option value="primary">Primary source / original data</option>
@@ -200,7 +200,7 @@
                 <label for="claim-evidence-origin">Independence group (optional)</label>
                 <input id="claim-evidence-origin" type="text" maxlength="160" autocomplete="off" placeholder="Auto: source domain">
                 <label for="claim-evidence-passage">Exact evidence passage (20–2,000 characters)</label>
-                <textarea id="claim-evidence-passage" rows="4" minlength="20" maxlength="2000" placeholder="Paste the relevant passage exactly as shown in the source."></textarea>
+                <textarea id="claim-evidence-passage" rows="4" required minlength="20" maxlength="2000" placeholder="Paste the relevant passage exactly as shown in the source."></textarea>
                 <p class="field-help">Sources sharing the same canonical URL, origin group, or near-identical passage are collapsed for independence counts. The origin group is self-declared, not verified.</p>
                 <details class="claim-evidence-more">
                   <summary>Add a second source, including contradictory evidence</summary>
