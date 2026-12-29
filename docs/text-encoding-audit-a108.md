@@ -131,3 +131,8 @@ change is additive tooling plus one fixture byte-shape
 alignment; no `site/` file, frozen grader, or production
 state is touched, so undo has no shipped-byte
 consequences.
+
+
+## Re-pin 2026-12-29 (F1 historical-import trust boundary)
+
+The F1-only source change altered the shipped text inventory by 305 bytes net below the previous measured state. The exact current inventory is 112 text files and **4,289,042 bytes**; 44 binary files remain excluded by extension. The A108 exact-byte pin was updated to this measured state; encoding rules and findings were not weakened.
