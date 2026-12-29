@@ -130,7 +130,7 @@ self.addEventListener("periodicsync", function (e) {
 
   function cacheResources(values) {
     var list = Array.isArray(values) ? values.slice(0, 100) : [];
-    return caches.open(CACHE_NAME).then(function (cache) {
+    return self.caches.open(CACHE_NAME).then(function (cache) {
       return Promise.all(list.map(function (value) {
         return storeUrl(cache, value);
       })).then(function (results) {
@@ -151,10 +151,10 @@ self.addEventListener("periodicsync", function (e) {
   });
 
   self.addEventListener("activate", function (event) {
-    event.waitUntil(caches.keys().then(function (names) {
+    event.waitUntil(self.caches.keys().then(function (names) {
       return Promise.all(names.filter(function (name) {
         return name.indexOf(CACHE_PREFIX) === 0 && name !== CACHE_NAME;
-      }).map(function (name) { return caches.delete(name); }));
+      }).map(function (name) { return self.caches.delete(name); }));
     }).catch(function () {
       return [];
     }).then(function () {
@@ -178,7 +178,7 @@ self.addEventListener("periodicsync", function (e) {
   self.addEventListener("fetch", function (event) {
     var request = event.request;
     if (!isCacheableRequest(request)) return;
-    var responsePromise = caches.open(CACHE_NAME).then(function (cache) {
+    var responsePromise = self.caches.open(CACHE_NAME).then(function (cache) {
       return self.fetch(request).then(function (response) {
         if (response && response.ok && response.type === "basic" &&
             isAllowedUrl(response.url || request.url)) {
