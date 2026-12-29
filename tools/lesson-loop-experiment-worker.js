@@ -398,20 +398,6 @@ if (require.main === module) {
     const args = process.argv.slice(2);
     if (args.length !== 1 || args[0] !== "--stdin")
       throw new Error("execution worker accepts JSON only on stdin");
-    const cases = JSON.parse(fs.readFileSync(0, "utf8"));
-    process.stdout.write(JSON.stringify(runExperiment(cases)));
-  } catch (error) {
-    process.stderr.write(String(error && error.stack || error) + "\n");
-    process.exitCode = 1;
-  }
-}
-
-module.exports = { runExperiment, validateCases, FAULTS, OPERATIONS };
-if (require.main === module) {
-  try {
-    const args = process.argv.slice(2);
-    if (args.length !== 1 || args[0] !== "--stdin")
-      throw new Error("execution worker accepts JSON only on stdin");
     const input = JSON.parse(fs.readFileSync(0, "utf8"));
     process.stdout.write(JSON.stringify(runCase(input)));
   } catch (error) {
