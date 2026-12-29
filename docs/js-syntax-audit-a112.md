@@ -205,3 +205,7 @@ Revert the milestone commit (or drop the branch). The
 change is additive tooling plus release-gate wiring; no
 `site/` file, frozen grader, or production state is
 touched, so undo has no shipped-byte consequences.
+
+## Re-measure 2026-12-29 (F1 resilience hardening)
+
+The F1 historical-lesson collision repair adds 3,437 bytes to `site/assets/resilience.js`. The exact JavaScript inventory is now 2,573,794 bytes (previous pin 2,570,357); file counts and syntax classifications are unchanged. The updated byte pin records measured source growth only; it is not evidence of capability improvement.
