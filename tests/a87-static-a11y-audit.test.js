@@ -71,7 +71,7 @@ test("A87 real tree: standalone + release-audit clean, counts pinned", () => {
   assert.equal(standalone.summary.htmlPages, 21);
   assert.equal(standalone.summary.images, 30);
   assert.equal(standalone.summary.buttons, 97);
-  assert.equal(standalone.summary.formControls, 94);
+  assert.equal(standalone.summary.formControls, 106);
   assert.equal(standalone.summary.headings, 213);
   assert.equal(standalone.summary.knownLegacy, 7);
 
@@ -79,7 +79,7 @@ test("A87 real tree: standalone + release-audit clean, counts pinned", () => {
   assert.deepEqual(release.findings, []);
   assert.equal(release.summary.a11yImages, 30);
   assert.equal(release.summary.a11yButtons, 97);
-  assert.equal(release.summary.a11yFormControls, 94);
+  assert.equal(release.summary.a11yFormControls, 106);
   assert.equal(release.summary.a11yHeadings, 213);
   assert.equal(release.summary.a11yKnownLegacy, 7);
 });
