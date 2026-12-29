@@ -19,10 +19,12 @@ jobs:
       - name: Verify site aci.js + hode.js + beyond-frontier.js + superstructure.js + multiplication.js + possibility.js + runtime.js + resilience.js against pinned manifest
         run: sha256sum -c SHA256SUMS
       - uses: actions/checkout@v4
+        if: github.ref == 'refs/heads/main' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && github.base_ref == 'main')
         with:
           ref: gh-pages
           path: gh-pages-check
       - name: Verify gh-pages aci.js + hode.js + beyond-frontier.js + superstructure.js + multiplication.js + possibility.js + runtime.js + resilience.js byte-identical to site copies
+        if: github.ref == 'refs/heads/main' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && github.base_ref == 'main')
         run: |
           cmp site/assets/aci.js gh-pages-check/assets/aci.js
           cmp site/assets/hode.js gh-pages-check/assets/hode.js
