@@ -326,7 +326,10 @@ async function main() {
         counterSearched: entry.claimRecord.investigation.counterSearched,
         validated: recordCheck.ok,
         aciAction: entry.aciAction,
-        evidenceProvenance: entry.evidenceCapture.provenance
+        sourceRoleVerified: entry.evidenceCapture.sourceRoleVerified,
+        independentSources: entry.evidenceCapture.independentSources,
+        corroborationVerified: entry.evidenceCapture.corroborationVerified,
+        assertedSourceRole: entry.evidenceCapture.assertedSourceRole
       };
     }, claimText);
     assert.strictEqual(claimCapture.validated, true,
@@ -341,8 +344,13 @@ async function main() {
     assert.strictEqual(claimCapture.sourceCount, 1);
     assert.strictEqual(claimCapture.score, claimCapture.unchangedScore,
       "evidence integration must not change the frozen grade");
-    assert.strictEqual(claimCapture.evidenceProvenance,
-      "owner-reported source inspection; not externally attested");
+    assert.strictEqual(claimCapture.sourceRoleVerified, false,
+      "operator-selected primary source type remains explicitly unverified");
+    assert.strictEqual(claimCapture.assertedSourceRole, "primary");
+    assert.strictEqual(claimCapture.independentSources, null,
+      "host-derived source counts never become verified independent-source counts");
+    assert.strictEqual(claimCapture.corroborationVerified, false,
+      "operator-asserted corroboration is not a verified ACI input");
     assert.strictEqual(claimCapture.aciAction, "verify-source-independence",
       "ACI must conservatively request source-independence verification");
 
