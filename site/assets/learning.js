@@ -230,6 +230,113 @@
     return entry;
   }
 
+  function claimCalibration(entries) {
+    entries = Array.isArray(entries) ? entries : vault();
+    var captureApi = typeof window !== "undefined"
+      ? window.ApexVoidXScannerEvidenceCapture
+      : (typeof globalThis !== "undefined" ? globalThis.ApexVoidXScannerEvidenceCapture : null);
+    var graphApi = typeof window !== "undefined"
+      ? window.ApexVoidXEvidenceGraph
+      : (typeof globalThis !== "undefined" ? globalThis.ApexVoidXEvidenceGraph : null);
+    var sample = [], seen = Object.create(null);
+    var excluded = {
+      unresolved: 0, legacyWithoutEvidenceGraph: 0,
+      invalidGradeOrOutcome: 0, invalidEvidence: 0, duplicateId: 0
+    };
+    (entries || []).forEach(function (entry) {
+      if (!entry || typeof entry !== "object" || typeof entry.id !== "string" || !entry.id) {
+        excluded.invalidGradeOrOutcome++;
+        return;
+      }
+      if (seen[entry.id]) { excluded.duplicateId++; return; }
+      seen[entry.id] = true;
+      if (entry.outcome !== true && entry.outcome !== false) {
+        excluded.unresolved++;
+        return;
+      }
+      var score = entry.originalScore !== undefined ? entry.originalScore : entry.score;
+      if (validateEntry(entry, 0) || !Number.isInteger(score) ||
+          score < 2 || score > 98 || score !== entry.score) {
+        excluded.invalidGradeOrOutcome++;
+        return;
+      }
+      var record = entry.claimRecord;
+      if (!record || !record.evidenceGraph) {
+        excluded.legacyWithoutEvidenceGraph++;
+        return;
+      }
+      if (!captureApi || typeof captureApi.validateRecord !== "function" ||
+          !graphApi || typeof graphApi.validateGraph !== "function") {
+        excluded.invalidEvidence++;
+        return;
+      }
+      var captureCheck = captureApi.validateRecord(record);
+      var graphCheck = graphApi.validateGraph(record.evidenceGraph, record);
+      if (!captureCheck || captureCheck.ok !== true ||
+          !graphCheck || graphCheck.ok !== true) {
+        excluded.invalidEvidence++;
+        return;
+      }
+      sample.push({
+        id: entry.id,
+        probability: score / 100,
+        outcome: entry.outcome ? 1 : 0,
+        labelSource: "owner-reported-vault-outcome",
+        gradeSource: "frozen-original-grade",
+        evidenceGraphDigest: record.evidenceGraph.integrity.digest
+      });
+    });
+    var brierSum = 0;
+    var binCount = 10;
+    var bins = Array.from({ length: binCount }, function (_, index) {
+      return { index: index, lower: index / binCount,
+        upper: (index + 1) / binCount, n: 0, probabilitySum: 0, outcomeSum: 0 };
+    });
+    sample.forEach(function (item) {
+      var error = item.outcome - item.probability;
+      brierSum += error * error;
+      var index = Math.min(binCount - 1,
+        Math.floor(item.probability * binCount));
+      var bin = bins[index];
+      bin.n++;
+      bin.probabilitySum += item.probability;
+      bin.outcomeSum += item.outcome;
+    });
+    var eceSum = 0;
+    var renderedBins = bins.filter(function (bin) { return bin.n > 0; })
+      .map(function (bin) {
+        var meanProbability = bin.probabilitySum / bin.n;
+        var observedFrequency = bin.outcomeSum / bin.n;
+        var gap = Math.abs(meanProbability - observedFrequency);
+        eceSum += (bin.n / sample.length) * gap;
+        return {
+          index: bin.index, lower: bin.lower, upper: bin.upper, n: bin.n,
+          meanProbability: roundMetric(meanProbability, 6),
+          observedFrequency: roundMetric(observedFrequency, 6),
+          absoluteGap: roundMetric(gap, 6)
+        };
+      });
+    return {
+      kind: "vault-owner-labelled-claim-calibration",
+      maturity: "Production",
+      sampleN: sample.length,
+      brier: sample.length ? roundMetric(brierSum / sample.length, 6) : null,
+      ece: sample.length ? roundMetric(eceSum, 6) : null,
+      eceBins: binCount,
+      bins: renderedBins,
+      excluded: excluded,
+      labelSource: "owner-reported-vault-outcome",
+      outcomeAuthentication: "not-independent-adjudication",
+      gradeSource: "frozen-original-grade",
+      evidenceRequirement: "EF-v1 capture and Evidence Graph must both validate",
+      note: "Brier and 10-bin ECE are computed only from unique, graph-validated, resolved Vault records. Outcomes are owner-entered labels, not independently adjudicated truth. Legacy records are excluded, never backfilled."
+    };
+  }
+  function roundMetric(value, digits) {
+    var factor = Math.pow(10, digits || 6);
+    return Math.round(value * factor) / factor;
+  }
+
   function calibration() {
     var s = state();
     var entries = vault();
@@ -239,6 +346,7 @@
       brier: s.resolved ? Math.round((s.brierSum / s.resolved) * 1000) / 1000 : null,
       kind: "vault-click-outcome-calibration",
       label: "Vault click-outcome calibration (not governed claim Brier)",
+      claimCalibration: claimCalibration(entries),
       governedClaimBrier: { n: 0, status: "separate-governed-ledger-untouched" },
       operationalTaskBrier: "separate-native-browsing-ledger",
       weights: s.weights,
@@ -1263,6 +1371,7 @@
     adjustmentFor: adjustmentFor,
     recordOutcome: recordOutcome,
     calibration: calibration,
+    claimCalibration: claimCalibration,
     recomputeClickCalibration: recomputeClickCalibration,
     /* Regrade appends a revision; original score/claim preserved. */
     recordRegrade: function (entryId, revision) {
