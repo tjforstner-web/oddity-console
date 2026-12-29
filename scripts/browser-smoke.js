@@ -513,6 +513,68 @@ async function main() {
     assert.doesNotMatch(failedVaultStatus, /Filed to the local vault/i);
     await quotaPage.close();
 
+    // Fresh profile proves optional Intelligence modules are not requested
+    // until their corresponding native disclosure is opened.
+    const lazyContext = await browser.newContext({ reducedMotion: "reduce" });
+    const lazyPage = await lazyContext.newPage();
+    const lazyRequests = [];
+    lazyPage.on("request", request => {
+      const url = new URL(request.url());
+      if (url.origin === origin && url.pathname.endsWith(".js"))
+        lazyRequests.push(url.pathname.split("/").pop());
+    });
+    await lazyPage.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    const advancedFiles = [
+      "github-ci-import.js", "scanner-history-transfer.js", "native-browsing.js",
+      "native-store.js", "recovery-package.js"
+    ];
+    const experimentalFiles = [
+      "beyond-frontier.js", "superstructure.js", "multiplication.js",
+      "possibility.js", "runtime.js", "competitive-engine.js",
+      "unknowns-register.js", "competitive-engine-ui.js", "prediction-ledger.js",
+      "prediction-ledger-ui.js", "native-intelligence.js",
+      "native-intelligence-ui.js", "native-store-ui.js",
+      "stewardship.js", "stewardship-ui.js"
+    ];
+    assert.deepStrictEqual(lazyRequests.filter(file =>
+      advancedFiles.includes(file) || experimentalFiles.includes(file)), [],
+      "Advanced and Experimental modules are not part of the Core initial request set");
+    assert.strictEqual(await lazyPage.locator("#advanced-layer").evaluate(el => el.open), false);
+    assert.strictEqual(await lazyPage.locator("#experimental-layer").evaluate(el => el.open), false);
+    await lazyPage.locator("#advanced-layer > summary").click();
+    await lazyPage.waitForFunction(() =>
+      document.querySelector("#advanced-load-status").textContent.includes("Advanced modules ready"));
+    const advancedLoaded = await lazyPage.evaluate(files =>
+      files.filter(file => Array.from(document.scripts).some(script =>
+        script.src.endsWith("/" + file))), advancedFiles);
+    assert.deepStrictEqual(advancedLoaded.sort(), advancedFiles.slice().sort());
+    assert.doesNotMatch(await lazyPage.locator("#nb-panel").innerText(), /Loading|not initialized/i);
+    assert.match(await lazyPage.locator("#nb-panel").innerText(), /Autonomous Native Browsing/);
+    assert.deepStrictEqual(lazyRequests.filter(file => experimentalFiles.includes(file)), [],
+      "Advanced disclosure does not preload Experimental modules");
+    await lazyPage.locator("#experimental-layer > summary").click();
+    await lazyPage.waitForFunction(() =>
+      document.querySelector("#experimental-load-status").textContent.includes("Experimental modules ready"));
+    const experimentalLoaded = await lazyPage.evaluate(files =>
+      files.filter(file => Array.from(document.scripts).some(script =>
+        script.src.endsWith("/" + file))), experimentalFiles);
+    assert.deepStrictEqual(experimentalLoaded.sort(), experimentalFiles.slice().sort());
+    assert.ok(await lazyPage.locator("#vault-results").count() === 1,
+      "Core Vault stays mounted while optional modules load");
+    await lazyContext.close();
+
+    // A deliberately missing Experimental asset must not break the Core Vault.
+    const moduleFailureContext = await browser.newContext({ reducedMotion: "reduce" });
+    const moduleFailurePage = await moduleFailureContext.newPage();
+    await moduleFailurePage.route("**/assets/possibility.js", route => route.abort());
+    await moduleFailurePage.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    await moduleFailurePage.locator("#experimental-layer > summary").click();
+    await moduleFailurePage.waitForFunction(() =>
+      document.querySelector("#experimental-load-status").textContent.includes("unavailable"));
+    assert.ok(await moduleFailurePage.locator("#vault-count").isVisible(),
+      "Experimental load failure never hides the Core Vault");
+    await moduleFailureContext.close();
+
     // Vault display must not visually promote source-host clusters into
     // authenticated independence or conceal the owner-reported provenance.
     await page.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
@@ -554,8 +616,10 @@ async function main() {
     assert.ok(vaultCardText.includes("source-origin clusters"));
     assert.ok(vaultCardText.includes("Evidence Graph avx-eg-v1"));
     assert.ok(vaultCardText.includes("provenance DAG VERIFIED"));
-    assert.ok(await claimCard.locator(".evidence-graph-disclosure summary").innerText()
-      .then(text => /Inspect provenance graph/.test(text)));
+    const graphSummaryText = await page.locator("#vault-results .signal-card")
+      .filter({ hasText: claimText })
+      .locator(".evidence-graph-disclosure summary").innerText();
+    assert.match(graphSummaryText, /Inspect provenance graph/);
     assert.ok(vaultCardText.includes("not authenticated independent sources"));
     assert.ok(vaultCardText.includes("claimed role: primary"));
     assert.ok(vaultCardText.includes("verified role: unknown"));
