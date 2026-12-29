@@ -865,12 +865,18 @@
           var stage = STAGES.indexOf(l.stage) >= 0 ? l.stage
             : "proposed";
           var validVal = shapeValidValidation(l.validation);
-          var hist = HISTORICAL.filter(function (h) {
-            return h.id === id && h.prevention === l.prevention &&
-              h.evidenceRef === l.evidenceRef &&
-              h.title === l.title && h.rootCause === l.rootCause &&
-              h.correction === l.correction;
+          var historicalById = HISTORICAL.filter(function (h) {
+            return h.id === id;
           })[0];
+          var hist = historicalById &&
+            historicalById.prevention === l.prevention &&
+            historicalById.evidenceRef === l.evidenceRef &&
+            historicalById.title === l.title &&
+            historicalById.rootCause === l.rootCause &&
+            historicalById.correction === l.correction
+            ? historicalById : null;
+          var historicalCollision = !!historicalById && !hist;
+          var historicalBlocked = !!hist || historicalCollision;
           var importedStage = stage;
           if (stage === "approved" || stage === "validated")
             stage = "proposed";
@@ -995,45 +1001,15 @@
             operationKind: str(l.trigger.operationKind, 120),
             component: str(l.trigger.component, 120),
             tags: strList(l.trigger.tags, 24, 120) || [] } : null;
-          /* A historical ID with altered canonical content is still
-             a historical identity collision. Strip loop authority before
-             the later seedHistorical() repair runs; the UI may retrieve
-             lessons between import and seeding. */
-          var historicalById = HISTORICAL.filter(function (h) {
-            return h.id === id;
-          })[0];
-          var historicalCollision = !!historicalById && !hist;
-          if (historicalCollision) {
+          if (historicalBlocked) {
             if (lessonFailureClass || prescriptionActions.length ||
-                trigger || dedupedSupport.length ||
-                l.candidateValidation !== undefined)
+                trigger || dedupedSupport.length)
               importReport.historicalLoopFieldsStripped.push(id);
-            if (l.candidateValidation !== undefined)
-              importReport.candidateValidationDropped.push(id);
-            prescriptionActions = [];
-            trigger = null;
-            resolvedSupport = [];
-            dedupedSupport = [];
-            lessonFailureClass = null;
-            failureClass = null;
-            l.candidateValidation = undefined;
-            validVal = false;
-            stage = "proposed";
-          }
-          if (hist) {
-            if (lessonFailureClass || prescriptionActions.length ||
-                trigger || dedupedSupport.length ||
-                l.candidateValidation !== undefined)
-              importReport.historicalLoopFieldsStripped.push(id);
-            if (l.candidateValidation !== undefined)
-              importReport.candidateValidationDropped.push(id);
-            prescriptionActions = [];
-            trigger = null;
-            resolvedSupport = [];
-            dedupedSupport = [];
-            lessonFailureClass = null;
-            l.candidateValidation = undefined;
-            validVal = false;
+            if (historicalCollision) stage = "proposed";
+            prescriptionActions = []; trigger = null;
+            resolvedSupport = []; dedupedSupport = [];
+            lessonFailureClass = null; failureClass = null;
+            l.candidateValidation = undefined; validVal = false;
           }
           var disposition = ["retained", "revised", "quarantined",
             "rejected"].indexOf(l.disposition) >= 0
@@ -1126,27 +1102,27 @@
             applications: apps,
             /* Lesson Loop v1 fields, sanitised closed. Confidence
                is recomputed below, never imported as asserted. */
-            failureClass: failureClass,
-            prescriptionActions: prescriptionActions,
-            trigger: trigger,
-            supportEpisodeIds: resolvedSupport,
-            evidenceClass: hist ? "independently-observed"
+            failureClass: historicalBlocked ? null : failureClass,
+            prescriptionActions: historicalBlocked ? [] : prescriptionActions,
+            trigger: historicalBlocked ? null : trigger,
+            supportEpisodeIds: historicalBlocked ? [] : resolvedSupport,
+            evidenceClass: historicalBlocked ? "independently-observed"
               : ev.evidenceClass,
-            declaredEvidenceClass: hist
+            declaredEvidenceClass: historicalBlocked
               ? "independently-observed" : ev.declaredEvidenceClass,
-            sourceIdentity: hist ? "independent build report"
+            sourceIdentity: historicalBlocked ? "independent build report"
               : ev.sourceIdentity,
-            declaredSourceIdentity: hist ? null
+            declaredSourceIdentity: historicalBlocked ? null
               : ev.declaredSourceIdentity,
-            evidenceRefs: hist ? [hist.evidenceRef]
+            evidenceRefs: historicalBlocked ? [historicalById.evidenceRef]
               : stringRefs(l.evidenceRefs) || [],
-            uncertainty: hist ? null : str(l.uncertainty, 500),
-            contradictions: stringRefs(l.contradictions) || [],
-            disposition: disposition,
-            revision: revision,
-            supersedes: supersedes,
-            supersededBy: supersededBy,
-            usedCaseIdsPruned: Number.isInteger(l.usedCaseIdsPruned) &&
+            uncertainty: historicalBlocked ? null : str(l.uncertainty, 500),
+            contradictions: historicalBlocked ? [] : stringRefs(l.contradictions) || [],
+            disposition: historicalBlocked ? null : disposition,
+            revision: historicalBlocked ? 0 : revision,
+            supersedes: historicalBlocked ? null : supersedes,
+            supersededBy: historicalBlocked ? null : supersededBy,
+            usedCaseIdsPruned: !historicalBlocked && Number.isInteger(l.usedCaseIdsPruned) &&
               l.usedCaseIdsPruned >= 0 ? l.usedCaseIdsPruned : 0,
             confidence: 0 };
           clean.confidence = loopConfidence(clean);
@@ -1156,7 +1132,7 @@
              but unusable record, and a dropped invalid `at`, are
              disclosed in the import report. */
           if (l.candidateValidation !== undefined) {
-            if (!hist &&
+            if (!historicalBlocked &&
                 shapeValidValidation(l.candidateValidation) &&
                 l.candidateValidation.validated === false &&
                 l.candidateValidation.callerSuppliedCasesPassed ===
@@ -1330,38 +1306,25 @@
               outcome: "failure", rootCause: h.rootCause,
               correction: h.correction, prevention: h.prevention,
               evidenceRef: h.evidenceRef });
-            lessons[h.id] = Object.assign({}, existing, {
-              title: h.title, component: h.component,
+            lessons[h.id] = {
+              id: h.id, title: h.title, component: h.component,
               tags: h.tags.slice(), rootCause: h.rootCause,
               correction: h.correction, prevention: h.prevention,
               evidenceRef: h.evidenceRef, occurredAt: h.occurredAt,
               stage: "validated",
               validation: { source: "independent build report",
                 evidenceRef: h.evidenceRef },
-              /* Collision data is untrusted. Preserve usage history only;
-                 never carry loop authority or imported provenance into a
-                 report-backed historical lesson. */
-              failureClass: null,
-              prescriptionActions: [],
-              trigger: null,
+              attempts: existing.attempts, usedCaseIds: existing.usedCaseIds,
+              applications: existing.applications,
+              failureClass: null, prescriptionActions: [], trigger: null,
               supportEpisodeIds: [],
-              candidateValidation: undefined,
               evidenceClass: "independently-observed",
               declaredEvidenceClass: "independently-observed",
               sourceIdentity: "independent build report",
-              declaredSourceIdentity: null,
-              evidenceRefs: [h.evidenceRef],
-              uncertainty: null,
-              contradictions: [],
-              disposition: null,
-              revision: 0,
-              supersedes: null,
-              supersededBy: null,
-              usedCaseIdsPruned: 0,
-              confidence: 0 });
-            /* Keep the canonical historical object shape: absence is not
-               the same serialized state as an own property set to undefined. */
-            delete lessons[h.id].candidateValidation;
+              declaredSourceIdentity: null, evidenceRefs: [h.evidenceRef],
+              uncertainty: null, contradictions: [], disposition: null,
+              revision: 0, supersedes: null, supersededBy: null,
+              usedCaseIdsPruned: 0, confidence: 0 };
             added.push(h.id);
             return;
           }
