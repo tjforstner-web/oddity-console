@@ -88,7 +88,8 @@ class FakeElement {
   scrollIntoView() {}
 }
 
-function createConsole(seed) {
+function createConsole(seed, options) {
+  const opts = options || {};
   const storage = seed || new Map();
   const elements = new Map();
   const listeners = Object.create(null);
@@ -134,9 +135,18 @@ function createConsole(seed) {
   elements.get("oddity-scanner-drawer").hidden = true;
 
   const map = {
-    getItem(key) { return storage.has(key) ? storage.get(key) : null; },
-    setItem(key, value) { storage.set(key, String(value)); },
-    removeItem(key) { storage.delete(key); }
+    getItem(key) {
+      if (opts.failRead) throw new Error("storage access denied");
+      return storage.has(key) ? storage.get(key) : null;
+    },
+    setItem(key, value) {
+      if (opts.failWrite) throw new Error("storage is full or blocked");
+      storage.set(key, String(value));
+    },
+    removeItem(key) {
+      if (opts.failWrite) throw new Error("storage is full or blocked");
+      storage.delete(key);
+    }
   };
   const window = {
     OddityGrader: grader,
@@ -148,10 +158,13 @@ function createConsole(seed) {
   };
   const sandbox = {
     window, document: doc, localStorage: map,
-    fetch: async () => ({
-      ok: true, status: 200,
-      json: async () => JSON.parse(JSON.stringify(statusLog))
-    }),
+    fetch: async () => {
+      if (opts.fetchError) throw new Error(opts.fetchError);
+      return {
+        ok: true, status: 200,
+        json: async () => JSON.parse(JSON.stringify(statusLog))
+      };
+    },
     URL, console: { log() {}, warn() {}, error() {} },
     Date, Math, JSON, Promise, Number, String, Array, Object, Set, Map,
     Intl, TextEncoder
@@ -256,4 +269,53 @@ test("status-log lookup loads local data and records a restart-safe result", asy
   const history = JSON.parse(app.storage.get(HISTORY_KEY));
   assert.equal(history[0].mode, "log_lookup");
   assert.match(history[0].summary, /status-log match/i);
+});
+
+test("corrupt Vault bytes are quarantined and never overwritten by a claim scan", async () => {
+  const corrupt = "{this is not valid vault JSON";
+  const seeded = new Map([[VAULT_KEY, corrupt]]);
+  const app = createConsole(seeded);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  app.elements.get("scanner-query").value = "A test claim with a deliberately corrupted local vault.";
+  submit(app);
+
+  const article = app.elements.get("scanner-results").children[0];
+  assert.ok(article);
+  assert.match(article.children[1].textContent, /NOT filed to the local vault/);
+  assert.equal(app.storage.get(VAULT_KEY), corrupt,
+    "original corrupt bytes remain unchanged");
+  const quarantineKey = Array.from(app.storage.keys()).find(key =>
+    key.startsWith(VAULT_KEY + ".quarantine."));
+  assert.ok(quarantineKey, "corrupt bytes have a quarantine copy");
+  assert.equal(app.storage.get(quarantineKey), corrupt,
+    "quarantine copy is byte-exact");
+});
+
+test("storage denial degrades visibly without claiming persistence", async () => {
+  const app = createConsole(undefined, { failRead: true, failWrite: true });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  app.elements.get("scanner-query").value = "A test claim while browser storage is denied.";
+  submit(app);
+
+  const article = app.elements.get("scanner-results").children[0];
+  assert.ok(article, "grading still renders");
+  assert.match(article.children[0].textContent, /^Intelligence verdict:/);
+  assert.match(article.children[1].textContent, /NOT filed to the local vault/);
+  assert.match(app.elements.get("scanner-terminal").textContent,
+    /NOT filed to the vault|NOT filed to the local vault/i);
+  assert.equal(app.storage.has(VAULT_KEY), false);
+  assert.equal(app.storage.has(HISTORY_KEY), false);
+});
+
+test("empty claim is rejected before grading, Vault filing, or history write", () => {
+  const app = createConsole();
+  app.elements.get("scanner-query").value = "   ";
+  submit(app);
+
+  assert.equal(app.elements.get("scanner-query-error").hidden, false);
+  assert.match(app.elements.get("scanner-query-error").textContent,
+    /Enter a phrase/);
+  assert.equal(app.storage.has(VAULT_KEY), false);
+  assert.equal(app.storage.has(HISTORY_KEY), false);
+  assert.equal(app.elements.get("telemetry-scans").textContent, "0");
 });
