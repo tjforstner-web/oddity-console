@@ -1106,23 +1106,23 @@
             prescriptionActions: historicalBlocked ? [] : prescriptionActions,
             trigger: historicalBlocked ? null : trigger,
             supportEpisodeIds: historicalBlocked ? [] : resolvedSupport,
-            evidenceClass: historicalBlocked ? "independently-observed"
+            evidenceClass: hist ? "independently-observed"
               : ev.evidenceClass,
-            declaredEvidenceClass: historicalBlocked
+            declaredEvidenceClass: hist
               ? "independently-observed" : ev.declaredEvidenceClass,
-            sourceIdentity: historicalBlocked ? "independent build report"
+            sourceIdentity: hist ? "independent build report"
               : ev.sourceIdentity,
-            declaredSourceIdentity: historicalBlocked ? null
+            declaredSourceIdentity: hist ? null
               : ev.declaredSourceIdentity,
-            evidenceRefs: historicalBlocked ? [historicalById.evidenceRef]
+            evidenceRefs: hist ? [hist.evidenceRef]
               : stringRefs(l.evidenceRefs) || [],
-            uncertainty: historicalBlocked ? null : str(l.uncertainty, 500),
-            contradictions: historicalBlocked ? [] : stringRefs(l.contradictions) || [],
-            disposition: historicalBlocked ? null : disposition,
-            revision: historicalBlocked ? 0 : revision,
-            supersedes: historicalBlocked ? null : supersedes,
-            supersededBy: historicalBlocked ? null : supersededBy,
-            usedCaseIdsPruned: !historicalBlocked && Number.isInteger(l.usedCaseIdsPruned) &&
+            uncertainty: hist ? null : str(l.uncertainty, 500),
+            contradictions: stringRefs(l.contradictions) || [],
+            disposition: disposition,
+            revision: revision,
+            supersedes: supersedes,
+            supersededBy: supersededBy,
+            usedCaseIdsPruned: Number.isInteger(l.usedCaseIdsPruned) &&
               l.usedCaseIdsPruned >= 0 ? l.usedCaseIdsPruned : 0,
             confidence: 0 };
           clean.confidence = loopConfidence(clean);
@@ -1306,25 +1306,20 @@
               outcome: "failure", rootCause: h.rootCause,
               correction: h.correction, prevention: h.prevention,
               evidenceRef: h.evidenceRef });
-            lessons[h.id] = {
-              id: h.id, title: h.title, component: h.component,
-              tags: h.tags.slice(), rootCause: h.rootCause,
-              correction: h.correction, prevention: h.prevention,
-              evidenceRef: h.evidenceRef, occurredAt: h.occurredAt,
+            lessons[h.id] = Object.assign({}, h, {
               stage: "validated",
               validation: { source: "independent build report",
                 evidenceRef: h.evidenceRef },
               attempts: existing.attempts, usedCaseIds: existing.usedCaseIds,
               applications: existing.applications,
               failureClass: null, prescriptionActions: [], trigger: null,
-              supportEpisodeIds: [],
-              evidenceClass: "independently-observed",
+              supportEpisodeIds: [], evidenceClass: "independently-observed",
               declaredEvidenceClass: "independently-observed",
               sourceIdentity: "independent build report",
               declaredSourceIdentity: null, evidenceRefs: [h.evidenceRef],
               uncertainty: null, contradictions: [], disposition: null,
               revision: 0, supersedes: null, supersededBy: null,
-              usedCaseIdsPruned: 0, confidence: 0 };
+              usedCaseIdsPruned: 0, confidence: 0 });
             added.push(h.id);
             return;
           }
