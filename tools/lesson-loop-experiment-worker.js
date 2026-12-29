@@ -107,7 +107,7 @@ function remoteStorage(caseId, arm, mode) {
   };
 }
 
-function runOperationfunction runOperation(storage, testCase, idSuffix) {
+function runOperation(storage, testCase, idSuffix) {
   const store = aci.createStore(storage, undefined,
     { atomicStore: atomic });
   store.load();
