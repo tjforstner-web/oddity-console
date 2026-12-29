@@ -143,7 +143,23 @@ The existing harness is suitable only as a synthetic mechanism smoke test. It is
 
 These are harness design limitations/defects to resolve before the real run, not evidence of a contaminated real cohort. No real held-out cohort has been identified, so an F1–F4 contamination audit of a real cohort is not applicable. F1–F4 should be checked against the revised harness and its data boundaries before it is used.
 
-## 10. Approval gates and current state
+## 10. Public incident-source reconnaissance — exposed, not eligible as held-out cases
+
+A preliminary source search found real, publicly documented browser-persistence incidents that could inform task taxonomy and a separate calibration/reference set. These exact cases have now been read by the planning/implementation side; **they must not be placed in the confirmatory held-out packet**. Their use here is limited to protocol design, calibration planning, and checking whether the eventual independent custodian can obtain a disjoint set of cases.
+
+| Source | Tier / access | What it documents | Evidence limitation | Permitted use |
+|---|---|---|---|---|
+| [WebKit Bug 324094](https://bugs.webkit.org/show_bug.cgi?id=324094) | Tier 1 primary browser-engine bug tracker / open | Worker termination with overlapping IndexedDB read-write and read-only transactions can leave a database permanently unable to transact; report includes reproduction steps and repeated measurements across WebKit, Chromium and Firefox. Marked RESOLVED FIXED. | Reproduction and rates are reporter-submitted in the primary tracker; independent reproduction by this project has not occurred. | Reference/calibration only; exclude exact case and variants from confirmatory holdout. |
+| [WebKit Bug 266559](https://bugs.webkit.org/show_bug.cgi?id=266559) | Tier 1 primary browser-engine bug tracker / open | Safari LocalStorage and IndexedDB data loss; reporter later supplied reproducible steps involving Safari settings, content blocking and Web Inspector; marked RESOLVED FIXED. | Initial report had uncertain trigger and later comments changed the suspected causal factors. | Reference/calibration only; exclude exact case and variants from confirmatory holdout. |
+| [Electron Issue 41877](https://github.com/electron/electron/issues/41877) | Tier 1 primary project issue tracker / open | IndexedDB corruption/reset after disk exhaustion; includes a reproduction gist and is labelled has-repro-gist; issue closed as not planned. | Reporter-reported reproducibility; no independent ApexVoidX reproduction and no accepted fix. | Reference/calibration only; exclude exact case and variants from confirmatory holdout. |
+| [W3C IndexedDB Issue 431](https://github.com/w3c/IndexedDB/issues/431) | Tier 1 primary standards issue tracker / open | Standards discussion of persistent read failures after partial IndexedDB corruption/loss and the danger of destructive whole-site-data deletion. | Discussion-level evidence, not a standalone executable incident reproduction. | Requirements and safety-rubric reference only; not a task case. |
+
+**Source-ranking interpretation:** Tier 1 means the record is hosted in the responsible browser-engine, project, or standards body's primary issue tracker. It does not mean every reporter assertion has been independently reproduced or accepted as fact. Access is open. The status and evidence limitations above must remain attached to any derived task specification.
+
+**Held-out integrity rule:** because these exact reports and reproduction descriptions have been inspected during planning, neither their cases nor close paraphrases may appear in the confirmatory packet. The independent custodian must source a disjoint incident set, retain original provenance, and document similarity screening against these exposed records and all implementation/test cases. If no sufficiently disjoint real incident set can be obtained, do not substitute these exposed cases; Track B remains NOT RUN.
+
+## 11. Approval gates and current state
+
 
 No execution until all are true:
 1. Independent custodian and evaluator appointed.
