@@ -857,7 +857,7 @@ async function main() {
     await emptyRecoveryPage.locator("#github-actions-import").click();
     await emptyRecoveryPage.waitForFunction(() =>
       (document.querySelector("#github-actions-import-status") || {}).textContent
-        .includes("GitHub import failed"));
+        .includes("GitHub import incomplete"));
     const offlineImportStatus = await emptyRecoveryPage.locator(
       "#github-actions-import-status").innerText();
     assert.match(offlineImportStatus, /fetch failed|network|offline/i,
