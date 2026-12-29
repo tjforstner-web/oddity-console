@@ -487,7 +487,7 @@ test("scanner records supporting and contradictory passages as contested without
   );
   assert.match(article.children[1].textContent, /Evidence state: contested/);
   assert.match(article.children[1].textContent,
-    /operator-supplied, not fetched or independently verified/);
+    /Operator-supplied passages; not fetched or independently verified/);
   assert.equal(record.claimRecord.investigation.counterSearched, false);
 });
 
