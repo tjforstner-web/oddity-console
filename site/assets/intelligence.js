@@ -2090,4 +2090,12 @@
     validApproval: validApproval, isValidSignal: isValidSignal,
     mergeImportedSignals: mergeImportedSignals,
     initErrors: initErrors.slice() };
+  window.ApexVoidXIntelligenceUI = {
+    refresh: function () {
+      safeStep("Vault/optional panel refresh", renderVault);
+    },
+    initializeRuntimeControls: function () {
+      safeStep("runtime controls after lazy load", bindRuntimeControls);
+    }
+  };
 })();
