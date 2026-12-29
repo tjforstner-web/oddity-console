@@ -212,3 +212,37 @@ test("preservation-only Native Store is retained and never auto-restored", () =>
   assert.equal(target.nativeStorePreservation(bundle).format,"apexvoidx-native-store-recovery-v1");
   assert.equal(targetStorage.getItem("apexvoidx.native-store.v1"),null);
 });
+
+test("raw managed-store preservation is checksummed, exact and limited to named ApexVoidX keys", () => {
+  const original = {
+    "oddity-intelligence-vault-v1":"{damaged-vault-bytes",
+    "apexvoidx-learning-kernel-v2":"{damaged-kernel-bytes",
+    "unrelated-private-data":"must-not-be-captured"
+  };
+  const store = memoryStorage(original);
+  const recovery = manager(store);
+  const pkg = recovery.exportRawPreservation();
+  assert.equal(pkg.format,"apexvoidx-managed-store-preservation-v1");
+  assert.equal(pkg.checksumAlgorithm,"HODE-SHA-256");
+  assert.match(pkg.checksum,/^[a-f0-9]{64}$/);
+  const byKey = new Map(pkg.items.map(item => [item.key,item.raw]));
+  assert.equal(byKey.get("oddity-intelligence-vault-v1"),original["oddity-intelligence-vault-v1"]);
+  assert.equal(byKey.get("apexvoidx-learning-kernel-v2"),original["apexvoidx-learning-kernel-v2"]);
+  assert.equal(byKey.has("unrelated-private-data"),false);
+  assert.equal(recovery.validateRawPreservation(pkg).ok,true);
+  const changed = JSON.parse(JSON.stringify(pkg));
+  changed.items.find(item => item.key === "oddity-intelligence-vault-v1").raw = "replacement";
+  assert.throws(() => recovery.validateRawPreservation(changed),/checksum mismatch/);
+});
+
+test("raw preservation can be downloaded even when logical validators are unavailable", () => {
+  const store = memoryStorage({
+    "oddity-intelligence-vault-v1":"{not-json",
+    "unrelated-private-data":"must-remain-outside-the-package"
+  });
+  const recovery = recoveryApi.createManager({storage:store,hode});
+  const pkg = recovery.exportRawPreservation();
+  assert.equal(pkg.items.find(item => item.key === "oddity-intelligence-vault-v1").raw,"{not-json");
+  assert.equal(pkg.items.some(item => item.key === "unrelated-private-data"),false);
+  assert.throws(() => recovery.exportBundle(),/unavailable/);
+});
