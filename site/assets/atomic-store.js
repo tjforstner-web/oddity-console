@@ -947,7 +947,7 @@
         leaseKey: acquired.leaseKey, owner: spec.owner,
         token: acquired.lease.token, now: spec.now });
       if (retry.ok &&
-          (retry.released === true || retry.reason === "already-absent")) {
+          (retry.released || retry.reason === "already-absent")) {
         released = true;
         release = retry;
       }
