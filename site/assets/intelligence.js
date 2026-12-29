@@ -1493,10 +1493,15 @@
           error: "CLR ledger refused stored state (" +
             (store.corrupt ? store.corrupt.status + ": " +
               store.corrupt.reason : "unknown") + ")" +
-            (store.corrupt && store.corrupt.quarantineKey
+            (store.corrupt && (store.corrupt.quarantineKey ||
+                store.corrupt.pinQuarantineKey)
               ? "; byte-exact copy quarantined at " +
-                store.corrupt.quarantineKey
-              : "; quarantine copy FAILED") +
+                (store.corrupt.quarantineKey ||
+                  store.corrupt.pinQuarantineKey)
+              : store.corrupt && (store.corrupt.quarantineError ||
+                  store.corrupt.pinQuarantineError)
+                ? "; quarantine copy FAILED"
+                : "; no stored bytes to quarantine") +
             "; lesson retrieval unavailable, stored bytes preserved" };
       var begun = store.ledger.beginOperation({
         description: "Persist ACI outcome capture and cycle",
@@ -1522,8 +1527,10 @@
             (persistOk ? "succeeded" : "FAILED") +
             " and the result was checked and surfaced.",
           outcome: persistOk ? "success" : "failure",
+          /* Declared only: caller strings cannot assert
+             independently-observed; CLR downgrades the
+             effective class and preserves this declaration. */
           evidenceClass: "independently-observed",
-          mechanismObserved: true,
           sourceIdentity: "intelligence-operation-hook",
           evidenceRefs: ["apexvoidx.aci.v1"],
           actionsTaken: persistOk
@@ -1543,7 +1550,6 @@
             "the failure surfaced same-interaction instead of " +
             "reading as recorded memory.",
           evidenceClass: "independently-observed",
-          mechanismObserved: true,
           sourceIdentity: "intelligence-operation-hook",
           evidenceRefs: ["apexvoidx.aci.v1"],
           uncertainty: "Cause may be transient storage failure, " +
@@ -1649,11 +1655,18 @@
         (backup.ok && backup.verifiedRestore ? "yes" : "no") +
         (corrupt ? ". Stored ledger failed verification (" +
           corrupt.status + ": " + corrupt.reason + "): " +
-          (corrupt.quarantineKey
+          ((corrupt.quarantineKey || corrupt.pinQuarantineKey)
             ? "byte-exact copy quarantined at " +
-              corrupt.quarantineKey + ", original preserved"
-            : "quarantine copy FAILED (" +
-              corrupt.quarantineError + "), original preserved") +
+              (corrupt.quarantineKey || corrupt.pinQuarantineKey) +
+              ", original preserved"
+            : (corrupt.quarantineError ||
+                corrupt.pinQuarantineError)
+              ? "quarantine copy FAILED (" +
+                (corrupt.quarantineError ||
+                  corrupt.pinQuarantineError) +
+                "), original preserved"
+              : "no stored bytes to quarantine, " +
+                "original preserved") +
           "; showing a fresh ledger, capture/persist refused " +
           "until the owner resolves the stored bytes." : "") +
         (loaded.pinAbsentUnverifiable

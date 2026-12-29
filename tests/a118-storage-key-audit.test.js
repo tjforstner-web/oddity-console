@@ -189,7 +189,7 @@ test("A118 clean fixtures: pinned shapes stay clean", () => {
   /* Pinned cache name + prefix in the service worker. */
   expectClean(auditFixture({
     "site/sw.js":
-      "var CACHE_VERSION = \"step2-v1\";\n" +
+      "var CACHE_VERSION = \"step2-v2\";\n" +
       "var SHELL_CACHE = \"apexvoidx-shell-\" + CACHE_VERSION;\n" +
       "var CACHE_PREFIX = \"apexvoidx-\";\n" +
       "caches.open(SHELL_CACHE);\n" +
@@ -225,7 +225,7 @@ test("A118 key shape convention", () => {
     "oddity-learning-v1.quarantine.20261228034224.2",
     "apexvoidx-native-browsing-v2-lease",
     "apexvoidx-platform-v1.lease",
-    "apexvoidx-shell-step2-v1", "apexvoidx-nb-tab",
+    "apexvoidx-shell-step2-v2", "apexvoidx-nb-tab",
   ]) assert.equal(storage.keyShapeOk(ok), true, ok);
   for (const bad of [
     "foo", "apexvoidx-new", "apexvoidx-new-v",
@@ -286,7 +286,7 @@ test("A118 new surface, access growth, direct writes", () => {
   }), "new-storage-surface", 1, "site/assets/console.js");
   expectRule(auditFixture({
     "site/assets/console.js": CONSOLE_EXACT +
-      "caches.open(\"apexvoidx-shell-step2-v1\");\n",
+      "caches.open(\"apexvoidx-shell-step2-v2\");\n",
   }), "new-storage-surface", 1, "site/assets/console.js");
   /* Read/reference growth beyond the pinned count,
    * isolated: key references stay at the pin. Console

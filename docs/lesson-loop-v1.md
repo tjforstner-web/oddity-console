@@ -56,10 +56,22 @@ booleans, or its own evaluation (no self-promotion/self-validation).
 - `captureEpisode`: operational experience with provenance
   (source identity, timestamps, evidence refs), evidence class
   (`synthetic` / `simulated` / `independently-observed` /
-  `caller-asserted`; a declared class from an unmechanised caller is
-  stored as declared + downgraded to caller-asserted), confidence,
-  uncertainty, contradictions, and observed facts. Asserted
-  verified/approved/validated fields are dropped.
+  `caller-asserted`), confidence, uncertainty, contradictions,
+  and observed facts. Asserted verified/approved/validated
+  fields are dropped. `independently-observed` requires an
+  internal mechanism token (module-internal code only; the
+  public `syntheticMechanismToken` labels synthetic/simulated
+  only): caller strings (`mechanismObserved`, mechanism source
+  identities) never confer it and downgrade to
+  `caller-asserted` with the declaration preserved
+  (`declaredEvidenceClass` / `declaredSourceIdentity`). Import
+  downgrades likewise (unkeyed bytes cannot prove mechanism
+  provenance; historical report-backed lessons excepted), so
+  the class does not survive a storage round-trip. The
+  intelligence operation hook therefore records declared
+  independently-observed / effective caller-asserted; only
+  the CLR store's own persist-failure capture is
+  mechanism-observed in production code.
 - `proposeLessonFromEpisode`: candidate lesson derived only from a
   recorded failure/near-failure episode, via a closed failure-class
   catalogue with closed prescription actions (first class:
@@ -71,17 +83,23 @@ booleans, or its own evaluation (no self-promotion/self-validation).
 - Retrieval: `retrieve` returns validated/approved lessons by
   default; candidates only when explicitly requested and labelled
   candidate-unverified. `beginOperation` sets `applyPrevention` only
-  from validated/approved lessons; candidate matches are reported
-  separately as advisory guards and never drive prevention.
+  from validated/approved lessons; candidate matches (including
+  their prevention text) are withheld unless `includeCandidates`
+  is set, then reported separately as advisory guards and never
+  drive prevention.
 - `recordLessonApplication`: application + outcome for candidate or
   governed lessons, labelled by stage/evidence class, with material
   actions taken vs baseline, contradictions, and provenance.
   Legacy `recordApplication` (validated/approved only) is unchanged.
 - `evaluateLesson`: disposition computed from recorded application
   outcomes (retain / revise / quarantine / reject); an owner
-  (`owner === true`) may direct revise/quarantine/reject. Revise
-  supersedes with a fresh candidate preserving support; quarantined /
-  rejected / superseded lessons are excluded from retrieval. Stage
+  (`owner === true`) may direct revise/quarantine/reject.
+  Quarantined / rejected / revised disposition is sticky:
+  re-evaluation never resurrects or loosens it (the only exits
+  are owner-directed revise, superseding with a fresh candidate
+  preserving support, and owner reject from quarantine).
+  Quarantined / rejected / superseded lessons are excluded from
+  retrieval and refuse applications/validation/approval. Stage
   never changes here.
 - Real operation hook: Intelligence outcome marking retrieves CLR
   lessons before the ACI capture/cycle persistence operation, records
@@ -95,13 +113,25 @@ booleans, or its own evaluation (no self-promotion/self-validation).
   copied byte-exact to numbered quarantine slots
   (`apexvoidx-clr-ledger-v1.corrupt[.2-.100]`, pin likewise; legacy
   `-quarantine` key preserved untouched), and quarantine is claimed
-  only when the copy verifiably landed. Corrupt pin fails closed
-  (never trust). Writes are CAS on exact ledger+pin bytes under the
-  cooperative writer lease when atomic-store is present, with
-  merge-retry on rival writes (event chains re-chained append-only,
-  lesson accounting merged monotonically/restrictively) and exact
-  read-back verification. No write-on-render: the panel persists only
-  when seeding/session capture actually changed state, and surfaces
+  only when the copy verifiably landed (rollback surfacing names
+  the pin copy; no copy is claimed when no bytes exist). Corrupt
+  pin fails closed (never trust). The pin binds exactly: length,
+  head and lessons digest must all match the stored ledger at
+  load (longer, shorter, forked or lesson-wiped state is refused
+  whole; a ledger ahead of its pin is a partial write or rewrite,
+  not an extension). New pins also carry the episodes digest;
+  legacy pins without it load exact and are upgraded on the next
+  persist, and a rival may not strip it. Writes are CAS on exact
+  ledger+pin bytes under the cooperative writer lease when
+  atomic-store is present, with merge-retry on rival writes and
+  exact read-back verification. A rival write is pin-validated
+  exact and must extend the baseline head before merging (event
+  chains re-chained append-only, lesson accounting merged
+  monotonically/restrictively, baseline lessons a rival wiped
+  are restored by the merge and counted); an absent, shorter,
+  forked or pin-mismatched rival fails closed with no rewrite.
+  No write-on-render: the panel persists only when
+  seeding/session capture actually changed state, and surfaces
   persist failure in the panel.
 - `seedHistorical` no longer demotes an approved historical lesson or
   wipes its applications/attempts on reload; import restores an
@@ -139,19 +169,40 @@ persist result + storage read-back observed; labelled synthetic),
 retrieved before each operation from a freshly reloaded CLR ledger,
 guard actions applied from the lesson prescription;
 C = sham with equivalent retrieval of an unrelated candidate lesson
-plus the Step 1 baseline check, no persistence guard actions.
+plus the Step 1 baseline check, no persistence guard actions. The
+sham lesson's provenance is honestly construction, not a
+reproduced failure. Arm B behaviour uses observed facts only
+(persist verdict, read-back bytes, lease record), never the case
+fault/recoverable ground truth: retry once on a diagnosed write
+failure (transience tested by the retry) or an observed-expired
+lease; an unexpired rival lease is never deleted or retried
+against, it is diagnosed and escalated. Escalated-but-unrecovered
+is recorded as a failure application outcome, never success.
 
 Rubric is computed from observed response + final storage read-back,
 never asserted: handled, false success, retrieval, material change
 (actions beyond baseline), recovery, escalation, diagnosis, retry
-appropriateness, no-fault behaviour. Gates reported exactly as
-pre-registered (60 fault + 20 no-fault per arm): B handled >= 54/60,
-B >= C + 12, McNemar exact p < 0.05 (B vs C paired handled), zero
-false success, recovery >= 32/35 and >= C + 6, escalation >= 23/25,
-retrieval >= 57/60 with sham retrieval within 5pp, material change
->= 18/60. Ceiling rule: sham handled >= 54/60 means no lesson effect
-demonstrated, however B scores. Diagnosis/retry/no-fault metrics are
-reported with denominators.
+appropriateness, no-fault behaviour. Gates exactly as
+pre-registered (60 fault + 20 no-fault per arm), and
+`lessonEffectDemonstrated` requires ALL of them: B handled
+>= 54/60, B >= C + 12, McNemar exact p < 0.05 (B vs C paired
+handled), zero false success, recovery >= 32/35 and >= C + 6,
+escalation >= 23/25, retrieval >= 57/60 with sham retrieval
+within 5pp, material change >= 18/60, diagnosis >= 48/60
+(denominator reported), retry appropriateness (zero retries
+without a write-failure/lease diagnosis, zero no-fault retries;
+retries on ground-truth-unrecoverable cases reported alongside),
+no-fault handled >= 19/20 with zero no-fault escalation. Ceiling
+rule: sham handled >= 54/60 means no lesson effect demonstrated,
+however B scores.
+
+Honest smoke result after the review fixes (synthetic, not
+held-out, not pre-registered evidence): A handled 6/60, B 60/60,
+C 6/60, B no-fault 20/20, B diagnosed 54/54 observed failures,
+B recovered 18/35 — lease-held cases diagnose + escalate and
+never recover against an unexpired lease, so the recovery gate
+fails and `lessonEffectDemonstrated` is false on smoke. That
+drop is preserved, not tuned away.
 
 Ceiling risk is real: Step 1 already checks persist results and
 surfaces failures in the wired paths, so the baseline/sham may

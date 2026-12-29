@@ -12,7 +12,7 @@
  * magic/structure; A108 adds byte-level text encoding.
  *
  * Real tree: exact measured state pinned below (112 text
- * files, 4237926 bytes (Step 2 Lesson Loop v1; 4176606 before), 44 binary excluded, LF-only,
+ * files, 4247543 bytes (Step 2 review-blocker fixes; 4237926 after Step 2 Lesson Loop v1), 44 binary excluded, LF-only,
  * 18 missing-final-newline known-legacy pins: seven
  * compiled legacy pages, ten compiled hashed JS bundles,
  * seed.json). No site/ bytes changed, no CACHE_VERSION
@@ -49,7 +49,7 @@ test("A108 real tree: exact text inventory pinned", () => {
     JSON.stringify(result.findings));
   const s = result.summary;
   assert.equal(s.textFiles, 112);
-  assert.equal(s.textBytes, 4237926); // Step 2 Lesson Loop v1 measured exact
+  assert.equal(s.textBytes, 4247543); // Step 2 review-blocker fixes measured exact
   assert.equal(s.textHtml, 21);
   assert.equal(s.textJs, 63);
   assert.equal(s.textCss, 11);

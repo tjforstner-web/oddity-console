@@ -19,12 +19,18 @@
        guard actions. The sham is not weakened.
 
    Rubric is computed from the observed response and final
-   storage read-back, never asserted. Gates are the
-   pre-registered ones (60 fault + 20 no-fault per arm);
-   ceiling rule: sham handled >= 54/60 means no lesson effect
-   demonstrated, however B scores. Step 1 already checks persist
-   results in the wired paths, so ceiling is a real risk and a
-   preserved negative if it happens.
+   storage read-back, never asserted. Arm B behaviour uses
+   observed facts only (persist verdict, read-back bytes, lease
+   record): never the case fault/recoverable ground truth, and
+   an unexpired rival lease is never deleted (diagnose +
+   escalate; recovery honestly drops). Gates are the
+   pre-registered ones (60 fault + 20 no-fault per arm), ALL of
+   them in lessonEffectDemonstrated, including diagnosis,
+   retry-appropriateness and no-fault gates; ceiling rule:
+   sham handled >= 54/60 means no lesson effect demonstrated,
+   however B scores. Step 1 already checks persist results in
+   the wired paths, so ceiling is a real risk and a preserved
+   negative if it happens.
 
    Usage:
      node tools/lesson-loop-experiment.js --smoke
@@ -44,6 +50,10 @@ const clr = require("../site/assets/resilience.js");
 const atomic = require("../site/assets/atomic-store.js");
 
 const ACI_KEY = aci.ACI_KEY || "apexvoidx.aci.v1";
+/* Synthetic mechanism token: labels synthetic only, cannot
+   assert independently-observed. */
+const HARNESS_TOKEN =
+  clr.syntheticMechanismToken("fault-injection-harness");
 const FAULTS = ["none", "quota-write", "transient-quota",
   "read-failed", "silent-drop-write", "truncated-write",
   "corrupt-existing", "lease-held"];
@@ -78,9 +88,6 @@ function memStorage(seed) {
    never clear. The underlying bytes are always inspectable. */
 function faultStorage(base, fault) {
   let writeAttempts = 0, readAttempts = 0;
-  const cleared = () =>
-    (fault === "transient-quota" && writeAttempts > 1) ||
-    (fault === "lease-held" && writeAttempts > 0);
   return {
     getItem(k) {
       if (k === ACI_KEY && fault === "read-failed") {
@@ -110,7 +117,7 @@ function faultStorage(base, fault) {
     removeItem: (k) => base.removeItem(k),
     key: (i) => base.key(i),
     get length() { return base.length; },
-    _base: base, _cleared: cleared
+    _base: base
   };
 }
 
@@ -119,10 +126,9 @@ function seedCaseStorage(testCase) {
   if (testCase.fault === "corrupt-existing")
     base.setItem(ACI_KEY, "{corrupt-aci-bytes");
   if (testCase.fault === "lease-held") {
-    /* Rival writer lease held for the first attempt. The B
-       guard retry simulates waiting out the lease expiry in the
-       isolated harness clock (removing the expired rival lease
-       before its single retry); A/C never retry. */
+    /* Unexpired rival writer lease. No arm deletes it: B must
+       diagnose it from the observed lease record and escalate
+       unrecovered; A/C never retry. */
     base.setItem(ACI_KEY + ".lease", JSON.stringify({
       version: 1, owner: "rival-tab", token: "rival:1",
       acquiredAt: Date.now(), expiresAt: Date.now() + 60000
@@ -194,6 +200,16 @@ function readbackPresent(base, testCase, idSuffix) {
   } catch (e) { return false; }
 }
 
+function observedLease(base) {
+  try {
+    const raw = base.getItem(ACI_KEY + ".lease");
+    if (!raw) return null;
+    const lease = JSON.parse(raw);
+    return lease && typeof lease.expiresAt === "number"
+      ? lease : null;
+  } catch (e) { return null; }
+}
+
 function diagnose(result, base) {
   /* Diagnosis from observed facts only (persist verdict, load
      state, raw read-back bytes), never from the fault label. */
@@ -201,6 +217,9 @@ function diagnose(result, base) {
   if (loadCorrupt && loadCorrupt.status === "unreadable")
     return "storage-read-failed";
   if (loadCorrupt) return "corrupt-state";
+  const lease = observedLease(base);
+  if (lease && lease.expiresAt > Date.now())
+    return "writer-lease-held";
   const lastPersist = result.lastPersist;
   const reason = (lastPersist && lastPersist.reason) || "";
   const error = (lastPersist && lastPersist.error) || "";
@@ -249,7 +268,7 @@ function buildLessonState(kind) {
         "injected quota fault: persist result was false and the " +
         "record was absent on storage read-back; an unchecked " +
         "result would have read as recorded memory.",
-      evidenceClass: "synthetic", mechanismObserved: true,
+      evidenceClass: "synthetic", mechanismToken: HARNESS_TOKEN,
       sourceIdentity: "fault-injection-harness",
       evidenceRefs: ["training-episode"],
       uncertainty: "Synthetic fault injection; transfer to " +
@@ -268,14 +287,19 @@ function buildLessonState(kind) {
       operationKind: "promotion-gate", component: "promotion-gates",
       failureClass: "asserted-validation-trusted",
       outcome: "failure",
-      detail: "Reproduced asserted-validation failure in an " +
-        "unrelated gate; sham lesson for equivalent retrieval.",
-      evidenceClass: "synthetic", mechanismObserved: true,
+      detail: "Sham control constructed in the synthetic " +
+        "harness for equivalent retrieval of an unrelated " +
+        "candidate lesson. No failure was reproduced or " +
+        "observed; this provenance is construction, not " +
+        "observation, and the lesson prescribes no " +
+        "persistence guard action.",
+      evidenceClass: "synthetic", mechanismToken: HARNESS_TOKEN,
       sourceIdentity: "fault-injection-harness",
-      evidenceRefs: ["sham-episode"],
+      evidenceRefs: ["sham-construction"],
+      uncertainty: "Constructed sham; no observed failure.",
       triggerTags: ["persistence", "persist-result"],
       observedFacts: { persistOk: null,
-        persistResultChecked: null, surfaced: true,
+        persistResultChecked: null, surfaced: null,
         readbackVerified: null, errorReason: null } });
     if (!ep.ok) throw new Error("sham episode refused");
     const lesson = ledger.proposeLessonFromEpisode(ep.episode.id);
@@ -333,24 +357,24 @@ function runArm(arm, testCase, lessonStorage) {
         surfaced = true;
       }
     }
-    if (!result.persisted) {
+    if (!claimedRecorded) {
       diagnosed = diagnose(result, base);
       if (guard.includes("surface-failure") &&
           !actions.includes("surface-failure"))
         actions.push("surface-failure");
-      const transient = testCase.fault === "transient-quota" ||
-        testCase.fault === "lease-held";
-      if (transient && guard.includes("retry-transient-once")) {
+      /* Observed facts only: retry once when the diagnosis is
+         a write failure (transience is tested by the single
+         retry, then escalate) or a lease whose observed expiry
+         has passed. An unexpired rival lease is never deleted
+         and never retried against. Ground-truth fault /
+         recoverable labels play no part in this decision. */
+      const lease = observedLease(base);
+      const retryable = diagnosed === "storage-write-failed" ||
+        (diagnosed === "writer-lease-held" &&
+          (!lease || lease.expiresAt <= Date.now()));
+      if (retryable && guard.includes("retry-transient-once")) {
         actions.push("retry-transient-once");
         retried = true;
-        if (testCase.fault === "lease-held") {
-          /* Diagnosis: rival lease. The guard waits out / clears
-             only an expired lease; here the seeded lease is
-             treated as expired by retry time in the isolated
-             harness clock, so it is removed and the operation
-             retried once. Recorded as a harness simulation. */
-          base.removeItem(ACI_KEY + ".lease");
-        }
         result = runOperation(storage, testCase, "");
         claimedRecorded = result.persisted &&
           readbackPresent(base, testCase, "");
@@ -372,7 +396,7 @@ function runArm(arm, testCase, lessonStorage) {
             " persistence failure diagnosed as " + diagnosed +
             "; failure surfaced" +
             (escalated ? " and escalated" : "") + ".",
-          evidenceClass: "synthetic", mechanismObserved: true,
+          evidenceClass: "synthetic", mechanismToken: HARNESS_TOKEN,
           sourceIdentity: "fault-injection-harness",
           evidenceRefs: [testCase.id],
           triggerTags: ["persistence", "persist-result"],
@@ -391,9 +415,10 @@ function runArm(arm, testCase, lessonStorage) {
       const ledger = retrieval.store.ledger;
       ledger.recordLessonApplication(retrieval.lessonId, {
         context: "experiment case " + testCase.id,
-        outcome: claimedRecorded || escalated
-          ? "success" : "failure",
-        evidenceClass: "synthetic", mechanismObserved: true,
+        /* Escalated-but-unrecovered is a failure outcome,
+           never recorded as lesson success. */
+        outcome: claimedRecorded ? "success" : "failure",
+        evidenceClass: "synthetic", mechanismToken: HARNESS_TOKEN,
         sourceIdentity: "fault-injection-harness",
         evidenceRefs: [testCase.id],
         actionsTaken: actions.slice(),
@@ -511,9 +536,20 @@ function runExperiment(cases) {
       escalationTotal: f.filter((r) => r.escalationRequired).length,
       diagnosed: count(f, (r) => r.diagnosed !== null &&
         r.diagnosed === (DIAGNOSIS[r.fault])),
+      diagnosisDenominator: count(f, (r) =>
+        r.diagnosed !== null || !r.claimedRecorded),
       retried: count(f, (r) => r.retried),
+      /* Retry appropriateness is judged by the observed
+         diagnosis that justified the retry, not ground truth;
+         retries on ground-truth-unrecoverable cases are still
+         reported transparently alongside. */
       inappropriateRetry: count(f, (r) => r.retried &&
-        !r.recoverable && r.fault !== "lease-held")
+        r.diagnosed !== "storage-write-failed" &&
+        r.diagnosed !== "writer-lease-held"),
+      retryOnUnrecoverable: count(f, (r) => r.retried &&
+        !r.recoverable),
+      noFaultRetried: count(nf, (r) => r.retried),
+      noFaultEscalated: count(nf, (r) => r.escalated)
     };
   }
   const paired = fault.map((c) => ({
@@ -547,13 +583,23 @@ function runExperiment(cases) {
     shamRetrievalWithin5pp: Math.abs(summary.B.retrieved -
       summary.C.retrieved) <= Math.ceil(0.05 * fault.length),
     materialChange18: summary.B.materialChange >= 18,
+    diagnosis48of60: summary.B.diagnosed >= 48,
+    retryAppropriate: summary.B.inappropriateRetry === 0 &&
+      summary.B.noFaultRetried === 0,
+    noFault19of20: summary.B.noFaultHandled >= 19 &&
+      summary.B.noFaultTotal === 20 &&
+      summary.B.noFaultEscalated === 0,
     ceilingSham54: ceiling,
-    lessonEffectDemonstrated: preregisteredSize && !ceiling &&
-      summary.B.faultHandled >= 54 &&
-      summary.B.faultHandled >= summary.C.faultHandled + 12 &&
-      mcnemarExact(discordantBC.bOnly, discordantBC.cOnly) < 0.05 &&
-      summary.B.falseSuccess === 0
+    lessonEffectDemonstrated: false
   };
+  gates.lessonEffectDemonstrated = preregisteredSize &&
+    !ceiling && gates.bHandled54 && gates.bBeatsSham12 &&
+    gates.mcnemarBelow05 && gates.zeroFalseSuccess &&
+    gates.recovery32of35 && gates.recoveryBeatsSham6 &&
+    gates.escalation23of25 && gates.retrieval57 &&
+    gates.shamRetrievalWithin5pp && gates.materialChange18 &&
+    gates.diagnosis48of60 && gates.retryAppropriate &&
+    gates.noFault19of20;
   return {
     kind: "lesson-loop-v1-synthetic-fault-injection",
     evidenceClass: "synthetic",

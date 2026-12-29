@@ -46,13 +46,16 @@
    are labelled advisory guards only) -> application + outcome ->
    evaluation disposition retain/revise/quarantine/reject computed
    from recorded outcomes (owner === true may direct
-   revise/quarantine/reject). Application outcomes and caller
-   booleans never validate or promote a lesson: stage is unchanged
-   by the loop. Evidence classes synthetic / simulated /
-   independently-observed / caller-asserted stay distinct; a
-   declared class without a mechanism source is downgraded to
-   caller-asserted. createLedgerStore is the Step 1-standard
-   writer: corrupt/pin-mismatch/rollback bytes refused whole and
+   revise/quarantine/reject; quarantined/rejected/revised is
+   sticky and evaluation never resurrects it). Application
+   outcomes and caller booleans never validate or promote a
+   lesson: stage is unchanged by the loop. Evidence classes
+   synthetic / simulated / independently-observed /
+   caller-asserted stay distinct; independently-observed needs
+   an internal mechanism token (caller strings never confer it,
+   import downgrades it, declared provenance is preserved).
+   createLedgerStore is the Step 1-standard writer: corrupt /
+   exact-pin-mismatch / rollback bytes refused whole and
    copied byte-exact to numbered quarantine slots (claimed only
    when the copy verifiably landed), corrupt pin fails closed,
    CAS on exact ledger+pin bytes under the cooperative lease
@@ -272,6 +275,25 @@
   var MECHANISM_SOURCES = ["aci-persist-result",
     "clr-store-persist-result", "intelligence-operation-hook",
     "fault-injection-harness"];
+  /* Mechanism tokens (unforgeable by caller strings): only
+     module-internal code mints independently-observed tokens;
+     the public synthetic token labels synthetic/simulated only. */
+  var mechanismTokens = typeof WeakMap === "function"
+    ? new WeakMap() : null;
+  function mintMechanismToken(sourceIdentity, classes) {
+    var token = Object.freeze({});
+    if (mechanismTokens) mechanismTokens.set(token,
+      { sourceIdentity: sourceIdentity, classes: classes.slice() });
+    return token;
+  }
+  function syntheticMechanismToken(sourceIdentity) {
+    var source = str(sourceIdentity, 120);
+    return source ? mintMechanismToken(source,
+      ["synthetic", "simulated"]) : null;
+  }
+  var CLR_PERSIST_TOKEN = mintMechanismToken(
+    "clr-store-persist-result",
+    ["independently-observed", "synthetic"]);
   var PRESCRIPTION_ACTIONS = ["check-persist-result",
     "verify-readback", "surface-failure", "retry-transient-once",
     "escalate-unrecovered", "preserve-evidence",
@@ -341,15 +363,42 @@
   var PIN_KEY = "apexvoidx-clr-pin-v1";
   var MAX_EVENTS = 50000, MAX_LESSONS = 5000, MAX_EPISODES = 5000;
 
-  function evidenceClassOf(raw) {
+  function evidenceClassOf(raw, token) {
     var declared = EVIDENCE_CLASSES.indexOf(raw.evidenceClass) >= 0
       ? raw.evidenceClass : "caller-asserted";
     var source = str(raw.sourceIdentity, 120);
-    var mechanism = raw.mechanismObserved === true &&
+    var mech = token && mechanismTokens
+      ? mechanismTokens.get(token) : null;
+    var honoured = !!mech && mech.classes.indexOf(declared) >= 0;
+    return { declared: declared, mechanismHonoured: honoured,
+      effective: honoured ? declared
+        : declared === "independently-observed"
+          ? "caller-asserted" : declared,
+      sourceIdentity: honoured ? mech.sourceIdentity
+        : source && MECHANISM_SOURCES.indexOf(source) < 0
+          ? source : "caller-asserted",
+      declaredSourceIdentity: honoured ? null : source };
+  }
+  /* Imported bytes cannot prove mechanism provenance (unkeyed):
+     independently-observed and mechanism source identities
+     downgrade, declared provenance preserved. Historical
+     report-backed lessons are the sole allowObserved exception. */
+  function importedEvidence(clsRaw, declaredRaw, sourceRaw,
+      declaredSourceRaw, allowObserved) {
+    var cls = EVIDENCE_CLASSES.indexOf(clsRaw) >= 0
+      ? clsRaw : "caller-asserted";
+    var source = str(sourceRaw, 120);
+    var mechSource = !!source && !allowObserved &&
       MECHANISM_SOURCES.indexOf(source) >= 0;
-    return { declared: declared,
-      effective: mechanism ? declared : "caller-asserted",
-      sourceIdentity: source || "unspecified" };
+    return { evidenceClass: cls === "independently-observed" &&
+        !allowObserved ? "caller-asserted" : cls,
+      declaredEvidenceClass:
+        EVIDENCE_CLASSES.indexOf(declaredRaw) >= 0
+          ? declaredRaw : cls,
+      sourceIdentity: !source || mechSource
+        ? "caller-asserted" : source,
+      declaredSourceIdentity: str(declaredSourceRaw, 120) ||
+        (mechSource ? source : null) };
   }
   function boundedConfidence(v) {
     return typeof v === "number" && isFinite(v) && v >= 0 && v <= 1
@@ -360,7 +409,7 @@
     var out = strList(v, 24, 300);
     return out || null;
   }
-  function sanitizeApplication(a) {
+  function sanitizeApplication(a, allowObserved) {
     if (!isObj(a) || typeof a.success !== "boolean" ||
         !str(a.context, 500)) return null;
     var outcome = ["success", "failure", "near-failure", "neutral"]
@@ -372,11 +421,15 @@
     var baseline = Array.isArray(a.baselineActions)
       ? a.baselineActions.filter(function (x) {
           return PRESCRIPTION_ACTIONS.indexOf(x) >= 0; }) : [];
+    var ev = importedEvidence(a.evidenceClass,
+      a.declaredEvidenceClass, a.sourceIdentity,
+      a.declaredSourceIdentity, allowObserved === true);
     return { at: str(a.at, 40), context: a.context,
       success: a.success === true, outcome: outcome,
-      evidenceClass: EVIDENCE_CLASSES.indexOf(a.evidenceClass) >= 0
-        ? a.evidenceClass : "caller-asserted",
-      sourceIdentity: str(a.sourceIdentity, 120) || "unspecified",
+      evidenceClass: ev.evidenceClass,
+      declaredEvidenceClass: ev.declaredEvidenceClass,
+      sourceIdentity: ev.sourceIdentity,
+      declaredSourceIdentity: ev.declaredSourceIdentity,
       evidenceRefs: stringRefs(a.evidenceRefs) || [],
       actionsTaken: actions, baselineActions: baseline,
       materialChange: actions.some(function (x) {
@@ -390,17 +443,18 @@
           .indexOf(e.outcome) < 0 || !str(e.detail, 2000) ||
         !str(e.at, 40) || !isFinite(Date.parse(e.at))) return null;
     var facts = isObj(e.observedFacts) ? e.observedFacts : {};
+    var ev = importedEvidence(e.evidenceClass,
+      e.declaredEvidenceClass, e.sourceIdentity,
+      e.declaredSourceIdentity, false);
     return { id: e.id, at: e.at,
       operationKind: str(e.operationKind, 120) || "unspecified",
       component: str(e.component, 120) || "unspecified",
       failureClass: e.failureClass, outcome: e.outcome,
       detail: e.detail,
-      evidenceClass: EVIDENCE_CLASSES.indexOf(e.evidenceClass) >= 0
-        ? e.evidenceClass : "caller-asserted",
-      declaredEvidenceClass:
-        EVIDENCE_CLASSES.indexOf(e.declaredEvidenceClass) >= 0
-          ? e.declaredEvidenceClass : "caller-asserted",
-      sourceIdentity: str(e.sourceIdentity, 120) || "unspecified",
+      evidenceClass: ev.evidenceClass,
+      declaredEvidenceClass: ev.declaredEvidenceClass,
+      sourceIdentity: ev.sourceIdentity,
+      declaredSourceIdentity: ev.declaredSourceIdentity,
       evidenceRefs: stringRefs(e.evidenceRefs) || [],
       confidence: boundedConfidence(e.confidence),
       uncertainty: str(e.uncertainty, 500),
@@ -651,6 +705,9 @@
               var cleanApp = sanitizeApplication(a);
               if (cleanApp) apps.push(cleanApp);
             });
+          var ev = importedEvidence(l.evidenceClass,
+            l.declaredEvidenceClass, l.sourceIdentity,
+            l.declaredSourceIdentity, !!hist);
           var clean = { id: id, title: l.title,
             component: str(l.component, 120) || "unspecified",
             tags: strList(l.tags) || [],
@@ -689,9 +746,10 @@
             supportEpisodeIds: Array.isArray(l.supportEpisodeIds)
               ? l.supportEpisodeIds.filter(function (x) {
                   return str(x, 160); }).slice(0, MAX_EPISODES) : [],
-            evidenceClass: EVIDENCE_CLASSES.indexOf(l.evidenceClass) >= 0
-              ? l.evidenceClass : "caller-asserted",
-            sourceIdentity: str(l.sourceIdentity, 120) || "unspecified",
+            evidenceClass: ev.evidenceClass,
+            declaredEvidenceClass: ev.declaredEvidenceClass,
+            sourceIdentity: ev.sourceIdentity,
+            declaredSourceIdentity: ev.declaredSourceIdentity,
             evidenceRefs: stringRefs(l.evidenceRefs) || [],
             uncertainty: str(l.uncertainty, 500),
             contradictions: stringRefs(l.contradictions) || [],
@@ -879,7 +937,9 @@
             failureClass: null, prescriptionActions: [],
             trigger: null, supportEpisodeIds: [],
             evidenceClass: "independently-observed",
+            declaredEvidenceClass: "independently-observed",
             sourceIdentity: "independent build report",
+            declaredSourceIdentity: null,
             evidenceRefs: [h.evidenceRef], uncertainty: null,
             contradictions: [], disposition: null, revision: 0,
             supersedes: null, supersededBy: null,
@@ -918,7 +978,9 @@
           attempts: 0, usedCaseIds: [], failureClass: null,
           prescriptionActions: [], trigger: null,
           supportEpisodeIds: [], evidenceClass: "caller-asserted",
-          sourceIdentity: "unspecified", evidenceRefs: [],
+          declaredEvidenceClass: "caller-asserted",
+          sourceIdentity: "unspecified",
+          declaredSourceIdentity: null, evidenceRefs: [],
           uncertainty: null, contradictions: [], disposition: null,
           revision: 0, supersedes: null, supersededBy: null,
           usedCaseIdsPruned: 0, confidence: 0 };
@@ -944,6 +1006,9 @@
         if (lesson.stage !== "proposed" && lesson.stage !== "recorded")
           return refuse("lesson is " + lesson.stage +
             "; validation requires proposed stage");
+        if (lessonExcluded(lesson))
+          return refuse("lesson is " + lesson.disposition +
+            "; validation refused");
         var raw = clone(evidence);
         if (!isObj(raw) || !Array.isArray(raw.treatment) ||
             !Array.isArray(raw.control))
@@ -1042,6 +1107,9 @@
         if (lesson.stage !== "validated")
           return refuse("only a validated lesson can be approved; " +
             "current stage " + lesson.stage);
+        if (lessonExcluded(lesson))
+          return refuse("lesson is " + lesson.disposition +
+            "; approval refused");
         if (!isObj(approval) || approval.owner !== true)
           return refuse("approval requires owner === true exactly; " +
             "asserted/truthy approvals are refused");
@@ -1107,6 +1175,7 @@
         if (!isObj(raw) || !str(raw.description, 500))
           return refuse("operation requires a description");
         var desc = raw.description.toLowerCase();
+        var includeCandidates = raw.includeCandidates === true;
         var tags = raw.tags === undefined ? [] : strList(raw.tags);
         if (!tags) return refuse("operation tags must be strings");
         var recognized = [], candidateRecognized = [];
@@ -1124,7 +1193,8 @@
             prevention: lesson.prevention, stage: lesson.stage };
           if (lesson.stage === "validated" ||
               lesson.stage === "approved") recognized.push(entry);
-          else candidateRecognized.push(entry);
+          else if (includeCandidates)
+            candidateRecognized.push(entry);
         });
         /* Dynamic Lesson Loop matches: trigger operationKind /
            component / tags. Candidate matches are advisory guards
@@ -1145,14 +1215,16 @@
             stage: l.stage, failureClass: l.failureClass,
             prescriptionActions: (l.prescriptionActions || []).slice(),
             candidateUnverified: l.stage === "proposed" };
-          var list = (l.stage === "validated" ||
-            l.stage === "approved") ? recognized : candidateRecognized;
+          var governed = l.stage === "validated" ||
+            l.stage === "approved";
+          if (!governed && !includeCandidates) return;
+          var list = governed ? recognized : candidateRecognized;
           if (!list.some(function (r) { return r.lessonId === id; }))
             list.push(entry);
         });
         var found = ledger.retrieve({ tags: tags,
           component: raw.component, text: raw.description,
-          includeCandidates: raw.includeCandidates === true });
+          includeCandidates: includeCandidates });
         append({ category: "operation",
           title: "Operation begun: " + raw.description.slice(0, 200),
           detail: "Lessons retrieved before operation: " +
@@ -1182,6 +1254,9 @@
             lesson.stage !== "approved")
           return refuse("only validated/approved lessons can " +
             "record applications; stage " + lesson.stage);
+        if (lessonExcluded(lesson))
+          return refuse("lesson is " + lesson.disposition +
+            "; applications refused");
         if (lesson.applications.length >= 1000)
           return refuse("application record cap reached");
         var raw = clone(input);
@@ -1206,6 +1281,7 @@
       },
       /* ---- Lesson Loop v1 ---- */
       captureEpisode: function (input) {
+        var token = isObj(input) ? input.mechanismToken : null;
         var raw = clone(input);
         if (!isObj(raw)) return refuse("episode must be an object");
         if (!FAILURE_CATALOGUE[raw.failureClass])
@@ -1221,7 +1297,7 @@
         if (episodes.length >= MAX_EPISODES)
           return refuse("ledger episode cap reached (" +
             MAX_EPISODES + "); capture refused, nothing pruned");
-        var ec = evidenceClassOf(raw);
+        var ec = evidenceClassOf(raw, token);
         var at = str(raw.at, 40) && isFinite(Date.parse(raw.at))
           ? raw.at : nowFn();
         var refs = stringRefs(raw.evidenceRefs);
@@ -1242,6 +1318,7 @@
           evidenceClass: ec.effective,
           declaredEvidenceClass: ec.declared,
           sourceIdentity: ec.sourceIdentity,
+          declaredSourceIdentity: ec.declaredSourceIdentity,
           evidenceRefs: refs,
           confidence: boundedConfidence(raw.confidence),
           uncertainty: str(raw.uncertainty, 500),
@@ -1336,7 +1413,9 @@
               ep.triggerTags))) },
           supportEpisodeIds: [ep.id],
           evidenceClass: ep.evidenceClass,
+          declaredEvidenceClass: ep.declaredEvidenceClass,
           sourceIdentity: ep.sourceIdentity,
+          declaredSourceIdentity: ep.declaredSourceIdentity || null,
           evidenceRefs: ep.evidenceRefs.slice(),
           uncertainty: ep.uncertainty ||
             "Single-episode candidate; transfer and effect " +
@@ -1369,22 +1448,26 @@
             "; applications refused");
         if (lesson.applications.length >= 1000)
           return refuse("application record cap reached");
+        var token = isObj(input) ? input.mechanismToken : null;
         var raw = clone(input);
         if (!isObj(raw) || !str(raw.context, 500) ||
             ["success", "failure", "near-failure", "neutral"]
               .indexOf(raw.outcome) < 0)
           return refuse("application requires context and " +
             "outcome success/failure/near-failure/neutral");
-        var ec = evidenceClassOf(raw);
+        var ec = evidenceClassOf(raw, token);
         var rec = sanitizeApplication({
           at: nowFn(), context: raw.context,
           success: raw.outcome === "success",
           outcome: raw.outcome, evidenceClass: ec.effective,
+          declaredEvidenceClass: ec.declared,
           sourceIdentity: ec.sourceIdentity,
+          declaredSourceIdentity: ec.declaredSourceIdentity,
           evidenceRefs: stringRefs(raw.evidenceRefs) || [],
           actionsTaken: raw.actionsTaken,
           baselineActions: raw.baselineActions,
-          candidate: lesson.stage === "proposed" });
+          candidate: lesson.stage === "proposed" },
+          ec.mechanismHonoured);
         lesson.applications.push(rec);
         (stringRefs(raw.contradictions) || []).forEach(function (c) {
           if (lesson.contradictions.indexOf(c) < 0)
@@ -1427,6 +1510,34 @@
         }).length;
         var fail = apps.filter(function (a) {
           return a.outcome === "failure"; }).length;
+        /* Sticky disposition: quarantined/rejected/revised is
+           never resurrected or loosened by re-evaluation. The
+           only exits are owner-directed revise (supersede with
+           a fresh candidate) and, from quarantine, owner reject. */
+        var current = lesson.disposition;
+        if (current === "quarantined" || current === "rejected" ||
+            current === "revised") {
+          var allowed = raw.owner === true &&
+            ((raw.disposition === "revised" &&
+              current !== "revised") ||
+             (current === "quarantined" &&
+              (raw.disposition === "rejected" ||
+               raw.disposition === "quarantined")));
+          if (!allowed) {
+            if (raw.disposition !== undefined)
+              return refuse("lesson disposition " + current +
+                " is sticky; evaluation cannot resurrect or " +
+                "loosen it (owner === true may revise to " +
+                "supersede" + (current === "quarantined"
+                  ? " or reject" : "") + ")");
+            return advisory({ disposition: current, sticky: true,
+              stage: lesson.stage, successes: succ,
+              failures: fail,
+              note: "sticky disposition preserved; evaluation " +
+                "does not resurrect a quarantined/rejected/" +
+                "revised lesson, stage unchanged" });
+          }
+        }
         var disposition, basis;
         if (ownerDirected) {
           disposition = raw.disposition;
@@ -1653,6 +1764,40 @@
     return a && typeof a.compareAndSwapAll === "function" ? a : null;
   }
 
+  function parsePinRaw(pinRaw) {
+    if (pinRaw === null || pinRaw === undefined || pinRaw === "")
+      return { pin: null };
+    var pin;
+    try { pin = JSON.parse(pinRaw); }
+    catch (e) { return { error: "pin is unparseable" }; }
+    if (!isObj(pin) || !Number.isInteger(pin.length) ||
+        pin.length < 0 || typeof pin.head !== "string" ||
+        typeof pin.lessonsDigest !== "string" ||
+        (pin.episodesDigest !== undefined &&
+          typeof pin.episodesDigest !== "string"))
+      return { error: "pin is misshapen" };
+    return { pin: pin };
+  }
+  /* Exact pin: length, head and lessons digest must all match
+     the stored ledger (episodes digest too when the pin carries
+     one; legacy pins without it load, new pins always carry it,
+     and a rival may not strip it). Longer is not "extending"
+     the pin: a ledger ahead of its pin is a partial write or a
+     rewrite, refused whole. */
+  function pinExactMatch(parsed, pin, requireEpisodesDigest) {
+    return isObj(parsed) && Array.isArray(parsed.events) &&
+      parsed.length === pin.length &&
+      parsed.events.length === pin.length &&
+      parsed.head === pin.head &&
+      (pin.length === 0 ? pin.head === "genesis"
+        : !!parsed.events[pin.length - 1] &&
+          parsed.events[pin.length - 1].hash === pin.head) &&
+      parsed.lessonsDigest === pin.lessonsDigest &&
+      (pin.episodesDigest === undefined
+        ? !requireEpisodesDigest
+        : parsed.episodesDigest === pin.episodesDigest);
+  }
+
   /* Hardened CLR persistence. load() classifies stored bytes
      whole: corrupt ledger/pin, pin mismatch and rollback fail
      closed with byte-exact numbered quarantine copies (claimed
@@ -1714,7 +1859,8 @@
         ? quarantineCopy(LEDGER_KEY, raw)
         : { key: null, error: null };
       var qp = pinRaw !== null && pinRaw !== undefined &&
-          pinRaw !== "" && status.indexOf("pin") === 0
+          pinRaw !== "" && (status.indexOf("pin") === 0 ||
+            status === "rollback")
         ? quarantineCopy(PIN_KEY, pinRaw)
         : { key: null, error: null };
       corruptInfo = { status: status, reason: reason,
@@ -1726,15 +1872,24 @@
       baselinePinRaw = pinRaw === undefined ? null : pinRaw;
       baselineState = ledger.exportState().state;
       loadReport = corruptInfo;
+      var note = "stored CLR state refused whole and preserved; " +
+        "capture/persist refuse until the owner resolves it";
+      if (q.key)
+        note += "; byte-exact ledger copy quarantined at " + q.key;
+      else if (raw)
+        note += "; ledger quarantine copy FAILED: " + q.error;
+      else note += "; no ledger bytes present to copy";
+      if (qp.key)
+        note += "; byte-exact pin copy quarantined at " + qp.key;
+      else if (qp.error)
+        note += "; pin quarantine copy FAILED: " + qp.error;
       return advisory({ loaded: false, corrupt: corruptInfo,
-        note: "stored CLR state refused whole and preserved; " +
-          "capture/persist refuse until the owner resolves it" +
-          (q.key ? "; byte-exact copy quarantined at " + q.key
-            : "; quarantine copy FAILED: " + q.error) });
+        note: note });
     }
     function pinFor(state) {
       return JSON.stringify({ length: state.length,
-        head: state.head, lessonsDigest: state.lessonsDigest });
+        head: state.head, lessonsDigest: state.lessonsDigest,
+        episodesDigest: state.episodesDigest });
     }
     function load() {
       corruptInfo = null;
@@ -1748,24 +1903,20 @@
       }
       if (raw === undefined) raw = null;
       if (pinRaw === undefined) pinRaw = null;
-      var pin = null;
-      if (pinRaw !== null && pinRaw !== "") {
-        try { pin = JSON.parse(pinRaw); }
-        catch (e2) {
-          return failClosed("pin-corrupt",
-            "pin is unparseable; failing closed, never trusting " +
-            "an unverifiable ledger", raw, pinRaw);
-        }
-        if (!isObj(pin) || !Number.isInteger(pin.length) ||
-            pin.length < 0 || typeof pin.head !== "string" ||
-            typeof pin.lessonsDigest !== "string")
-          return failClosed("pin-corrupt",
-            "pin is misshapen; failing closed", raw, pinRaw);
-      }
+      var pinParsed = parsePinRaw(pinRaw);
+      if (pinParsed.error)
+        return failClosed("pin-corrupt", pinParsed.error +
+          "; failing closed, never trusting an unverifiable " +
+          "ledger", raw, pinRaw);
+      var pin = pinParsed.pin;
       if (raw === null || raw === "") {
-        if (pin && pin.length > 0)
+        if (pin && !(pin.length === 0 && pin.head === "genesis" &&
+            pin.lessonsDigest === hash(stable({})) &&
+            (pin.episodesDigest === undefined ||
+              pin.episodesDigest === hash(stable([])))))
           return failClosed("rollback",
             "ledger absent but pin records length " + pin.length +
+            " head " + pin.head +
             "; deletion/rollback refused", raw, pinRaw);
         ledger = createLedger({ now: nowFn });
         baselineRaw = raw; baselinePinRaw = pinRaw;
@@ -1779,22 +1930,11 @@
         return failClosed("corrupt", "ledger unparseable-json",
           raw, pinRaw);
       }
-      if (pin) {
-        var pinMismatch = !isObj(parsed) ||
-          !Number.isInteger(parsed.length) ||
-          parsed.length < pin.length ||
-          (parsed.length === pin.length &&
-            parsed.head !== pin.head) ||
-          (pin.length > 0 && Array.isArray(parsed.events) &&
-            (!parsed.events[pin.length - 1] ||
-              parsed.events[pin.length - 1].hash !== pin.head)) ||
-          (parsed.length === pin.length &&
-            parsed.lessonsDigest !== pin.lessonsDigest);
-        if (pinMismatch)
-          return failClosed("pin-mismatch",
-            "ledger does not extend the pinned head/length/" +
-            "digest; rollback/fork refused", raw, pinRaw);
-      }
+      if (pin && !pinExactMatch(parsed, pin, false))
+        return failClosed("pin-mismatch",
+          "ledger does not exactly match the pinned length/head/" +
+          "lessons digest; longer, shorter, forked or " +
+          "lesson-wiped state refused whole", raw, pinRaw);
       var fresh = createLedger({ now: nowFn });
       var imported = fresh.importState(parsed);
       if (!imported.ok)
@@ -1823,7 +1963,7 @@
             "only until a later persist succeeds.",
           evidenceClass: opts.synthetic === true
             ? "synthetic" : "independently-observed",
-          mechanismObserved: true,
+          mechanismToken: CLR_PERSIST_TOKEN,
           sourceIdentity: "clr-store-persist-result",
           evidenceRefs: [LEDGER_KEY],
           uncertainty: "Cause may be transient; retry and " +
@@ -1855,30 +1995,70 @@
         }
         if (current === undefined) current = null;
         if (currentPin === undefined) currentPin = null;
+        var mergeNote = null;
         if (current !== baselineRaw ||
             currentPin !== baselinePinRaw) {
-          /* Rival write: validate + merge, never clobber. */
-          var rivalLedger = createLedger({ now: nowFn });
-          var rivalParsed = null;
-          if (current !== null && current !== "") {
-            try { rivalParsed = JSON.parse(current); }
-            catch (e2) { rivalParsed = null; }
-          }
-          if (current !== null && current !== "" &&
-              (!rivalParsed ||
-                !rivalLedger.importState(rivalParsed).ok)) {
-            var q = quarantineCopy(LEDGER_KEY, current);
+          /* Rival write: pin-validate exact, require the rival
+             chain to extend the baseline head, then merge.
+             Absent/shorter/forked/pin-mismatched rival fails
+             closed with NO rewrite; bytes preserved and copied
+             byte-exact to quarantine where present. */
+          var rivalFail = function (reason, error) {
+            var q = current ? quarantineCopy(LEDGER_KEY, current)
+              : { key: null, error: null };
+            var qp = currentPin
+              ? quarantineCopy(PIN_KEY, currentPin)
+              : { key: null, error: null };
             lastPersist = { ok: false, corrupt: true,
-              reason: "rival-corrupt",
+              reason: reason, error: error || null,
               quarantineKey: q.key,
-              quarantineError: q.error || null };
+              quarantineError: q.error || null,
+              pinQuarantineKey: qp.key,
+              pinQuarantineError: qp.error || null };
             return lastPersist;
-          }
-          var rivalState = current === null || current === ""
-            ? rivalLedger.exportState().state
-            : rivalLedger.exportState().state;
+          };
+          if (!current)
+            return rivalFail("rival-absent-rollback",
+              "ledger absent while pin/baseline records history; " +
+              "deletion/rollback refused, nothing rewritten");
+          var rivalPin = parsePinRaw(currentPin);
+          if (!rivalPin.pin)
+            return rivalFail(rivalPin.error
+              ? "rival-pin-corrupt" : "rival-pin-absent",
+              "rival ledger cannot be pin-validated; refused, " +
+              "nothing rewritten");
+          var rivalParsed = null;
+          try { rivalParsed = JSON.parse(current); }
+          catch (e2) { rivalParsed = null; }
+          if (!rivalParsed)
+            return rivalFail("rival-corrupt",
+              "rival ledger unparseable-json");
+          var baselinePin = parsePinRaw(baselinePinRaw).pin;
+          if (!pinExactMatch(rivalParsed, rivalPin.pin,
+              !!(baselinePin && baselinePin.episodesDigest)))
+            return rivalFail("rival-pin-mismatch",
+              "rival ledger does not exactly match its pin " +
+              "(length/head/lessons digest); rollback, fork or " +
+              "lesson wipe refused, nothing rewritten");
+          var rivalLedger = createLedger({ now: nowFn });
+          var rivalImport = rivalLedger.importState(rivalParsed);
+          if (!rivalImport.ok)
+            return rivalFail("rival-corrupt", rivalImport.reason);
+          var rivalState = rivalLedger.exportState().state;
+          if (rivalState.length < baselineState.length ||
+              (baselineState.length > 0 &&
+                rivalState.events[baselineState.length - 1].hash !==
+                  baselineState.head))
+            return rivalFail("rival-rollback-or-fork",
+              "rival chain is shorter than or diverges from the " +
+              "baseline head; refused, nothing rewritten");
           var merged = mergeLedgerStates(baselineState,
             ledger.exportState().state, rivalState);
+          mergeNote = { conflicts: merged.conflicts,
+            rivalLength: rivalState.length,
+            restoredLessons: Object.keys(
+              baselineState.lessons || {}).filter(function (id) {
+                return !(rivalState.lessons || {})[id]; }).length };
           var mergedLedger = createLedger({ now: nowFn });
           var imp = mergedLedger.importState(merged.state);
           if (!imp.ok) {
@@ -1896,7 +2076,8 @@
         var pinSerialized = pinFor(state);
         if (serialized === baselineRaw &&
             pinSerialized === baselinePinRaw) {
-          lastPersist = { ok: true, noop: true, attempts: attempt };
+          lastPersist = { ok: true, noop: true, attempts: attempt,
+            merge: mergeNote };
           return lastPersist;
         }
         var atomic = atomicModFor(opts);
@@ -1987,7 +2168,7 @@
         baselineRaw = serialized; baselinePinRaw = pinSerialized;
         baselineState = state;
         lastPersist = { ok: true, attempts: attempt,
-          viaCas: !!atomic };
+          viaCas: !!atomic, merge: mergeNote };
         return lastPersist;
       }
       lastPersist = { ok: false, conflict: true,
@@ -3116,6 +3297,7 @@
     FAILURE_CATALOGUE: clone(FAILURE_CATALOGUE),
     EVIDENCE_CLASSES: EVIDENCE_CLASSES.slice(),
     createLedger: createLedger, createLedgerStore: createLedgerStore,
+    syntheticMechanismToken: syntheticMechanismToken,
     mergeLedgerStates: mergeLedgerStates,
     createSupervisor: createSupervisor,
     acceptanceDemo: acceptanceDemo, advise: advise,

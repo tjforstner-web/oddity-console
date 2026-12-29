@@ -3632,3 +3632,37 @@ change is claimed. Nothing here is deployed or published;
 production `main`/`gh-pages` are untouched, the go/no-go gate
 above still governs, rating stays 3.8/5, Gate A CONDITIONAL FAIL
 and Gate B FAIL/BLOCKED are unchanged by this addendum.
+
+## Step 2 review-blocker fixes addendum (2026-12-28, NOT deployed)
+
+Independent review blockers fixed on
+`step2/lesson-loop-v1-2026-12-28`: rival writes are exact-pin
+validated and must extend the baseline head (absent/shorter/
+forked/pin-mismatched rival fails closed with no rewrite,
+bytes quarantined); the pin binds length/head/lessons digest
+exactly at load (longer or lesson-wiped state refused; new
+pins also carry the episodes digest, legacy pins load);
+independently-observed evidence requires an internal
+mechanism token (public caller strings and import downgrade
+to caller-asserted, declared provenance preserved; the public
+synthetic token labels synthetic/simulated only); owner
+quarantine/reject is sticky against re-evaluation (only owner
+revise supersedes); candidate text is withheld without
+`includeCandidates`; rollback quarantine surfacing names the
+pin copy. The experiment harness uses observed facts only
+(no ground-truth retry, unexpired rival lease never deleted,
+sham provenance honestly constructed, escalated-unrecovered
+recorded as failure) and `lessonEffectDemonstrated` now
+requires every pre-registered gate including diagnosis,
+retry-appropriateness and no-fault. Honest smoke drop
+preserved: B handled 60/60, A/C 6/60, B recovered 18/35
+(lease-held cases diagnose + escalate, never recover), so
+the recovery gate fails and no lesson effect is demonstrated
+on smoke. `site/sw.js` `CACHE_VERSION` is now
+`step2-v2` (the Step 2 addendum above, `step2-v1`, stands as
+written); asset total re-pinned 7,539,499 -> 7,549,116 bytes
+(156 files, zero headroom); SHA256SUMS re-pinned for
+resilience.js. Nothing here is deployed or published;
+production `main`/`gh-pages` are untouched, the go/no-go gate
+above still governs, rating stays 3.8/5, Gate A CONDITIONAL
+FAIL and Gate B FAIL/BLOCKED are unchanged by this addendum.

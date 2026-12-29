@@ -300,3 +300,11 @@ stewardship each carry the same 10 patterns, hash-pinned
 identically), cache names `apexvoidx-{shell,runtime}-step2-v1`.
 Enumeration stays 7 (atomic 4, learning 3). No rule was removed
 or loosened; pins moved to exact measured values only.
+
+## Re-measure 2026-12-28 (Step 2 review-blocker fixes, not deployed)
+
+Cache names moved to `apexvoidx-{shell,runtime}-step2-v2` with
+the shell-byte fixes; every count is unchanged from the Step 2
+re-measure above (key refs 261, distinct local keys 35,
+enumeration 7). No rule was removed or loosened; pins moved to
+exact measured values only.
