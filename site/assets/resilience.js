@@ -440,6 +440,17 @@
     var out = strList(v, 24, 300);
     return out || null;
   }
+  /* Import normalization must disclose evidence loss. */
+  function noteImportLoss(report, field, id, raw, normalized) {
+    var hadRaw = Array.isArray(raw) ? raw.length > 0
+      : raw !== undefined && raw !== null && raw !== "";
+    var lost = hadRaw && (!Array.isArray(normalized) ||
+      normalized.length < (Array.isArray(raw) ? raw.length : 1));
+    if (!lost) return;
+    var bucket = report[field + "Dropped"];
+    if (!Array.isArray(bucket)) bucket = report[field + "Dropped"] = [];
+    if (bucket.indexOf(id) < 0) bucket.push(id);
+  }
   /* Canonical application counting: success and outcome are one
      fact in two fields. Only a consistent pair counts, in either
      direction, so success:false + outcome:"success" (or
@@ -854,6 +865,7 @@
           droppedLessonsInvalid: 0, stageDemoted: [],
           approvalClaimsRejected: [], retainedDemoted: [],
           historicalLoopFieldsStripped: [],
+          tagsDropped: [], contradictionsDropped: [],
           occurredAtDropped: [], candidateValidationDropped: [],
           candidateValidationAtDropped: [],
           usedCaseIdsDropped: 0, prescriptionActionsDropped: 0,
@@ -1125,11 +1137,19 @@
           var ev = importedEvidence(l.evidenceClass,
             l.declaredEvidenceClass, l.sourceIdentity,
             l.declaredSourceIdentity, !!hist);
+          var normalizedTags = hist ? hist.tags.slice()
+            : strList(l.tags);
+          var normalizedContradictions = stringRefs(l.contradictions);
+          if (!hist)
+            noteImportLoss(importReport, "tags", id, l.tags,
+              normalizedTags);
+          noteImportLoss(importReport, "contradictions", id,
+            l.contradictions, normalizedContradictions);
           var clean = { id: id,
             title: hist ? hist.title : l.title,
             component: hist ? hist.component
               : str(l.component, 120) || "unspecified",
-            tags: hist ? hist.tags.slice() : strList(l.tags) || [],
+            tags: hist ? hist.tags.slice() : normalizedTags || [],
             rootCause: hist ? hist.rootCause
               : str(l.rootCause, 1000),
             correction: hist ? hist.correction
@@ -1164,7 +1184,7 @@
             evidenceRefs: hist ? [hist.evidenceRef]
               : stringRefs(l.evidenceRefs) || [],
             uncertainty: hist ? null : str(l.uncertainty, 500),
-            contradictions: stringRefs(l.contradictions) || [],
+            contradictions: normalizedContradictions || [],
             disposition: disposition,
             revision: revision,
             supersedes: supersedes,
@@ -1300,6 +1320,11 @@
         episodes = cleanEpisodes;
         importReport.importedLessons =
           Object.keys(cleanLessons).length;
+        importReport.summary = {
+          tagsDropped: importReport.tagsDropped.length,
+          contradictionsDropped:
+            importReport.contradictionsDropped.length
+        };
         refreshPins();
         return advisory({ imported: events.length,
           lessons: Object.keys(lessons).length,
@@ -2295,6 +2320,7 @@
      as a conflict, never silently overwritten). */
   function mergeLedgerStates(base, ours, rival) {
     var conflicts = 0;
+    var applicationLosses = [];
     var baseLen = base && Array.isArray(base.events)
       ? base.events.length : 0;
     var events = clone(rival.events || []);
@@ -2334,14 +2360,57 @@
         (o.usedCaseIds || []).concat(r.usedCaseIds || [])));
       winner.usedCaseIdsPruned = Math.max(
         o.usedCaseIdsPruned || 0, r.usedCaseIdsPruned || 0);
-      /* Unioned applications are re-sanitised canonical:
-         inconsistent success/outcome pairs never survive a
-         merge to be counted. */
-      winner.applications = dedupeApplications(
+      /* Unioned applications are re-sanitised canonical.
+         Failures receive retention priority; within each class,
+         newest timestamps win, with stable content tie-breaks.
+         Every item beyond the cap is recorded as a merge loss. */
+      var dedupedMergedApps = dedupeApplications(
         clone((r.applications || []).concat(
           o.applications || [])).map(function (a) {
             return sanitizeApplication(a);
-          }).filter(Boolean)).applications.slice(0, 1000);
+          }).filter(Boolean));
+      var allMergedApps = dedupedMergedApps.applications;
+      function appOrder(a, b) {
+        var at = Date.parse(a.at), bt = Date.parse(b.at);
+        if (at !== bt) return at - bt;
+        var ak = stable(a), bk = stable(b);
+        return ak < bk ? -1 : ak > bk ? 1 : 0;
+      }
+      var orderedFailures = allMergedApps.filter(function (a) {
+        return a.outcome === "failure";
+      }).sort(appOrder);
+      var orderedOthers = allMergedApps.filter(function (a) {
+        return a.outcome !== "failure";
+      }).sort(appOrder);
+      var droppedApps = [];
+      if (allMergedApps.length > 1000) {
+        var keepFailures = orderedFailures.slice(-1000);
+        var keepOthers = orderedOthers.slice(
+          -Math.max(0, 1000 - keepFailures.length));
+        var keepApps = keepFailures.concat(keepOthers).sort(appOrder);
+        var keepFingerprints = Object.create(null);
+        keepApps.forEach(function (a) {
+          keepFingerprints[stable(a)] = true;
+        });
+        droppedApps = allMergedApps.filter(function (a) {
+          return !keepFingerprints[stable(a)];
+        });
+        winner.applications = keepApps;
+      } else {
+        winner.applications = allMergedApps.slice().sort(appOrder);
+      }
+      if (dedupedMergedApps.dropped || droppedApps.length) {
+        applicationLosses.push({
+          lessonId: winner.id,
+          duplicatesDropped: dedupedMergedApps.dropped,
+          droppedTotal: droppedApps.length,
+          droppedFailures: droppedApps.filter(function (a) {
+            return a.outcome === "failure";
+          }).length,
+          retained: winner.applications.length,
+          mergeLimit: 1000
+        });
+      }
       ["supportEpisodeIds", "contradictions", "evidenceRefs"]
         .forEach(function (k) {
           winner[k] = Array.from(new Set(
@@ -2388,6 +2457,40 @@
           conflicts++;
         }
       });
+    /* Make truncation durable in the same hash-chained ledger.
+       If the ledger has no room for the loss event, refuse the
+       merge rather than returning a lossy successful merge. */
+    if (events.length + applicationLosses.filter(function (x) {
+          return x.droppedTotal > 0;
+        }).length > 50000)
+      return { refused: true,
+        reason: "merge loss audit cannot be appended: ledger event cap reached",
+        conflicts: conflicts, conflictDetails: applicationLosses };
+    applicationLosses.filter(function (x) {
+      return x.droppedTotal > 0;
+    }).forEach(function (loss) {
+      var rec = {
+        seq: events.length + 1,
+        at: new Date().toISOString(),
+        prev: events.length ? events[events.length - 1].hash : "genesis",
+        category: "operation",
+        title: "CLR merge application truncation",
+        detail: "Lesson " + loss.lessonId + ": " +
+          loss.droppedTotal + " applications not retained (" +
+          loss.droppedFailures + " failure records); retained " +
+          loss.retained + " of merged cap " + loss.mergeLimit + ".",
+        component: "resilience-ledger-merge",
+        tags: ["merge-loss", "applications-truncated"],
+        outcome: "neutral", rootCause: null, correction: null,
+        prevention: "Review merge loss details before relying on this lesson's application history.",
+        evidenceRef: "clr-merge:" + loss.lessonId
+      };
+      rec.hash = hash(stable([rec.seq, rec.at, rec.prev,
+        rec.category, rec.title, rec.detail, rec.component,
+        rec.tags, rec.outcome, rec.rootCause, rec.correction,
+        rec.prevention, rec.evidenceRef]));
+      events.push(rec);
+    });
     var merged = { version: "clr-v1", events: events,
       lessons: lessons, lessonsDigest: hash(stable(lessons)),
       episodes: episodes,
@@ -2395,7 +2498,8 @@
       head: events.length ? events[events.length - 1].hash
         : "genesis",
       length: events.length };
-    return { state: merged, conflicts: conflicts };
+    return { state: merged, conflicts: conflicts,
+      conflictDetails: applicationLosses };
   }
 
   function atomicModFor(opts) {
@@ -2874,7 +2978,15 @@
               "baseline head; refused, nothing rewritten");
           var merged = mergeLedgerStates(baselineState,
             ledger.exportState().state, rivalState);
+          if (merged.refused) {
+            lastPersist = { ok: false, reason: "merge-refused",
+              error: merged.reason,
+              conflictDetails: merged.conflictDetails || [] };
+            capturePersistFailure(lastPersist);
+            return lastPersist;
+          }
           mergeNote = { conflicts: merged.conflicts,
+            conflictDetails: merged.conflictDetails || [],
             rivalLength: rivalState.length,
             rivalImportReport: rivalImport.importReport || null,
             restoredLessons: Object.keys(
