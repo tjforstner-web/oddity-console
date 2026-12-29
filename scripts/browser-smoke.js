@@ -860,7 +860,9 @@ async function main() {
       const page = await cache.match(location.href, { ignoreSearch: true });
       const script = await cache.match(
         new URL("../assets/intelligence.js", location.href).href);
-      return !!page && !!script;
+      const scanner = await cache.match(
+        new URL("../scanner/", location.href).href);
+      return !!page && !!script && !!scanner;
     });
     const offlineCacheAudit = await emptyRecoveryPage.evaluate(async () => {
       const cache = await caches.open("apexvoidx-static-shell-v1");
@@ -868,6 +870,8 @@ async function main() {
       return keys.map(key => key.url);
     });
     assert.ok(offlineCacheAudit.length > 0);
+    assert.ok(offlineCacheAudit.includes(new URL("../scanner/", emptyRecoveryPage.url()).href),
+      "the explicit Scanner entry route is cached for offline navigation");
     assert.ok(offlineCacheAudit.every(url =>
       new URL(url).origin === new URL(emptyRecoveryPage.url()).origin),
       "offline cache contains same-origin resources only");
