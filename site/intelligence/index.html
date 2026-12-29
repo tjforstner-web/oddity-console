@@ -178,6 +178,7 @@
       <p class="field-help">Restore is merge-only for append-only histories. It refuses rollback, divergent IDs and invalid chains. Imported Native Browsing is paused with auto-initiate off. A damaged Native Store stays in its exact-byte preservation package for the separate owner-reviewed recovery workflow.</p>
       <div class="signal-file-actions">
         <button type="button" class="button button-secondary" id="owner-recovery-export">Download complete recovery package</button>
+        <button type="button" class="button button-secondary" id="owner-recovery-export-raw">Download raw preservation package</button>
         <label class="button button-secondary" for="owner-recovery-import">Select recovery package</label>
         <input id="owner-recovery-import" type="file" accept="application/json,.json" hidden>
       </div>
@@ -187,6 +188,7 @@
         <div class="signal-file-actions">
           <button type="button" class="button button-secondary" id="owner-recovery-prepare">Prepare restore + download current safety copy</button>
           <button type="button" class="button button-secondary" id="owner-recovery-native-store" hidden>Download included Native Store preservation file</button>
+          <button type="button" class="button button-secondary" id="owner-recovery-raw-download" hidden>Download exact managed-store preservation file</button>
         </div>
         <label class="field-help" for="owner-recovery-confirm">
           <input type="checkbox" id="owner-recovery-confirm">
