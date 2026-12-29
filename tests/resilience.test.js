@@ -454,10 +454,12 @@ t('F1: historical ID content collision strips loop authority before seed', () =>
   forged.attempts = 7;
   forged.usedCaseIds = ['case-keep'];
   forged.applications = [];
-  forged.failureClass = 'stale-hash';
-  forged.prescriptionActions = ['openRoute'];
-  forged.trigger = { operationKind: 'deploy', component: 'release',
-    tags: ['release'] };
+  forged.failureClass = 'persistence-result-unchecked';
+  forged.lessonFailureClass = 'persistence-result-unchecked';
+  forged.prescriptionActions = ['check-persist-result',
+    'verify-readback', 'surface-failure'];
+  forged.trigger = { operationKind: 'aci-capture', component: 'aci-store',
+    tags: ['persistence'] };
   forged.supportEpisodeIds = ['ghost-episode'];
   forged.evidenceClass = 'independently-observed';
   forged.declaredEvidenceClass = 'independently-observed';
@@ -512,9 +514,12 @@ t('F1: historical ID content collision strips loop authority before seed', () =>
   assert.deepStrictEqual(afterSeed.usedCaseIds, ['case-keep']);
   assert.deepStrictEqual(afterSeed.applications, []);
   const afterSeedOperation = restored.beginOperation({
-    description: 'ordinary note', component: 'neutral-test',
-    tags: ['neutral-test'] });
+    description: 'Persist ACI capture', component: 'aci-store',
+    operationKind: 'aci-capture', tags: ['persistence'],
+    includeCandidates: true });
   assert.strictEqual(afterSeedOperation.applyPrevention, false);
+  assert.strictEqual(afterSeedOperation.recognized.some(
+    (r) => r.lessonId === id), false);
 });
 
 t('F1: historical collision preserves usage history and repeated seed is idempotent', () => {
@@ -528,6 +533,7 @@ t('F1: historical collision preserves usage history and repeated seed is idempot
   forged.attempts = 11;
   forged.usedCaseIds = ['used-a', 'used-b'];
   forged.applications = [];
+  state.lessonsDigest = clr.hash(clr.stableStringify(state.lessons));
   const restored = clr.createLedger();
   assert.strictEqual(restored.importState(state).ok, true);
   assert.strictEqual(restored.seedHistorical().seeded.length, 1);
