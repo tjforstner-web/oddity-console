@@ -416,6 +416,9 @@ async function main() {
         searched: entry.claimRecord.investigation.searched,
         counterSearched: entry.claimRecord.investigation.counterSearched,
         validated: recordCheck.ok,
+        graph: entry.claimRecord.evidenceGraph,
+        graphValidation: window.ApexVoidXEvidenceGraph.validateGraph(
+          entry.claimRecord.evidenceGraph, entry.claimRecord),
         aciAction: entry.aciAction,
         sourceRoleVerified: entry.evidenceCapture.sourceRoleVerified,
         independentSources: entry.evidenceCapture.independentSources,
@@ -425,6 +428,12 @@ async function main() {
     }, claimText);
     assert.strictEqual(claimCapture.validated, true,
       "Scanner persists a structurally valid EF-v1 record");
+    assert.strictEqual(claimCapture.graph.version, "avx-eg-v1");
+    assert.strictEqual(claimCapture.graphValidation.ok, true,
+      "the persisted claim carries a recomputable Evidence Graph");
+    assert.ok(claimCapture.graph.edges.some(edge => edge.relation === "provides-passage"));
+    assert.ok(claimCapture.graph.edges.some(edge => edge.relation === "supports" ||
+      edge.relation === "contradicts" || edge.relation === "unknown-stance"));
     assert.strictEqual(claimCapture.evidenceState, "insufficient-evidence",
       "one owner-entered passage without a recorded counter-search cannot be labelled supported");
     assert.strictEqual(claimCapture.searched, false,
@@ -543,6 +552,10 @@ async function main() {
       return card ? card.textContent : "";
     }, claimText);
     assert.ok(vaultCardText.includes("source-origin clusters"));
+    assert.ok(vaultCardText.includes("Evidence Graph avx-eg-v1"));
+    assert.ok(vaultCardText.includes("provenance DAG VERIFIED"));
+    assert.ok(await claimCard.locator(".evidence-graph-disclosure summary").innerText()
+      .then(text => /Inspect provenance graph/.test(text)));
     assert.ok(vaultCardText.includes("not authenticated independent sources"));
     assert.ok(vaultCardText.includes("claimed role: primary"));
     assert.ok(vaultCardText.includes("verified role: unknown"));
