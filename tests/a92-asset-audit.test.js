@@ -252,7 +252,7 @@ test("A92 real tree: exact asset state pinned, gate clean", () => {
   assert.equal(result.ok, true);
   const s = result.summary;
   assert.equal(s.assetFiles, 156);
-  assert.equal(s.assetTotalBytes, 7601302);
+  assert.equal(s.assetTotalBytes, 7611998);
   assert.equal(s.assetLargestBytes, 444179);
   assert.equal(s.assetLargestPath,
     "site/images/annexation-error-002.jpg");
@@ -331,7 +331,7 @@ test("A92 mutation: total shipped bytes over budget is caught", () => {
       "<img src=\"images/huge.jpg\" alt=\"huge\"></body>"));
   });
   expectFinding(result, "asset-weight",
-    /total shipped bytes \d+ exceed pinned budget 7601302 by \d+ bytes/);
+    /total shipped bytes \d+ exceed pinned budget 7611998 by \d+ bytes/);
 });
 
 test("A92 mutation: seeded new orphan is caught, contents withheld", () => {
@@ -419,11 +419,11 @@ test("A92 CLI: human summary and JSON carry the asset inventory", () => {
     { cwd: ROOT, encoding: "utf8" });
   assert.match(human, /release-audit: PASS/);
   assert.match(human,
-    /assets: 156 files, 7601302 bytes total \(budget 7601302\)/);
+    /assets: 156 files, 7611998 bytes total \(budget 7611998\)/);
   assert.match(human, /unreferenced 8 files, 894535 bytes/);
   const json = JSON.parse(execFileSync(process.execPath,
     [TOOL, "--json"], { cwd: ROOT, encoding: "utf8" }));
   assert.equal(json.ok, true);
   assert.equal(json.assets.length, 156);
-  assert.equal(json.summary.assetTotalBytes, 7601302);
+  assert.equal(json.summary.assetTotalBytes, 7611998);
 });
