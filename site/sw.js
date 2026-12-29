@@ -74,7 +74,9 @@ self.addEventListener("periodicsync", function (e) {
     var scope = scopeUrl();
     return url.origin === self.location.origin &&
       url.pathname.indexOf(scope.pathname) === 0 &&
-      STATIC_EXTENSION.test(url.pathname) &&
+      (STATIC_EXTENSION.test(url.pathname) ||
+       url.pathname === scope.pathname ||
+       url.pathname === scope.pathname + "intelligence/") &&
       !url.pathname.endsWith("/sw.js");
   }
 
