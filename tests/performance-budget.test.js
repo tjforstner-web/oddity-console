@@ -16,18 +16,19 @@ const HOME = path.join(SITE, "index.html");
  */
 const BUDGET = Object.freeze({
   html: 35_000,
-  javascript: 510_000,
+  javascript: 530_000,
   css: 28_000,
-  combined: 573_000
+  combined: 593_000
 });
 
 const CORE_SCRIPTS = Object.freeze([
   "assets/grader.js",
   "assets/evidence-foundation.js",
+  "assets/hode.js",
+  "assets/evidence-graph.js",
   "assets/scanner-evidence-capture.js",
   "assets/learning.js",
   "assets/aci.js",
-  "assets/hode.js",
   "assets/resilience.js",
   "assets/learning-kernel.js",
   "assets/learning-governance.js",
@@ -44,6 +45,7 @@ const CORE_STYLESHEETS = Object.freeze([
 
 const EXPERIMENTAL_OR_ADVANCED_ASSETS = Object.freeze([
   "scanner-history-transfer.js",
+  "intelligence-module-loader.js",
   "beyond-frontier.js",
   "superstructure.js",
   "multiplication.js",
