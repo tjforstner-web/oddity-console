@@ -406,7 +406,38 @@
         });
         if (merged.length > 10000)
           throw fail("Native Store merge exceeds 10000 records; no merge was written");
-        if (added) save(merged);
+        if (added) {
+          var before = null;
+          try { before = storage.getItem(KEY); }
+          catch (readError) {
+            throw fail("Native Store merge refused because the original bytes could not be snapshotted", readError);
+          }
+          var serialized = JSON.stringify(merged);
+          try {
+            storage.setItem(KEY, serialized);
+            if (storage.getItem(KEY) !== serialized)
+              throw new Error("merged bytes did not verify after write");
+            validateRecords(JSON.parse(storage.getItem(KEY)), "post-merge store");
+          } catch (writeError) {
+            var rollbackError = null;
+            try {
+              if (before === null || before === undefined) {
+                if (typeof storage.removeItem !== "function")
+                  throw new Error("storage adapter cannot remove a newly created value");
+                storage.removeItem(KEY);
+              } else {
+                storage.setItem(KEY, before);
+              }
+              if (storage.getItem(KEY) !== (before == null ? null : before))
+                throw new Error("original bytes did not verify after rollback");
+            } catch (restoreError) { rollbackError = restoreError; }
+            throw fail("Native Store merge failed; " +
+              (rollbackError
+                ? "rollback incomplete: " + String(rollbackError.message || rollbackError)
+                : "original bytes were restored and verified") +
+              ". " + String(writeError.message || writeError), writeError);
+          }
+        }
         return { records: merged, added: added, duplicates: duplicates,
           total: merged.length };
       },
