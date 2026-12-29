@@ -1498,6 +1498,7 @@
     var importInput = document.getElementById("native-lesson-import");
     var transferNote = document.getElementById("native-lesson-transfer-note");
     var status = document.getElementById("clr-lesson-governance-status");
+    var lessonInventorySnapshot = null;
     if (!proposalForm || !validationForm || !approvalForm ||
         !retractionForm || !applicationCorrectionForm ||
         !sourceSelect || !validationSelect || !approvalSelect ||
@@ -1522,6 +1523,7 @@
           String(inventory && inventory.reason || "unknown local storage error").slice(0, 180);
         return;
       }
+      lessonInventorySnapshot = inventory;
       [sourceSelect, validationSelect, approvalSelect,
         retractionSelect, applicationCorrectionSelect].forEach(function (select) {
         select.textContent = "";
@@ -1719,7 +1721,7 @@
       var result = experienceBridge.correctOperationalApplication({
         lessonId: selected.lessonId,
         taskId: selected.taskId,
-        component: (inventory && inventory.lessons || []).filter(function (lesson) {
+        component: (lessonInventorySnapshot && lessonInventorySnapshot.lessons || []).filter(function (lesson) {
           return lesson.id === selected.lessonId;
         }).map(function (lesson) { return lesson.component; })[0],
         previousOutcome: selected.previousOutcome,
