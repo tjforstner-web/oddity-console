@@ -469,6 +469,7 @@ t('F1: historical ID content collision strips loop authority before seed', () =>
     treatmentWins: 100, treatmentRate: 1, controlN: 100,
     controlWins: 0, controlRate: 0, improvement: 1,
     effectiveBar: 0.01, attempts: 1, at: Date.now() };
+  state.lessonsDigest = clr.hash(clr.stableStringify(state.lessons));
 
   const restored = clr.createLedger();
   const imported = restored.importState(state);
