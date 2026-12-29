@@ -7,7 +7,6 @@
   var REPOSITORY = "tjforstner-web/oddity-console";
   var ENDPOINT = "https://api.github.com/repos/" + REPOSITORY +
     "/actions/runs?per_page=20";
-  var API_VERSION = "2022-11-28";
   var MAX_RUNS = 20;
   var CONCLUSIONS = ["success", "failure", "cancelled", "skipped",
     "neutral", "timed_out", "action_required", "stale", "startup_failure"];
@@ -94,8 +93,7 @@
         var response = await fetchFn(ENDPOINT, {
           method: "GET",
           headers: {
-            "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": API_VERSION
+            "Accept": "application/vnd.github+json"
           },
           credentials: "omit",
           cache: "no-store",
