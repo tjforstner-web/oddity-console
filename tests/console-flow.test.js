@@ -10,6 +10,15 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const grader = require("../site/assets/grader.js");
+const { TextEncoder } = require("node:util");
+const BOOT_FILES = [
+  "evidence-foundation.js", "atomic-store.js", "learning.js",
+  "aci.js", "hode.js"
+];
+const BOOT_SOURCES = BOOT_FILES.map(name => ({
+  name, source: fs.readFileSync(
+    path.join(ROOT, "site/assets", name), "utf8")
+}));
 const statusLog = require("../site/data/status-log.json");
 
 const ROOT = path.join(__dirname, "..");
@@ -145,8 +154,13 @@ function createConsole(seed) {
     }),
     URL, console: { log() {}, warn() {}, error() {} },
     Date, Math, JSON, Promise, Number, String, Array, Object, Set, Map,
-    Intl
+    Intl, TextEncoder
   };
+  for (const file of BOOT_SOURCES) {
+    vm.runInNewContext(file.source, sandbox, {
+      filename: "site/assets/" + file.name
+    });
+  }
   vm.runInNewContext(CONSOLE_SOURCE, sandbox, {
     filename: "site/assets/console.js"
   });
@@ -184,6 +198,9 @@ test("homepage claim flow grades, renders, and persists Vault + scan history", a
   assert.ok(vault[0].score >= 2 && vault[0].score <= 98);
   assert.equal(vault[0].subject, "technology");
   assert.equal(vault[0].outcome, null);
+  assert.ok(vault[0].claimRecord, "structured evidence record stored");
+  assert.equal(vault[0].claimRecord.investigation.searched, false);
+  assert.ok(vault[0].decision, "HODE decision trace stored");
   assert.equal(vault[0].evidenceCapture.stance, "unknown");
   assert.equal(vault[0].evidenceCapture.counterSourceStatus, "absent-unrecorded");
 
