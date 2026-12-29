@@ -237,3 +237,30 @@ test("experience loop wiring: owner-reviewed lesson lifecycle is grounded in ALK
   assert.match(governance, /ownerConfirmed !== true/);
   assert.match(governance, /unknown APEXVOIDX lesson/);
 });
+
+
+test("experience loop wiring: owner lesson retraction and application corrections remain durable and visible", () => {
+  const html = read("site/intelligence/index.html");
+  const intelligence = read("site/assets/intelligence.js");
+  const bridge = read("site/assets/experience-bridge.js");
+  const governance = read("site/assets/learning-governance.js");
+  assert.match(html, /id="clr-lesson-retraction-form"/);
+  assert.match(html, /id="clr-lesson-retraction-id"/);
+  assert.match(html, /id="clr-lesson-retraction-reason"/);
+  assert.match(html, /id="clr-lesson-retraction-confirmation"/);
+  assert.match(html, /id="clr-lesson-application-correction-form"/);
+  assert.match(html, /id="clr-lesson-application-correction-id"/);
+  assert.match(html, /id="clr-lesson-application-correction-outcome"/);
+  assert.match(html, /id="clr-lesson-application-correction-reason"/);
+  assert.match(intelligence, /experienceBridge\.retractOperationalLesson/);
+  assert.match(intelligence, /experienceBridge\.correctOperationalApplication/);
+  assert.match(intelligence, /lessonInventorySnapshot/);
+  assert.match(bridge, /function retractOperationalLesson\(input\)/);
+  assert.match(bridge, /function correctOperationalApplication\(input\)/);
+  assert.match(governance, /function retract\(id, reason, ownerConfirmed\)/);
+  assert.match(governance, /function correctApplication\(input\)/);
+  assert.match(governance, /"owner-retracted"/);
+  assert.match(governance, /"application-corrected"/);
+  assert.match(governance, /lesson\.stage !== "approved"/);
+  assert.match(governance, /caseProvenance: "caller-supplied cases"/);
+});
