@@ -20,8 +20,10 @@ test("experience loop wiring: homepage loads resilience and bridge before Scanne
     scriptIndex(html, "assets/learning-kernel.js"));
   assert.ok(scriptIndex(html, "assets/experience-bridge.js") >
     scriptIndex(html, "assets/learning-kernel.js"));
+  assert.ok(scriptIndex(html, "assets/bayesian-evidence.js") >
+    scriptIndex(html, "assets/scanner-evidence-capture.js"));
   assert.ok(scriptIndex(html, "assets/console.js") >
-    scriptIndex(html, "assets/experience-bridge.js"));
+    scriptIndex(html, "assets/bayesian-evidence.js"));
   const scanner = read("site/assets/console.js");
   assert.match(scanner, /apexvoidx-scanner-operation-recorded/);
   assert.match(scanner, /historySaved:\s*true/);
@@ -51,8 +53,10 @@ test("experience loop wiring: Intelligence loads verifier before bridge consumer
     scriptIndex(html, "../assets/learning-kernel.js"));
   assert.ok(scriptIndex(html, "../assets/experience-bridge.js") >
     scriptIndex(html, "../assets/learning-kernel.js"));
+  assert.ok(scriptIndex(html, "../assets/bayesian-evidence.js") >
+    scriptIndex(html, "../assets/scanner-evidence-capture.js"));
   assert.ok(scriptIndex(html, "../assets/intelligence.js") >
-    scriptIndex(html, "../assets/experience-bridge.js"));
+    scriptIndex(html, "../assets/bayesian-evidence.js"));
   assert.ok(scriptIndex(html, "../assets/intelligence-module-loader.js") >
     scriptIndex(html, "../assets/intelligence.js"));
   const loader = read("site/assets/intelligence-module-loader.js");
