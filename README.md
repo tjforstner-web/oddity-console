@@ -41,7 +41,7 @@ This is the first operational layer, **not yet the complete learning system**. A
 | `site/assets/learning-governance.js` | Versioned append-only APEXVOIDX native operational lesson proposals, validation, owner approval, owner retraction, application recording/correction |
 | `site/assets/experience-bridge.js`, `site/assets/resilience.js` | Redacted event capture, local queue/recovery, and specialist CLR projection |
 | `site/assets/github-ci-import.js` | Owner-clicked, tokenless read-only import of up to 20 completed public GitHub Actions run summaries into local ALK memory |
-| `site/assets/offline-shell.js`, `site/sw.js` | Bounded, same-origin static shell cache for root and Intelligence offline reopen; user data and external responses excluded |
+| `site/assets/offline-shell.js`, `site/sw.js` | Bounded, same-origin static shell cache for root, Scanner and Intelligence offline reopen; user data and external responses excluded |
 | `site/assets/offline-shell.js`, `site/sw.js` | Bounded same-origin static app-shell cache for offline reopen; never stores local user records or external API responses |
 | `site/data/status-log.json` | Searchable public status-log records |
 | `site/intelligence/` | Oddity Intelligence (Beta) research workspace |
