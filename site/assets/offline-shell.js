@@ -20,6 +20,18 @@
     ready: null
   };
 
+  function workerState(worker) {
+    return worker ? String(worker.state || "unknown") +
+      "@" + String(worker.scriptURL || "unknown") : "none";
+  }
+  function registrationState(registration) {
+    return "scope=" + String(registration && registration.scope || "none") +
+      "; installing=" + workerState(registration && registration.installing) +
+      "; waiting=" + workerState(registration && registration.waiting) +
+      "; active=" + workerState(registration && registration.active) +
+      "; controller=" + workerState(root.navigator.serviceWorker.controller);
+  }
+
   function staticResources() {
     var selectors = [
       "script[src]", "link[rel~='stylesheet'][href]",
@@ -53,6 +65,8 @@
       activationDeadline = setTimeout(function () {
         if (settled) return;
         settled = true;
+        api.reason = "service worker did not activate within 20 seconds; " +
+          registrationState(registration);
         resolve(null);
       }, 20000);
       root.navigator.serviceWorker.ready.then(function (readyRegistration) {
@@ -68,7 +82,9 @@
         current.active;
       if (!worker || typeof worker.postMessage !== "function") {
         api.state = "unavailable";
-        api.reason = "service worker did not activate within 20 seconds";
+        if (!api.reason)
+          api.reason = "service worker did not activate; " +
+            registrationState(registration);
         return null;
       }
       worker.postMessage({
