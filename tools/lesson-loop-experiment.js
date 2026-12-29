@@ -50,8 +50,10 @@ function validateCases(cases) {
     if (typeof id !== "string" || !id || seen.has(id))
       throw new Error("each case needs a unique string id");
     seen.add(id);
-    if (!FAULTS.includes(fault) || !OPERATIONS.includes(operation))
-      throw new Error(id + ": invalid fault injection mode or operation");
+    if (!FAULTS.includes(fault))
+      throw new Error(id + ": unknown fault " + fault);
+    if (!OPERATIONS.includes(operation))
+      throw new Error(id + ": unknown operation " + operation);
     if (!["fault", "no-fault"].includes(kind))
       throw new Error(id + ": kind must be fault|no-fault");
     if (typeof recoverable !== "boolean" ||
