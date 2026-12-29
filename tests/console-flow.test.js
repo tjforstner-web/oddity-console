@@ -118,6 +118,11 @@ function createConsole(seed, options) {
     "scanner-query-error", "scanner-profile-error", "scanner-profile",
     "claim-fields", "claim-subject", "claim-source",
     "claim-corroboration", "claim-extraordinary", "claim-flags",
+    "claim-evidence-name", "claim-evidence-url", "claim-evidence-role",
+    "claim-evidence-stance", "claim-evidence-origin", "claim-evidence-passage",
+    "claim-evidence-name-2", "claim-evidence-url-2", "claim-evidence-role-2",
+    "claim-evidence-stance-2", "claim-evidence-origin-2", "claim-evidence-passage-2",
+    "claim-evidence-error",
     "scanner-profile-label", "scanner-mode-help", "scanner-terminal",
     "scanner-results", "telemetry-scans", "telemetry-log-count",
     "telemetry-last-scan", "telemetry-source", "history-list",
@@ -132,6 +137,20 @@ function createConsole(seed, options) {
   add("claim-source", "select", "anonymous");
   add("claim-corroboration", "select", "0");
   add("claim-extraordinary", "select", "ordinary");
+  add("claim-evidence-name", "input", "Battery Research Lab");
+  add("claim-evidence-url", "input", "https://research.example.org/battery-report");
+  add("claim-evidence-role", "select", "primary");
+  add("claim-evidence-stance", "select", "supporting");
+  add("claim-evidence-origin", "input", "battery-lab-root");
+  add("claim-evidence-passage", "textarea",
+    "The laboratory report records the measured cycle-life result under controlled conditions.");
+  add("claim-evidence-name-2", "input", "");
+  add("claim-evidence-url-2", "input", "");
+  add("claim-evidence-role-2", "select", "reporting");
+  add("claim-evidence-stance-2", "select", "contradicting");
+  add("claim-evidence-origin-2", "input", "");
+  add("claim-evidence-passage-2", "textarea", "");
+  add("claim-evidence-error", "p");
   elements.get("oddity-scanner-drawer").hidden = true;
 
   const map = {
@@ -202,7 +221,7 @@ test("homepage claim flow grades, renders, and persists Vault + scan history", a
   const article = results.children.find(node => node.tagName === "ARTICLE");
   assert.ok(article, "graded result article rendered");
   assert.match(article.children[0].textContent,
-    /^Intelligence verdict: (?:[2-9]|[1-9][0-9])\/100 · /);
+    /^Heuristic assessment: (?:[2-9]|[1-9][0-9])\/100 · /);
   assert.match(article.children[1].textContent, /Filed to the local vault/);
 
   const vault = JSON.parse(app.storage.get(VAULT_KEY));
@@ -213,9 +232,18 @@ test("homepage claim flow grades, renders, and persists Vault + scan history", a
   assert.equal(vault[0].outcome, null);
   assert.ok(vault[0].claimRecord, "structured evidence record stored");
   assert.equal(vault[0].claimRecord.investigation.searched, false);
+  assert.equal(vault[0].claimRecord.investigation.counterSearched, false);
+  assert.equal(vault[0].claimRecord.sources.length, 1);
+  assert.equal(vault[0].claimRecord.sources[0].url,
+    "https://research.example.org/battery-report");
+  assert.equal(vault[0].claimRecord.evidence.length, 1);
+  assert.equal(vault[0].claimRecord.evidence[0].stance, "supporting");
+  assert.equal(vault[0].claimRecord.evidenceState, "insufficient-evidence",
+    "supporting source alone is not called supported without a recorded counter-search");
+  assert.equal(vault[0].evidenceCapture.provenance,
+    "operator-supplied; not fetched or independently verified");
   assert.ok(vault[0].decision, "HODE decision trace stored");
-  assert.equal(vault[0].evidenceCapture.stance, "unknown");
-  assert.equal(vault[0].evidenceCapture.counterSourceStatus, "absent-unrecorded");
+  assert.equal(vault[0].decision.evidence.length, 1);
 
   const history = JSON.parse(app.storage.get(HISTORY_KEY));
   assert.equal(history.length, 1);
@@ -223,7 +251,7 @@ test("homepage claim flow grades, renders, and persists Vault + scan history", a
   assert.equal(history[0].query, query.value);
   assert.equal(app.elements.get("telemetry-scans").textContent, "1");
   assert.match(app.elements.get("scanner-terminal").textContent,
-    /claim_check: Intelligence verdict .* filed to local vault/);
+    /claim_check: Heuristic assessment .* filed to local vault/);
 
   const restarted = createConsole(app.storage);
   await new Promise(resolve => setTimeout(resolve, 0));
@@ -299,7 +327,7 @@ test("storage denial degrades visibly without claiming persistence", async () =>
 
   const article = app.elements.get("scanner-results").children[0];
   assert.ok(article, "grading still renders");
-  assert.match(article.children[0].textContent, /^Intelligence verdict:/);
+  assert.match(article.children[0].textContent, /^Heuristic assessment:/);
   assert.match(article.children[1].textContent, /NOT filed to the local vault/);
   assert.match(app.elements.get("scanner-terminal").textContent,
     /NOT filed to the vault|NOT filed to the local vault/i);
@@ -428,4 +456,67 @@ test("history recovery is blocked when exact quarantine cannot be written", asyn
   assert.equal(app.storage.get(HISTORY_KEY), corrupt);
   assert.match(app.elements.get("scanner-terminal").textContent,
     /NOT saved|could not be quarantined/i);
+});
+
+
+test("scanner records supporting and contradictory passages as contested without claiming verification", async () => {
+  const app = createConsole();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  app.elements.get("scanner-query").value =
+    "The battery chemistry retains 90 percent capacity after 1000 cycles.";
+  app.elements.get("claim-evidence-name-2").value = "Independent Test Institute";
+  app.elements.get("claim-evidence-url-2").value =
+    "https://independent.example.net/battery-replication";
+  app.elements.get("claim-evidence-role-2").value = "expert";
+  app.elements.get("claim-evidence-stance-2").value = "contradicting";
+  app.elements.get("claim-evidence-origin-2").value = "independent-test-institute";
+  app.elements.get("claim-evidence-passage-2").value =
+    "The independent replication found only 71 percent retained capacity after the same cycle count.";
+  submit(app);
+
+  const vault = JSON.parse(app.storage.get(VAULT_KEY));
+  const record = vault[0];
+  assert.equal(record.claimRecord.sources.length, 2);
+  assert.equal(record.claimRecord.evidence.length, 2);
+  assert.equal(record.claimRecord.evidenceState, "contested");
+  assert.equal(record.evidenceCapture.supportingRoots, 1);
+  assert.equal(record.evidenceCapture.contradictingRoots, 1);
+  const article = app.elements.get("scanner-results").children.find(
+    node => node.tagName === "ARTICLE"
+  );
+  assert.match(article.children[1].textContent, /Evidence state: contested/);
+  assert.match(article.children[1].textContent,
+    /operator-supplied, not fetched or independently verified/);
+  assert.equal(record.claimRecord.investigation.counterSearched, false);
+});
+
+test("scanner rejects malformed HTTPS evidence URLs and short passages before grading or filing", () => {
+  const badUrl = createConsole();
+  badUrl.elements.get("claim-evidence-url").value =
+    "https://trusted.example@evil.example/report";
+  submit(badUrl);
+  assert.equal(badUrl.elements.get("claim-evidence-error").hidden, false);
+  assert.match(badUrl.elements.get("claim-evidence-error").textContent,
+    /public HTTPS URL/);
+  assert.equal(badUrl.storage.has(VAULT_KEY), false);
+  assert.equal(badUrl.storage.has(HISTORY_KEY), false);
+
+  const shortPassage = createConsole();
+  shortPassage.elements.get("claim-evidence-passage").value = "Too short.";
+  submit(shortPassage);
+  assert.match(shortPassage.elements.get("claim-evidence-error").textContent,
+    /20–2,000 characters/);
+  assert.equal(shortPassage.storage.has(VAULT_KEY), false);
+});
+
+test("scanner rejects partial second-source entries instead of silently dropping them", () => {
+  const app = createConsole();
+  app.elements.get("claim-evidence-name-2").value = "Second source";
+  app.elements.get("claim-evidence-url-2").value = "";
+  app.elements.get("claim-evidence-passage-2").value =
+    "A second source was started but has no citation URL, so it must not be silently ignored.";
+  submit(app);
+  assert.match(app.elements.get("claim-evidence-error").textContent,
+    /Evidence source 2: enter its HTTPS URL/);
+  assert.equal(app.storage.has(VAULT_KEY), false);
 });
