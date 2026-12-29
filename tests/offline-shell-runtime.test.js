@@ -19,6 +19,7 @@ class MockResponse {
   constructor(body, init) {
     init = init || {};
     this.body = body;
+    this.url = init.url || "";
     this.status = init.status === undefined ? 200 : init.status;
     this.ok = this.status >= 200 && this.status < 300;
     this.type = init.type || "basic";
@@ -80,7 +81,9 @@ function harness(networkFetch) {
   };
   async function fetchFn(url, options) {
     requests.push({url, options});
-    return networkFetch(url, options);
+    const response = await networkFetch(url, options);
+    if (response && !response.url) response.url = String(url);
+    return response;
   }
   vm.runInNewContext(SOURCE, {
     self, caches, fetch: fetchFn, URL, Promise,
@@ -188,4 +191,16 @@ test("service-worker install precache includes only the root and Intelligence ro
   assert.ok(h.data.has(SCOPE + "assets/learning-kernel.js"));
   assert.ok(h.data.has(SCOPE + "assets/intelligence.js"));
   assert.ok(h.data.size <= 150);
+});
+
+
+test("service-worker refuses to cache responses redirected outside its app scope", async () => {
+  const h = harness(async url => new MockResponse("redirected", {
+    url: ORIGIN + "/outside/private.js"
+  }));
+  const response = await runFetch(h, request(SCOPE + "assets/redirect.js", "GET"));
+  assert.strictEqual(response.body, "redirected",
+    "the normal fetch response is still delivered to the page");
+  assert.strictEqual(h.data.size, 0,
+    "a response whose final URL leaves the app scope is not cached");
 });
