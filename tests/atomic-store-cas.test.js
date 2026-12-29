@@ -545,3 +545,60 @@ test('snapshot read failure returns read-failed, certain nothing was written', (
     [false, 'read-failed', false, 'k1']);
   assert.deepEqual([mem[KEY], mem.k1, sets], ['v1', 'a1', 0]);
 });
+
+/* F5 — release failure is explicit; bounded retry is token-safe. */
+test('F5 API: committed work exposes an unreleased writer lease', () => {
+  const { mem, tabA } = twoTabs();
+  let workCalls = 0, releaseAttempts = 0;
+  const flaky = {
+    getItem: tabA.getItem,
+    setItem: tabA.setItem,
+    removeItem: (k) => {
+      if (k === KEY + '.lease') {
+        releaseAttempts++;
+        throw new Error('lease delete blocked');
+      }
+      tabA.removeItem(k);
+    },
+  };
+  const result = atomic.withWriteLease(flaky,
+    { key: KEY, owner: 'f5-api', ttlMs: 5000, now: 8_000_000 },
+    () => { workCalls++; return 'committed'; });
+  assert.equal(result.ok, true, 'work result is not reclassified as failed');
+  assert.equal(result.value, 'committed');
+  assert.equal(workCalls, 1, 'work must not be replayed');
+  assert.equal(result.leaseReleased, false);
+  assert.equal(result.leaseUnreleased, true);
+  assert.equal(result.leaseReleaseUncertain, false);
+  assert.equal(result.leaseReleaseAttempts, 2);
+  assert.equal(releaseAttempts, 2, 'one initial release plus one retry');
+  assert.ok(mem[KEY + '.lease'], 'failed release leaves the lease visible');
+});
+
+test('F5 API: transient release failure is retried exactly once', () => {
+  const { mem, tabA } = twoTabs();
+  let workCalls = 0, releaseAttempts = 0;
+  const flaky = {
+    getItem: tabA.getItem,
+    setItem: tabA.setItem,
+    removeItem: (k) => {
+      if (k === KEY + '.lease') {
+        releaseAttempts++;
+        if (releaseAttempts === 1) throw new Error('transient lease delete fault');
+      }
+      tabA.removeItem(k);
+    },
+  };
+  const result = atomic.withWriteLease(flaky,
+    { key: KEY, owner: 'f5-retry', ttlMs: 5000, now: 8_100_000 },
+    () => { workCalls++; return 'committed'; });
+  assert.equal(result.ok, true);
+  assert.equal(result.value, 'committed');
+  assert.equal(workCalls, 1, 'release retry must not rerun work');
+  assert.equal(releaseAttempts, 2);
+  assert.equal(result.leaseReleaseAttempts, 2);
+  assert.equal(result.leaseReleased, true);
+  assert.equal(result.leaseUnreleased, false);
+  assert.equal(result.leaseReleaseUncertain, false);
+  assert.equal(mem[KEY + '.lease'], undefined);
+});
