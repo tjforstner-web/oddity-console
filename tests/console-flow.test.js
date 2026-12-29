@@ -319,3 +319,113 @@ test("empty claim is rejected before grading, Vault filing, or history write", (
   assert.equal(app.storage.has(HISTORY_KEY), false);
   assert.equal(app.elements.get("telemetry-scans").textContent, "0");
 });
+
+
+function validHistoryRecord(id) {
+  return {
+    id, scannedAt: "2026-12-29T12:00:00.000Z",
+    mode: "claim_check", query: "recovered claim",
+    summary: "Imported from a verified local backup", resultCount: 1
+  };
+}
+
+test("corrupt scan history is quarantined byte-exactly and never auto-overwritten", async () => {
+  const corrupt = "{history bytes must not be discarded";
+  const seeded = new Map([[HISTORY_KEY, corrupt]]);
+  const app = createConsole(seeded);
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  const quarantineKey = Array.from(app.storage.keys()).find(key =>
+    key.startsWith(HISTORY_KEY + ".quarantine."));
+  assert.ok(quarantineKey, "exact original bytes are quarantined");
+  assert.equal(app.storage.get(quarantineKey), corrupt);
+  assert.equal(app.storage.get(HISTORY_KEY), corrupt);
+
+  app.elements.get("scanner-query").value = "A valid claim while history is corrupt.";
+  submit(app);
+
+  assert.equal(app.storage.get(HISTORY_KEY), corrupt,
+    "automatic scan must not overwrite corrupt bytes");
+  assert.equal(app.storage.get(quarantineKey), corrupt);
+  assert.match(app.elements.get("scanner-terminal").textContent,
+    /history NOT saved|corrupt original data is preserved/i);
+});
+
+test("malformed history records quarantine the entire payload instead of silently filtering", async () => {
+  const malformed = JSON.stringify([
+    validHistoryRecord("valid-prefix-record"),
+    { id: "broken", mode: "unsupported-mode" }
+  ]);
+  const seeded = new Map([[HISTORY_KEY, malformed]]);
+  const app = createConsole(seeded);
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  const quarantineKey = Array.from(app.storage.keys()).find(key =>
+    key.startsWith(HISTORY_KEY + ".quarantine."));
+  assert.ok(quarantineKey);
+  assert.equal(app.storage.get(quarantineKey), malformed);
+  assert.equal(app.storage.get(HISTORY_KEY), malformed);
+  assert.equal(app.elements.get("history-list").children[0].textContent,
+    "No scans saved yet.");
+});
+
+test("explicit history import restores from backup but keeps corrupt original quarantined", async () => {
+  const corrupt = "{bad history preserved for explicit restore";
+  const seeded = new Map([[HISTORY_KEY, corrupt]]);
+  const app = createConsole(seeded);
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  const payload = {
+    schemaVersion: 1,
+    history: [validHistoryRecord("restored-record-1")]
+  };
+  const file = {
+    size: JSON.stringify(payload).length,
+    text: async () => JSON.stringify(payload)
+  };
+  const input = app.elements.get("history-import-file");
+  input.files = [file];
+  await input.listeners.change();
+
+  const restored = JSON.parse(app.storage.get(HISTORY_KEY));
+  assert.equal(restored.length, 1);
+  assert.equal(restored[0].id, "restored-record-1");
+  const quarantineKey = Array.from(app.storage.keys()).find(key =>
+    key.startsWith(HISTORY_KEY + ".quarantine."));
+  assert.ok(quarantineKey);
+  assert.equal(app.storage.get(quarantineKey), corrupt);
+  assert.match(app.elements.get("scanner-terminal").textContent,
+    /Imported 1 valid history record.*quarantine/i);
+});
+
+test("explicit confirmed clear removes corrupt history only after exact quarantine", async () => {
+  const corrupt = "{corrupt history before explicit clear";
+  const seeded = new Map([[HISTORY_KEY, corrupt]]);
+  const app = createConsole(seeded);
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  app.elements.get("history-clear-button").click();
+
+  assert.equal(app.storage.get(HISTORY_KEY), undefined);
+  const quarantineKey = Array.from(app.storage.keys()).find(key =>
+    key.startsWith(HISTORY_KEY + ".quarantine."));
+  assert.ok(quarantineKey);
+  assert.equal(app.storage.get(quarantineKey), corrupt);
+  assert.equal(app.elements.get("telemetry-scans").textContent, "0");
+});
+
+test("history recovery is blocked when exact quarantine cannot be written", async () => {
+  const corrupt = "{do not overwrite when quarantine write fails";
+  const seeded = new Map([[HISTORY_KEY, corrupt]]);
+  const app = createConsole(seeded, { failWrite: true });
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  const q = Array.from(app.storage.keys()).filter(key =>
+    key.startsWith(HISTORY_KEY + ".quarantine."));
+  assert.equal(q.length, 0);
+  app.elements.get("scanner-query").value = "Claim when history quarantine storage is denied.";
+  submit(app);
+  assert.equal(app.storage.get(HISTORY_KEY), corrupt);
+  assert.match(app.elements.get("scanner-terminal").textContent,
+    /NOT saved|could not be quarantined/i);
+});
