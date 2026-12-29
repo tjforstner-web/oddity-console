@@ -8,6 +8,12 @@ on:
   workflow_dispatch:
   push:
   pull_request:
+
+# Superseded branch runs are cancelled; keep the newest push/PR verification only.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   aci-hash:
     runs-on: ubuntu-latest
