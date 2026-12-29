@@ -103,7 +103,7 @@ test("A112 real tree: exact JS inventory pinned", () => {
     JSON.stringify(result.findings));
   const s = result.summary;
   assert.equal(s.jsFiles, 63);
-  assert.equal(s.jsBytes, 2569935); // F1 trust-boundary fix; asset budget remains capped
+  assert.equal(s.jsBytes, 2570052); // F1 trust-boundary fix; asset budget remains capped
   assert.equal(s.jsClassicExpected, 53);
   assert.equal(s.jsModuleExpected, 10);
   assert.equal(s.jsBothExpected, 0);
