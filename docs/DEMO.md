@@ -8,10 +8,10 @@ From the repository root in PowerShell:
 
 ```powershell
 npm ci
-python -m http.server 8080 --directory site
+npm run dev
 ```
 
-Open http://localhost:8080/ in a private or dedicated browser profile. Keep this local server running. The repository requires Node.js 22 or newer.
+Open http://127.0.0.1:8080/ in a private or dedicated browser profile. The included Node server serves only files under `site/`, blocks path traversal and symlinks outside the site root, and uses no Python or extra server dependency. Keep this local server running. The repository requires Node.js 22 or newer.
 
 Open the Intelligence workspace at http://localhost:8080/intelligence/. The browser-local status panels should report that the APEXVOIDX Learning Kernel and native lesson governance are available. No AI provider or API key is required. When online, click **Import latest public CI run summaries** once to capture up to 20 completed public GitHub Actions run summaries; the import is read-only, sends no token, and is never automatic. This public summary is stored as an operational observation, not independent proof of correctness. The rest of the demo works without this optional network step. After the offline-shell PR passes its Chromium acceptance and is integrated, an optional offline check can be demonstrated by opening the Intelligence page once online, then disconnecting and reloading it. Until that branch is verified and released, do not rely on offline reopen in production.
 
