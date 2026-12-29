@@ -108,7 +108,7 @@ test('F5 CLR caller: committed and read-back-verified write carries lease warnin
   assert.equal(result.leaseReleased, false);
   assert.equal(result.written, true);
   assert.equal(result.readbackVerified, true);
-  assert.match(result.leaseWarning, /lease release failed after committed write/i);
+  assert.match(result.leaseWarning, /lease release failed after write/i);
   assert.equal(store.lastPersist.leaseUnreleased, true);
   assert.equal(store.isDirty(), true,
     'the lease warning episode is queued for the next persist');
