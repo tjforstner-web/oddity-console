@@ -209,3 +209,7 @@ touched, so undo has no shipped-byte consequences.
 ## Re-measure 2026-12-29 (F1 resilience hardening)
 
 The F1 historical-lesson collision repair adds 3,437 bytes to `site/assets/resilience.js`. The exact JavaScript inventory is now 2,573,794 bytes (previous pin 2,570,357); file counts and syntax classifications are unchanged. The updated byte pin records measured source growth only; it is not evidence of capability improvement.
+
+## Re-measure 2026-12-29 (scanner-history integrity)
+
+The scanner history quarantine and CAS safeguards change the JavaScript inventory by a net +7,312 bytes from the F1 pin. Exact JavaScript bytes are 2,581,106; file counts and syntax classifications remain unchanged. The byte pin is a measured inventory, not evidence of improved intelligence.
