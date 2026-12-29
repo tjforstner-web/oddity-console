@@ -221,7 +221,7 @@ test("homepage claim flow grades, renders, and persists Vault + scan history", a
   assert.ok(article, "graded result article rendered");
   assert.match(article.children[0].textContent,
     /^Heuristic assessment: (?:[2-9]|[1-9][0-9])\/100 · /);
-  assert.match(article.children[1].textContent, /Filed to (?:the )?local vault/);
+  assert.match(article.children[1].textContent, /Filed to the local vault/);
 
   const vault = JSON.parse(app.storage.get(VAULT_KEY));
   assert.equal(vault.length, 1);
@@ -310,7 +310,7 @@ test("corrupt Vault bytes are quarantined and never overwritten by a claim scan"
 
   const article = app.elements.get("scanner-results").children[0];
   assert.ok(article);
-  assert.match(article.children[1].textContent, /NOT filed to (?:the )?local vault/);
+  assert.match(article.children[1].textContent, /NOT filed to the local vault/);
   assert.equal(app.storage.get(VAULT_KEY), corrupt,
     "original corrupt bytes remain unchanged");
   const quarantineKey = Array.from(app.storage.keys()).find(key =>
