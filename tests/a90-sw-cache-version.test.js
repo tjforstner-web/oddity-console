@@ -8,7 +8,7 @@
    pre-A87 shell indefinitely and activate would never purge the
    a57-v1 caches; the other five are runtime-cached on visit, so
    they too could serve stale bytes offline under the old version.
-   Fix: CACHE_VERSION a57-v1 -> rsi1-v1 -> rsi1-v2 -> rsi1-v3 (adversarial-review caps) -> step2-v1 (Step 2 Lesson Loop v1) -> step2-v2 (review-blocker fixes) -> step2-v3 (final-verification fixes) -> step2-v6 (P1/P2/P3 blocking-defect fixes) (activate purges every older
+   Fix: CACHE_VERSION a57-v1 -> rsi1-v1 -> rsi1-v2 -> rsi1-v3 (adversarial-review caps) -> step2-v1 (Step 2 Lesson Loop v1) -> step2-v2 (review-blocker fixes) -> step2-v3 (final-verification fixes) -> step2-v7 (P1/P2/P3 blocking-defect fixes) (activate purges every older
    apexvoidx-* cache; update lifecycle itself is A55-pinned).
    Regression pin: a SHA-256 manifest hash over every precached
    file's bytes, tied to the version string below. Any future edit
@@ -29,7 +29,7 @@ const site = path.join(root, "site");
 const sw = fs.readFileSync(path.join(site, "sw.js"), "utf8");
 
 /* The pin: version and precached-content hash move together. */
-const PINNED_VERSION = "step2-v6";
+const PINNED_VERSION = "step2-v7";
 const PINNED_PRECACHE_SHA256 =
   "f0ec04161a483fb745f6956c65d82ea7052c2f1b45081173f9718de56dcc395a";
 
@@ -53,8 +53,8 @@ function precacheHash(entries, readFile) {
   return hash.digest("hex");
 }
 
-test("A90 CACHE_VERSION is bumped to step2-v6 for the Step 2 P1/P2/P3 shell bytes", () => {
-  assert.match(sw, /var CACHE_VERSION = "step2-v6";/,
+test("A90 CACHE_VERSION is bumped to step2-v7 for the Step 2 P1/P2/P3 shell bytes", () => {
+  assert.match(sw, /var CACHE_VERSION = "step2-v7";/,
     "A87 changed precached intelligence/ bytes; version must bump " +
     "so activate purges the a57-v1 shell/runtime caches");
   assert.ok(!sw.includes('"a57-v1"'), "no stale a57-v1 version string in sw.js");
