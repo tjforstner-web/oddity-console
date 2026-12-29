@@ -43,7 +43,9 @@
       name: primary.host,
       url: primary.url,
       originId: primary.host,
-      role: role,
+      role: "unknown",
+      assertedRole: role,
+      roleAssertion: "operator-reported-not-authenticated",
       stance: stance === "supporting" ? "supporting"
         : stance === "contradicting" ? "contradicting" : "unknown"
     }];
@@ -52,7 +54,7 @@
       stance: stance,
       passage: passage,
       url: primary.url,
-      quality: role
+      quality: "unknown"
     }];
     var counterSearched = input.counterSearched === true;
     var counterQuery = text(input.counterQuery, 500);
@@ -75,7 +77,9 @@
         name: counter.host,
         url: counter.url,
         originId: counter.host,
-        role: counterRole,
+        role: "unknown",
+        assertedRole: counterRole,
+        roleAssertion: "operator-reported-not-authenticated",
         stance: "contradicting"
       });
       evidence.push({
@@ -83,7 +87,7 @@
         stance: "contradicting",
         passage: counterPassage,
         url: counter.url,
-        quality: counterRole
+        quality: "unknown"
       });
     }
     var asserted = Number.isInteger(input.assertedCorroboration)
@@ -107,12 +111,67 @@
         ? (counterUrlRaw ? [] : ["Counter-search recorded; no contradictory passage was supplied"])
         : ["A contradictory-source search has not been recorded"]
     });
-    var validation = ef.validateClaimRecord(record);
+    /* Keep declared source categories visible as assertions, not evidence
+       qualification. The EF-v1 record itself receives role/quality=unknown
+       until a separate verifier can authenticate source provenance. */
+    record.evidence.forEach(function (item) {
+      var source = record.sources.find(function (candidate) {
+        return candidate.id === item.sourceId;
+      });
+      item.assertedSourceRole = source ? source.assertedRole : "unknown";
+      item.quality = "unknown";
+    });
+    record.captureAttestations = {
+      schema: "scanner-evidence-capture-v1",
+      sourceInspection: "owner-confirmed",
+      sourceRole: "operator-asserted-unverified",
+      passageStance: "operator-interpreted",
+      searchActivity: "owner-reported",
+      remoteFetch: false,
+      sourceAuthentication: false,
+      independenceAuthentication: false
+    };
+    var validation = validateRecord(record);
     if (!validation.ok)
       throw new Error("Evidence record failed native validation: " + validation.errors.join("; "));
     return record;
   }
-  var api = { capture: capture };
+  function validateRecord(record) {
+    var ef = root.ApexEvidenceFoundation;
+    if (!ef || typeof ef.validateClaimRecord !== "function")
+      return { ok: false, errors: ["native evidence foundation unavailable"] };
+    var base = ef.validateClaimRecord(record);
+    var errors = base && Array.isArray(base.errors) ? base.errors.slice() : [];
+    if (!base || base.ok !== true) errors.push("EF-v1 validation failed");
+    var att = record && record.captureAttestations;
+    if (!att || att.schema !== "scanner-evidence-capture-v1" ||
+        att.sourceInspection !== "owner-confirmed" ||
+        att.sourceRole !== "operator-asserted-unverified" ||
+        att.passageStance !== "operator-interpreted" ||
+        att.searchActivity !== "owner-reported" ||
+        att.remoteFetch !== false || att.sourceAuthentication !== false ||
+        att.independenceAuthentication !== false)
+      errors.push("capture provenance/attestation metadata invalid");
+    var sources = record && Array.isArray(record.sources) ? record.sources : [];
+    sources.forEach(function (source) {
+      if (source.role !== "unknown" ||
+          !ROLES.includes(source.assertedRole) ||
+          source.roleAssertion !== "operator-reported-not-authenticated")
+        errors.push("source role was promoted beyond operator assertion");
+    });
+    var evidence = record && Array.isArray(record.evidence) ? record.evidence : [];
+    evidence.forEach(function (item) {
+      var source = sources.find(function (candidate) {
+        return candidate.id === item.sourceId;
+      });
+      if (!source || item.quality !== "unknown" ||
+          item.assertedSourceRole !== source.assertedRole)
+        errors.push("passage quality was promoted beyond source provenance");
+    });
+    return { ok: errors.length === 0, errors: errors };
+  }
+  }
+  var api = { capture: capture, validateRecord: validateRecord };
   root.ApexVoidXScannerEvidenceCapture = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
