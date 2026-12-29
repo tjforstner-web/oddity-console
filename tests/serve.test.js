@@ -52,6 +52,11 @@ test("Node local server serves the root, Intelligence route and static engine as
     assert.match(intelligence.headers.get("content-type"), /text\/html/);
     assert.match(await intelligence.text(), /github-actions-import|Intelligence/i);
 
+    const scanner = await fetch(base + "/scanner/");
+    assert.strictEqual(scanner.status, 200);
+    assert.match(scanner.headers.get("content-type"), /text\/html/);
+    await scanner.text();
+
     const script = await fetch(base + "/assets/intelligence.js");
     assert.strictEqual(script.status, 200);
     assert.match(script.headers.get("content-type"), /javascript/);
