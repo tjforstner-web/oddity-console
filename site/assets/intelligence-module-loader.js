@@ -54,15 +54,50 @@
     if (pending[file]) return pending[file];
     pending[file] = new Promise(function (resolve, reject) {
       var script = document.createElement("script");
+      var nativeInit = null;
+      var originalAddEventListener = null;
+      if (file === "native-browsing.js" &&
+          document.readyState !== "loading") {
+        /* This legacy, hash-pinned module registers its UI initializer on
+           DOMContentLoaded. When loaded by a disclosure after DOMContentLoaded,
+           capture only the listener registered while this exact script is
+           executing, then invoke it after script load. Other document event
+           registrations remain untouched. The pinned source file is not
+           edited or re-hashed. */
+        originalAddEventListener = document.addEventListener;
+        document.addEventListener = function (type, listener, options) {
+          var active = document.currentScript;
+          if (type === "DOMContentLoaded" && active === script &&
+              typeof listener === "function" && nativeInit === null) {
+            nativeInit = listener;
+            return;
+          }
+          return originalAddEventListener.call(this, type, listener, options);
+        };
+      }
+      function restoreDocumentListener() {
+        if (originalAddEventListener &&
+            document.addEventListener !== originalAddEventListener) {
+          document.addEventListener = originalAddEventListener;
+        }
+      }
       script.src = "../assets/" + file;
       script.async = false;
       script.dataset.lazyModule = group;
       script.onload = function () {
-        loaded[file] = true;
-        delete pending[file];
-        resolve();
+        restoreDocumentListener();
+        try {
+          if (nativeInit) nativeInit.call(document);
+          loaded[file] = true;
+          delete pending[file];
+          resolve();
+        } catch (error) {
+          delete pending[file];
+          reject(recordFailure(group, file, error));
+        }
       };
       script.onerror = function () {
+        restoreDocumentListener();
         delete pending[file];
         reject(recordFailure(group, file, new Error("local asset request failed")));
       };
