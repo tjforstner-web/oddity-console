@@ -81,6 +81,51 @@ async function main() {
       reducedMotion: "reduce"
     });
     const page = await context.newPage();
+    await page.addInitScript(() => {
+      const vitals = { fcp: null, lcp: null, cls: 0, inp: null, interactions: 0 };
+      window.__apexVoidXVitals = vitals;
+      if (!("PerformanceObserver" in window)) return;
+      try {
+        new PerformanceObserver(list => {
+          list.getEntries().forEach(entry => {
+            if (entry.name === "first-contentful-paint" && vitals.fcp === null)
+              vitals.fcp = entry.startTime;
+          });
+        }).observe({ type: "paint", buffered: true });
+      } catch (_) {}
+      try {
+        new PerformanceObserver(list => {
+          list.getEntries().forEach(entry => { vitals.lcp = entry.startTime; });
+        }).observe({ type: "largest-contentful-paint", buffered: true });
+      } catch (_) {}
+      try {
+        let sessionStart = 0, sessionValue = 0, lastShift = 0;
+        new PerformanceObserver(list => {
+          list.getEntries().forEach(entry => {
+            if (entry.hadRecentInput) return;
+            if (entry.startTime - lastShift < 1000 &&
+                entry.startTime - sessionStart < 5000) {
+              sessionValue += entry.value;
+            } else {
+              sessionStart = entry.startTime;
+              sessionValue = entry.value;
+            }
+            lastShift = entry.startTime;
+            vitals.cls = Math.max(vitals.cls, sessionValue);
+          });
+        }).observe({ type: "layout-shift", buffered: true });
+      } catch (_) {}
+      try {
+        new PerformanceObserver(list => {
+          list.getEntries().forEach(entry => {
+            if (entry.interactionId && entry.duration > 0) {
+              vitals.interactions += 1;
+              vitals.inp = Math.max(vitals.inp || 0, entry.duration);
+            }
+          });
+        }).observe({ type: "event", buffered: true, durationThreshold: 16 });
+      } catch (_) {}
+    });
     await page.setViewportSize({ width: 375, height: 812 });
     page.on("pageerror", error => pageErrors.push(String(error.message || error)));
     page.on("request", request => {
@@ -245,6 +290,22 @@ async function main() {
       menuItemBeforeEscape,
       focusAfterEscape
     }));
+    /* Exercise a real control interaction, then enforce field budgets. */
+    await page.locator("#mobile-menu-toggle").click();
+    await page.locator("#mobile-menu-toggle").click();
+    await page.waitForTimeout(250);
+    const vitals = await page.evaluate(() => window.__apexVoidXVitals);
+    console.log("Core Web Vitals budget:", JSON.stringify(vitals));
+    assert.ok(Number.isFinite(vitals.fcp) && vitals.fcp <= 1800,
+      "FCP must remain at or below 1.8 seconds");
+    assert.ok(Number.isFinite(vitals.lcp) && vitals.lcp <= 2500,
+      "LCP must remain at or below 2.5 seconds");
+    assert.ok(Number.isFinite(vitals.cls) && vitals.cls <= 0.1,
+      "CLS must remain at or below 0.1");
+    assert.ok(vitals.interactions > 0 && Number.isFinite(vitals.inp),
+      "Chromium must report at least one measured interaction");
+    assert.ok(vitals.inp <= 200,
+      "measured interaction latency must remain at or below 200 ms");
     // Keyboard-only Scanner workflow: open the responsive menu, use the Scan
     // disclosure to choose X trending phrase, then submit without pointer input.
     await page.keyboard.press("ArrowDown");
