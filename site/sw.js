@@ -1,5 +1,5 @@
 /* ApexVoidX service worker (A50, home registration A52, data
-   precache A54, cache version step2-v7 for the Lesson Loop v1 P1/P2/P3 blocking-defect fixes): offline
+   precache A54, cache version step2-v8 for the Lesson Loop v1 P1/P2/P3 blocking-defect fixes): offline
    app shell + periodic-sync
    messaging to open clients only.
 
@@ -34,7 +34,7 @@
      is NOT guaranteed. */
 "use strict";
 
-var CACHE_VERSION = "step2-v7";
+var CACHE_VERSION = "step2-v8";
 var SHELL_CACHE = "apexvoidx-shell-" + CACHE_VERSION;
 var RUNTIME_CACHE = "apexvoidx-runtime-" + CACHE_VERSION;
 var CACHE_PREFIX = "apexvoidx-";
@@ -59,6 +59,7 @@ var PRECACHE = CORE_PAGES.concat([
   "assets/human-audit-ui.js",
   "assets/intelligence.css",
   "assets/intelligence.js",
+  "assets/intelligence-progressive.js",
   "assets/learning-experiment.js",
   "assets/learning.js",
   "assets/merged-preview.css",
