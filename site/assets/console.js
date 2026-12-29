@@ -653,15 +653,15 @@
         " · contradicting roots " + evidence.contradictingRoots +
         " · qualifying support " + evidence.qualifyingSupportingRoots +
         " · qualifying contradiction " + evidence.qualifyingContradictingRoots + ".";
-      var provenanceLine = "Evidence passages are operator-supplied, not fetched or independently verified; no automated search or counter-search occurred. The frozen heuristic score still uses the selected source tier and asserted corroboration.";
+      var provenanceLine = "Operator-supplied passages; not fetched or independently verified. No automated search or counter-search occurred. The frozen heuristic score still uses selected source tier and asserted corroboration.";
+      var filingLine = entry.filedToVault
+        ? "Filed to the local vault. "
+        : "NOT filed to the local vault: " + (entry.vaultError || "vault save failed") + ". ";
       return {
         results: [{
           title: "Heuristic assessment: " + entry.score + "/100 · " + entry.band,
-          summary: checkText + ". " + evidenceLine + " " + provenanceLine +
-            (entry.filedToVault
-              ? " Filed to the local vault; record the outcome when reality resolves it."
-              : " NOT filed to the local vault: " + (entry.vaultError || "vault save failed") + " This record will not survive reload.") +
-            (entry.aciAction ? " ACI next action (advisory): " + entry.aciAction + "." : ""),
+          summary: filingLine + checkText + ". " + evidenceLine + " " + provenanceLine +
+            (entry.aciAction ? " Advisory ACI next action: " + entry.aciAction + "." : ""),
           date: new Date(entry.filedAt).toLocaleDateString("en-CA") + " · " + entry.subject,
           url: "intelligence/#vault",
           linkLabel: "Open Verdict Vault"
