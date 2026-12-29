@@ -931,6 +931,8 @@
     if (!acquired.ok) {
       acquired.leaseReleased = false;
       acquired.leaseUnreleased = false;
+      acquired.leaseReleaseWarning = false;
+      acquired.leaseReleaseUncertain = false;
       acquired.leaseReleaseAttempts = 0;
       return acquired;
     }
@@ -944,40 +946,52 @@
       leaseKey: acquired.leaseKey, owner: acquired.lease.owner,
       token: acquired.lease.token, now: spec.now };
     var release = releaseLease(storage, releaseSpec);
+    var initialReleaseReason = release.reason || null;
     var attempts = 1;
-    function isReleased(result) {
-      /* An absent lease cannot block a writer. Treat already-absent
-         as released even though releaseLease reports released:false
-         to distinguish it from a delete performed by this call. */
-      return !!result && result.ok === true &&
-        (result.released === true || result.reason === "already-absent");
+    function releaseState(result) {
+      var reason = result && result.reason;
+      /* A token mismatch proves our old lease is no longer current,
+         although it is still a coordination warning: another owner
+         holds the key. This differs from an unreleased lease. */
+      if (reason === "lease-held")
+        return { released: true, unreleased: false,
+          warning: true, uncertain: false };
+      /* No record means no writer can be blocked by our lease. */
+      if (reason === "already-absent")
+        return { released: true, unreleased: false,
+          warning: false, uncertain: false };
+      if (result && result.ok === true && result.released === true)
+        return { released: true, unreleased: false,
+          warning: false, uncertain: false };
+      var uncertain = !!result && (result.uncertain === true ||
+        result.released === null || reason === "read-failed" ||
+        reason === "lease-corrupt");
+      return { released: false, unreleased: true,
+        warning: true, uncertain: uncertain };
     }
-    var released = isReleased(release);
-    if (!released && release.reason === "write-failed") {
-      /* Retry only the explicit write-failed case (e.g. transient
-         remove failure or same-token lease still present). Do not
-         retry lease-held/token-mismatch, corrupt, unsupported, or
-         read-failed/uncertain outcomes. Each attempt re-reads and
-         checks the token before removal, so a successor lease is
-         never targeted. */
+    var state = releaseState(release);
+    if (state.unreleased && release.reason === "write-failed") {
+      /* Retry only explicit write-failed. Token mismatch, corrupt,
+         unsupported, and uncertain reads are terminal: retrying those
+         could target a successor or hide an unknown lease state. */
       var retry = releaseLease(storage, releaseSpec);
       attempts++;
-      if (isReleased(retry)) {
-        release = retry;
-        released = true;
-      } else {
-        release = retry;
-      }
+      release = retry;
+      state = releaseState(release);
     }
-    var uncertain = !released &&
-      (release.uncertain === true || release.released === null ||
-       release.reason === "read-failed");
+    var released = state.released;
+    var unreleased = state.unreleased;
+    var releaseWarning = state.warning;
+    var uncertain = state.uncertain;
     if (failure) {
       if (failure && typeof failure === "object") {
         failure.leaseReleased = released;
-        failure.leaseUnreleased = !released;
+        failure.leaseUnreleased = unreleased;
+        failure.leaseReleaseWarning = releaseWarning;
         failure.leaseReleaseUncertain = uncertain;
         failure.leaseReleaseAttempts = attempts;
+        failure.leaseReleaseInitialReason = initialReleaseReason;
+        failure.leaseReleaseOutcome = release.reason || null;
         failure.leaseRelease = release;
         failure.leaseKey = acquired.leaseKey;
       }
@@ -985,9 +999,12 @@
     }
     return { ok: true, conflict: false, value: value,
       leaseKey: acquired.leaseKey, leaseReleased: released,
-      leaseUnreleased: !released,
+      leaseUnreleased: unreleased,
+      leaseReleaseWarning: releaseWarning,
       leaseReleaseUncertain: uncertain,
       leaseReleaseAttempts: attempts,
+      leaseReleaseInitialReason: initialReleaseReason,
+      leaseReleaseOutcome: release.reason || null,
       release: release };
   }
   var api = { VERSION: "atomic-store-v4-2026-12-27", KNOWN_STORES: KNOWN_STORES.slice(),
