@@ -905,7 +905,26 @@ async function main() {
       await recoverySourcePage.goto(origin + "/intelligence/", {waitUntil:"networkidle"});
       await recoverySourcePage.waitForFunction(() =>
         !!document.querySelector("#owner-recovery-export") &&
+        !!document.querySelector("#owner-recovery-export-raw") &&
         !!window.ApexVoidXRecoveryPackage);
+      await recoverySourcePage.evaluate(() =>
+        localStorage.setItem("unrelated-private-test-key", "must-not-be-exported"));
+      const rawDownload = await Promise.all([
+        recoverySourcePage.waitForEvent("download"),
+        recoverySourcePage.locator("#owner-recovery-export-raw").click()
+      ]).then(result => result[0]);
+      const rawRecoveryPath = path.join(responsiveArtifactDir,
+        "apexvoidx-managed-store-preservation-smoke.json");
+      await rawDownload.saveAs(rawRecoveryPath);
+      const rawPackage = JSON.parse(fs.readFileSync(rawRecoveryPath, "utf8"));
+      assert.strictEqual(rawPackage.format, "apexvoidx-managed-store-preservation-v1");
+      assert.strictEqual(rawPackage.checksumAlgorithm, "HODE-SHA-256");
+      assert.ok(rawPackage.checksum);
+      assert.ok(rawPackage.items.some(item =>
+        item.key === "apexvoidx-native-browsing-v2"));
+      assert.strictEqual(rawPackage.items.some(item =>
+        item.key === "unrelated-private-test-key"), false,
+        "raw preservation does not enumerate arbitrary localStorage keys");
       const recoveryExport = await Promise.all([
         recoverySourcePage.waitForEvent("download"),
         recoverySourcePage.locator("#owner-recovery-export").click()
@@ -930,6 +949,16 @@ async function main() {
       await recoveryTargetPage.waitForFunction(() =>
         !!document.querySelector("#owner-recovery-import") &&
         !!window.ApexVoidXRecoveryPackage);
+      await recoveryTargetPage.evaluate(() =>
+        localStorage.setItem("unrelated-private-target-key", "must-survive-restore"));
+      await recoveryTargetPage.locator("#owner-recovery-import")
+        .setInputFiles(rawRecoveryPath);
+      await recoveryTargetPage.waitForFunction(() =>
+        (document.querySelector("#owner-recovery-status") || {}).textContent
+          .includes("Raw preservation file validated"));
+      assert.strictEqual(await recoveryTargetPage.locator(
+        "#owner-recovery-commit").isDisabled(), true,
+        "raw preservation-only file can never enable automatic restore");
       await recoveryTargetPage.locator("#owner-recovery-import")
         .setInputFiles(recoveryBundlePath);
       await recoveryTargetPage.waitForFunction(() =>
@@ -974,6 +1003,10 @@ async function main() {
       assert.strictEqual(importedNative.running, false);
       assert.strictEqual(importedNative.lease, null);
       assert.strictEqual(importedNative.pendingIntent, null);
+      const unrelatedAfterRestore = await recoveryTargetPage.evaluate(() =>
+        localStorage.getItem("unrelated-private-target-key"));
+      assert.strictEqual(unrelatedAfterRestore, "must-survive-restore",
+        "portable restore never touches unrelated browser storage");
       await Promise.all([
         recoverySourceContext.close(),
         recoveryTargetContext.close()
