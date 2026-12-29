@@ -587,7 +587,7 @@
         leaseReleaseUncertain:
           typeof facts.leaseReleaseUncertain === "boolean"
             ? facts.leaseReleaseUncertain : null,
-errorReason: str(facts.errorReason, 200) } };
+        errorReason: str(facts.errorReason, 200) } };
   }
   /* Application idempotency: a supplied idempotencyKey is the
      identity; without one, exact content (context, outcome,
@@ -1794,13 +1794,13 @@ errorReason: str(facts.errorReason, 200) } };
               typeof facts.readbackVerified === "boolean"
                 ? facts.readbackVerified : null,
             writeCommitted: typeof facts.writeCommitted === "boolean"
-          ? facts.writeCommitted : null,
-        leaseReleased: typeof facts.leaseReleased === "boolean"
-          ? facts.leaseReleased : null,
-        leaseReleaseUncertain:
-          typeof facts.leaseReleaseUncertain === "boolean"
-            ? facts.leaseReleaseUncertain : null,
-errorReason: str(facts.errorReason, 200) } };
+              ? facts.writeCommitted : null,
+            leaseReleased: typeof facts.leaseReleased === "boolean"
+              ? facts.leaseReleased : null,
+            leaseReleaseUncertain:
+              typeof facts.leaseReleaseUncertain === "boolean"
+                ? facts.leaseReleaseUncertain : null,
+            errorReason: str(facts.errorReason, 200) } };
         if (episodes.some(function (e) { return e.id === ep.id; }))
           return refuse("episode id already exists");
         episodes.push(ep);
@@ -2908,6 +2908,19 @@ errorReason: str(facts.errorReason, 200) } };
                   "was not confirmed; another writer may be blocked " +
                   "until lease expiry"
               };
+            }
+            if (leaseUnreleasedWarning && (!result || result.ok !== true)) {
+              lastPersist = { ok: false, lease: true,
+                leaseUnreleased: true, leaseReleased: false,
+                leaseReleaseUncertain:
+                  leaseUnreleasedWarning.leaseReleaseUncertain,
+                reason: "lease-release-failed-after-write-refused",
+                error: "write was not committed and writer lease release " +
+                  "was not confirmed; no write replayed",
+                written: false,
+                uncertain: !!(result && result.uncertain) };
+              capturePersistFailure(lastPersist);
+              return lastPersist;
             }
           } else {
             result = atomic.compareAndSwapAll(storage, specs);
