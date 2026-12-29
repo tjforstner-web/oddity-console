@@ -637,13 +637,31 @@ test('F5 API: all terminal release outcomes expose exact warning and lease state
   // lease-held: a successor owns the key; our lease is gone, but warn.
   {
     const { tabA } = twoTabs();
-    check('lease-held', tabA, ({ leaseKey }) => {
+    let workFinished = false, releaseLeaseReads = 0;
+    const tracked = {
+      getItem: (key) => {
+        if (workFinished && key === KEY + '.lease') releaseLeaseReads++;
+        return tabA.getItem(key);
+      },
+      setItem: tabA.setItem,
+      removeItem: tabA.removeItem
+    };
+    const result = check('lease-held', tracked, ({ leaseKey }) => {
       tabA.removeItem(leaseKey);
       const successor = atomic.acquireLease(tabA, {
         key: KEY, owner: 'successor', ttlMs: 5000, now: t0 + 1 });
       assert.equal(successor.ok, true);
+      workFinished = true;
     }, { released: true, unreleased: false, warning: true,
       uncertain: false, attempts: 1, outcome: 'lease-held' });
+    assert.equal(releaseLeaseReads, 1,
+      'lease-held is inspected once and is never retried');
+    assert.equal(result.leaseReleaseWarning, true);
+    assert.equal(result.leaseReleased, true,
+      'our lease is no longer current');
+    assert.equal(result.leaseUnreleased, false,
+      'the successor lease is not ours and must not be reported as blocking us');
+    assert.equal(result.leaseReleaseAttempts, 1);
   }
 
   // lease-corrupt: state cannot be trusted; no retry, uncertain.
