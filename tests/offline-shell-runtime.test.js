@@ -120,14 +120,14 @@ test("service-worker fetch interception is same-origin, GET-only and static-rout
   assert.strictEqual(await runFetch(h, request(SCOPE + "assets/console.css", "POST")), null);
   assert.strictEqual(await runFetch(h, request(SCOPE + "research/", "GET", "navigate")), null);
   assert.strictEqual(await runFetch(h, request(SCOPE + "scanner/", "GET", "navigate")) === null, false);
-  assert.strictEqual(h.requests.length, 0,
-    "excluded requests must not be fetched or intercepted by the worker");
+  assert.strictEqual(h.requests.length, 1,
+    "only the explicitly allowed Scanner route may reach the network among these requests");
 
   assert.ok(await runFetch(h, request(SCOPE, "GET", "navigate")));
   assert.ok(await runFetch(h, request(SCOPE + "intelligence/", "GET", "navigate")));
   assert.ok(await runFetch(h, request(SCOPE + "assets/console.css", "GET")));
-  assert.strictEqual(h.requests.length, 3);
-  assert.strictEqual(h.data.size, 3);
+  assert.strictEqual(h.requests.length, 4);
+  assert.strictEqual(h.data.size, 4);
 });
 
 test("service-worker never stores private or no-store static responses", async () => {
