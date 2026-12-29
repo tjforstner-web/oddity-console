@@ -111,7 +111,7 @@ self.addEventListener("periodicsync", function (e) {
   function storeUrl(cache, value) {
     if (!isAllowedUrl(value)) return Promise.resolve(false);
     var url = new URL(value, self.registration.scope);
-    return fetch(url.href, {
+    return self.fetch(url.href, {
       method: "GET",
       credentials: "same-origin",
       cache: "reload",
@@ -179,7 +179,7 @@ self.addEventListener("periodicsync", function (e) {
     var request = event.request;
     if (!isCacheableRequest(request)) return;
     var responsePromise = caches.open(CACHE_NAME).then(function (cache) {
-      return fetch(request).then(function (response) {
+      return self.fetch(request).then(function (response) {
         if (response && response.ok && response.type === "basic" &&
             isAllowedUrl(response.url || request.url)) {
           var policy = (response.headers.get("Cache-Control") || "").toLowerCase();
