@@ -673,13 +673,14 @@
           + "(>=3 errors, >=50% net after dilution; not held-out verified; "
           + aciSum.lessonCandidates + " candidate), strategies "
           + JSON.stringify(aciSum.strategies)
-          + ". Scanner unknowns disclosed: it records no "
-          + "counter-source attempt, evidence stance, or raw-vs-independent "
-          + "split, so contested/raw/independent are null (unknown), stance "
-          + "unknown, counter absent-unrecorded — never fabricated as "
-          + "uncontested or independently confirmed; "
-          + "production generalisation is scoped to tier/corroboration/"
-          + "extraordinariness/flags/form.";
+          + ". Scanner-to-ACI evidence adapter: passage stances and "
+          + "owner-reported counter-search status are consumed. Source tier "
+          + "and corroboration remain unknown to ACI; asserted role/count "
+          + "never qualify as verified evidence. independentSources remains "
+          + "null until provenance is independently authenticated. A recorded "
+          + "contradiction escalates to require-counter-evidence; otherwise "
+          + "ACI remains at verify-source-independence. Advisory only; the "
+          + "frozen grade, confidence, and publication state are unchanged.";
       }
     } catch (error) { /* summary is advisory */ }
     container.textContent = "";
@@ -712,13 +713,63 @@
       card.appendChild(textElement("p", "signal-observation", checks));
       if (entry.claimRecord) {
         var cr = entry.claimRecord;
+        var graph = cr.independence || {};
+        var attestations = cr.captureAttestations || null;
         card.appendChild(textElement("p", "signal-observation",
-          "Evidence state: " + cr.evidenceState + " · atoms " + (cr.atoms || []).length
-          + " · independent evidence base " + (cr.independence ? cr.independence.independentBase : 0)
-          + " (raw sources " + (cr.independence ? cr.independence.rawSourceCount : 0) + ")"
-          + " · priority " + (vaultPriorityOf(entry) ? vaultPriorityOf(entry).total : "n/a")
-          + " · history events " + (entry.history || []).length
-          + " · asserted corroboration is unverified until sources are recorded."));
+          "Evidence state: " + cr.evidenceState + " · claim atoms " +
+          (cr.atoms || []).length + " · recorded passages " +
+          (cr.evidence || []).length + " · source records " +
+          (cr.sources || []).length + " · source-origin clusters " +
+          (Number.isInteger(graph.independentBase) ? graph.independentBase : "unknown") +
+          " (not authenticated independent sources) · priority " +
+          (vaultPriorityOf(entry) ? vaultPriorityOf(entry).total : "n/a") +
+          " · history events " + (entry.history || []).length + "."));
+        if (attestations) {
+          card.appendChild(textElement("p", "signal-observation",
+            "Capture provenance: owner-confirmed inspection; source role and stance are operator assertions; search activity is owner-reported; remote fetch, source authentication and independence authentication were not performed."));
+        }
+        (cr.sources || []).forEach(function (source) {
+          card.appendChild(textElement("p", "signal-observation",
+            "Source " + source.id + ": " + String(source.url || "URL not supplied").slice(0, 300) +
+            " · claimed role: " + String(source.assertedRole || source.role || "unknown") +
+            " (verified role: " + String(source.role || "unknown") + ")"));
+        });
+        (cr.evidence || []).forEach(function (passage) {
+          card.appendChild(textElement("p", "signal-observation",
+            "Passage " + passage.sourceId + " · interpreted stance: " +
+            passage.stance + " · provenance quality: " + passage.quality +
+            (passage.assertedSourceRole
+              ? " · claimed source role: " + passage.assertedSourceRole
+              : "") + " · " + String(passage.passage || "").slice(0, 1200)));
+        });
+        var investigation = cr.investigation || {};
+        card.appendChild(textElement("p", "signal-observation",
+          "Source search: " + (investigation.searched
+            ? "owner-reported as performed" : "not recorded") +
+          " · counter-search: " + (investigation.counterSearched
+            ? "owner-reported as performed" : "not recorded") +
+          (investigation.counterQuery ? " · counter-query: " +
+            String(investigation.counterQuery).slice(0, 300) : "") +
+          " · neither search is independently authenticated."));
+        card.appendChild(textElement("p", "signal-observation",
+          "Operator-asserted corroborations: " +
+          (cr.assertedCorroboration == null ? "not supplied" : cr.assertedCorroboration) +
+          " · qualifying, authenticated supporting roots: " +
+          (cr.evidenceSummary ? cr.evidenceSummary.qualifyingSupportingRoots : 0) +
+          " · discrepancy: " +
+          (cr.corroborationDiscrepancy == null ? "unknown" : cr.corroborationDiscrepancy) +
+          ". The asserted count does not establish independence."));
+        if (entry.aciAction) {
+          card.appendChild(textElement("p", "signal-observation",
+            "ACI next action: " + entry.aciAction +
+            " · advisory only; does not change the frozen grade or publish."));
+        }
+        card.appendChild(textElement("p", "signal-observation",
+          entry.outcome === true || entry.outcome === false
+            ? "Lesson feedback: owner-labelled outcome recorded (" +
+              (entry.outcome ? "held" : "failed") +
+              "). It is retrospective feedback, not independent verification of claim truth."
+            : "Lesson feedback: awaiting an owner-labelled outcome when the resolution criteria are met. No outcome has been inferred."));
       } else {
         card.appendChild(textElement("p", "signal-observation",
           "Evidence record: none — filed before ef-v1; evidence state not-investigated (not backfilled)."));
