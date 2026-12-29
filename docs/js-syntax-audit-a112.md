@@ -213,3 +213,7 @@ The F1 historical-lesson collision repair adds 3,437 bytes to `site/assets/resil
 ## Re-measure 2026-12-29 (scanner-history integrity)
 
 The scanner history quarantine and CAS safeguards change the JavaScript inventory by a net +7,312 bytes from the F1 pin. Exact JavaScript bytes are 2,581,106; file counts and syntax classifications remain unchanged. The byte pin is a measured inventory, not evidence of improved intelligence.
+
+## Final CAS-only scanner-history inventory 2026-12-29
+
+Exact JavaScript inventory is **2,580,739 bytes** after the CAS-only scanner-history allocator removed the previous enumeration loop. File counts and syntax classifications remain unchanged. This is a measured inventory adjustment, not an intelligence claim.
