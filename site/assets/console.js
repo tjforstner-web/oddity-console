@@ -429,7 +429,7 @@
       try { parsed = new URL(urlText); }
       catch (error) { throw new Error("Evidence source " + (suffix || "1") + ": URL is not valid."); }
       if (parsed.protocol !== "https:" || !parsed.hostname ||
-          parsed.username || parsed.password || /[\\s\\\\]/.test(urlText))
+          parsed.username || parsed.password || /[\s\\]/.test(urlText))
         throw new Error("Evidence source " + (suffix || "1") + ": use a public HTTPS URL without credentials or whitespace.");
       var id = "source-" + (suffix || "1");
       return {
