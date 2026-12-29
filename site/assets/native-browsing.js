@@ -1561,9 +1561,75 @@
     }
     return Promise.resolve().then(round);
   }
+  var PERSISTENCE_KEY = "apexvoidx-native-browsing-v2";
+  function cloneState(value) {
+    return JSON.parse(JSON.stringify(value));
+  }
+  function deprivilegeImportedState(value) {
+    var state = cloneState(value);
+    /* A portable restore never resumes an owner's browsing session or
+       imports a live lease/pending network intent. The evidence ledger,
+       budgets and completed outcomes remain intact. */
+    state.enabled = false;
+    state.autoInitiate = false;
+    state.running = false;
+    state.lease = null;
+    state.pendingIntent = null;
+    state.status = "owner-disabled; imported state requires explicit review";
+    if (state.task && isObj(state.task)) {
+      state.task.status = "paused";
+      state.task.ownerReviewRequired = true;
+    }
+    return state;
+  }
+  function exportPersistentState(raw) {
+    var parsed = raw;
+    if (typeof raw === "string") {
+      try { parsed = JSON.parse(raw); }
+      catch (error) { return {ok:false, reason:"Native Browsing stored state is unreadable; original bytes preserved."}; }
+    }
+    if (parsed == null) parsed = createState();
+    var migrated = migrateState(parsed);
+    if (!migrated.ok)
+      return {ok:false, reason:migrated.error || "Native Browsing state failed migration/chain validation."};
+    return {ok:true, format:"apexvoidx-native-browsing-state-v1",
+      state:deprivilegeImportedState(migrated.state)};
+  }
+  function preparePersistentImport(currentRaw, input) {
+    if (!isObj(input) || input.format !== "apexvoidx-native-browsing-state-v1" ||
+        !isObj(input.state))
+      return {ok:false, reason:"Native Browsing backup format is invalid."};
+    var incoming = migrateState(input.state);
+    if (!incoming.ok)
+      return {ok:false, reason:incoming.error || "Native Browsing import failed verification."};
+    var current = currentRaw == null || currentRaw === ""
+      ? {ok:true, state:createState()}
+      : exportPersistentState(currentRaw);
+    if (!current.ok)
+      return {ok:false, reason:"Current Native Browsing state is invalid; it was not overwritten: " + current.reason};
+    var existingLedger = current.state.ledger || [];
+    var incomingLedger = incoming.state.ledger || [];
+    if (incomingLedger.length < existingLedger.length)
+      return {ok:false, reason:"Native Browsing rollback refused; current evidence ledger is longer."};
+    for (var i = 0; i < existingLedger.length; i++) {
+      if (existingLedger[i].hash !== incomingLedger[i].hash ||
+          existingLedger[i].entryId !== incomingLedger[i].entryId)
+        return {ok:false, reason:"Native Browsing divergent history refused; current ledger preserved."};
+    }
+    var selected = incomingLedger.length >= existingLedger.length
+      ? incoming.state : current.state;
+    return {ok:true, state:deprivilegeImportedState(selected),
+      importedEntries:Math.max(0, incomingLedger.length-existingLedger.length),
+      totalEntries:Math.max(existingLedger.length,incomingLedger.length),
+      autoInitiate:false, ownerApprovalRequired:true};
+  }
+
   var api = { VERSION: VERSION, STATE_SCHEMA_VERSION: STATE_SCHEMA_VERSION,
     CANONICAL_CODEC_VERSION: CANONICAL_CODEC_VERSION,
     canonicalRulesHash: canonicalRulesHash, SOURCES: SOURCES, POLICY: POLICY,
+    PERSISTENCE_KEY: PERSISTENCE_KEY,
+    exportPersistentState: exportPersistentState,
+    preparePersistentImport: preparePersistentImport,
     EXTRACTORS: EXTRACTORS, ACTION_GRAPH: ACTION_GRAPH, createState: createState,
     migrateState: migrateState, validateConfig: validateConfig,
     chainValid: chainValid,
