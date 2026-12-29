@@ -953,10 +953,13 @@
         (result.released === true || result.reason === "already-absent");
     }
     var released = isReleased(release);
-    if (!released) {
-      /* One bounded retry handles a transient remove/read-back fault.
-         Token binding prevents this retry from deleting a successor's
-         lease; an already-absent lease is a safe terminal state. */
+    if (!released && release.reason === "write-failed") {
+      /* Retry only the explicit write-failed case (e.g. transient
+         remove failure or same-token lease still present). Do not
+         retry lease-held/token-mismatch, corrupt, unsupported, or
+         read-failed/uncertain outcomes. Each attempt re-reads and
+         checks the token before removal, so a successor lease is
+         never targeted. */
       var retry = releaseLease(storage, releaseSpec);
       attempts++;
       if (isReleased(retry)) {
