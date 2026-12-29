@@ -213,3 +213,107 @@ main#content:focus{outline:none}
    ce-history/platform-panel/evaluation-writer-output still widened phone
    layout viewport to 1033px). Generic rule covers future pres too. */
 pre{white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:auto;max-width:100%;box-sizing:border-box}
+
+
+/* APEXVOIDX Core / Advanced / Experimental maturity presentation. */
+.maturity-overview{
+  margin:1.25rem 0 1.75rem;
+  padding:clamp(1rem,2.5vw,1.5rem);
+  border:1px solid var(--line);
+  border-radius:.9rem;
+  background:linear-gradient(145deg,rgb(212 176 106 / 8%),transparent 60%),var(--surface);
+}
+.maturity-heading h2{margin:.15rem 0 .6rem}
+.maturity-honesty{max-width:78ch;color:var(--muted)}
+.maturity-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));
+  gap:.8rem;
+  margin-top:1rem;
+}
+.maturity-card{
+  min-width:0;
+  padding:1rem;
+  border:1px solid var(--line);
+  border-radius:.7rem;
+  background:var(--bg);
+}
+.maturity-card h3{margin:.1rem 0 .45rem}
+.maturity-card ul{padding-left:1.2rem;margin:.6rem 0}
+.maturity-card li{margin:.45rem 0;line-height:1.5}
+.maturity-label{
+  display:inline-flex;
+  align-items:center;
+  width:fit-content;
+  min-height:1.65rem;
+  padding:.12rem .55rem;
+  border:1px solid currentColor;
+  border-radius:999px;
+  font-size:.76rem;
+  font-weight:750;
+  letter-spacing:.025em;
+}
+.maturity-beta{color:#d7bd83}
+.maturity-mechanism{color:#b9c0cf}
+.maturity-experimental{color:#bba7e7}
+.maturity-disclosure{
+  margin:1rem 0;
+  border:1px solid var(--line);
+  border-radius:.8rem;
+  background:var(--surface);
+  overflow:clip;
+}
+.maturity-disclosure>summary{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:.7rem 1rem;
+  min-height:56px;
+  padding:.85rem 1rem;
+  cursor:pointer;
+  list-style:none;
+  color:var(--fg);
+  background:linear-gradient(100deg,rgb(212 176 106 / 9%),transparent 75%);
+  font-weight:700;
+}
+.maturity-disclosure>summary::-webkit-details-marker{display:none}
+.maturity-disclosure>summary::before{
+  content:"+";
+  display:inline-grid;
+  place-items:center;
+  width:1.5rem;
+  height:1.5rem;
+  flex:0 0 1.5rem;
+  border:1px solid currentColor;
+  border-radius:50%;
+  color:var(--gold,var(--fg));
+}
+.maturity-disclosure[open]>summary::before{content:"−"}
+.maturity-disclosure>summary:focus-visible{
+  outline:3px solid #f2d38a;
+  outline-offset:-3px;
+}
+.maturity-disclosure>summary .maturity-label{margin-left:auto}
+.maturity-disclosure-content{padding:.25rem clamp(.7rem,2vw,1rem) 1rem}
+.maturity-load-status{
+  margin:.25rem 1rem .5rem;
+  padding:.6rem .75rem;
+  border-left:3px solid var(--line);
+  color:var(--muted);
+  overflow-wrap:anywhere;
+}
+.maturity-disclosure-content>.signal-group{margin-block:1.1rem}
+@media(max-width:680px){
+  .maturity-disclosure>summary{align-items:flex-start}
+  .maturity-disclosure>summary .maturity-label{margin-left:0}
+  .maturity-grid{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){
+  .maturity-disclosure,.maturity-disclosure *{transition:none!important;animation:none!important}
+}
+@media(forced-colors:active){
+  .maturity-overview,.maturity-card,.maturity-disclosure{border:1px solid CanvasText}
+  .maturity-label{border:1px solid CanvasText;color:CanvasText}
+  .maturity-disclosure>summary:focus-visible{outline:3px solid Highlight}
+}
