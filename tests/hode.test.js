@@ -125,9 +125,17 @@ test("hode: deterministic; production pages load the module", () => {
   const recs = [failed("a"), failed("b"), failed("c")];
   assert.deepStrictEqual(hode.discover(recs), hode.discover(recs));
   const root = path.join(__dirname, "..");
-  for (const page of ["site/index.html", "site/intelligence/index.html"]) {
-    assert.match(fs.readFileSync(path.join(root, page), "utf8"), /hode\.js/, page);
-  }
+  const home = fs.readFileSync(path.join(root, "site/index.html"), "utf8");
+  assert.doesNotMatch(home, /<script[^>]+hode\\.js/,
+    "HODE is not loaded on the homepage critical path");
+  const intelligence = fs.readFileSync(
+    path.join(root, "site/intelligence/index.html"), "utf8");
+  assert.doesNotMatch(intelligence, /<script[^>]+hode\\.js/,
+    "HODE is not eager-loaded on the Intelligence page");
+  const loader = fs.readFileSync(
+    path.join(root, "site/assets/intelligence-progressive.js"), "utf8");
+  assert.match(loader, /"hode\.js"/,
+    "HODE loads only after a user opens the relevant Advanced/Experimental surface");
   const consoleJs = fs.readFileSync(path.join(root, "site/assets/console.js"), "utf8");
   assert.match(consoleJs, /decisionRecord/);
 });
