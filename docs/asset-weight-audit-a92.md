@@ -239,3 +239,7 @@ mechanism only; no rating change.
 ## Re-pin 2026-12-29 (F1 historical lesson collision repair, not deployed)
 
 Canonical historical lesson restoration in `resilience.js` adds 3,437 bytes with no file added or removed under `site/`: still 156 files, total 7,590,920 -> **7,594,357 bytes** (+3,437), precached 55 files 2,112,426 -> **2,115,863 bytes** (+3,437), largest file unchanged (444,179). `ASSET_TOTAL_BUDGET_BYTES`, the SHA-256 manifest and the service-worker precache/cache-version pins were updated together; zero headroom remains. Targeted regression tests are synthetic mechanism checks only; no rating change, merge, deploy or publication.
+
+## Re-measure 2026-12-29 (scanner-history integrity)
+
+The scanner-history repair adds 7,312 net bytes to the prior F1-pinned site tree (console.js 42,581 bytes after requiring CAS for quarantine writes). The exact inventory is now 156 files / 7,601,669 shipped bytes; 55 precached files / 2,123,175 bytes; the largest asset is unchanged. The asset ceiling and A92 exact pins are updated to the measured totals, not raised beyond the measured total. The service-worker version is step2-v6 because a precached shell asset changed.
