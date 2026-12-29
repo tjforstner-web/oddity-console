@@ -13,8 +13,7 @@ const ROOT = path.join(__dirname, "..");
 const grader = require("../site/assets/grader.js");
 const { TextEncoder } = require("node:util");
 const BOOT_FILES = [
-  "evidence-foundation.js", "atomic-store.js", "learning.js",
-  "aci.js", "hode.js"
+  "evidence-foundation.js", "atomic-store.js", "learning.js"
 ];
 const BOOT_SOURCES = BOOT_FILES.map(name => ({
   name, source: fs.readFileSync(
@@ -242,8 +241,10 @@ test("homepage claim flow grades, renders, and persists Vault + scan history", a
     "supporting source alone is not called supported without a recorded counter-search");
   assert.equal(vault[0].evidenceCapture.provenance,
     "operator-supplied; not fetched or independently verified");
-  assert.ok(vault[0].decision, "HODE decision trace stored");
-  assert.equal(vault[0].decision.evidence.length, 1);
+  assert.equal(vault[0].decision, undefined,
+    "HODE is intentionally not loaded on the homepage critical path");
+  assert.equal(vault[0].aciAction, undefined,
+    "ACI is intentionally not loaded on the homepage critical path");
 
   const history = JSON.parse(app.storage.get(HISTORY_KEY));
   assert.equal(history.length, 1);
