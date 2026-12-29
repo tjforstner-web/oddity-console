@@ -942,27 +942,15 @@
       leaseKey: acquired.leaseKey, owner: spec.owner,
       token: acquired.lease.token, now: spec.now });
     var released = release.ok && release.released === true;
-    if (!released) {
-      var retry = releaseLease(storage, {
-        leaseKey: acquired.leaseKey, owner: spec.owner,
-        token: acquired.lease.token, now: spec.now });
-      if (retry.ok &&
-          (retry.released || retry.reason === "already-absent")) {
-        released = true;
-        release = retry;
-      }
-    }
     if (failure) {
       if (failure && typeof failure === "object") {
         failure.leaseReleased = released;
-        failure.leaseUnreleased = !released;
         failure.leaseKey = acquired.leaseKey;
       }
       throw failure;
     }
     return { ok: true, conflict: false, value: value,
       leaseKey: acquired.leaseKey, leaseReleased: released,
-      leaseUnreleased: !released,
       release: release };
   }
   var api = { VERSION: "atomic-store-v4-2026-12-27", KNOWN_STORES: KNOWN_STORES.slice(),
