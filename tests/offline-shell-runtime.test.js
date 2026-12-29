@@ -39,7 +39,8 @@ class MockResponse {
   }); }
 }
 
-function harness(networkFetch) {
+function harness(networkFetch, timers) {
+  timers = timers || {setTimeout, clearTimeout};
   const handlers = Object.create(null);
   const data = new Map();
   const requests = [];
@@ -95,7 +96,7 @@ function harness(networkFetch) {
   self.fetch = fetchFn;
   vm.runInNewContext(SOURCE, {
     self, caches, URL, Promise, Response: MockResponse, console,
-    setTimeout, clearTimeout
+    setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout
   }, {filename:"site/sw.js"});
   return {handlers, cache, data, requests, caches, self,
     clientClaims: () => clientClaims,
@@ -214,6 +215,29 @@ test("service-worker install precache includes only the root and Intelligence ro
   assert.ok(h.data.size <= 150);
 });
 
+
+test("service-worker install completes when one static asset fetch stalls", async () => {
+  const h = harness(async url => {
+    const value = typeof url === "string" ? url : url.url;
+    if (value.includes("assets/merged-preview.css"))
+      return new Promise(() => {});
+    return new MockResponse("ok");
+  }, {
+    setTimeout: callback => setTimeout(callback, 0),
+    clearTimeout
+  });
+  const install = h.handlers.install[h.handlers.install.length - 1];
+  let completion;
+  install({waitUntil(promise) { completion = promise; }});
+  await completion;
+  assert.ok(h.data.has(SCOPE));
+  assert.ok(h.data.has(SCOPE + "intelligence/"));
+  assert.ok(h.data.has(SCOPE + "assets/learning-kernel.js"));
+  assert.strictEqual(h.data.has(SCOPE + "assets/merged-preview.css"), false,
+    "a stalled static resource is skipped rather than blocking activation");
+  assert.ok(h.data.size > 10,
+    "the remaining static shell resources are still cached");
+});
 
 test("service-worker refuses to cache responses redirected outside its app scope", async () => {
   const h = harness(async url => new MockResponse("redirected", {
