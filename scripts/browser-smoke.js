@@ -356,7 +356,7 @@ async function main() {
 
     const nativeState = await page.evaluate(() => ({
       governance: JSON.parse(localStorage.getItem(
-        "apexvoidx-learning-governance-v1") || "null"),
+        "apexvoidx-learning-governance-v2") || "null"),
       kernel: localStorage.getItem("apexvoidx-learning-kernel-v2")
     }));
     assert.ok(nativeState.governance &&
@@ -402,7 +402,7 @@ async function main() {
       document.querySelector("#development-operation-status").textContent
         .includes("Validated APEXVOIDX-native lesson application saved"));
     const nativeApplication = await page.evaluate(() => JSON.parse(
-      localStorage.getItem("apexvoidx-learning-governance-v1") || "null"));
+      localStorage.getItem("apexvoidx-learning-governance-v2") || "null"));
     assert.ok(nativeApplication.records.some(record =>
       record.action === "application-recorded" &&
       record.lessonId === "browser-native-persistence-lesson" &&
@@ -411,11 +411,86 @@ async function main() {
 
     await page.reload({ waitUntil: "networkidle" });
     const nativeAfterReload = await page.evaluate(() => JSON.parse(
-      localStorage.getItem("apexvoidx-learning-governance-v1") || "null"));
+      localStorage.getItem("apexvoidx-learning-governance-v2") || "null"));
     assert.ok(nativeAfterReload.records.some(record =>
       record.action === "application-recorded" &&
       record.lessonId === "browser-native-persistence-lesson"),
       "native lesson application survives browser reload");
+
+    // Correct a deliberately misclassified owner-reported application.
+    await page.locator("#clr-lesson-application-correction-id").selectOption({
+      value: JSON.stringify({
+        lessonId: nativeLessonId,
+        taskId: "browser-native-task-01",
+        previousOutcome: "success"
+      })
+    });
+    await page.locator("#clr-lesson-application-correction-outcome").selectOption("failure");
+    await page.locator("#clr-lesson-application-correction-reason").fill(
+      "Browser smoke corrects a deliberately misclassified owner-reported outcome.");
+    await page.locator("#clr-lesson-application-correction-confirmation").check();
+    await page.locator('#clr-lesson-application-correction-form button[type="submit"]').click();
+    await page.waitForFunction(() =>
+      document.querySelector("#clr-lesson-governance-status").textContent
+        .includes("Application outcome corrected for task browser-native-task-01"));
+    const correctedApplication = await page.evaluate(() => JSON.parse(
+      localStorage.getItem("apexvoidx-learning-governance-v2") || "null"));
+    const correctionRecord = correctedApplication.records.find(record =>
+      record.action === "application-corrected" &&
+      record.lessonId === "browser-native-persistence-lesson");
+    assert.ok(correctionRecord &&
+      correctionRecord.payload.previousOutcome === "success" &&
+      correctionRecord.payload.outcome === "failure",
+      "application correction is persisted as a separate audit record");
+
+    await page.reload({ waitUntil: "networkidle" });
+    const correctedAfterReload = await page.evaluate(() => {
+      const api = window.ApexLearningGovernance.createGovernance({
+        storage: window.localStorage,
+        hode: window.ApexHODE,
+        learningKernel: window.ApexLearningKernel.createKernel({
+          storage: window.localStorage, hode: window.ApexHODE
+        })
+      });
+      return api.getLesson("browser-native-persistence-lesson");
+    });
+    assert.strictEqual(correctedAfterReload.lesson.applications[0].outcome, "failure",
+      "corrected application result survives browser reload");
+    assert.strictEqual(correctedAfterReload.lesson.applications[0].corrections.length, 1,
+      "correction history survives browser reload");
+
+    // Retraction must remove guidance without deleting the audit trail.
+    await page.locator("#clr-lesson-retraction-id").selectOption(nativeLessonId);
+    await page.locator("#clr-lesson-retraction-reason").fill(
+      "Browser smoke verifies a withdrawn lesson stops appearing as guidance.");
+    await page.locator("#clr-lesson-retraction-confirmation").check();
+    await page.locator('#clr-lesson-retraction-form button[type="submit"]').click();
+    await page.waitForFunction(() =>
+      document.querySelector("#clr-lesson-governance-status").textContent
+        .includes("was retracted"));
+    const retractedState = await page.evaluate(() => {
+      const api = window.ApexLearningGovernance.createGovernance({
+        storage: window.localStorage,
+        hode: window.ApexHODE,
+        learningKernel: window.ApexLearningKernel.createKernel({
+          storage: window.localStorage, hode: window.ApexHODE
+        })
+      });
+      return {
+        state: JSON.parse(localStorage.getItem("apexvoidx-learning-governance-v2")),
+        lesson: api.getLesson("browser-native-persistence-lesson"),
+        guidance: api.retrieve({component:"scanner-runtime", tags:["browser-smoke"]})
+      };
+    });
+    assert.strictEqual(retractedState.lesson.lesson.stage, "retracted");
+    assert.strictEqual(retractedState.guidance.matches.length, 0,
+      "retracted lesson is no longer available to operational retrieval");
+    assert.ok(retractedState.state.records.some(record =>
+      record.action === "owner-retracted" &&
+      record.lessonId === nativeLessonId),
+      "owner retraction is persisted in the append-only governance chain");
+    assert.strictEqual(retractedState.lesson.lesson.applications[0].outcome, "failure",
+      "retraction preserves corrected application history");
 
     // Exercise the owner-visible verified backup/export and prefix-safe import.
     const nativeBackupDownload = page.waitForEvent("download");
