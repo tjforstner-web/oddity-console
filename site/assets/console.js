@@ -78,39 +78,28 @@
 
   function quarantineHistoryBytes(raw) {
     if (typeof raw !== "string") return null;
-    try {
-      if (typeof localStorage.key === "function" &&
-          typeof localStorage.length === "number") {
-        for (var i = 0; i < localStorage.length; i++) {
-          var existingKey = localStorage.key(i);
-          if (existingKey &&
-              existingKey.indexOf(HISTORY_KEY + ".quarantine.") === 0 &&
-              localStorage.getItem(existingKey) === raw) return existingKey;
-        }
-      }
-      var base = HISTORY_KEY + ".quarantine." +
-        new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14);
-      var candidate = base, suffix = 1, existing;
-      while (true) {
-        existing = localStorage.getItem(candidate);
-        if (existing === raw) return candidate;
-        if (existing === null || existing === undefined) break;
-        suffix += 1;
-        if (suffix > 1000) return null;
-        candidate = base + "." + suffix;
-      }
-      var atomic = window.ApexAtomicStore;
-      if (!atomic || typeof atomic.compareAndSwap !== "function")
-        return null;
-      var cas = atomic.compareAndSwap(localStorage, {
+    var atomic = window.ApexAtomicStore;
+    if (!atomic || typeof atomic.compareAndSwap !== "function")
+      return null;
+    var base = HISTORY_KEY + ".quarantine." +
+      new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14);
+    /* Allocate each candidate through CAS. No localStorage enumeration,
+       direct write, or wildcard key lookup is needed. A conflict means
+       the slot is occupied; reuse is allowed only when its exact bytes
+       already equal the corrupt payload. */
+    for (var suffix = 0; suffix < 1000; suffix++) {
+      var candidate = base + (suffix ? "." + suffix : "");
+      var result = atomic.compareAndSwap(localStorage, {
         key: candidate, expected: null, value: raw
       });
-      if (cas && cas.ok) return candidate;
-      if (cas && cas.conflict && cas.actualValue === raw) return candidate;
-      return null;
-    } catch (error) {
+      if (result && result.ok) return candidate;
+      if (result && result.conflict) {
+        if (result.actualValue === raw) return candidate;
+        continue;
+      }
       return null;
     }
+    return null;
   }
 
   function readHistory() {
