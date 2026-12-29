@@ -93,8 +93,8 @@ test("A45 budgets: JS/CSS subtotals and largest single asset per page", () => {
 });
 
 test("A45 inventory: script counts pinned, zero eager scripts on audited pages", () => {
-  assert.strictEqual(home.scripts.length, 9); // + sw-register.js (A52), + atomic-store.js (RSI Step 1, governed storage on home)
-  assert.strictEqual(intelligence.scripts.length, 38); // + resolution-due-queue.js (B24), + its UI (A57)
+  assert.strictEqual(home.scripts.length, 7); // ACI/HODE are off the homepage critical path
+  assert.strictEqual(intelligence.scripts.length, 6); // Core scripts + progressive loader; advanced bundles lazy-load
   assert.strictEqual(domains.scripts.length, 0);
   assert.strictEqual(crypto.scripts.length, 0);
   for (const p of [home, intelligence, domains, crypto]) {
