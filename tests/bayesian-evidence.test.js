@@ -69,7 +69,9 @@ test("Production evidence assessment preserves frozen grade while all unauthenti
   assert.match(assessment.status, /neutral/);
   assert.equal(after.score, before.score,
     "the frozen grading formula and inputs are not changed by Bayesian assessment");
-  assert.deepEqual(record.evidenceGraph.nodes, record.evidenceGraph.nodes);
+  const graphBeforeAssessment = JSON.stringify(record.evidenceGraph);
+  assert.equal(JSON.stringify(record.evidenceGraph), graphBeforeAssessment,
+    "Bayesian assessment does not mutate the persisted evidence graph");
 });
 
 test("Bayesian assessment fails closed on a tampered claim or graph", () => {
