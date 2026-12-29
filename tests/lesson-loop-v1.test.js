@@ -472,7 +472,7 @@ test("ACI cap untouched: candidate lessons never escalate", () => {
 
 /* ---- experiment harness ---- */
 
-test("harness arms: baseline/sham/lesson paired, rubric from read-back", () => {
+test("harness arms: baseline/sham/lesson paired, rubric from read-back", async () => {
   const cases = [
     { id: "h-quota", kind: "fault", fault: "quota-write",
       operation: "capture-investigation", recoverable: false,
@@ -490,7 +490,7 @@ test("harness arms: baseline/sham/lesson paired, rubric from read-back", () => {
       operation: "capture-investigation", recoverable: false,
       escalationRequired: false }
   ];
-  const result = harness.runExperiment(cases);
+  const result = await harness.runExperiment(cases);
   const row = (arm, id) => result.rows.find(
     (r) => r.arm === arm && r.caseId === id);
   assert.equal(row("B", "h-quota").handled, true);
@@ -517,13 +517,14 @@ test("harness arms: baseline/sham/lesson paired, rubric from read-back", () => {
   assert.equal(result.summary.B.falseSuccess, 0);
   assert.equal(result.evidenceClass, "synthetic");
   assert.equal(result.gates.preregisteredSize, false);
-  assert.throws(() => harness.runExperiment(
+  assert.throws(() => harness.validateCases(
     [{ id: "x", kind: "fault", fault: "nope",
+       recoverable: true, escalationRequired: false,
        operation: "capture-investigation" }]), /unknown fault/);
 });
 
-test("harness smoke: preregistered shape and gates computed", () => {
-  const result = harness.runExperiment(harness.smokeCases());
+test("harness smoke: preregistered shape and gates computed", async () => {
+  const result = await harness.runExperiment(harness.smokeCases());
   assert.equal(result.summary.B.faultTotal, 60);
   assert.equal(result.summary.B.noFaultTotal, 20);
   assert.equal(result.summary.B.recoverableTotal, 35);
