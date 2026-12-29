@@ -1,6 +1,7 @@
-/* ApexVoidX service worker: no cache; periodic-sync messaging to open clients only. Background browsing
-   is best-effort (periodic sync where supported, owner-enabled in app);
-   closed-browser browsing is NOT guaranteed. */
+/* ApexVoidX service worker: bounded same-origin static app-shell cache plus
+   periodic-sync messaging to open clients only. User memory is never cached;
+   external API responses and dynamic data are excluded. Background browsing
+   remains best-effort and is NOT guaranteed when the browser is closed. */
 self.addEventListener("install", function (e) { self.skipWaiting(); });
 self.addEventListener("activate", function (e) { e.waitUntil(self.clients.claim()); });
 self.addEventListener("periodicsync", function (e) {
