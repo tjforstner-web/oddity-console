@@ -626,8 +626,8 @@ test("experience bridge: canonical session is retained when CLR is unavailable",
   assert.strictEqual(exported.export.events.filter(e =>
     e.id === sessionId).length, 1);
   assert.strictEqual(kernel.verify().ok, true);
-  assert.strictEqual(bridge.status().pending, 1,
-    "the CLR projection remains queued for later recovery");
+  assert.strictEqual(bridge.status().pending, 0,
+    "session markers are canonical in ALK and are not redundantly queued to CLR");
 });
 
 test("experience bridge: sanitized component failures are retained without raw errors", () => {
