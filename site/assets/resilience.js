@@ -1359,6 +1359,9 @@
               supersededBy: null,
               usedCaseIdsPruned: 0,
               confidence: 0 });
+            /* Keep the canonical historical object shape: absence is not
+               the same serialized state as an own property set to undefined. */
+            delete lessons[h.id].candidateValidation;
             added.push(h.id);
             return;
           }
