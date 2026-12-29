@@ -2,7 +2,7 @@ name: Browser acceptance smoke
 
 on:
   pull_request:
-    branches: [main]
+    # Run acceptance against every PR base, including dependent feature branches.
     paths:
       - "site/**"
       - "scripts/browser-smoke.js"
