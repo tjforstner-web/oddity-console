@@ -1320,11 +1320,11 @@ test("experience bridge portable transfer preserves the pinned CLR ledger and bo
   const second = bridgeApi.createBridge({storage:storageB,
     eventTarget:eventTarget(), resilience, hode});
   const imported = second.importState(exported.export);
-  assert.equal(imported.ok, true);
+  assert.equal(imported.ok, true, imported.reason);
   assert.equal(imported.queued, 1);
   assert.equal(second.status().pending, 1);
   const roundTrip = second.exportState();
-  assert.equal(roundTrip.ok, true);
+  assert.equal(roundTrip.ok, true, roundTrip.reason);
   assert.deepEqual(roundTrip.export.queue, [queued]);
   assert.equal(roundTrip.export.pin.head, exported.export.pin.head);
 });
