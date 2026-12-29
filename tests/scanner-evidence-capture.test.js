@@ -20,7 +20,15 @@ const base = {
 test("Scanner capture creates a validated passage-level evidence record", () => {
   const record = capture.capture(base);
   assert.equal(record.schema, "ef-v1");
-  assert.equal(record.evidenceState, "supported");
+  assert.equal(record.evidenceState, "insufficient-evidence",
+    "operator-selected primary role and owner-reported counter-search cannot authenticate source quality");
+  assert.equal(record.sources[0].role, "unknown");
+  assert.equal(record.sources[0].assertedRole, "primary");
+  assert.equal(record.evidence[0].quality, "unknown");
+  assert.equal(record.evidence[0].assertedSourceRole, "primary");
+  assert.equal(record.captureAttestations.sourceAuthentication, false);
+  assert.equal(record.captureAttestations.independenceAuthentication, false);
+  assert.equal(capture.validateRecord(record).ok, true);
   assert.equal(record.sources.length, 1);
   assert.equal(record.evidence.length, 1);
   assert.equal(record.evidence[0].passage, base.sourcePassage);
@@ -81,4 +89,20 @@ test("directly supplied source URL does not fabricate a search query", () => {
   assert.equal(record.investigation.query, null);
   assert.equal(record.evidenceState, "insufficient-evidence");
   assert.equal(global.ApexEvidenceFoundation.validateClaimRecord(record).ok, true);
+});
+
+test("tampering that promotes operator-asserted role or passage quality is rejected", () => {
+  const record = capture.capture(base);
+  record.sources[0].role = "primary";
+  assert.equal(capture.validateRecord(record).ok, false);
+  const second = capture.capture(base);
+  second.evidence[0].quality = "primary";
+  assert.equal(capture.validateRecord(second).ok, false);
+});
+
+test("operator role assertion is retained without qualifying support", () => {
+  const record = capture.capture({...base, sourceRole:"expert"});
+  assert.equal(record.sources[0].assertedRole, "expert");
+  assert.equal(record.sources[0].role, "unknown");
+  assert.equal(record.evidenceState, "insufficient-evidence");
 });
