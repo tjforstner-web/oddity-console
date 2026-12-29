@@ -324,8 +324,13 @@ moved to exact measured values only.
 
 ## Re-measure 2026-12-28 (Step 2 P1/P2/P3 blocking-defect fixes, not deployed)
 
-Cache names moved to `apexvoidx-{shell,runtime}-step2-v7` with
+Cache names moved to `apexvoidx-{shell,runtime}-step2-v4` with
 the shell-byte fixes; no storage key was added or removed and
 every count is unchanged from the Step 2 final-verification
 re-measure above. No rule was removed or loosened; pins moved
 to exact measured values only.
+
+
+## F1 cache-name re-pin (2026-12-29)
+
+The F1 historical-import trust-boundary source refresh changes the current candidate cache names to `apexvoidx-shell-step2-v7` and `apexvoidx-runtime-step2-v7`. The exact cache-name pins in `tools/storage-key-audit.js` and the A118 fixtures are updated to the v7 names; the earlier step2-v4 record above remains historical.
