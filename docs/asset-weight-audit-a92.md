@@ -230,8 +230,12 @@ Fail-closed ACI hook, retention recompute and import-disclosure
 fixes in resilience.js / intelligence.js plus SW cache
 `step2-v4` changed shipped JS/SW bytes with no file added or
 removed under `site/`: still 156 files, total 7,571,966 ->
-**7,590,920 bytes** (+18,954), precached 55 files 2,093,478 ->
-2,112,426 bytes, largest file unchanged (444,179).
+**7,590,615 bytes** (+18,649), precached 55 files 2,093,478 ->
+2,112,121 bytes, largest file unchanged (444,179).
 `ASSET_TOTAL_BUDGET_BYTES` and the exact pins were re-pinned to
 the new exact measured total (zero headroom kept). Synthetic
 mechanism only; no rating change.
+
+## Re-pin 2026-12-29 (F1 historical-import trust boundary)
+
+The F1 remediation in `site/assets/resilience.js` was compacted below the prior source size while adding the import-collision authority guard and canonical historical restore. The shipped tree remains 156 files; measured total is **7,590,615 bytes**, precached 55 files **2,112,121 bytes**, largest file unchanged at 444,179 bytes. The total ceiling was lowered from 7,590,920 to the new exact measured total; zero headroom remains. This is not a budget increase. No `gh-pages` or production bytes were changed.
