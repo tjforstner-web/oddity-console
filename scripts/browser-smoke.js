@@ -73,6 +73,7 @@ async function main() {
   let baselineServer;
   const pageErrors = [];
   const externalRequests = [];
+  const githubRequests = [];
   try {
     browser = await chromium.launch({ headless: true });
     const context = await browser.newContext({
@@ -84,9 +85,38 @@ async function main() {
     page.on("pageerror", error => pageErrors.push(String(error.message || error)));
     page.on("request", request => {
       const url = new URL(request.url());
+      if (url.origin === "https://api.github.com") {
+        githubRequests.push({
+          url: request.url(), method: request.method(),
+          authorization: request.headers().authorization || null
+        });
+        return;
+      }
       if (url.origin !== origin && !["data:", "blob:"].includes(url.protocol))
         externalRequests.push(request.url());
     });
+    await page.route(
+      "https://api.github.com/repos/tjforstner-web/oddity-console/actions/runs?per_page=20",
+      route => route.fulfill({
+        status: 200,
+        contentType: "application/vnd.github+json",
+        body: JSON.stringify({
+          total_count: 1,
+          workflow_runs: [{
+            id: 52600123456,
+            name: "GitHub CI import browser smoke",
+            head_branch: "tests/github-ci-import",
+            head_sha: "b".repeat(40),
+            event: "pull_request",
+            status: "completed",
+            conclusion: "failure",
+            created_at: "2026-12-29T08:00:00Z",
+            repository: { full_name: "tjforstner-web/oddity-console" },
+            logs_url: "https://api.github.com/private-smoke-logs",
+            pull_requests: [{ number: 999, title: "Must not be imported" }]
+          }]
+        })
+      }));
 
     const responsiveArtifactDir = path.join(process.cwd(), "artifacts");
     fs.mkdirSync(responsiveArtifactDir, { recursive: true });
@@ -270,6 +300,44 @@ async function main() {
     await page.locator("#clr-panel").waitFor({ state: "visible" });
     await page.waitForFunction(() =>
       (document.querySelector("#clr-panel") || {}).textContent.includes("APEXVOIDX Learning Kernel"));
+    // Public GitHub CI summaries are fetched only after an owner click.
+    assert.strictEqual(githubRequests.length, 0,
+      "page load must not contact GitHub automatically");
+    await page.locator("#github-actions-import").click();
+    await page.waitForFunction(() =>
+      document.querySelector("#github-actions-import-status").textContent
+        .includes("Read-only GitHub import finished"));
+    let githubImported = await page.evaluate(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2"));
+      return state.events.filter(event =>
+        event.id === "github-actions-run:52600123456");
+    });
+    assert.strictEqual(githubImported.length, 1,
+      "owner-clicked CI summary is added to canonical ALK");
+    assert.strictEqual(githubImported[0].component, "github-actions");
+    assert.strictEqual(githubImported[0].outcome, "failure");
+    assert.ok(!githubImported[0].detail.includes("private-smoke-logs"));
+    assert.ok(!githubImported[0].detail.includes("Must not be imported"));
+    assert.strictEqual(githubRequests.length, 1);
+    assert.strictEqual(githubRequests[0].method, "GET");
+    assert.strictEqual(githubRequests[0].authorization, null,
+      "public CI import must never send an authorization token");
+    await page.locator("#github-actions-import").click();
+    await page.waitForFunction(() =>
+      document.querySelector("#github-actions-import-status").textContent
+        .includes("Read-only GitHub import finished"));
+    githubImported = await page.evaluate(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2"));
+      return state.events.filter(event =>
+        event.id === "github-actions-run:52600123456");
+    });
+    assert.strictEqual(githubImported.length, 1,
+      "reimporting the same run must not duplicate its stable event ID");
+    assert.strictEqual(githubRequests.length, 2,
+      "each import request requires a separate explicit owner click");
+    assert.ok(githubRequests.every(request =>
+      request.method === "GET" && request.authorization === null));
+
     // Exercise the entire APEXVOIDX-owned lifecycle in Chromium:
     // ALK failures -> native candidate -> raw case gate -> owner approval
     // -> retrieval after reload -> explicit task application.
