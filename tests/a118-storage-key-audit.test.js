@@ -48,16 +48,11 @@ const { audit } = require(path.join(ROOT, "tools/release-audit.js"));
 const storage = require(
   path.join(ROOT, "tools/storage-key-audit.js"));
 
-const CONSOLE_EXACT =
-  "\"use strict\";\n" +
-  "var HISTORY_KEY = \"oddity-console-scanner-history-v1\";\n" +
-  "var VAULT_KEY = \"oddity-intelligence-vault-v1\";\n" +
-  "localStorage.getItem(HISTORY_KEY);\n" +
-  "localStorage.setItem(HISTORY_KEY, \"x\");\n" +
-  "localStorage.removeItem(HISTORY_KEY);\n" +
-  "localStorage.getItem(VAULT_KEY);\n" +
-  "localStorage.setItem(VAULT_KEY, \"y\");\n" +
-  "window.ApexACI.createStore(localStorage);\n";
+/* Use the exact shipped scanner as the fixture baseline. The mutation
+ * tests below append one extra operation and prove the audit detects it
+ * relative to the same pinned source, rather than a stale miniature copy. */
+const CONSOLE_EXACT = fs.readFileSync(
+  path.join(ROOT, "site/assets/console.js"), "utf8");
 
 function fixtureTree(files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "avx-a118-"));
