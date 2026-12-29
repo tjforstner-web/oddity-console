@@ -2633,7 +2633,7 @@
       } catch (e) { /* episode capture never masks the failure */ }
     }
     function persist() {
-      var leaseUnreleasedWarning = null;
+      var leaseWarningResult = null;
       if (corruptInfo) {
         lastPersist = { ok: false, corrupt: true,
           status: corruptInfo.status, reason: corruptInfo.reason,
@@ -2831,12 +2831,12 @@
               return lastPersist;
             }
             result = leased.value;
-            if (leased.leaseUnreleased === true ||
+            if (leased.leaseUnreleased ||
                 leased.leaseReleased === false) {
-              leaseUnreleasedWarning = {
+              leaseWarningResult = {
                 reason: "lease-release-failed", leaseUnreleased: true,
                 leaseReleased: false,
-                leaseWarning: "Lease release failed after committed write.",
+                leaseWarning: "Lease release failed after write.",
                 written: true, readbackVerified: true, uncertain: true
               };
             }
@@ -2905,8 +2905,8 @@
           capturePersistFailure(lastPersist);
           return lastPersist;
         }
-        if (leaseUnreleasedWarning)
-          capturePersistFailure(leaseUnreleasedWarning);
+        if (leaseWarningResult)
+          capturePersistFailure(leaseWarningResult);
         baselineRaw = serialized; baselinePinRaw = pinSerialized;
         baselineSentinelRaw = sentinelSerialized;
         baselineState = state;
@@ -2914,7 +2914,7 @@
         lastPersist = Object.assign({
           ok: true, attempts: attempt,
           viaCas: !!atomic, merge: mergeNote
-        }, leaseUnreleasedWarning || {});
+        }, leaseWarningResult || {});
         return lastPersist;
       }
       lastPersist = { ok: false, conflict: true,
