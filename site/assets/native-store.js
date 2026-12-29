@@ -384,6 +384,32 @@
         delete confirmedRecoveryExports[exportId];
         return records;
       },
+      merge: function (records) {
+        var existing = inspectStored();
+        validateRecords(records || [], "records to merge");
+        var byId = new Map();
+        existing.forEach(function (record) { byId.set(record.id, record); });
+        var merged = existing.slice();
+        var added = 0, duplicates = 0;
+        (records || []).forEach(function (record) {
+          var prior = byId.get(record.id);
+          if (prior) {
+            if (JSON.stringify(prior) !== JSON.stringify(record))
+              throw fail("Native Store ID conflict: " + record.id +
+                "; existing record was preserved and no merge was written");
+            duplicates++;
+            return;
+          }
+          byId.set(record.id, record);
+          merged.push(record);
+          added++;
+        });
+        if (merged.length > 10000)
+          throw fail("Native Store merge exceeds 10000 records; no merge was written");
+        if (added) save(merged);
+        return { records: merged, added: added, duplicates: duplicates,
+          total: merged.length };
+      },
       exportJson: function (records) {
         validateRecords(records || [], "records to export");
         return JSON.stringify({ version: VERSION, exportedAt: new Date().toISOString(),
