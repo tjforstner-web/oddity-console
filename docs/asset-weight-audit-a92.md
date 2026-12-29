@@ -235,3 +235,7 @@ removed under `site/`: still 156 files, total 7,571,966 ->
 `ASSET_TOTAL_BUDGET_BYTES` and the exact pins were re-pinned to
 the new exact measured total (zero headroom kept). Synthetic
 mechanism only; no rating change.
+
+## Re-pin 2026-12-29 (F1 historical lesson collision repair, not deployed)
+
+Canonical historical lesson restoration in `resilience.js` adds 3,437 bytes with no file added or removed under `site/`: still 156 files, total 7,590,920 -> **7,594,357 bytes** (+3,437), precached 55 files 2,112,426 -> **2,115,863 bytes** (+3,437), largest file unchanged (444,179). `ASSET_TOTAL_BUDGET_BYTES`, the SHA-256 manifest and the service-worker precache/cache-version pins were updated together; zero headroom remains. Targeted regression tests are synthetic mechanism checks only; no rating change, merge, deploy or publication.
