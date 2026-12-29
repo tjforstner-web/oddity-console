@@ -311,7 +311,7 @@ async function main() {
     const claimCapture = await page.evaluate(text => {
       const vault = JSON.parse(localStorage.getItem("oddity-intelligence-vault-v1") || "[]");
       const entry = vault.find(item => item.claim === text);
-      const recordCheck = window.ApexEvidenceFoundation.validateClaimRecord(entry.claimRecord);
+      const recordCheck = window.ApexVoidXScannerEvidenceCapture.validateRecord(entry.claimRecord);
       const baseline = window.OddityGrader.grade({
         claim: text, subject: "science", source: "primary",
         corroboration: 0, extraordinary: "ordinary", flags: []
