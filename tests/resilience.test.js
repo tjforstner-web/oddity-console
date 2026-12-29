@@ -470,6 +470,7 @@ t('F1: historical ID content collision strips loop authority before seed', () =>
     controlWins: 0, controlRate: 0, improvement: 1,
     effectiveBar: 0.01, attempts: 1, at: Date.now() };
 
+  state.lessonsDigest = clr.hash(clr.stableStringify(state.lessons));
   const restored = clr.createLedger();
   const imported = restored.importState(state);
   assert.strictEqual(imported.ok, true);
@@ -527,6 +528,7 @@ t('F1: historical collision preserves usage history and repeated seed is idempot
   forged.attempts = 11;
   forged.usedCaseIds = ['used-a', 'used-b'];
   forged.applications = [];
+  state.lessonsDigest = clr.hash(clr.stableStringify(state.lessons));
   const restored = clr.createLedger();
   assert.strictEqual(restored.importState(state).ok, true);
   assert.strictEqual(restored.seedHistorical().seeded.length, 1);
