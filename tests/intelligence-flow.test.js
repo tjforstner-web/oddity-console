@@ -46,6 +46,7 @@ class FakeElement {
     };
   }
   get textContent() { return this.text; }
+  get lastElementChild() { return this.children.length ? this.children[this.children.length - 1] : null; }
   set textContent(value) {
     this.text = String(value == null ? "" : value);
     this.children = [];
