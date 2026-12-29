@@ -75,7 +75,8 @@ test("unknown/social sources do not become qualifying support", () => {
 });
 
 test("directly supplied source URL does not fabricate a search query", () => {
-  const record = capture.capture({...base, sourceSearchQuery:""});
+  const record = capture.capture({...base, sourceSearchQuery:"",
+    counterSearched:false, counterQuery:""});
   assert.equal(record.investigation.searched, false);
   assert.equal(record.investigation.query, null);
   assert.equal(record.evidenceState, "insufficient-evidence");
