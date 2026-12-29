@@ -287,7 +287,7 @@ async function main() {
 
     // Canonical claim capture: owner-entered evidence must be stored and
     // independently validated; a URL alone must not imply a search or support.
-    await page.goto(origin + "/#oddity-scanner-drawer", { waitUntil: "networkidle" });
+    await page.goto(origin + "/?scanner-acceptance=claim#oddity-scanner-drawer", { waitUntil: "networkidle" });
     await page.waitForFunction(() =>
       document.querySelector("#oddity-scanner-drawer") &&
       !document.querySelector("#oddity-scanner-drawer").hidden);
