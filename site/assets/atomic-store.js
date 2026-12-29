@@ -961,6 +961,7 @@
     if (failure) {
       if (failure && typeof failure === "object") {
         failure.leaseReleased = released;
+        failure.leaseUnreleased = !released;
         failure.leaseKey = acquired.leaseKey;
       }
       throw failure;
