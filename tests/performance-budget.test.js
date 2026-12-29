@@ -16,9 +16,9 @@ const HOME = path.join(SITE, "index.html");
  */
 const BUDGET = Object.freeze({
   html: 35_000,
-  javascript: 530_000,
+  javascript: 545_000,
   css: 28_000,
-  combined: 593_000
+  combined: 608_000
 });
 
 const CORE_SCRIPTS = Object.freeze([
@@ -27,6 +27,7 @@ const CORE_SCRIPTS = Object.freeze([
   "assets/hode.js",
   "assets/evidence-graph.js",
   "assets/scanner-evidence-capture.js",
+  "assets/bayesian-evidence.js",
   "assets/learning.js",
   "assets/aci.js",
   "assets/resilience.js",
