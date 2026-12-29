@@ -286,10 +286,19 @@ test("experience loop wiring: owner-clicked public GitHub Actions results enter 
   assert.match(html, /https:\/\/api\.github\.com/);
   assert.match(html, /id="github-actions-import"/);
   assert.match(html, /id="github-actions-import-status"/);
-  assert.ok(scriptIndex(html, "../assets/github-ci-import.js") >
-    scriptIndex(html, "../assets/experience-bridge.js"));
+  const loader = read("site/assets/intelligence-module-loader.js");
+  const advancedStart = loader.indexOf("advanced: [");
+  const experimentalStart = loader.indexOf("experimental: [");
+  const advanced = loader.slice(advancedStart, experimentalStart);
   assert.ok(scriptIndex(html, "../assets/intelligence.js") >
-    scriptIndex(html, "../assets/github-ci-import.js"));
+    scriptIndex(html, "../assets/experience-bridge.js"));
+  assert.ok(scriptIndex(html, "../assets/intelligence-module-loader.js") >
+    scriptIndex(html, "../assets/intelligence.js"));
+  assert.ok(advanced.includes('"github-ci-import.js"'),
+    "public GitHub importer belongs to Advanced and is not eager-loaded");
+  assert.ok(advanced.indexOf('"github-ci-import.js"') <
+    advanced.indexOf('"recovery-package.js"'),
+    "Advanced importer is available before the owner recovery module is loaded");
   assert.match(html, /Nothing is fetched automatically/);
   assert.match(intelligence, /function bindPublicGitHubActionsImport\(\)/);
   assert.match(intelligence, /experienceBridge\.capture\(operationalEvent\)/);
