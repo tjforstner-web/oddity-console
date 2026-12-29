@@ -146,9 +146,38 @@
                 <option value="social">Social media post</option>
                 <option value="anonymous" selected>Anonymous / unknown</option>
               </select>
-              <label for="claim-url">Source link (optional, not checked)</label>
-              <input id="claim-url" type="text" inputmode="url" maxlength="300" placeholder="https://...">
-              <label for="claim-corroboration">Independent corroborations</label>
+              <label for="claim-url">Source URL <span aria-hidden="true">*</span></label>
+              <input id="claim-url" type="url" inputmode="url" maxlength="1000" autocomplete="url" placeholder="https://source.example/article" aria-describedby="claim-evidence-help">
+              <label for="claim-passage">Exact passage inspected <span aria-hidden="true">*</span></label>
+              <textarea id="claim-passage" maxlength="2000" rows="4" placeholder="Paste the exact passage that bears on the claim." aria-describedby="claim-evidence-help"></textarea>
+              <label for="claim-stance">What does this passage say about the claim?</label>
+              <select id="claim-stance">
+                <option value="supporting">Supports the claim</option>
+                <option value="contradicting">Contradicts the claim</option>
+                <option value="neutral">Neither / context only</option>
+                <option value="unknown" selected>Unclear</option>
+              </select>
+              <label class="claim-confirmation"><input id="claim-source-inspected" type="checkbox"> I inspected this source and copied the passage above.</label>
+              <p class="field-help" id="claim-evidence-help">These are owner-entered records. ApexVoidX stores the URL and passage but does not fetch or authenticate the source.</p>
+              <details class="claim-counter-details">
+                <summary>Advanced: record a contradictory-source search</summary>
+                <label class="claim-confirmation"><input id="claim-counter-searched" type="checkbox"> I performed a search for evidence against this claim.</label>
+                <label for="claim-counter-query">Counter-search query</label>
+                <input id="claim-counter-query" type="text" maxlength="500" placeholder="Search terms used to look for disconfirming evidence">
+                <label for="claim-counter-url">Contradictory source URL (optional)</label>
+                <input id="claim-counter-url" type="url" maxlength="1000" placeholder="https://...">
+                <label for="claim-counter-source">Contradictory source type</label>
+                <select id="claim-counter-source">
+                  <option value="primary">Primary evidence</option>
+                  <option value="expert">Expert / institutional</option>
+                  <option value="reporting" selected>Reputable reporting</option>
+                  <option value="social">Social media</option>
+                  <option value="anonymous">Anonymous / unknown</option>
+                </select>
+                <label for="claim-counter-passage">Contradictory passage (optional)</label>
+                <textarea id="claim-counter-passage" maxlength="2000" rows="3" placeholder="Paste the exact contradictory passage, if found."></textarea>
+              </details>
+              <label for="claim-corroboration">Independent corroborations (operator-asserted)</label>
               <select id="claim-corroboration" name="claimCorroboration">
                 <option value="0" selected>None — one source only</option>
                 <option value="1">One independent source</option>
