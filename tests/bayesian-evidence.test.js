@@ -47,6 +47,7 @@ test("Production evidence assessment preserves frozen grade while all unauthenti
     claim: claimInput.claim, subject: "science", source: "primary",
     corroboration: 0, extraordinary: "ordinary", flags: []
   }, null);
+  const graphBeforeAssessment = JSON.stringify(record.evidenceGraph);
   const assessment = bayes.assess(record, before.score);
   const after = grader.grade({
     claim: claimInput.claim, subject: "science", source: "primary",
@@ -69,7 +70,6 @@ test("Production evidence assessment preserves frozen grade while all unauthenti
   assert.match(assessment.status, /neutral/);
   assert.equal(after.score, before.score,
     "the frozen grading formula and inputs are not changed by Bayesian assessment");
-  const graphBeforeAssessment = JSON.stringify(record.evidenceGraph);
   assert.equal(JSON.stringify(record.evidenceGraph), graphBeforeAssessment,
     "Bayesian assessment does not mutate the persisted evidence graph");
 });
