@@ -179,7 +179,7 @@
       var link = document.createElement("a");
       article.className = "result-item";
       heading.textContent = safeText(item.title, 180);
-      summary.textContent = safeText(item.summary, 500);
+      summary.textContent = safeText(item.summary, 1100);
       meta.textContent = safeText(item.date || item.source || "", 100);
       link.href = item.url;
       link.target = "_blank";
@@ -486,6 +486,10 @@
     try {
       var vault = JSON.parse(localStorage.getItem(VAULT_KEY) || "[]");
       if (!Array.isArray(vault)) vault = [];
+      /* Set the state before serializing so successful Vault writes carry
+         their own persistence fact. On failure, the in-memory result below
+         is explicitly marked NOT SAVED; it must never claim a completed loop. */
+      entry.vaultPersisted = true;
       vault.unshift(entry);
       /* AVX-003: never silently truncate the historical record.
          Warn at 450; at/over 500 keep everything and demand export. */
@@ -497,8 +501,10 @@
       localStorage.setItem(VAULT_KEY, JSON.stringify(vault));
       vaultPersisted = true;
     } catch (error) {
+      vaultPersisted = false;
+      entry.vaultPersisted = false;
       recordComponentFailure("oddity-vault", "persist", "storage-write");
-      terminal("Verdict graded but vault save failed: " + error.message, "WARN");
+      terminal("Verdict graded but NOT filed: Vault storage failed. Free browser storage and run the claim check again.", "WARN");
     }
     if (vaultPersisted && hodeTraceVerified && entry.decision &&
         window.dispatchEvent && window.CustomEvent) {
@@ -526,21 +532,34 @@
       var checkText = entry.checks.map(function (check) {
         return check.label + " (" + (check.base ? "" : check.points >= 0 ? "+" : "") + check.points + ")";
       }).join(" · ");
+      var vaultStatus = entry.vaultPersisted === true
+        ? "Vault: SAVED to this browser."
+        : "Vault: NOT SAVED. No Vault record exists for this result.";
+      var sourceStatus = "Source type, stance, corroboration and inspection are operator-reported inputs; " +
+        "source content and independence are not authenticated.";
+      var gradeStatus = "The frozen grade is a probability estimate, not source-authentication confidence or verified truth.";
+      var passageStatus = entry.claimRecord.evidence.length + " passage(s) recorded; counter-search " +
+        (entry.claimRecord.investigation.counterSearched
+          ? "owner-reported as performed" : "not recorded") + ".";
+      var resultSummary = gradeStatus + " Evidence state: " +
+        entry.claimRecord.evidenceState + ". " + passageStatus + " " +
+        vaultStatus + " " + sourceStatus + " Checks: " + checkText +
+        (entry.aciAction ? ". ACI next action: " + entry.aciAction +
+          " (advisory; does not alter the frozen grade)." : "");
       return {
         results: [{
-          title: "Intelligence verdict: " + entry.score + "/100 · " + entry.band,
-          summary: "Frozen grade from operator selections; evidence state: " + entry.claimRecord.evidenceState +
-            ". " + entry.claimRecord.evidence.length + " source passage(s) recorded; counter-search " +
-            (entry.claimRecord.investigation.counterSearched ? "owner-reported as performed" : "not recorded") +
-            ". Source content is not independently authenticated. " + checkText +
-            ". Filed to the local vault; mark the outcome when reality resolves it." +
-            (entry.aciAction ? " ACI investigative action: " + entry.aciAction + " (advisory; it does not alter the frozen grade)." : ""),
+          title: "Frozen evidence grade: " + entry.score + "/100 · " + entry.band,
+          summary: resultSummary,
           date: new Date(entry.filedAt).toLocaleDateString("en-CA") + " · " + entry.subject,
-          url: "intelligence/",
-          linkLabel: "Open Oddity Intelligence"
+          url: "intelligence/#vault-title",
+          linkLabel: entry.vaultPersisted === true
+            ? "Open filed verdict in Vault" : "Open Vault status (result was not saved)"
         }],
-        summary: "Frozen grade " + entry.score + "/100 (" + entry.band + "); evidence state " +
-        entry.claimRecord.evidenceState + "; filed to local vault."
+        summary: "Frozen probability estimate " + entry.score + "/100 (" + entry.band +
+          "); evidence state " + entry.claimRecord.evidenceState + "; " +
+          (entry.vaultPersisted === true
+            ? "saved to the local Vault."
+            : "NOT saved to the local Vault; no completed Vault filing is claimed.")
       };
     }
     if (mode === "x_high_profile") {
