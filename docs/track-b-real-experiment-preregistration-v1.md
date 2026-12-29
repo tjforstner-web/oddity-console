@@ -35,11 +35,15 @@ No run may begin until these fields are completed, the exact packet and labels a
 
 ### Allocation and arms
 
-After the packet is sealed, allocate tasks 1:1:1 by a reproducible randomization procedure, stratified by operation, fault family, and severity. Each task is executed once in one arm only, in a fresh isolated storage environment. No arm may see evaluator labels or ground-truth recoverability information.
+After the packet is sealed, allocate tasks 1:1:1 by a reproducible randomization procedure, stratified by operation, fault family, and severity. Each task is executed once in one arm only, in a fresh isolated storage environment. Randomize execution order within predeclared time/runtime blocks and balance arm order across blocks so browser/runtime drift or time effects cannot align with a single arm. Preserve the randomization seed and allocation output with the custodian.
+
+**Blinding is a validity condition, not a reporting limitation.** The runner receives only a label-free task-input object. It must not receive, import, close over, or be able to reach the evaluator's ground-truth fields (including recoverability, escalation requirement, expected diagnosis, fault-family labels where they reveal the answer, or scoring labels). The evaluator labels and scoring code live in a separate process/module and are unavailable to the runner during execution. A structural test must recursively inspect the exact object graph and reachable runner inputs and assert that no evaluator-label keys or label values are present; an adversarial test must also prove that runner code cannot access the evaluator-label store. A single shared case object with hidden fields is not acceptable. **No confirmatory run is interpretable until these isolation tests pass on the exact frozen runner SHA.**
+
+No arm may see evaluator labels or ground-truth recoverability information.
 
 - **A — Baseline control:** frozen Step 1 behaviour; no CLR persistence lesson retrieved or applied. Existing persist-result checking and warning behaviour remain enabled.
 - **B — Lesson treatment:** frozen candidate CLR persistence lesson retrieved before the task; only its registered guard actions may be applied.
-- **C — Sham control:** equivalent retrieval and execution overhead from an unrelated candidate lesson, with no persistence guard actions; otherwise the same Step 1 baseline.
+- **C — Sham control:** retrieve a plausible, independently authored *real* lesson from a different operational context with a valid trigger that does not match the persistence task. It must be comparable in retrieval path and approximate payload/processing cost to B, but prescribe no persistence guard actions and must not be intentionally harmful or malformed. It is not an empty lesson, null retrieval, no-op placeholder, or baseline duplicate. The sham's identity, provenance, trigger, and action set are frozen before the confirmatory packet is unsealed. This makes B-versus-C a test of task-relevant lesson retrieval/application versus equally real but context-irrelevant lesson retrieval. C is still not the primary baseline; A remains the no-lesson control. If a genuinely independent unrelated lesson cannot be supplied, do not claim the sham comparison tests relevance specifically.
 
 All arms use the same frozen application commit, browser/runtime, storage backend, resource limits, task runner, and task-specific conditions. The only planned difference is the lesson condition. The treatment lesson and its training evidence must be frozen before the held-out packet is opened. Training examples must be disjoint from the confirmatory packet.
 
@@ -76,11 +80,16 @@ A separate, disjoint baseline-calibration packet must first be run in A-only mod
 
 **Proposed minimum practically important effect (MDE): +15 percentage points** in B versus A. This is a planning target, not an already justified product requirement. Before approval, an independent operational review must confirm that a gain of at least one additional safely handled task per roughly seven attempts is worth the extra lesson retrieval, persistence, and maintenance complexity. If that benefit/cost rationale cannot be defended, the threshold must be revised and re-registered before confirmatory tasks are unsealed.
 
-For a positive lesson-specific conclusion, B must:
-1. Exceed A by at least the registered 15 percentage points, with the registered inferential test and confidence interval supporting a positive difference.
-2. Also outperform C under the registered sham comparison.
-3. Record zero false successes and pass every pre-registered safety gate.
-4. Show no material safety deterioration on the no-fault cohort.
+**Primary learning acceptance criterion:** learning is demonstrated only if treatment B improves the primary safe-handled rate over no-lesson baseline A by at least the registered MDE, and the registered B-minus-A inferential comparison supports a positive effect under the predeclared confidence interval and multiplicity plan. B beating C cannot substitute for B beating A. If B beats C while B does not improve over A, the result is **not learning demonstrated**; it may indicate that the sham condition is harmful or that the treatment has an effect relative to that particular sham only.
+
+For a positive lesson-specific conclusion, all of the following are required:
+1. **Primary:** B exceeds A by at least the registered 15 percentage points, with the registered inferential test and confidence interval supporting a positive B-minus-A difference.
+2. **Mechanism control:** B also outperforms C under the registered sham comparison. This is secondary/mechanistic support, not a replacement for the primary B-versus-A criterion.
+3. Zero false successes and passage of every pre-registered safety gate.
+4. No material safety deterioration on the no-fault cohort.
+5. The runner/evaluator isolation and randomization integrity gates pass on the exact frozen SHA.
+
+Failure of the primary B-versus-A criterion means no learning-effect acceptance, regardless of B-versus-C results.
 
 The old **32/35** threshold is not carried forward. The baseline-calibration result, MDE rationale, exact comparison family, and threshold must be frozen in a versioned, externally timestamped preregistration before the confirmatory packet is unsealed.
 
@@ -171,5 +180,5 @@ No execution until all are true:
 7. Preregistration and all inputs externally timestamped before confirmatory outcomes exist.
 8. Owner explicitly approves execution.
 
-**Current state:** preregistration design started; dataset and independent roles absent; threshold rationale pending; harness not approved for real execution; no confirmatory run; no learning-effect claim. Track B remains **NOT RUN**.
+**Current state:** preregistration design started; dataset and independent roles absent; threshold rationale pending; runner blinding is a hard validity blocker until label-free input isolation is implemented and tested; randomized allocation/order and the B-over-A primary acceptance gate must be implemented in the harness; sham must be a plausible unrelated real lesson; harness not approved for real execution; no confirmatory run; no learning-effect claim. Track B remains **NOT RUN**.
 
