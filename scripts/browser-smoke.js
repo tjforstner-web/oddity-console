@@ -780,9 +780,13 @@ async function main() {
         externalRequests.push(request.url());
     });
     await isolated.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    await isolated.locator("#advanced-layer > summary").click();
+    await isolated.locator("#experimental-layer > summary").click();
     await isolated.evaluate(() =>
       localStorage.setItem("apexvoidx-clr-ledger-v1", "{intentionally-corrupt"));
     await isolated.reload({ waitUntil: "networkidle" });
+    await isolated.locator("#advanced-layer > summary").click();
+    await isolated.locator("#experimental-layer > summary").click();
     await isolated.waitForFunction(() =>
       (document.querySelector("#clr-panel") || {}).textContent.includes("CLR operational ledger unavailable"));
     assert.match(await isolated.locator("#clr-panel").innerText(),
