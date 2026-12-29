@@ -285,7 +285,7 @@ test("A118 new surface, access growth, direct writes", () => {
    * the current scanner has five localStorage receiver references;
    * one extra reference exceeds the measured pin by exactly one. */
   const growth = auditFixture({
-    "site/assets/console.js":
+    "site/assets/console.js": CONSOLE_EXACT +
       "window.ApexACI.createStore(localStorage);\n".repeat(1),
   });
   expectRule(growth, "storage-access-growth", 1,
