@@ -10,3 +10,180 @@ self.addEventListener("periodicsync", function (e) {
     }));
   }
 });
+
+
+/* Static app-shell cache. Never cache user memory or external API responses. */
+(function () {
+  "use strict";
+  var CACHE_PREFIX = "apexvoidx-static-shell-";
+  var CACHE_NAME = CACHE_PREFIX + "v1";
+  var MAX_CACHE_ENTRIES = 150;
+  var SHELL_PATHS = [
+    "./",
+    "intelligence/",
+    "favicon.svg",
+    "media/mark.svg",
+    "cover-gem.jpg",
+    "word-only.png",
+    "assets/offline-shell.js",
+    "assets/console.css",
+    "assets/merged-preview.css",
+    "assets/intelligence.css",
+    "assets/console.js",
+    "assets/merged-preview.js",
+    "assets/grader.js",
+    "assets/evidence-foundation.js",
+    "assets/learning.js",
+    "assets/aci.js",
+    "assets/hode.js",
+    "assets/resilience.js",
+    "assets/learning-kernel.js",
+    "assets/learning-governance.js",
+    "assets/experience-bridge.js",
+    "assets/github-ci-import.js",
+    "assets/native-browsing.js",
+    "assets/intelligence.js",
+    "assets/competitive-engine.js",
+    "assets/unknowns-register.js",
+    "assets/competitive-engine-ui.js",
+    "assets/prediction-ledger.js",
+    "assets/prediction-ledger-ui.js",
+    "assets/native-intelligence.js",
+    "assets/native-intelligence-ui.js",
+    "assets/native-store.js",
+    "assets/native-store-ui.js",
+    "assets/stewardship.js",
+    "assets/stewardship-ui.js",
+    "assets/beyond-frontier.js",
+    "assets/superstructure.js",
+    "assets/multiplication.js",
+    "assets/possibility.js",
+    "assets/runtime.js"
+  ];
+  var STATIC_EXTENSION =
+    /\.(?:css|js|mjs|html|svg|png|jpe?g|webp|gif|woff2?|ttf|otf|ico)$/i;
+
+  function scopeUrl() {
+    return new URL(self.registration.scope);
+  }
+
+  function isAllowedUrl(value) {
+    var url;
+    try { url = new URL(value, self.registration.scope); }
+    catch (error) { return false; }
+    var scope = scopeUrl();
+    return url.origin === self.location.origin &&
+      url.pathname.indexOf(scope.pathname) === 0 &&
+      STATIC_EXTENSION.test(url.pathname) &&
+      !url.pathname.endsWith("/sw.js");
+  }
+
+  function isCacheableRequest(request) {
+    if (!request || request.method !== "GET") return false;
+    var url;
+    try { url = new URL(request.url); }
+    catch (error) { return false; }
+    var scope = scopeUrl();
+    if (url.origin !== self.location.origin ||
+        url.pathname.indexOf(scope.pathname) !== 0) return false;
+    return request.mode === "navigate" || STATIC_EXTENSION.test(url.pathname);
+  }
+
+  function trimCache(cache) {
+    return cache.keys().then(function (keys) {
+      if (keys.length <= MAX_CACHE_ENTRIES) return;
+      return Promise.all(keys.slice(0, keys.length - MAX_CACHE_ENTRIES).map(
+        function (key) { return cache.delete(key); }));
+    }).catch(function () { /* cache pressure must never break the app */ });
+  }
+
+  function storeUrl(cache, value) {
+    if (!isAllowedUrl(value)) return Promise.resolve(false);
+    var url = new URL(value, self.registration.scope);
+    return fetch(url.href, {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "reload",
+      redirect: "follow"
+    }).then(function (response) {
+      if (!response || !response.ok || response.type !== "basic") return false;
+      var policy = (response.headers.get("Cache-Control") || "").toLowerCase();
+      if (policy.indexOf("no-store") >= 0 ||
+          policy.indexOf("private") >= 0) return false;
+      return cache.put(url.href, response.clone()).then(function () {
+        return true;
+      }).catch(function () { return false; });
+    }).catch(function () { return false; });
+  }
+
+  function cacheResources(values) {
+    var list = Array.isArray(values) ? values.slice(0, 100) : [];
+    return caches.open(CACHE_NAME).then(function (cache) {
+      return Promise.all(list.map(function (value) {
+        return storeUrl(cache, value);
+      })).then(function (results) {
+        return trimCache(cache).then(function () {
+          return results.filter(Boolean).length;
+        });
+      });
+    }).catch(function () { return 0; });
+  }
+
+  self.addEventListener("install", function (event) {
+    var urls = SHELL_PATHS.map(function (path) {
+      return new URL(path, self.registration.scope).href;
+    });
+    event.waitUntil(cacheResources(urls).then(function () {
+      return self.skipWaiting();
+    }));
+  });
+
+  self.addEventListener("activate", function (event) {
+    event.waitUntil(caches.keys().then(function (names) {
+      return Promise.all(names.filter(function (name) {
+        return name.indexOf(CACHE_PREFIX) === 0 && name !== CACHE_NAME;
+      }).map(function (name) { return caches.delete(name); }));
+    }).then(function () { return self.clients.claim(); }));
+  });
+
+  self.addEventListener("message", function (event) {
+    var data = event.data;
+    if (!data || data.type !== "APEXVOIDX_CACHE_STATIC_RESOURCES") return;
+    var work = cacheResources(data.urls);
+    event.waitUntil(work.then(function (count) {
+      if (event.ports && event.ports[0]) {
+        event.ports[0].postMessage({ ok: true, cached: count });
+      }
+    }));
+  });
+
+  self.addEventListener("fetch", function (event) {
+    var request = event.request;
+    if (!isCacheableRequest(request)) return;
+    event.respondWith(caches.open(CACHE_NAME).then(function (cache) {
+      return fetch(request).then(function (response) {
+        if (response && response.ok && response.type === "basic") {
+          var policy = (response.headers.get("Cache-Control") || "").toLowerCase();
+          if (policy.indexOf("no-store") < 0 &&
+              policy.indexOf("private") < 0) {
+            return cache.put(request, response.clone()).then(function () {
+              return trimCache(cache).then(function () { return response; });
+            }).catch(function () { return response; });
+          }
+        }
+        return response;
+      }).catch(function () {
+        return cache.match(request, { ignoreSearch: true }).then(function (cached) {
+          if (cached) return cached;
+          return new Response(
+            "ApexVoidX offline: this static resource has not been cached yet.",
+            { status: 503, headers: {
+              "Content-Type": "text/plain; charset=utf-8",
+              "Cache-Control": "no-store"
+            } }
+          );
+        });
+      });
+    }));
+  });
+})();
