@@ -1264,69 +1264,94 @@
       },
       seedHistorical: function () {
         var added = [];
-        HISTORICAL.forEach(function (h) {
-          var existing = lessons[h.id];
-          if (existing) {
-            /* Never demote or wipe on reload: an approved (or
-               validated) historical lesson keeps its stage,
-               applications, attempts and loop fields. Only a
-               content-collision copy is restored to historical
-               content, preserving applications/attempts and
-               dropping approval that was granted to other
-               content. No event is appended when nothing changed,
-               so panel load/seed is idempotent. */
-            var contentMatches =
-              existing.prevention === h.prevention &&
-              existing.title === h.title &&
-              existing.rootCause === h.rootCause &&
-              existing.correction === h.correction &&
-              existing.evidenceRef === h.evidenceRef;
-            if (contentMatches) {
-              if (existing.stage !== "validated" &&
-                  existing.stage !== "approved") {
-                existing.stage = "validated";
-                existing.validation = {
-                  source: "independent build report",
-                  evidenceRef: h.evidenceRef };
-              }
-              return;
-            }
-            append({ category: h.category, title: h.title,
-              detail: "Historical defect content restored over a " +
-                "colliding copy; applications and attempts " +
-                "preserved, approval of other content dropped.",
-              component: h.component, tags: h.tags.slice(),
-              outcome: "failure", rootCause: h.rootCause,
-              correction: h.correction, prevention: h.prevention,
-              evidenceRef: h.evidenceRef });
-            lessons[h.id] = Object.assign({}, existing, {
-              title: h.title, component: h.component,
-              tags: h.tags.slice(), rootCause: h.rootCause,
-              correction: h.correction, prevention: h.prevention,
-              evidenceRef: h.evidenceRef, occurredAt: h.occurredAt,
-              stage: "validated",
-              validation: { source: "independent build report",
-                evidenceRef: h.evidenceRef } });
-            added.push(h.id);
-            return;
-          }
-          append({ category: h.category, title: h.title,
-            detail: "Historical defect recorded from project " +
-              "reports. Root cause, correction and prevention " +
-              "preserved so the failure class is recognized " +
-              "before it recurs.",
-            component: h.component, tags: h.tags.slice(),
-            outcome: "failure", rootCause: h.rootCause,
+        function hasRecordedOwnerApproval(h) {
+          var detail = "Owner approval recorded. Approval of a lesson " +
+            "is not a production change; production changes " +
+            "still require separate explicit authorization.";
+          return events.some(function (e) {
+            return e.category === "operation" &&
+              e.title === "Lesson approved by owner: " + h.title &&
+              e.detail === detail &&
+              e.component === h.component &&
+              Array.isArray(e.tags) &&
+              e.tags.length === h.tags.length &&
+              e.tags.every(function (tag, i) {
+                return tag === h.tags[i];
+              }) &&
+              e.outcome === "neutral" &&
+              e.rootCause === null && e.correction === null &&
+              e.prevention === h.prevention &&
+              e.evidenceRef === h.evidenceRef;
+          });
+        }
+        /* Rebuild historical records from the fixed catalogue.
+           Only durable usage survives a collision: attempts,
+           used-case IDs and valid application records. Stage,
+           validation, provenance, loop privileges and linkage are
+           re-derived or reset. A previous owner approval survives
+           only when this ledger contains the exact approval event. */
+        function restoreHistorical(h, existing) {
+          var attempts = existing &&
+            Number.isInteger(existing.attempts) &&
+            existing.attempts >= 0 ? existing.attempts : 0;
+          var rawUsed = existing &&
+            Array.isArray(existing.usedCaseIds)
+              ? existing.usedCaseIds : [];
+          var normalizedUsed = rawUsed.filter(function (x) {
+            return !!str(x, 120);
+          }).map(function (x) { return str(x, 120); });
+          var uniqueUsed = Array.from(new Set(normalizedUsed));
+          var usedCaseIds = uniqueUsed.slice(-2000);
+          var usedCaseIdsPruned = existing &&
+            Number.isInteger(existing.usedCaseIdsPruned) &&
+            existing.usedCaseIdsPruned >= 0
+              ? existing.usedCaseIdsPruned : 0;
+          usedCaseIdsPruned += rawUsed.length -
+            normalizedUsed.length +
+            normalizedUsed.length - uniqueUsed.length +
+            Math.max(0, uniqueUsed.length - 2000);
+
+          var rawApps = existing &&
+            Array.isArray(existing.applications)
+              ? existing.applications : [];
+          var cleanApps = [];
+          rawApps.slice(0, 1000).forEach(function (a) {
+            var clean = sanitizeApplication(a, true);
+            if (!clean) return;
+            /* Keep the established legacy application shape stable;
+               extended Lesson Loop records retain their sanitized
+               evidence/action fields. Unknown fields never survive. */
+            var rich = ["evidenceClass", "declaredEvidenceClass",
+              "sourceIdentity", "declaredSourceIdentity",
+              "evidenceRefs", "actionsTaken", "baselineActions",
+              "candidate", "materialChange"].some(function (key) {
+                return Object.prototype.hasOwnProperty.call(a, key);
+              });
+            cleanApps.push(rich ? clean : {
+              at: clean.at, context: clean.context,
+              idempotencyKey: clean.idempotencyKey,
+              success: clean.success, outcome: clean.outcome
+            });
+          });
+          var applications = dedupeApplications(cleanApps)
+            .applications.slice(0, 1000);
+          var disposition = existing &&
+            ["revised", "quarantined", "rejected"]
+              .indexOf(existing.disposition) >= 0
+              ? existing.disposition : null;
+          var approved = !!(existing &&
+            existing.stage === "approved" &&
+            hasRecordedOwnerApproval(h));
+          var restored = {
+            id: h.id, title: h.title, component: h.component,
+            tags: h.tags.slice(), rootCause: h.rootCause,
             correction: h.correction, prevention: h.prevention,
-            evidenceRef: h.evidenceRef });
-          lessons[h.id] = { id: h.id, title: h.title,
-            component: h.component, tags: h.tags.slice(),
-            rootCause: h.rootCause, correction: h.correction,
-            prevention: h.prevention, evidenceRef: h.evidenceRef,
-            occurredAt: h.occurredAt, stage: "validated",
+            evidenceRef: h.evidenceRef, occurredAt: h.occurredAt,
+            stage: approved ? "approved" : "validated",
             validation: { source: "independent build report",
               evidenceRef: h.evidenceRef },
-            attempts: 0, usedCaseIds: [], applications: [],
+            attempts: attempts, usedCaseIds: usedCaseIds,
+            applications: applications,
             failureClass: null, prescriptionActions: [],
             trigger: null, supportEpisodeIds: [],
             evidenceClass: "independently-observed",
@@ -1334,17 +1359,65 @@
             sourceIdentity: "independent build report",
             declaredSourceIdentity: null,
             evidenceRefs: [h.evidenceRef], uncertainty: null,
-            contradictions: [], disposition: null, revision: 0,
-            supersedes: null, supersededBy: null,
-            usedCaseIdsPruned: 0, confidence: 0 };
-          added.push(h.id);
+            contradictions: [], disposition: disposition,
+            revision: 0, supersedes: null, supersededBy: null,
+            usedCaseIdsPruned: usedCaseIdsPruned, confidence: 0
+          };
+          restored.confidence = loopConfidence(restored);
+          return restored;
+        }
+
+        HISTORICAL.forEach(function (h) {
+          var existing = lessons[h.id];
+          var restored = restoreHistorical(h, existing);
+          if (!existing) {
+            append({ category: h.category, title: h.title,
+              detail: "Historical defect recorded from project " +
+                "reports. Root cause, correction and prevention " +
+                "preserved so the failure class is recognized " +
+                "before it recurs.",
+              component: h.component, tags: h.tags.slice(),
+              outcome: "failure", rootCause: h.rootCause,
+              correction: h.correction, prevention: h.prevention,
+              evidenceRef: h.evidenceRef });
+            lessons[h.id] = restored;
+            added.push(h.id);
+            return;
+          }
+          if (stable(existing) !== stable(restored)) {
+            var contentCollision =
+              existing.title !== h.title ||
+              existing.component !== h.component ||
+              existing.prevention !== h.prevention ||
+              existing.rootCause !== h.rootCause ||
+              existing.correction !== h.correction ||
+              existing.evidenceRef !== h.evidenceRef;
+            append({ category: contentCollision
+                ? "security-audit" : "operation",
+              title: "Historical lesson restored: " + h.title,
+              detail: contentCollision
+                ? "A historical lesson ID collision was repaired from " +
+                  "the fixed catalogue. Unauthorized stage/validation, " +
+                  "loop privileges, imported provenance and forged " +
+                  "linkage were reset; valid usage history was retained."
+                : "Historical lesson authority and provenance were " +
+                  "normalized from the fixed catalogue. Valid usage " +
+                  "history was retained; no approval was created.",
+              component: h.component, tags: h.tags.slice(),
+              outcome: "neutral", rootCause: h.rootCause,
+              correction: h.correction, prevention: h.prevention,
+              evidenceRef: h.evidenceRef });
+            lessons[h.id] = restored;
+            added.push(h.id);
+          }
         });
         refreshPins();
         return advisory({ seeded: added,
-          note: "Seeded lessons are validated by their original " +
-            "reports, not re-proven here; no promotion implied. " +
-            "Existing approved lessons and applications are " +
-            "preserved across reloads." });
+          note: "Historical lessons are rebuilt from the fixed " +
+            "catalogue. Owner approval survives only with its exact " +
+            "recorded approval event; valid usage is preserved while " +
+            "imported authority, loop privileges and provenance are " +
+            "reset. Repeated seeding is idempotent." });
       },
       proposeLesson: function (input) {
         var raw = clone(input);
