@@ -196,9 +196,9 @@ test("A55 failed update install (core page 404) never skips waiting and leaves g
 });
 
 test("A55 committed worker is unmodified gen1; simulated version never committed; no forced client reload", () => {
-  assert.equal(V1, "step2-v6",
+  assert.equal(V1, "step2-v7",
     "A55 found no defect and bumped nothing (browser gen1 was a54-v1); " +
-    "B24/A57 bumped to a57-v1, A90/RSI to rsi1-v1, Step 1 reconciliation to rsi1-v2, adversarial-review caps to rsi1-v3, Step 2 Lesson Loop v1 to step2-v1, review-blocker fixes to step2-v2, final-verification fixes to step2-v3, P1/P2/P3 blocking-defect fixes to step2-v6 — update " +
+    "B24/A57 bumped to a57-v1, A90/RSI to rsi1-v1, Step 1 reconciliation to rsi1-v2, adversarial-review caps to rsi1-v3, Step 2 Lesson Loop v1 to step2-v1, review-blocker fixes to step2-v2, final-verification fixes to step2-v3, P1/P2/P3 blocking-defect fixes to step2-v7 — update " +
     "contract itself is version-agnostic (V1 parsed from source)");
   for (const rel of ["sw.js", "assets/sw-register.js", "index.html",
                      "intelligence/index.html"]) {
