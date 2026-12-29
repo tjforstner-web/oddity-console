@@ -284,6 +284,68 @@ async function main() {
       document.querySelector("#oddity-scanner-drawer").hidden);
     assert.strictEqual(await page.evaluate(() => document.activeElement.textContent.trim()),
       "Scan", "closing the scanner returns focus to its visible menu trigger");
+
+    // Canonical claim capture: owner-entered evidence must be stored and
+    // independently validated; a URL alone must not imply a search or support.
+    await page.goto(origin + "/#oddity-scanner-drawer", { waitUntil: "networkidle" });
+    await page.waitForFunction(() =>
+      document.querySelector("#oddity-scanner-drawer") &&
+      !document.querySelector("#oddity-scanner-drawer").hidden);
+    await page.locator("#scanner-mode").selectOption("claim_check");
+    const claimText = "The agency confirmed the measured threshold was exceeded in 2026.";
+    await page.locator("#scanner-query").fill(claimText);
+    await page.locator("#claim-subject").selectOption("science");
+    await page.locator("#claim-source").selectOption("primary");
+    await page.locator("#claim-url").fill("https://agency.example/reports/threshold-2026");
+    await page.locator("#claim-passage").fill(
+      "The agency confirmed the measured threshold was exceeded during its 2026 review.");
+    await page.locator("#claim-stance").selectOption("supporting");
+    await page.locator("#claim-source-inspected").check();
+    await page.locator("#scanner-run-button").click();
+    await page.waitForFunction(text => {
+      const vault = JSON.parse(localStorage.getItem("oddity-intelligence-vault-v1") || "[]");
+      return vault.some(entry => entry.claim === text &&
+        entry.claimRecord && entry.claimRecord.evidence &&
+        entry.claimRecord.evidence.length === 1);
+    }, claimText);
+    const claimCapture = await page.evaluate(text => {
+      const vault = JSON.parse(localStorage.getItem("oddity-intelligence-vault-v1") || "[]");
+      const entry = vault.find(item => item.claim === text);
+      const recordCheck = window.ApexEvidenceFoundation.validateClaimRecord(entry.claimRecord);
+      const baseline = window.OddityGrader.grade({
+        claim: text, subject: "science", source: "primary",
+        corroboration: 0, extraordinary: "ordinary", flags: []
+      }, null);
+      return {
+        score: entry.score,
+        unchangedScore: baseline.score,
+        evidenceState: entry.claimRecord.evidenceState,
+        passageCount: entry.claimRecord.evidence.length,
+        sourceCount: entry.claimRecord.sources.length,
+        searched: entry.claimRecord.investigation.searched,
+        counterSearched: entry.claimRecord.investigation.counterSearched,
+        validated: recordCheck.ok,
+        aciAction: entry.aciAction,
+        evidenceProvenance: entry.evidenceCapture.provenance
+      };
+    }, claimText);
+    assert.strictEqual(claimCapture.validated, true,
+      "Scanner persists a structurally valid EF-v1 record");
+    assert.strictEqual(claimCapture.evidenceState, "insufficient-evidence",
+      "one owner-entered passage without a recorded counter-search cannot be labelled supported");
+    assert.strictEqual(claimCapture.searched, false,
+      "direct URL entry is not represented as a performed search");
+    assert.strictEqual(claimCapture.counterSearched, false,
+      "no counter-search is fabricated");
+    assert.strictEqual(claimCapture.passageCount, 1);
+    assert.strictEqual(claimCapture.sourceCount, 1);
+    assert.strictEqual(claimCapture.score, claimCapture.unchangedScore,
+      "evidence integration must not change the frozen grade");
+    assert.strictEqual(claimCapture.evidenceProvenance,
+      "owner-reported source inspection; not externally attested");
+    assert.strictEqual(claimCapture.aciAction, "verify-source-independence",
+      "ACI must conservatively request source-independence verification");
+
     const homeKernel = await page.evaluate(() => ({
       learning: !!window.ApexLearningKernel,
       bridge: !!window.ApexExperienceBridge,
@@ -992,9 +1054,22 @@ async function main() {
       assert.strictEqual(await recoveryTargetPage.locator(
         "#owner-recovery-commit").isEnabled(), true);
       await recoveryTargetPage.locator("#owner-recovery-commit").click();
-      await recoveryTargetPage.waitForFunction(() =>
-        (document.querySelector("#owner-recovery-status") || {}).textContent
-          .includes("Recovery merge completed"));
+      try {
+        await recoveryTargetPage.waitForFunction(() =>
+          (document.querySelector("#owner-recovery-status") || {}).textContent
+            .includes("Recovery merge completed"), null, { timeout: 10000 });
+      } catch (error) {
+        const recoveryDiagnostic = await recoveryTargetPage.evaluate(() => ({
+          status: (document.querySelector("#owner-recovery-status") || {}).textContent || "",
+          commitDisabled: !!(document.querySelector("#owner-recovery-commit") || {}).disabled,
+          reloadVisible: !!(document.querySelector("#owner-recovery-reload") &&
+            !document.querySelector("#owner-recovery-reload").hidden),
+          restored: !!(document.querySelector("#owner-recovery-restore") &&
+            document.querySelector("#owner-recovery-restore").dataset.restored === "true")
+        }));
+        throw new Error("Owner Recovery browser acceptance failed: " +
+          JSON.stringify(recoveryDiagnostic) + "; " + String(error && error.message || error));
+      }
       const importedNative = await recoveryTargetPage.evaluate(() => {
         const state = JSON.parse(localStorage.getItem(
           "apexvoidx-native-browsing-v2") || "null");
