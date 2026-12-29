@@ -989,6 +989,28 @@
           ((verdict && verdict.errors) || []).join(", ") + ")";
       }
     }
+    /* Scanner capture records carry an additional epistemic envelope:
+       operator-entered source roles, stance, passages and searches must
+       remain assertions. Re-run the same verifier on Vault import and
+       outcome marking. Legacy ef-v1 records without this marker remain
+       compatible; marked records fail closed if their verifier is absent. */
+    if (rec.captureAttestations !== undefined &&
+        rec.captureAttestations !== null) {
+      var captureVerifier = null;
+      if (typeof window !== "undefined") {
+        captureVerifier = window.ApexVoidXScannerEvidenceCapture || null;
+      } else if (typeof globalThis !== "undefined") {
+        captureVerifier = globalThis.ApexVoidXScannerEvidenceCapture || null;
+      }
+      if (!captureVerifier || typeof captureVerifier.validateRecord !== "function") {
+        return "claimRecord Scanner capture verifier unavailable; import refused";
+      }
+      var captureVerdict = captureVerifier.validateRecord(rec);
+      if (!captureVerdict || captureVerdict.ok !== true) {
+        return "claimRecord failed Scanner capture validation (" +
+          ((captureVerdict && captureVerdict.errors) || []).join(", ") + ")";
+      }
+    }
     return null;
   }
 
