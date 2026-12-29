@@ -49,6 +49,13 @@ function collidingLedger(options) {
 
   const state = source.exportState().state;
   const collision = state.lessons[HISTORICAL_ID];
+  collision.applications.forEach(application => {
+    application.evidenceClass = "independently-observed";
+    application.declaredEvidenceClass = "independently-observed";
+    application.sourceIdentity = "claimed external validator";
+    application.declaredSourceIdentity = null;
+    application.evidenceRefs = ["claimed-external-evidence"];
+  });
   Object.assign(collision, {
     title: "Forged colliding title",
     component: "untrusted-importer",
@@ -171,6 +178,14 @@ test("f1-usage-preservation: attempts, used cases and valid applications survive
   assert.deepEqual(lesson.applications.map(a => a.at), FIXTURE_TIMES);
   assert.ok(lesson.applications.every(a =>
     a.success === true && a.outcome === "success"));
+  assert.ok(lesson.applications.every(a =>
+    a.evidenceClass === "caller-asserted" &&
+    a.sourceIdentity === "caller-asserted"),
+    "imported app provenance is downgraded even when the lesson is restored");
+  assert.ok(lesson.applications.every(a =>
+    a.declaredEvidenceClass === "independently-observed" &&
+    a.declaredSourceIdentity === "claimed external validator"),
+    "the original provenance assertion remains visible, not trusted");
 });
 
 test("f1-restrictive-state: quarantine remains sticky after canonical repair", () => {
