@@ -139,3 +139,7 @@ The F1 historical-lesson collision repair adds 3,437 bytes to the shipped JavaSc
 ## Re-measure 2026-12-29 (scanner-history integrity)
 
 The scanner history quarantine and CAS safeguards change the text inventory by a net +7,312 bytes from the F1 pin. Exact text bytes are 4,300,096; file counts and encoding classifications remain unchanged. The byte pin is measurement-only and does not claim a capability improvement.
+
+## Final CAS-only scanner-history inventory 2026-12-29
+
+Exact text inventory is **4,299,729 bytes** after the CAS-only scanner-history allocator removed the previous enumeration loop. File counts and encoding classifications remain unchanged. This is a measured inventory adjustment, not an improvement claim.
