@@ -23,6 +23,7 @@ class MockResponse {
     this.ok = this.status >= 200 && this.status < 300;
     this.type = init.type || "basic";
     const headers = init.headers || {};
+    this._headers = Object.assign({}, headers);
     this.headers = {
       get(name) {
         const found = Object.keys(headers).find(
