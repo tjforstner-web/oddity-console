@@ -261,7 +261,10 @@ function isCandidateKey(key) {
  * stewardship quarantine predicate, cache rsi1-v3);
  * atomic-store/intelligence/resilience/stewardship/sw
  * re-measured 2026-12-28 after Step 2 Lesson Loop v1
- * (CLR hardened writer, cache step2-v2).
+ * (CLR hardened writer, cache step2-v2);
+ * atomic-store/resilience/stewardship/sw re-measured
+ * 2026-12-28 after Step 2 final-verification fixes
+ * (CLR redundant sentinel key, cache step2-v3).
  * surface: type -> op -> access-site ceiling.
  * keys: exact key -> reference-count ceiling.
  * dynamic: dynamic access signature -> site ceiling.
@@ -290,7 +293,8 @@ const PINNED_MODULES = {
       "apexvoidx-native-browsing-v2": 1, "apexvoidx.odi.v1": 1,
       "apexvoidx-pel-memory-v1": 1, "apexvoidx-ime-memory-v1": 1,
       "apexvoidx-acs-memory-v1": 1, "apexvoidx-clr-ledger-v1": 2,
-      "apexvoidx-clr-pin-v1": 2, "oddity-console-scanner-history-v1": 1,
+      "apexvoidx-clr-pin-v1": 2, "apexvoidx-clr-sentinel-v1": 2,
+      "oddity-console-scanner-history-v1": 1,
       "apexvoidx-prediction-ledger-v1.corrupt": 1, "apexvoidx-prediction-resolutions-v1.corrupt": 1,
       "apexvoidx-clr-ledger-v1-quarantine": 1, "apexvoidx.aci.v1.corrupt-backup": 1,
       "apexvoidx-native-browsing-v2-lease": 1, "apexvoidx-ce-assessments-v1.corrupt": 1,
@@ -299,10 +303,11 @@ const PINNED_MODULES = {
       "apexvoidx.native-store.v1.corrupt": 1,
       "apexvoidx.aci.v1.corrupt": 1, "apexvoidx-clr-ledger-v1.corrupt": 1,
       "apexvoidx-clr-pin-v1.corrupt": 1,
+      "apexvoidx-clr-sentinel-v1.corrupt": 1,
     },
     dynamic: { "*": 13 },
     enumeration: 4,
-    keyRefs: 45,
+    keyRefs: 48,
   },
   "assets/beyond-frontier.js": {
     surface: { injected: { setItem: 1, getItem: 1 } },
@@ -444,12 +449,13 @@ const PINNED_MODULES = {
     keyRefs: 4,
   },
   "assets/resilience.js": {
-    surface: { injected: { getItem: 10, setItem: 3 } },
+    surface: { injected: { getItem: 14, setItem: 4 } },
     keys: {
       "apexvoidx-clr-ledger-v1": 6, "apexvoidx-clr-pin-v1": 6,
+      "apexvoidx-clr-sentinel-v1": 6,
     },
-    dynamic: { "*.corrupt|*.corrupt.*": 3 },
-    keyRefs: 14,
+    dynamic: { "*.corrupt|*.corrupt.*|key:*.corrupt|key:*.corrupt.*": 3 },
+    keyRefs: 20,
   },
   "assets/stewardship-ui.js": {
     surface: { local: { ref: 3 } },
@@ -464,11 +470,12 @@ const PINNED_MODULES = {
       "apexvoidx-ce-assessments-v1": 2, "apexvoidx-platform-v1": 2,
       "apexvoidx-learning-experiment-store-v1": 2, "apexvoidx-three-role-pipeline-v1": 2,
       "apexvoidx-clr-ledger-v1": 1, "apexvoidx-clr-pin-v1": 1,
+      "apexvoidx-clr-sentinel-v1": 1,
       "apexvoidx-clr-ledger-v1-quarantine": 1,
       "apexvoidx.aci.v1.corrupt-backup": 1,
     },
     dynamic: { "*": 2 },
-    keyRefs: 18,
+    keyRefs: 19,
   },
   "assets/superstructure.js": {
     surface: { injected: { setItem: 1, getItem: 1 } },
@@ -504,7 +511,7 @@ const PINNED_MODULES = {
   "sw.js": {
     surface: { cache: { open: 4, add: 1, keys: 1, delete: 1, match: 2, put: 1 } },
     keys: {
-      "apexvoidx-shell-step2-v2": 5, "apexvoidx-runtime-step2-v2": 4,
+      "apexvoidx-shell-step2-v3": 5, "apexvoidx-runtime-step2-v3": 4,
       "apexvoidx-": 1,
     },
     dynamic: { "*": 1 },
@@ -513,8 +520,8 @@ const PINNED_MODULES = {
 };
 
 const PINNED_QUARANTINE_REGEX_HASH = {
-  "assets/atomic-store.js": "04692f6aa781e1adf51a1faf1a75fd71bd1839895b7dac491c3b74adf97c0c82",
-  "assets/stewardship.js": "04692f6aa781e1adf51a1faf1a75fd71bd1839895b7dac491c3b74adf97c0c82",
+  "assets/atomic-store.js": "f0d1769b79dd10b7ad26e1a468c2788f9a990ddd169cc7699dea9aefb4e787fe",
+  "assets/stewardship.js": "f0d1769b79dd10b7ad26e1a468c2788f9a990ddd169cc7699dea9aefb4e787fe",
 };
 
 const KNOWN_LEGACY = {};

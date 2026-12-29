@@ -210,3 +210,16 @@ precached 55 files 2,061,024 -> 2,070,632 bytes, largest file
 unchanged (444,179). `ASSET_TOTAL_BUDGET_BYTES` and the exact
 pins were re-pinned to the new exact measured total (zero
 headroom kept). Synthetic mechanism only; no rating change.
+
+## Re-pin 2026-12-28 (Step 2 final-verification fixes, not deployed)
+
+Evidence-token downgrade, evaluation thresholds, application
+idempotency/dedupe, orphan/timestamp import validation and the
+CLR redundant sentinel in resilience.js / intelligence.js /
+atomic-store.js / stewardship.js plus SW cache `step2-v3`
+changed shipped JS/SW bytes with no file added or removed under
+`site/`: still 156 files, total 7,549,116 -> **7,571,966 bytes**
+(+22,850), precached 55 files 2,070,632 -> 2,093,478 bytes,
+largest file unchanged (444,179). `ASSET_TOTAL_BUDGET_BYTES` and
+the exact pins were re-pinned to the new exact measured total
+(zero headroom kept). Synthetic mechanism only; no rating change.

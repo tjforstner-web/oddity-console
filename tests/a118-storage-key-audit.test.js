@@ -16,14 +16,14 @@
  * that.
  *
  * Real tree (f4ff545; re-measured 2026-12-28 after
- * Step 2 Lesson Loop v1 CLR hardened writer): 63 JS
- * files (53 hand-written, 10 compiled), 14 inline
- * scripts, 28 modules with storage, local sites 98,
- * session 6, injected 90, cache 10, IndexedDB/adjacent 0,
- * enumeration 7 (atomic-store 4 + learning 3, governed
- * quarantine-key discovery, pinned per module),
- * distinct keys 35 local / 1 session / 2 cache / 1
- * compiled, 261 key references, 87 dynamic-key sites,
+ * Step 2 final-verification fixes, CLR redundant
+ * sentinel): 63 JS files (53 hand-written, 10 compiled),
+ * 14 inline scripts, 28 modules with storage, local
+ * sites 98, session 6, injected 95, cache 10,
+ * IndexedDB/adjacent 0, enumeration 7 (atomic-store 4 +
+ * learning 3, governed quarantine-key discovery, pinned
+ * per module), distinct keys 37 local / 1 session / 2
+ * cache / 1 compiled, 271 key references, 87 dynamic-key sites,
  * 21 direct-write sites; clean, legacy session key the
  * only known-legacy shape pin.
  *
@@ -123,9 +123,9 @@ test("A118 real tree: storage surface pinned, clean", () => {
   assert.equal(s.storageSessionSet, 2);
   assert.equal(s.storageSessionRemove, 0);
   assert.equal(s.storageSessionRef, 2);
-  assert.equal(s.storageInjectedSites, 90);
-  assert.equal(s.storageInjectedGet, 55);
-  assert.equal(s.storageInjectedSet, 26);
+  assert.equal(s.storageInjectedSites, 95);
+  assert.equal(s.storageInjectedGet, 59);
+  assert.equal(s.storageInjectedSet, 27);
   assert.equal(s.storageInjectedRemove, 5);
   assert.equal(s.storageCacheSites, 10);
   assert.equal(s.storageCacheOpen, 4);
@@ -135,15 +135,15 @@ test("A118 real tree: storage surface pinned, clean", () => {
   assert.equal(s.storageAdjacentSites, 0);
   assert.equal(s.storageEnumerationSites, 7); // atomic-store 4 + learning 3, governed discovery
   assert.equal(s.storageObfuscatedSites, 0);
-  assert.equal(s.storageDistinctLocalKeys, 35);
+  assert.equal(s.storageDistinctLocalKeys, 37);
   assert.equal(s.storageDistinctSessionKeys, 1);
   assert.equal(s.storageDistinctCacheNames, 2);
   assert.equal(s.storageDistinctCompiledKeys, 1);
-  assert.equal(s.storageKeyRefs, 261);
+  assert.equal(s.storageKeyRefs, 271);
   assert.equal(s.storagePatternRefs, 20);
   assert.equal(s.storageDynamicSites, 87);
   assert.equal(s.storageDirectWriteSites, 21);
-  assert.equal(s.storageInjectedWriteSites, 31);
+  assert.equal(s.storageInjectedWriteSites, 32);
   assert.equal(s.storageHelperCalls, 39);
   assert.equal(s.storageQuarantineRegexes, 20);
   assert.equal(s.storageKnownLegacy, 2);
@@ -189,7 +189,7 @@ test("A118 clean fixtures: pinned shapes stay clean", () => {
   /* Pinned cache name + prefix in the service worker. */
   expectClean(auditFixture({
     "site/sw.js":
-      "var CACHE_VERSION = \"step2-v2\";\n" +
+      "var CACHE_VERSION = \"step2-v3\";\n" +
       "var SHELL_CACHE = \"apexvoidx-shell-\" + CACHE_VERSION;\n" +
       "var CACHE_PREFIX = \"apexvoidx-\";\n" +
       "caches.open(SHELL_CACHE);\n" +
@@ -225,7 +225,7 @@ test("A118 key shape convention", () => {
     "oddity-learning-v1.quarantine.20261228034224.2",
     "apexvoidx-native-browsing-v2-lease",
     "apexvoidx-platform-v1.lease",
-    "apexvoidx-shell-step2-v2", "apexvoidx-nb-tab",
+    "apexvoidx-shell-step2-v3", "apexvoidx-nb-tab",
   ]) assert.equal(storage.keyShapeOk(ok), true, ok);
   for (const bad of [
     "foo", "apexvoidx-new", "apexvoidx-new-v",
@@ -286,7 +286,7 @@ test("A118 new surface, access growth, direct writes", () => {
   }), "new-storage-surface", 1, "site/assets/console.js");
   expectRule(auditFixture({
     "site/assets/console.js": CONSOLE_EXACT +
-      "caches.open(\"apexvoidx-shell-step2-v2\");\n",
+      "caches.open(\"apexvoidx-shell-step2-v3\");\n",
   }), "new-storage-surface", 1, "site/assets/console.js");
   /* Read/reference growth beyond the pinned count,
    * isolated: key references stay at the pin. Console
@@ -518,7 +518,7 @@ test("A118 standalone CLI", () => {
     { encoding: "utf8" });
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
   assert.match(ok.stdout, /storage-key-audit: PASS/);
-  assert.match(ok.stdout, /distinct keys: local 35/);
+  assert.match(ok.stdout, /distinct keys: local 37/);
   const json = spawnSync(process.execPath, [tool, "--json"],
     { encoding: "utf8" });
   assert.equal(json.status, 0, json.stdout + json.stderr);

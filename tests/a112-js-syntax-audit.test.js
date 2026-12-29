@@ -103,7 +103,7 @@ test("A112 real tree: exact JS inventory pinned", () => {
     JSON.stringify(result.findings));
   const s = result.summary;
   assert.equal(s.jsFiles, 63);
-  assert.equal(s.jsBytes, 2528553); // Step 2 review-blocker fixes (2518936 after Step 2 Lesson Loop v1)
+  assert.equal(s.jsBytes, 2551403); // Step 2 final-verification fixes (2528553 after review-blocker fixes)
   assert.equal(s.jsClassicExpected, 53);
   assert.equal(s.jsModuleExpected, 10);
   assert.equal(s.jsBothExpected, 0);

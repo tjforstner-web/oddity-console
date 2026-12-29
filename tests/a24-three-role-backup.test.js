@@ -78,7 +78,7 @@ test("A24 inventory: main + first quarantine in KNOWN_STORES, shape object", () 
   assert.ok(A.KNOWN_STORES.includes(Q1));
   assert.equal(new Set(A.KNOWN_STORES).size, A.KNOWN_STORES.length,
     "no duplicate inventory entries");
-  assert.equal(A.KNOWN_STORES.length, 34); // Step 2: + CLR ledger/pin .corrupt static slots (32 after Step 1 reconciled ACI .corrupt); A24 three-role before that
+  assert.equal(A.KNOWN_STORES.length, 36); // Step 2 final fixes: + CLR sentinel + its .corrupt slot (34 after Step 2 ledger/pin .corrupt) (32 after Step 1 reconciled ACI .corrupt); A24 three-role before that
   assert.equal(A.THREE_ROLE_KEY, KEY);
   assert.equal(STORE.KEY, KEY,
     "inventory key matches the three-role store's own key");
@@ -122,7 +122,7 @@ test("A24 quarantine key pattern: exactly .corrupt and .corrupt.2-.100", () => {
   assert.equal(A.threeRoleQuarantineKeys()[0], Q1);
   assert.equal(A.threeRoleQuarantineKeys()[99], KEY + ".corrupt.100");
   assert.equal(new Set(ALLOWED).size, ALLOWED.length);
-  assert.equal(ALLOWED.length, A.KNOWN_STORES.length + 1089); // Step 2: +198 CLR ledger/pin .corrupt.2-.100 slots over Step 1 +891
+  assert.equal(ALLOWED.length, A.KNOWN_STORES.length + 1188); // Step 2: +99 CLR sentinel .corrupt.2-.100 slots over Step 2 +1089
 });
 
 test("A24 collect: numbered quarantine discovered gap-tolerantly, bytes preserved", () => {

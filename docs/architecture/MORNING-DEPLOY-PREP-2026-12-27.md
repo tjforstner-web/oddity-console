@@ -3666,3 +3666,37 @@ resilience.js. Nothing here is deployed or published;
 production `main`/`gh-pages` are untouched, the go/no-go gate
 above still governs, rating stays 3.8/5, Gate A CONDITIONAL
 FAIL and Gate B FAIL/BLOCKED are unchanged by this addendum.
+
+## Step 2 final-verification fixes addendum (2026-12-28, NOT deployed)
+
+Independently confirmed defects fixed on
+`step2/lesson-loop-v1-2026-12-28`: bare synthetic/simulated
+evidence strings downgrade to caller-asserted (token-only
+honour, public synthetic token refuses mechanism sources,
+import downgrades all token classes); evaluation requires
+>= 3 decisive applications (single failure returns
+insufficient-evidence, never auto-quarantines; owner
+quarantine sticky unchanged); application idempotency keys /
+exact-content dedupe, one failure episode per identical
+persist retry, import dedupe of support/applications; ghost
+support and orphan applications demoted/dropped with
+`importReport` disclosure; invalid/far-future episode and
+application timestamps refused/disclosed, never rewritten;
+redundant CLR sentinel key detects ledger+pin loss
+(`sentinel-loss`, fail closed) while whole-medium clear of
+every key remains indistinguishable from first run and is
+disclosed as ambiguous, never claimed detected. Hook records
+only performed actions with a per-operation idempotency key
+and surfaces pin/sentinel-absent loads; isDirty no longer
+false-positives after load; own-export re-import passes via
+canonical pinned comparison. Honest harness smoke preserved:
+B handled 60/60, A/C 6/60, B recovered 18/35,
+`lessonEffectDemonstrated` false. `site/sw.js`
+`CACHE_VERSION` is now
+`step2-v3` (the addenda above stand as written); asset total
+re-pinned 7,549,116 -> 7,571,966 bytes (156 files, zero
+headroom); KNOWN_STORES 34 -> 36; SHA256SUMS re-pinned for
+resilience.js. Nothing here is deployed or published;
+production `main`/`gh-pages` are untouched, the go/no-go gate
+above still governs, rating stays 3.8/5, Gate A CONDITIONAL
+FAIL and Gate B FAIL/BLOCKED are unchanged by this addendum.

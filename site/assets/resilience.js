@@ -51,9 +51,10 @@
    outcomes and caller booleans never validate or promote a
    lesson: stage is unchanged by the loop. Evidence classes
    synthetic / simulated / independently-observed /
-   caller-asserted stay distinct; independently-observed needs
-   an internal mechanism token (caller strings never confer it,
-   import downgrades it, declared provenance is preserved).
+   caller-asserted stay distinct; every non-caller-asserted
+   class needs a valid mechanism token (bare caller strings
+   never confer synthetic/simulated either, import downgrades
+   all three, declared provenance is preserved).
    createLedgerStore is the Step 1-standard writer: corrupt /
    exact-pin-mismatch / rollback bytes refused whole and
    copied byte-exact to numbered quarantine slots (claimed only
@@ -272,12 +273,16 @@
      never from caller text. */
   var EVIDENCE_CLASSES = ["synthetic", "simulated",
     "independently-observed", "caller-asserted"];
+  /* Sources that imply a real mechanism observed the event.
+     The synthetic harness is deliberately NOT one: it labels
+     synthetic evidence only and confers no mechanism claim. */
   var MECHANISM_SOURCES = ["aci-persist-result",
-    "clr-store-persist-result", "intelligence-operation-hook",
-    "fault-injection-harness"];
+    "clr-store-persist-result", "intelligence-operation-hook"];
   /* Mechanism tokens (unforgeable by caller strings): only
      module-internal code mints independently-observed tokens;
-     the public synthetic token labels synthetic/simulated only. */
+     the public synthetic token labels synthetic/simulated only
+     and refuses mechanism source identities, so a caller can
+     never use it to label a record as mechanism-sourced. */
   var mechanismTokens = typeof WeakMap === "function"
     ? new WeakMap() : null;
   function mintMechanismToken(sourceIdentity, classes) {
@@ -286,10 +291,15 @@
       { sourceIdentity: sourceIdentity, classes: classes.slice() });
     return token;
   }
+  function isMechanismSource(source) {
+    return !!source && MECHANISM_SOURCES.indexOf(
+      String(source).trim().toLowerCase()) >= 0;
+  }
   function syntheticMechanismToken(sourceIdentity) {
     var source = str(sourceIdentity, 120);
-    return source ? mintMechanismToken(source,
-      ["synthetic", "simulated"]) : null;
+    return source && !isMechanismSource(source)
+      ? mintMechanismToken(source, ["synthetic", "simulated"])
+      : null;
   }
   var CLR_PERSIST_TOKEN = mintMechanismToken(
     "clr-store-persist-result",
@@ -361,7 +371,26 @@
   };
   var LEDGER_KEY = "apexvoidx-clr-ledger-v1";
   var PIN_KEY = "apexvoidx-clr-pin-v1";
+  /* Redundant sentinel (whole-medium loss, best possible in
+     one medium): written with every persist, separate from
+     ledger+pin, so clearing ledger+pin alone is detectable.
+     Clearing ALL keys including the sentinel remains
+     indistinguishable from first run in principle. */
+  var SENTINEL_KEY = "apexvoidx-clr-sentinel-v1";
   var MAX_EVENTS = 50000, MAX_LESSONS = 5000, MAX_EPISODES = 5000;
+  /* Evaluation thresholds: no disposition is computed below
+     this many decisive (success+failure) applications, so a
+     single failure can never auto-quarantine a lesson the
+     production hook evaluates after every application. */
+  var MIN_EVALUATION_APPLICATIONS = 3;
+  /* Timestamp bound, consistent with verifyChain events:
+     parseable and not more than one day in the future. */
+  var MAX_FUTURE_MS = 86400000;
+  function validTimestamp(v) {
+    return typeof v === "string" && v.length <= 40 &&
+      isFinite(Date.parse(v)) &&
+      Date.parse(v) <= Date.now() + MAX_FUTURE_MS;
+  }
 
   function evidenceClassOf(raw, token) {
     var declared = EVIDENCE_CLASSES.indexOf(raw.evidenceClass) >= 0
@@ -370,35 +399,37 @@
     var mech = token && mechanismTokens
       ? mechanismTokens.get(token) : null;
     var honoured = !!mech && mech.classes.indexOf(declared) >= 0;
+    /* Synthetic/simulated/independently-observed are honoured
+       ONLY from a valid token; bare caller strings with an
+       arbitrary sourceIdentity downgrade to caller-asserted
+       with the declaration preserved. */
     return { declared: declared, mechanismHonoured: honoured,
-      effective: honoured ? declared
-        : declared === "independently-observed"
-          ? "caller-asserted" : declared,
+      effective: honoured ? declared : "caller-asserted",
       sourceIdentity: honoured ? mech.sourceIdentity
-        : source && MECHANISM_SOURCES.indexOf(source) < 0
-          ? source : "caller-asserted",
+        : "caller-asserted",
       declaredSourceIdentity: honoured ? null : source };
   }
   /* Imported bytes cannot prove mechanism provenance (unkeyed):
-     independently-observed and mechanism source identities
-     downgrade, declared provenance preserved. Historical
-     report-backed lessons are the sole allowObserved exception. */
+     synthetic/simulated/independently-observed and mechanism
+     source identities all downgrade to caller-asserted,
+     declared provenance preserved. Historical report-backed
+     lessons are the sole allowObserved exception. */
   function importedEvidence(clsRaw, declaredRaw, sourceRaw,
       declaredSourceRaw, allowObserved) {
     var cls = EVIDENCE_CLASSES.indexOf(clsRaw) >= 0
       ? clsRaw : "caller-asserted";
     var source = str(sourceRaw, 120);
-    var mechSource = !!source && !allowObserved &&
-      MECHANISM_SOURCES.indexOf(source) >= 0;
-    return { evidenceClass: cls === "independently-observed" &&
-        !allowObserved ? "caller-asserted" : cls,
+    var mechSource = !allowObserved &&
+      isMechanismSource(source);
+    var downgraded = !allowObserved && cls !== "caller-asserted";
+    return { evidenceClass: downgraded ? "caller-asserted" : cls,
       declaredEvidenceClass:
         EVIDENCE_CLASSES.indexOf(declaredRaw) >= 0
           ? declaredRaw : cls,
-      sourceIdentity: !source || mechSource
+      sourceIdentity: !source || mechSource || downgraded
         ? "caller-asserted" : source,
       declaredSourceIdentity: str(declaredSourceRaw, 120) ||
-        (mechSource ? source : null) };
+        (mechSource || downgraded ? source : null) };
   }
   function boundedConfidence(v) {
     return typeof v === "number" && isFinite(v) && v >= 0 && v <= 1
@@ -410,8 +441,11 @@
     return out || null;
   }
   function sanitizeApplication(a, allowObserved) {
+    /* Invalid or far-future application timestamps are refused
+       (record dropped/refused with disclosure), never silently
+       rewritten to now or preserved as garbage. */
     if (!isObj(a) || typeof a.success !== "boolean" ||
-        !str(a.context, 500)) return null;
+        !str(a.context, 500) || !validTimestamp(a.at)) return null;
     var outcome = ["success", "failure", "near-failure", "neutral"]
       .indexOf(a.outcome) >= 0 ? a.outcome
       : (a.success ? "success" : "failure");
@@ -424,7 +458,8 @@
     var ev = importedEvidence(a.evidenceClass,
       a.declaredEvidenceClass, a.sourceIdentity,
       a.declaredSourceIdentity, allowObserved === true);
-    return { at: str(a.at, 40), context: a.context,
+    return { at: a.at, context: a.context,
+      idempotencyKey: str(a.idempotencyKey, 160),
       success: a.success === true, outcome: outcome,
       evidenceClass: ev.evidenceClass,
       declaredEvidenceClass: ev.declaredEvidenceClass,
@@ -441,7 +476,7 @@
         !FAILURE_CATALOGUE[e.failureClass] ||
         ["failure", "near-failure", "success", "neutral"]
           .indexOf(e.outcome) < 0 || !str(e.detail, 2000) ||
-        !str(e.at, 40) || !isFinite(Date.parse(e.at))) return null;
+        !validTimestamp(e.at)) return null;
     var facts = isObj(e.observedFacts) ? e.observedFacts : {};
     var ev = importedEvidence(e.evidenceClass,
       e.declaredEvidenceClass, e.sourceIdentity,
@@ -471,6 +506,39 @@
         readbackVerified: typeof facts.readbackVerified === "boolean"
           ? facts.readbackVerified : null,
         errorReason: str(facts.errorReason, 200) } };
+  }
+  /* Application idempotency: a supplied idempotencyKey is the
+     identity; without one, exact content (context, outcome,
+     actions, evidence) is. Callers recording genuinely
+     distinct but identical operations must supply distinct
+     keys (the production hook does, per operation). The
+     timestamp is excluded so a retry at a later clock time
+     is still the same application. */
+  function applicationFingerprint(a) {
+    if (a && a.idempotencyKey) return "key:" + a.idempotencyKey;
+    return "content:" + hash(stable([a && a.context,
+      a && a.outcome, a && a.success, a && a.actionsTaken,
+      a && a.baselineActions, a && a.evidenceRefs,
+      a && a.declaredEvidenceClass,
+      a && a.declaredSourceIdentity]));
+  }
+  /* Import/merge dedupe is narrower: exact duplicate records
+     and repeated idempotency keys only, so genuinely distinct
+     legacy applications that differ only by timestamp are
+     never collapsed. */
+  function dedupeApplications(apps) {
+    var seen = Object.create(null), out = [], dropped = 0;
+    (apps || []).forEach(function (a) {
+      var key = a && a.idempotencyKey
+        ? "key:" + a.idempotencyKey : null;
+      var exact = stable(a);
+      if ((key && seen[key]) || seen[exact]) {
+        dropped++; return;
+      }
+      if (key) seen[key] = true;
+      seen[exact] = true; out.push(a);
+    });
+    return { applications: out, dropped: dropped };
   }
   function lessonExcluded(l) {
     return !!l && (l.disposition === "quarantined" ||
@@ -661,6 +729,26 @@
             raw.events[pinnedHead.length - 1].hash !== pinnedHead.head)
           return refuse("divergent history refused: imported " +
             "chain does not extend the pinned head");
+        /* Episodes rebuilt clean FIRST so lesson support can be
+           resolved against episodes actually present. Malformed
+           / invalid-timestamp / duplicate records are dropped
+           and disclosed in the import report; a pinned episode
+           may never be lost (checked below). */
+        var importReport = { droppedEpisodes: 0,
+          droppedApplicationsInvalid: 0,
+          duplicateApplicationsDropped: 0,
+          duplicateSupportIdsDropped: 0,
+          unresolvedSupportEpisodeIds: [],
+          orphanApplicationsDropped: 0, lessonsDemoted: [] };
+        var cleanEpisodes = [];
+        var seenEpisode = Object.create(null);
+        (raw.episodes || []).forEach(function (e) {
+          var cleanEp = sanitizeEpisode(e);
+          if (cleanEp && !seenEpisode[cleanEp.id]) {
+            seenEpisode[cleanEp.id] = cleanEp;
+            cleanEpisodes.push(cleanEp);
+          } else importReport.droppedEpisodes++;
+        });
         /* Lessons rebuilt in known stages. Imported approval is
            never trusted: approved demotes to validated only
            with a shape-valid validation record, else proposed.
@@ -704,7 +792,59 @@
             l.applications.slice(0, 1000).forEach(function (a) {
               var cleanApp = sanitizeApplication(a);
               if (cleanApp) apps.push(cleanApp);
+              else importReport.droppedApplicationsInvalid++;
             });
+          var dedupedApps = dedupeApplications(apps);
+          apps = dedupedApps.applications;
+          importReport.duplicateApplicationsDropped +=
+            dedupedApps.dropped;
+          /* Support must resolve to episodes present: duplicate
+             ids dedupe, ghost ids drop with disclosure. A
+             candidate (failureClass) lesson with no resolving
+             support confers no confidence/disposition: its
+             applications are orphan (dropped, disclosed) and a
+             retained disposition demotes to none. Restrictive
+             dispositions (quarantined/rejected/revised) stay. */
+          var claimedSupport = Array.isArray(l.supportEpisodeIds)
+            ? l.supportEpisodeIds.filter(function (x) {
+                return str(x, 160); })
+                .map(function (x) { return x.trim(); })
+                .slice(0, MAX_EPISODES) : [];
+          var dedupedSupport = Array.from(new Set(claimedSupport));
+          importReport.duplicateSupportIdsDropped +=
+            claimedSupport.length - dedupedSupport.length;
+          var lessonFailureClass =
+            FAILURE_CATALOGUE[l.failureClass]
+              ? l.failureClass : null;
+          var resolvedSupport = dedupedSupport.filter(
+            function (sid) {
+              var ep = seenEpisode[sid];
+              return !!ep && (!lessonFailureClass ||
+                (ep.failureClass === lessonFailureClass &&
+                  (ep.outcome === "failure" ||
+                    ep.outcome === "near-failure")));
+            });
+          dedupedSupport.forEach(function (sid) {
+            if (resolvedSupport.indexOf(sid) < 0 &&
+                importReport.unresolvedSupportEpisodeIds
+                  .indexOf(sid) < 0 &&
+                importReport.unresolvedSupportEpisodeIds.length < 100)
+              importReport.unresolvedSupportEpisodeIds.push(sid);
+          });
+          var failureClass = lessonFailureClass;
+          var disposition = ["retained", "revised", "quarantined",
+            "rejected"].indexOf(l.disposition) >= 0
+            ? l.disposition : null;
+          if (failureClass && resolvedSupport.length === 0) {
+            if (apps.length) {
+              importReport.orphanApplicationsDropped += apps.length;
+              apps = [];
+            }
+            if (disposition === "retained") {
+              disposition = null;
+              importReport.lessonsDemoted.push(id);
+            }
+          }
           var ev = importedEvidence(l.evidenceClass,
             l.declaredEvidenceClass, l.sourceIdentity,
             l.declaredSourceIdentity, !!hist);
@@ -715,7 +855,8 @@
             correction: str(l.correction, 1000),
             prevention: l.prevention,
             evidenceRef: str(l.evidenceRef, 300),
-            occurredAt: str(l.occurredAt, 40),
+            occurredAt: validTimestamp(l.occurredAt)
+              ? l.occurredAt : hist ? hist.occurredAt : null,
             stage: stage,
             validation: hist
               ? { source: "independent build report",
@@ -734,8 +875,7 @@
                revised exclude retrieval; retained confers no
                privilege and never a validated stage). Confidence
                is recomputed below, never imported as asserted. */
-            failureClass: FAILURE_CATALOGUE[l.failureClass]
-              ? l.failureClass : null,
+            failureClass: failureClass,
             prescriptionActions: Array.isArray(l.prescriptionActions)
               ? l.prescriptionActions.filter(function (x) {
                   return PRESCRIPTION_ACTIONS.indexOf(x) >= 0; }) : [],
@@ -743,9 +883,7 @@
               operationKind: str(l.trigger.operationKind, 120),
               component: str(l.trigger.component, 120),
               tags: strList(l.trigger.tags, 24, 120) || [] } : null,
-            supportEpisodeIds: Array.isArray(l.supportEpisodeIds)
-              ? l.supportEpisodeIds.filter(function (x) {
-                  return str(x, 160); }).slice(0, MAX_EPISODES) : [],
+            supportEpisodeIds: resolvedSupport,
             evidenceClass: ev.evidenceClass,
             declaredEvidenceClass: ev.declaredEvidenceClass,
             sourceIdentity: ev.sourceIdentity,
@@ -753,9 +891,7 @@
             evidenceRefs: stringRefs(l.evidenceRefs) || [],
             uncertainty: str(l.uncertainty, 500),
             contradictions: stringRefs(l.contradictions) || [],
-            disposition: ["retained", "revised", "quarantined",
-              "rejected"].indexOf(l.disposition) >= 0
-              ? l.disposition : null,
+            disposition: disposition,
             revision: Number.isInteger(l.revision) && l.revision >= 0
               ? l.revision : 0,
             supersedes: str(l.supersedes, 160),
@@ -786,11 +922,37 @@
                 l.candidateValidation.attempts)
                 ? l.candidateValidation.attempts : 0,
               caseProvenance: "caller-supplied cases (unverified)",
-              at: str(l.candidateValidation.at, 40) };
+              at: validTimestamp(l.candidateValidation.at)
+                ? l.candidateValidation.at : null };
           cleanLessons[id] = clean;
         });
         /* Negative evidence cannot be dropped or rewritten
-           against a pinned state. */
+           against a pinned state. Comparison is against the
+           CANONICAL (import-sanitised) form of the pinned
+           records, so re-importing this ledger's own export —
+           whose mechanism/synthetic evidence classes downgrade
+           on import by design — is not refused as a rewrite,
+           while any real content change still is. */
+        var canonicalLessons = null, canonicalEpisodes = null;
+        if (pinnedLessons || pinnedEpisodes) {
+          try {
+            var canon = createLedger({ now: nowFn });
+            if (canon.importState({ version: "clr-v1",
+                events: clone(events), lessons: clone(lessons),
+                lessonsDigest: hash(stable(lessons)),
+                episodes: clone(episodes),
+                episodesDigest: hash(stable(episodes)),
+                head: head(), length: events.length }).ok) {
+              canonicalLessons = canon._lessons();
+              canonicalEpisodes = canon._episodes();
+            }
+          } catch (err) { /* fall back to raw pinned hashes */ }
+        }
+        function pinnedLessonHash(id) {
+          return canonicalLessons && canonicalLessons[id]
+            ? hash(stable(canonicalLessons[id]))
+            : pinnedLessons[id];
+        }
         if (pinnedLessons) {
           var dropped = Object.keys(pinnedLessons).filter(
             function (id) {
@@ -802,34 +964,29 @@
                 (merged.usedCaseIds || []).concat(
                   (lessons[id] && lessons[id].usedCaseIds) || [])));
               cleanLessons[id] = merged;
-              return hash(stable(merged)) !== pinnedLessons[id] &&
+              var expect = pinnedLessonHash(id);
+              return hash(stable(merged)) !== expect &&
                 hash(stable(Object.assign({}, merged,
                   { stage: lessons[id] ? lessons[id].stage
-                      : merged.stage }))) !== pinnedLessons[id];
+                      : merged.stage }))) !== expect;
             });
           if (dropped.length)
             return refuse("import drops or rewrites pinned " +
               "lessons (" + dropped.join(", ") +
               "); negative evidence is preserved");
         }
-        /* Episodes rebuilt clean; malformed/adversarial records
-           are dropped only when no pinned episode is lost. */
-        var cleanEpisodes = [];
-        var seenEpisode = Object.create(null);
-        (raw.episodes || []).forEach(function (e) {
-          var cleanEp = sanitizeEpisode(e);
-          if (cleanEp && !seenEpisode[cleanEp.id]) {
-            seenEpisode[cleanEp.id] = true;
-            cleanEpisodes.push(cleanEp);
-          }
-        });
         if (pinnedEpisodes) {
           var droppedEp = Object.keys(pinnedEpisodes).filter(
             function (id) {
               var found = cleanEpisodes.filter(function (e) {
                 return e.id === id; })[0];
-              return !found ||
-                hash(stable(found)) !== pinnedEpisodes[id];
+              if (!found) return true;
+              var canonEp = canonicalEpisodes &&
+                canonicalEpisodes.filter(function (e) {
+                  return e.id === id; })[0];
+              var expect = canonEp ? hash(stable(canonEp))
+                : pinnedEpisodes[id];
+              return hash(stable(found)) !== expect;
             });
           if (droppedEp.length)
             return refuse("import drops or rewrites pinned " +
@@ -856,7 +1013,8 @@
         episodes = cleanEpisodes;
         refreshPins();
         return advisory({ imported: events.length,
-          lessons: Object.keys(lessons).length });
+          lessons: Object.keys(lessons).length,
+          importReport: importReport });
     }
     var ledger = {
       capture: function (input) {
@@ -1264,8 +1422,30 @@
             !str(raw.context, 500))
           return refuse("application requires context and " +
             "boolean success");
+        if (raw.at !== undefined && !validTimestamp(raw.at))
+          return refuse("application timestamp invalid or " +
+            "far-future; refused, never silently rewritten");
         var rec = { at: nowFn(), context: raw.context,
-          success: raw.success === true };
+          idempotencyKey: str(raw.idempotencyKey, 160),
+          success: raw.success === true,
+          outcome: raw.success ? "success" : "failure" };
+        var dupLegacy = lesson.applications.filter(function (a) {
+          return applicationFingerprint(a) ===
+            applicationFingerprint(rec) ||
+            (rec.idempotencyKey &&
+              a.idempotencyKey === rec.idempotencyKey);
+        })[0];
+        if (dupLegacy) {
+          if (dupLegacy.context !== rec.context ||
+              (dupLegacy.outcome || (dupLegacy.success
+                ? "success" : "failure")) !== rec.outcome)
+            return refuse("idempotency key already recorded " +
+              "with a different context/outcome; refused");
+          return advisory({ application: clone(dupLegacy),
+            applications: lesson.applications.length,
+            duplicate: true,
+            note: "duplicate application ignored (idempotent)" });
+        }
         lesson.applications.push(rec);
         append({ category: "operation",
           title: "Lesson applied: " + lesson.title,
@@ -1297,9 +1477,14 @@
         if (episodes.length >= MAX_EPISODES)
           return refuse("ledger episode cap reached (" +
             MAX_EPISODES + "); capture refused, nothing pruned");
+        /* A supplied timestamp must be parseable and not
+           far-future (event bound); invalid is refused, never
+           silently rewritten to now. Absent means now. */
+        if (raw.at !== undefined && !validTimestamp(raw.at))
+          return refuse("episode timestamp invalid or " +
+            "far-future; refused, never silently rewritten");
         var ec = evidenceClassOf(raw, token);
-        var at = str(raw.at, 40) && isFinite(Date.parse(raw.at))
-          ? raw.at : nowFn();
+        var at = raw.at !== undefined ? raw.at : nowFn();
         var refs = stringRefs(raw.evidenceRefs);
         var contradictions = stringRefs(raw.contradictions);
         if (!refs || !contradictions)
@@ -1455,9 +1640,13 @@
               .indexOf(raw.outcome) < 0)
           return refuse("application requires context and " +
             "outcome success/failure/near-failure/neutral");
+        if (raw.at !== undefined && !validTimestamp(raw.at))
+          return refuse("application timestamp invalid or " +
+            "far-future; refused, never silently rewritten");
         var ec = evidenceClassOf(raw, token);
         var rec = sanitizeApplication({
           at: nowFn(), context: raw.context,
+          idempotencyKey: str(raw.idempotencyKey, 160),
           success: raw.outcome === "success",
           outcome: raw.outcome, evidenceClass: ec.effective,
           declaredEvidenceClass: ec.declared,
@@ -1468,6 +1657,32 @@
           baselineActions: raw.baselineActions,
           candidate: lesson.stage === "proposed" },
           ec.mechanismHonoured);
+        if (!rec)
+          return refuse("application record invalid " +
+            "(timestamp bound); refused");
+        /* Idempotency: retrying the same application outcome
+           (same key, or exact same content without a key)
+           records it once. A reused key with a different
+           context/outcome is a conflict, refused. */
+        var dup = lesson.applications.filter(function (a) {
+          return applicationFingerprint(a) ===
+              applicationFingerprint(rec) ||
+            (rec.idempotencyKey &&
+              a.idempotencyKey === rec.idempotencyKey);
+        })[0];
+        if (dup) {
+          if (dup.context !== rec.context ||
+              dup.outcome !== rec.outcome)
+            return refuse("idempotency key already recorded " +
+              "with a different context/outcome; refused");
+          return advisory({ application: clone(dup),
+            applications: lesson.applications.length,
+            duplicate: true, stage: lesson.stage,
+            candidateUnverified: lesson.stage === "proposed",
+            note: "duplicate application ignored (idempotent); " +
+              "supply a distinct idempotencyKey for a genuinely " +
+              "distinct identical operation" });
+        }
         lesson.applications.push(rec);
         (stringRefs(raw.contradictions) || []).forEach(function (c) {
           if (lesson.contradictions.indexOf(c) < 0)
@@ -1542,16 +1757,37 @@
         if (ownerDirected) {
           disposition = raw.disposition;
           basis = "owner-directed (owner === true)";
-        } else if (!apps.length) {
-          return advisory({ disposition: "insufficient-evidence",
-            stage: lesson.stage, successes: 0, failures: 0,
-            note: "no recorded application outcomes; no " +
-              "disposition computed, stage unchanged" });
+        } else if (succ + fail < MIN_EVALUATION_APPLICATIONS) {
+          /* Below the defined N of decisive applications no
+             disposition is computed or written: a single
+             failure (the production hook evaluates after every
+             application) must not auto-quarantine the lesson
+             and stop the loop accumulating evidence. Owner
+             quarantine above is unaffected and stays sticky. */
+          return advisory({
+            disposition: "insufficient-evidence",
+            currentDisposition: current || null,
+            stage: lesson.stage, successes: succ, failures: fail,
+            decisiveApplications: succ + fail,
+            minEvaluationApplications:
+              MIN_EVALUATION_APPLICATIONS,
+            note: "fewer than " + MIN_EVALUATION_APPLICATIONS +
+              " decisive (success+failure) applications; no " +
+              "disposition computed or written, lesson remains " +
+              "applicable, stage unchanged" });
         } else if (fail >= 3 && fail > succ) {
           disposition = "rejected";
-          basis = "failures " + fail + " > successes " + succ;
-        } else if ((fail >= 2 && succ === 0) ||
-            lesson.contradictions.length >= 2) {
+          basis = "failures " + fail + " > successes " + succ +
+            " over " + (succ + fail) + " decisive applications";
+        } else if (fail >= 2 && fail > succ) {
+          /* Quarantine only on repeated failure dominating
+             successes at/above the evaluation N. */
+          disposition = "quarantined";
+          basis = "repeated failures " + fail +
+            " > successes " + succ + ", contradictions " +
+            lesson.contradictions.length;
+        } else if (lesson.contradictions.length >= 2 &&
+            fail >= 1 && fail >= succ) {
           disposition = "quarantined";
           basis = "failures " + fail + ", successes " + succ +
             ", contradictions " + lesson.contradictions.length;
@@ -1559,12 +1795,19 @@
           disposition = "revised";
           basis = "mixed outcomes: successes " + succ +
             ", failures " + fail;
-        } else if (succ >= 1 && fail === 0) {
+        } else if (succ >= MIN_EVALUATION_APPLICATIONS &&
+            fail === 0) {
           disposition = "retained";
           basis = "successes " + succ + ", failures 0";
         } else {
-          disposition = "quarantined";
-          basis = "failures " + fail + ", successes " + succ;
+          return advisory({
+            disposition: "insufficient-evidence",
+            currentDisposition: current || null,
+            stage: lesson.stage, successes: succ, failures: fail,
+            decisiveApplications: succ + fail,
+            minEvaluationApplications:
+              MIN_EVALUATION_APPLICATIONS,
+            note: "no disposition criteria met; stage unchanged" });
         }
         var revisedLesson = null;
         if (disposition === "revised") {
@@ -1705,13 +1948,9 @@
         (o.usedCaseIds || []).concat(r.usedCaseIds || [])));
       winner.usedCaseIdsPruned = Math.max(
         o.usedCaseIdsPruned || 0, r.usedCaseIdsPruned || 0);
-      var appSeen = Object.create(null), apps = [];
-      (r.applications || []).concat(o.applications || [])
-        .forEach(function (a) {
-          var k = stable(a);
-          if (!appSeen[k]) { appSeen[k] = true; apps.push(clone(a)); }
-        });
-      winner.applications = apps.slice(0, 1000);
+      winner.applications = dedupeApplications(
+        clone((r.applications || []).concat(
+          o.applications || []))).applications.slice(0, 1000);
       ["supportEpisodeIds", "contradictions", "evidenceRefs"]
         .forEach(function (k) {
           winner[k] = Array.from(new Set(
@@ -1798,15 +2037,43 @@
         : parsed.episodesDigest === pin.episodesDigest);
   }
 
+  function parseSentinelRaw(sentinelRaw) {
+    if (sentinelRaw === null || sentinelRaw === undefined ||
+        sentinelRaw === "") return { sentinel: null };
+    var sentinel;
+    try { sentinel = JSON.parse(sentinelRaw); }
+    catch (e) { return { error: "sentinel is unparseable" }; }
+    if (!isObj(sentinel) || sentinel.version !== 1 ||
+        !Number.isInteger(sentinel.length) ||
+        sentinel.length < 0 ||
+        typeof sentinel.head !== "string" ||
+        typeof sentinel.lessonsDigest !== "string" ||
+        typeof sentinel.episodesDigest !== "string")
+      return { error: "sentinel is misshapen" };
+    return { sentinel: sentinel };
+  }
+  function sentinelRecordsHistory(sentinel) {
+    return !!sentinel && !(sentinel.length === 0 &&
+      sentinel.head === "genesis" &&
+      sentinel.lessonsDigest === hash(stable({})) &&
+      sentinel.episodesDigest === hash(stable([])));
+  }
+
   /* Hardened CLR persistence. load() classifies stored bytes
-     whole: corrupt ledger/pin, pin mismatch and rollback fail
-     closed with byte-exact numbered quarantine copies (claimed
-     only when verified landed; originals left in place).
-     persist() CAS-writes ledger+pin on exact expected bytes
-     under the cooperative lease when atomic-store is present,
-     merge-retries rival writes, verifies exact read-back, and
-     returns the verdict; failure is never swallowed and a
-     genuine persist-failure episode is captured into the ledger
+     whole: corrupt ledger/pin/sentinel, pin/sentinel mismatch,
+     rollback and sentinel-evidenced loss fail closed with
+     byte-exact numbered quarantine copies (claimed only when
+     verified landed; originals left in place). The sentinel
+     is a redundant third key written with every persist, so
+     clearing ledger+pin alone is detectable as loss; clearing
+     every key including the sentinel is indistinguishable
+     from first run in principle and is never claimed detected.
+     persist() CAS-writes ledger+pin+sentinel on exact expected
+     bytes under the cooperative lease when atomic-store is
+     present, merge-retries rival writes, verifies exact
+     read-back, and returns the verdict; failure is never
+     swallowed and a genuine persist-failure episode is
+     captured (once per identical failure) into the ledger
      for the next successful persist. */
   function createLedgerStore(storage, options) {
     var opts = isObj(options) ? options : {};
@@ -1814,8 +2081,10 @@
       : function () { return new Date().toISOString(); };
     var ledger = createLedger({ now: nowFn });
     var baselineRaw = undefined, baselinePinRaw = undefined;
+    var baselineSentinelRaw = undefined;
     var baselineState = ledger.exportState().state;
     var corruptInfo = null, loadReport = null, lastPersist = null;
+    var lastPersistFailureFingerprint = null;
 
     function quarantineCopy(key, raw) {
       for (var n = 1; n <= 100; n++) {
@@ -1854,7 +2123,7 @@
       }
       return { key: null, error: "no free quarantine key for " + key };
     }
-    function failClosed(status, reason, raw, pinRaw) {
+    function failClosed(status, reason, raw, pinRaw, sentinelRaw) {
       var q = raw !== null && raw !== undefined && raw !== ""
         ? quarantineCopy(LEDGER_KEY, raw)
         : { key: null, error: null };
@@ -1863,13 +2132,23 @@
             status === "rollback")
         ? quarantineCopy(PIN_KEY, pinRaw)
         : { key: null, error: null };
+      var qs = sentinelRaw !== null &&
+          sentinelRaw !== undefined && sentinelRaw !== "" &&
+          (status.indexOf("sentinel") === 0 ||
+            status === "rollback")
+        ? quarantineCopy(SENTINEL_KEY, sentinelRaw)
+        : { key: null, error: null };
       corruptInfo = { status: status, reason: reason,
         quarantineKey: q.key, quarantineError: q.error || null,
         pinQuarantineKey: qp.key,
-        pinQuarantineError: qp.error || null };
+        pinQuarantineError: qp.error || null,
+        sentinelQuarantineKey: qs.key,
+        sentinelQuarantineError: qs.error || null };
       ledger = createLedger({ now: nowFn });
       baselineRaw = raw === undefined ? null : raw;
       baselinePinRaw = pinRaw === undefined ? null : pinRaw;
+      baselineSentinelRaw = sentinelRaw === undefined
+        ? null : sentinelRaw;
       baselineState = ledger.exportState().state;
       loadReport = corruptInfo;
       var note = "stored CLR state refused whole and preserved; " +
@@ -1883,6 +2162,11 @@
         note += "; byte-exact pin copy quarantined at " + qp.key;
       else if (qp.error)
         note += "; pin quarantine copy FAILED: " + qp.error;
+      if (qs.key)
+        note += "; byte-exact sentinel copy quarantined at " +
+          qs.key;
+      else if (qs.error)
+        note += "; sentinel quarantine copy FAILED: " + qs.error;
       return advisory({ loaded: false, corrupt: corruptInfo,
         note: note });
     }
@@ -1891,24 +2175,38 @@
         head: state.head, lessonsDigest: state.lessonsDigest,
         episodesDigest: state.episodesDigest });
     }
+    function sentinelFor(state) {
+      return JSON.stringify({ version: 1, length: state.length,
+        head: state.head, lessonsDigest: state.lessonsDigest,
+        episodesDigest: state.episodesDigest });
+    }
     function load() {
       corruptInfo = null;
-      var raw, pinRaw;
+      var raw, pinRaw, sentinelRaw;
       try {
         raw = storage.getItem(LEDGER_KEY);
         pinRaw = storage.getItem(PIN_KEY);
+        sentinelRaw = storage.getItem(SENTINEL_KEY);
       } catch (e) {
         return failClosed("unreadable",
-          "store unreadable: " + e.message, null, null);
+          "store unreadable: " + e.message, null, null, null);
       }
       if (raw === undefined) raw = null;
       if (pinRaw === undefined) pinRaw = null;
+      if (sentinelRaw === undefined) sentinelRaw = null;
       var pinParsed = parsePinRaw(pinRaw);
       if (pinParsed.error)
         return failClosed("pin-corrupt", pinParsed.error +
           "; failing closed, never trusting an unverifiable " +
-          "ledger", raw, pinRaw);
+          "ledger", raw, pinRaw, sentinelRaw);
       var pin = pinParsed.pin;
+      var sentinelParsed = parseSentinelRaw(sentinelRaw);
+      if (sentinelParsed.error)
+        return failClosed("sentinel-corrupt",
+          sentinelParsed.error +
+          "; failing closed, never trusting an unverifiable " +
+          "ledger", raw, pinRaw, sentinelRaw);
+      var sentinel = sentinelParsed.sentinel;
       if (raw === null || raw === "") {
         if (pin && !(pin.length === 0 && pin.head === "genesis" &&
             pin.lessonsDigest === hash(stable({})) &&
@@ -1917,41 +2215,98 @@
           return failClosed("rollback",
             "ledger absent but pin records length " + pin.length +
             " head " + pin.head +
-            "; deletion/rollback refused", raw, pinRaw);
+            "; deletion/rollback refused", raw, pinRaw, sentinelRaw);
+        if (sentinelRecordsHistory(sentinel))
+          return failClosed("sentinel-loss",
+            "ledger and pin absent but the redundant sentinel " +
+            "records length " + sentinel.length + " head " +
+            sentinel.head + "; stored CLR history was lost or " +
+            "cleared and this is NOT a first run; refused whole " +
+            "until the owner resolves it",
+            raw, pinRaw, sentinelRaw);
         ledger = createLedger({ now: nowFn });
         baselineRaw = raw; baselinePinRaw = pinRaw;
+        baselineSentinelRaw = sentinelRaw;
         baselineState = ledger.exportState().state;
-        loadReport = { status: "empty" };
-        return advisory({ loaded: true, empty: true });
+        /* No sentinel, pin or ledger: first run and a
+           whole-medium clear of every key are indistinguishable
+           in principle. Disclosed, never claimed detected. */
+        var emptyAmbiguous = !sentinel && !pin;
+        loadReport = { status: "empty",
+          emptyAmbiguous: emptyAmbiguous,
+          note: emptyAmbiguous
+            ? "no ledger, pin or sentinel present: first run " +
+              "and whole-medium clear are indistinguishable"
+            : null };
+        return advisory({ loaded: true, empty: true,
+          emptyAmbiguous: emptyAmbiguous,
+          note: loadReport.note });
       }
       var parsed;
       try { parsed = JSON.parse(raw); }
       catch (e3) {
         return failClosed("corrupt", "ledger unparseable-json",
-          raw, pinRaw);
+          raw, pinRaw, sentinelRaw);
       }
       if (pin && !pinExactMatch(parsed, pin, false))
         return failClosed("pin-mismatch",
           "ledger does not exactly match the pinned length/head/" +
           "lessons digest; longer, shorter, forked or " +
-          "lesson-wiped state refused whole", raw, pinRaw);
+          "lesson-wiped state refused whole",
+          raw, pinRaw, sentinelRaw);
+      if (sentinel && !pinExactMatch(parsed, sentinel, true))
+        return failClosed("sentinel-mismatch",
+          "ledger does not exactly match the redundant sentinel " +
+          "length/head/digests; partial write, rollback or " +
+          "rewrite refused whole", raw, pinRaw, sentinelRaw);
       var fresh = createLedger({ now: nowFn });
       var imported = fresh.importState(parsed);
       if (!imported.ok)
         return failClosed("corrupt",
-          "ledger refused: " + imported.reason, raw, pinRaw);
+          "ledger refused: " + imported.reason,
+          raw, pinRaw, sentinelRaw);
       ledger = fresh;
       baselineRaw = raw; baselinePinRaw = pinRaw;
+      baselineSentinelRaw = sentinelRaw;
       baselineState = ledger.exportState().state;
+      var sentinelVerified = !!sentinel;
+      var pinAbsentUnverifiable = !pin && !sentinelVerified;
       loadReport = { status: "ok",
-        pinAbsentUnverifiable: !pin,
-        note: !pin ? "no pin present: first-load trust is " +
-          "unverifiable; pin written on next persist" : null };
+        pinAbsent: !pin,
+        pinAbsentUnverifiable: pinAbsentUnverifiable,
+        sentinelVerified: sentinelVerified,
+        sentinelAbsentLegacy: !sentinel,
+        importReport: imported.importReport || null,
+        note: pinAbsentUnverifiable
+          ? "no pin or sentinel present: first-load trust is " +
+            "unverifiable; pin and sentinel written on next persist"
+          : !pin
+            ? "pin absent but redundant sentinel verifies the " +
+              "ledger exactly; pin rewritten on next persist"
+            : !sentinel
+              ? "no sentinel present (legacy state); sentinel " +
+                "written on next persist"
+              : null };
       return advisory({ loaded: true, empty: false,
-        pinAbsentUnverifiable: !pin });
+        pinAbsent: !pin,
+        pinAbsentUnverifiable: pinAbsentUnverifiable,
+        sentinelVerified: sentinelVerified,
+        sentinelAbsentLegacy: !sentinel,
+        importReport: imported.importReport || null,
+        note: loadReport.note });
     }
     function capturePersistFailure(result) {
       if (opts.capturePersistFailureEpisode === false) return;
+      /* Retrying the same failed persist (same reason/error
+         against the same stored baseline) mints ONE failure
+         episode, not one per retry inflating lesson support.
+         A successful persist clears the fingerprint, so a
+         later genuine failure captures afresh. */
+      var fingerprint = stable([result.reason || null,
+        result.error || null, baselineRaw, baselinePinRaw,
+        baselineSentinelRaw]);
+      if (fingerprint === lastPersistFailureFingerprint) return;
+      lastPersistFailureFingerprint = fingerprint;
       try {
         var ep = ledger.captureEpisode({
           operationKind: "clr-persist", component: "clr-ledger",
@@ -1983,10 +2338,11 @@
         return lastPersist;
       }
       for (var attempt = 1; attempt <= 5; attempt++) {
-        var current, currentPin;
+        var current, currentPin, currentSentinel;
         try {
           current = storage.getItem(LEDGER_KEY);
           currentPin = storage.getItem(PIN_KEY);
+          currentSentinel = storage.getItem(SENTINEL_KEY);
         } catch (e) {
           lastPersist = { ok: false, reason: "read-failed",
             error: e.message, uncertain: true };
@@ -1995,7 +2351,56 @@
         }
         if (current === undefined) current = null;
         if (currentPin === undefined) currentPin = null;
+        if (currentSentinel === undefined) currentSentinel = null;
         var mergeNote = null;
+        var rivalFail = function (reason, error) {
+          var q = current ? quarantineCopy(LEDGER_KEY, current)
+            : { key: null, error: null };
+          var qp = currentPin
+            ? quarantineCopy(PIN_KEY, currentPin)
+            : { key: null, error: null };
+          var qs = currentSentinel
+            ? quarantineCopy(SENTINEL_KEY, currentSentinel)
+            : { key: null, error: null };
+          lastPersist = { ok: false, corrupt: true,
+            reason: reason, error: error || null,
+            quarantineKey: q.key,
+            quarantineError: q.error || null,
+            pinQuarantineKey: qp.key,
+            pinQuarantineError: qp.error || null,
+            sentinelQuarantineKey: qs.key,
+            sentinelQuarantineError: qs.error || null };
+          return lastPersist;
+        };
+        if (current === baselineRaw &&
+            currentPin === baselinePinRaw &&
+            currentSentinel !== baselineSentinelRaw) {
+          /* Sentinel-only change: adopt it only when it exactly
+             verifies the unchanged ledger; deletion, corruption
+             or mismatch fails closed with no rewrite. */
+          var sentinelOnly = parseSentinelRaw(currentSentinel);
+          var currentParsed = null;
+          try {
+            currentParsed = current ? JSON.parse(current) : null;
+          } catch (e0) { currentParsed = null; }
+          if (sentinelOnly.sentinel && currentParsed &&
+              pinExactMatch(currentParsed,
+                sentinelOnly.sentinel, true)) {
+            baselineSentinelRaw = currentSentinel;
+            mergeNote = { sentinelAdopted: true };
+          } else if (!currentSentinel && baselineSentinelRaw) {
+            return rivalFail("rival-sentinel-absent",
+              "redundant sentinel deleted while ledger/pin " +
+              "record history; loss/tamper refused, nothing " +
+              "rewritten");
+          } else {
+            return rivalFail(sentinelOnly.error
+              ? "rival-sentinel-corrupt"
+              : "rival-sentinel-mismatch",
+              "sentinel does not exactly verify the ledger; " +
+              "refused, nothing rewritten");
+          }
+        }
         if (current !== baselineRaw ||
             currentPin !== baselinePinRaw) {
           /* Rival write: pin-validate exact, require the rival
@@ -2003,20 +2408,6 @@
              Absent/shorter/forked/pin-mismatched rival fails
              closed with NO rewrite; bytes preserved and copied
              byte-exact to quarantine where present. */
-          var rivalFail = function (reason, error) {
-            var q = current ? quarantineCopy(LEDGER_KEY, current)
-              : { key: null, error: null };
-            var qp = currentPin
-              ? quarantineCopy(PIN_KEY, currentPin)
-              : { key: null, error: null };
-            lastPersist = { ok: false, corrupt: true,
-              reason: reason, error: error || null,
-              quarantineKey: q.key,
-              quarantineError: q.error || null,
-              pinQuarantineKey: qp.key,
-              pinQuarantineError: qp.error || null };
-            return lastPersist;
-          };
           if (!current)
             return rivalFail("rival-absent-rollback",
               "ledger absent while pin/baseline records history; " +
@@ -2040,6 +2431,21 @@
               "rival ledger does not exactly match its pin " +
               "(length/head/lessons digest); rollback, fork or " +
               "lesson wipe refused, nothing rewritten");
+          var rivalSentinel = parseSentinelRaw(currentSentinel);
+          if (rivalSentinel.error)
+            return rivalFail("rival-sentinel-corrupt",
+              "rival sentinel cannot be validated; refused, " +
+              "nothing rewritten");
+          if (!rivalSentinel.sentinel && baselineSentinelRaw)
+            return rivalFail("rival-sentinel-absent",
+              "redundant sentinel deleted by a rival write; " +
+              "refused, nothing rewritten");
+          if (rivalSentinel.sentinel &&
+              !pinExactMatch(rivalParsed,
+                rivalSentinel.sentinel, true))
+            return rivalFail("rival-sentinel-mismatch",
+              "rival ledger does not exactly match its sentinel; " +
+              "refused, nothing rewritten");
           var rivalLedger = createLedger({ now: nowFn });
           var rivalImport = rivalLedger.importState(rivalParsed);
           if (!rivalImport.ok)
@@ -2069,13 +2475,17 @@
           }
           ledger = mergedLedger;
           baselineRaw = current; baselinePinRaw = currentPin;
+          baselineSentinelRaw = currentSentinel;
           baselineState = rivalState;
         }
         var state = ledger.exportState().state;
         var serialized = JSON.stringify(state);
         var pinSerialized = pinFor(state);
+        var sentinelSerialized = sentinelFor(state);
         if (serialized === baselineRaw &&
-            pinSerialized === baselinePinRaw) {
+            pinSerialized === baselinePinRaw &&
+            sentinelSerialized === baselineSentinelRaw) {
+          lastPersistFailureFingerprint = null;
           lastPersist = { ok: true, noop: true, attempts: attempt,
             merge: mergeNote };
           return lastPersist;
@@ -2087,7 +2497,9 @@
             { key: LEDGER_KEY, expected: baselineRaw,
               value: serialized },
             { key: PIN_KEY, expected: baselinePinRaw,
-              value: pinSerialized }];
+              value: pinSerialized },
+            { key: SENTINEL_KEY, expected: baselineSentinelRaw,
+              value: sentinelSerialized }];
           if (typeof atomic.withWriteLease === "function") {
             var leased = atomic.withWriteLease(storage,
               { key: LEDGER_KEY, owner: "apex-clr", ttlMs: 5000 },
@@ -2120,10 +2532,11 @@
         } else {
           /* No atomic-store: check-write-readback fallback; the
              check-to-write race window remains, disclosed. */
-          var check, checkPin;
+          var check, checkPin, checkSentinel;
           try {
             check = storage.getItem(LEDGER_KEY);
             checkPin = storage.getItem(PIN_KEY);
+            checkSentinel = storage.getItem(SENTINEL_KEY);
           } catch (e3) {
             lastPersist = { ok: false, reason: "read-failed",
               error: e3.message, uncertain: false };
@@ -2132,10 +2545,13 @@
           }
           if ((check === undefined ? null : check) !== baselineRaw ||
               (checkPin === undefined ? null : checkPin) !==
-                baselinePinRaw) continue;
+                baselinePinRaw ||
+              (checkSentinel === undefined ? null : checkSentinel) !==
+                baselineSentinelRaw) continue;
           try {
             storage.setItem(LEDGER_KEY, serialized);
             storage.setItem(PIN_KEY, pinSerialized);
+            storage.setItem(SENTINEL_KEY, sentinelSerialized);
           } catch (e4) {
             lastPersist = { ok: false, reason: "write-failed",
               error: e4.message, uncertain: true };
@@ -2143,17 +2559,19 @@
             return lastPersist;
           }
         }
-        var back, backPin;
+        var back, backPin, backSentinel;
         try {
           back = storage.getItem(LEDGER_KEY);
           backPin = storage.getItem(PIN_KEY);
+          backSentinel = storage.getItem(SENTINEL_KEY);
         } catch (e5) {
           lastPersist = { ok: false, reason: "read-back-failed",
             error: e5.message, uncertain: true };
           capturePersistFailure(lastPersist);
           return lastPersist;
         }
-        if (back !== serialized || backPin !== pinSerialized)
+        if (back !== serialized || backPin !== pinSerialized ||
+            backSentinel !== sentinelSerialized)
           continue;
         var probe = createLedger({ now: nowFn });
         var reparsed;
@@ -2166,7 +2584,9 @@
           return lastPersist;
         }
         baselineRaw = serialized; baselinePinRaw = pinSerialized;
+        baselineSentinelRaw = sentinelSerialized;
         baselineState = state;
+        lastPersistFailureFingerprint = null;
         lastPersist = { ok: true, attempts: attempt,
           viaCas: !!atomic, merge: mergeNote };
         return lastPersist;
@@ -2184,9 +2604,12 @@
       get lastPersist() { return lastPersist; },
       isDirty: function () {
         if (corruptInfo) return false;
+        /* Compare canonical state, not raw stored bytes:
+           import sanitisation (evidence downgrade, field
+           completion, legacy pin) must not make a freshly
+           loaded ledger read dirty and write on render. */
         var state = ledger.exportState().state;
-        return JSON.stringify(state) !== baselineRaw ||
-          pinFor(state) !== baselinePinRaw;
+        return stable(state) !== stable(baselineState);
       }
     };
   }
@@ -3294,6 +3717,8 @@
 
   var api = { SPEC: SPEC, HISTORICAL: clone(HISTORICAL),
     LEDGER_KEY: LEDGER_KEY, PIN_KEY: PIN_KEY,
+    SENTINEL_KEY: SENTINEL_KEY,
+    MIN_EVALUATION_APPLICATIONS: MIN_EVALUATION_APPLICATIONS,
     FAILURE_CATALOGUE: clone(FAILURE_CATALOGUE),
     EVIDENCE_CLASSES: EVIDENCE_CLASSES.slice(),
     createLedger: createLedger, createLedgerStore: createLedgerStore,

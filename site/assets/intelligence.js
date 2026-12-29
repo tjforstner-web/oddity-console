@@ -1509,6 +1509,22 @@
         tags: ["persistence", "persist-result"],
         includeCandidates: true });
       return { store: store, begun: begun,
+        operationId: "aci-outcome-" + Date.now() + "-" +
+          Math.random().toString(36).slice(2, 10),
+        warnings: (loaded.importReport &&
+            (loaded.importReport.droppedEpisodes ||
+             loaded.importReport.orphanApplicationsDropped ||
+             loaded.importReport.unresolvedSupportEpisodeIds
+               .length)
+          ? ["CLR lesson ledger import dropped unresolved/" +
+             "orphan records (see load report)"]
+          : []).concat(loaded.pinAbsentUnverifiable
+          ? ["CLR lesson ledger loaded without a pin or " +
+             "sentinel: first-load trust is unverifiable"]
+          : loaded.sentinelAbsentLegacy
+            ? ["CLR lesson ledger has no redundant sentinel " +
+               "yet (legacy state); one is written on persist"]
+            : []),
         candidateIds: (begun.candidateRecognized || []).map(
           function (r) { return r.lessonId; }) };
     } catch (error) {
@@ -1520,6 +1536,8 @@
     try {
       if (!hook) return;
       if (hook.error) { warnings.push(hook.error + "."); return; }
+      (hook.warnings || []).forEach(function (w) {
+        warnings.push(w + "."); });
       var ledger = hook.store.ledger;
       (hook.candidateIds || []).forEach(function (id) {
         ledger.recordLessonApplication(id, {
@@ -1533,8 +1551,16 @@
           evidenceClass: "independently-observed",
           sourceIdentity: "intelligence-operation-hook",
           evidenceRefs: ["apexvoidx.aci.v1"],
+          /* Distinct key per operation: genuinely repeated
+             identical markings each record once, a retried
+             finish for the same operation dedupes. */
+          idempotencyKey: hook.operationId,
+          /* Only actions actually performed: the hook checks
+             the persist result and surfaces failure; it does
+             NOT read back ACI storage, so verify-readback is
+             never claimed here. */
           actionsTaken: persistOk
-            ? ["check-persist-result", "verify-readback"]
+            ? ["check-persist-result"]
             : ["check-persist-result", "surface-failure",
                "preserve-evidence"],
           baselineActions: ["check-persist-result"] });
@@ -1670,8 +1696,16 @@
           "; showing a fresh ledger, capture/persist refused " +
           "until the owner resolves the stored bytes." : "") +
         (loaded.pinAbsentUnverifiable
-          ? " No pin was present: first-load trust unverifiable."
-          : "") + "."));
+          ? " No pin or sentinel was present: first-load " +
+            "trust unverifiable."
+          : loaded.emptyAmbiguous
+            ? " No ledger, pin or sentinel was present: " +
+              "first run and whole-medium clear are " +
+              "indistinguishable."
+            : loaded.sentinelAbsentLegacy
+              ? " Legacy state without a redundant sentinel; " +
+                "one is written on the next persist."
+              : "") + "."));
     } catch (err) {
       el.textContent = "Learning ledger error contained: " +
         String(err && err.message || err) +

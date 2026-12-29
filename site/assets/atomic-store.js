@@ -124,18 +124,19 @@
      passes the static allowlist array will still refuse it —
      that caller must pass backupAllowlist(localStorage) or a
      predicate; named here, not hidden. */
-  /* CLR ledger/pin (Lesson Loop v1): resilience.js
-     createLedgerStore quarantines corrupt/pin-mismatch/rollback
-     bytes byte-for-byte under "<key>.corrupt" .. ".corrupt.100"
-     for both the ledger and pin keys. Main keys are already
-     static inventory; first quarantine slots join them and
+  /* CLR ledger/pin/sentinel (Lesson Loop v1): resilience.js
+     createLedgerStore quarantines corrupt/pin/sentinel-mismatch/
+     rollback/loss bytes byte-for-byte under "<key>.corrupt" ..
+     ".corrupt.100" for the ledger, pin and sentinel keys.
+     Main keys are already static inventory; first quarantine slots join them and
      numbered slots are discovered, following the ACI pattern.
      The legacy "apexvoidx-clr-ledger-v1-quarantine" key stays a
      separate exact inventory entry, never matched here. */
   var CLR_LEDGER_KEY = "apexvoidx-clr-ledger-v1";
   var CLR_PIN_KEY = "apexvoidx-clr-pin-v1";
+  var CLR_SENTINEL_KEY = "apexvoidx-clr-sentinel-v1";
   var CLR_QUARANTINE_RE =
-    /^apexvoidx-clr-(?:ledger|pin)-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
+    /^apexvoidx-clr-(?:ledger|pin|sentinel)-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
   var LEARNING_QUARANTINE_RE =
     /^(?:oddity-intelligence-vault-v1|oddity-learning-v1|apexvoidx\.aci\.v1)\.quarantine\.[0-9]{14}(?:\.[1-9][0-9]*)?$/;
   function isCeQuarantineKey(name) {
@@ -221,7 +222,8 @@
   }
   function clrQuarantineKeys() {
     return quarantineKeysFor(CLR_LEDGER_KEY)
-      .concat(quarantineKeysFor(CLR_PIN_KEY));
+      .concat(quarantineKeysFor(CLR_PIN_KEY),
+        quarantineKeysFor(CLR_SENTINEL_KEY));
   }
   function allQuarantineKeys() {
     return ceQuarantineKeys().concat(unknownsQuarantineKeys(),
@@ -238,7 +240,8 @@
     "apexvoidx-native-browsing-v2", "apexvoidx.odi.v1",
     "apexvoidx-pel-memory-v1", "apexvoidx-ime-memory-v1",
     "apexvoidx-acs-memory-v1", "apexvoidx-clr-ledger-v1",
-    "apexvoidx-clr-pin-v1", "oddity-console-scanner-history-v1",
+    "apexvoidx-clr-pin-v1", "apexvoidx-clr-sentinel-v1",
+    "oddity-console-scanner-history-v1",
     CE_ASSESSMENTS_KEY,
     "apexvoidx-prediction-ledger-v1.corrupt",
     "apexvoidx-prediction-resolutions-v1.corrupt",
@@ -251,7 +254,8 @@
     THREE_ROLE_KEY, THREE_ROLE_KEY + ".corrupt",
     NATIVE_STORE_KEY + ".corrupt",
     ACI_KEY + ".corrupt",
-    CLR_LEDGER_KEY + ".corrupt", CLR_PIN_KEY + ".corrupt"
+    CLR_LEDGER_KEY + ".corrupt", CLR_PIN_KEY + ".corrupt",
+    CLR_SENTINEL_KEY + ".corrupt"
   ];
   /* Restore allowlist: static inventory plus every legitimate CE /
      unknowns / prediction / platform / learning-experiment /
@@ -972,6 +976,7 @@
     isAciQuarantineKey: isAciQuarantineKey,
     aciQuarantineKeys: aciQuarantineKeys,
     CLR_LEDGER_KEY: CLR_LEDGER_KEY, CLR_PIN_KEY: CLR_PIN_KEY,
+    CLR_SENTINEL_KEY: CLR_SENTINEL_KEY,
     isClrQuarantineKey: isClrQuarantineKey,
     clrQuarantineKeys: clrQuarantineKeys,
     isLearningQuarantineKey: isLearningQuarantineKey,

@@ -17,7 +17,8 @@ Two lesson authorities exist and stay distinct; v1 adds no third:
   returns false unconditionally and candidate lessons never escalate a
   plan. **That cap is not lifted in v1.**
 - **CLR** (`site/assets/resilience.js`, keys `apexvoidx-clr-ledger-v1`
-  + `apexvoidx-clr-pin-v1`) owns the operational learning ledger:
+  + `apexvoidx-clr-pin-v1` + redundant sentinel
+  `apexvoidx-clr-sentinel-v1`) owns the operational learning ledger:
   hash-chained events, governed lessons
   (recorded -> proposed -> validated -> approved), retrieval before
   operation, measured application. Advisory only:
@@ -58,20 +59,28 @@ booleans, or its own evaluation (no self-promotion/self-validation).
   (`synthetic` / `simulated` / `independently-observed` /
   `caller-asserted`), confidence, uncertainty, contradictions,
   and observed facts. Asserted verified/approved/validated
-  fields are dropped. `independently-observed` requires an
-  internal mechanism token (module-internal code only; the
-  public `syntheticMechanismToken` labels synthetic/simulated
-  only): caller strings (`mechanismObserved`, mechanism source
-  identities) never confer it and downgrade to
-  `caller-asserted` with the declaration preserved
-  (`declaredEvidenceClass` / `declaredSourceIdentity`). Import
-  downgrades likewise (unkeyed bytes cannot prove mechanism
-  provenance; historical report-backed lessons excepted), so
-  the class does not survive a storage round-trip. The
-  intelligence operation hook therefore records declared
-  independently-observed / effective caller-asserted; only
-  the CLR store's own persist-failure capture is
-  mechanism-observed in production code.
+  fields are dropped. Every non-`caller-asserted` class
+  requires a valid mechanism token: `independently-observed`
+  is module-internal only, and the public
+  `syntheticMechanismToken` labels synthetic/simulated only
+  and refuses mechanism source identities, so it cannot label
+  a record mechanism-sourced. Bare caller strings (including
+  bare `synthetic`/`simulated` with an arbitrary
+  `sourceIdentity`) downgrade to `caller-asserted` with the
+  declaration preserved (`declaredEvidenceClass` /
+  `declaredSourceIdentity`). Import downgrades all three
+  classes likewise (unkeyed bytes cannot prove provenance;
+  historical report-backed lessons excepted), so no
+  token-honoured class survives a storage round-trip as
+  effective evidence. The intelligence operation hook
+  therefore records declared independently-observed /
+  effective caller-asserted; only the CLR store's own
+  persist-failure capture is mechanism-observed in
+  production code. A supplied episode/application timestamp
+  must be parseable and not more than one day in the future
+  (the event-chain bound); invalid/far-future is refused or
+  dropped with disclosure, never silently rewritten to now
+  or preserved as garbage.
 - `proposeLessonFromEpisode`: candidate lesson derived only from a
   recorded failure/near-failure episode, via a closed failure-class
   catalogue with closed prescription actions (first class:
@@ -90,10 +99,36 @@ booleans, or its own evaluation (no self-promotion/self-validation).
 - `recordLessonApplication`: application + outcome for candidate or
   governed lessons, labelled by stage/evidence class, with material
   actions taken vs baseline, contradictions, and provenance.
-  Legacy `recordApplication` (validated/approved only) is unchanged.
+  Idempotent: a repeated application (same `idempotencyKey`,
+  or exact same content without a key) records once; a reused
+  key with a different context/outcome is refused. Callers
+  recording genuinely distinct identical operations supply
+  distinct keys (the production hook does, per operation).
+  Legacy `recordApplication` (validated/approved only) carries
+  the same idempotency. Import dedupes exact duplicate
+  applications, repeated keys and duplicate support ids, and
+  discloses every drop in `importReport`; candidate-lesson
+  support ids must resolve to episodes present in the import
+  — ghost support drops, orphan applications (candidate with
+  no resolving support) drop, a `retained` disposition is not
+  conferred, and confidence recomputes from what remains.
+  Retrying the same failed CLR persist (same reason against
+  the same stored baseline) mints one failure episode, not
+  one per retry.
 - `evaluateLesson`: disposition computed from recorded application
-  outcomes (retain / revise / quarantine / reject); an owner
-  (`owner === true`) may direct revise/quarantine/reject.
+  outcomes (retain / revise / quarantine / reject) only at or
+  above a defined minimum of **3 decisive (success+failure)
+  applications** (`MIN_EVALUATION_APPLICATIONS`); below that
+  it returns `insufficient-evidence` and writes no disposition,
+  so the production hook evaluating after every application
+  can never auto-quarantine on a single failure and the loop
+  accumulates. At/above the minimum: reject on failures >= 3
+  dominating successes, quarantine only on repeated failure
+  dominating successes (failures >= 2 and > successes, or
+  >= 2 contradictions with failures >= successes), revise on
+  mixed outcomes, retain on >= 3 successes with no failures.
+  An owner (`owner === true`) may direct
+  revise/quarantine/reject at any count.
   Quarantined / rejected / revised disposition is sticky:
   re-evaluation never resurrects or loosens it (the only exits
   are owner-directed revise, superseding with a fresh candidate
@@ -106,8 +141,13 @@ booleans, or its own evaluation (no self-promotion/self-validation).
   the application outcome, captures a genuine episode + candidate
   lesson when ACI persistence actually fails, evaluates, and persists
   the CLR ledger with the result checked and surfaced
-  same-interaction. Fault-isolated: CLR failure never blocks the
-  Vault outcome, and is never silent.
+  same-interaction. The hook records only actions it actually
+  performs (it checks the persist result and surfaces failure;
+  it does not read back ACI storage, so it never claims
+  `verify-readback`), carries a distinct idempotency key per
+  operation, and surfaces a pin/sentinel-absent unverifiable
+  load as a warning. Fault-isolated: CLR failure never blocks
+  the Vault outcome, and is never silent.
 - Writer hardening (`createLedgerStore`): Step 1 standard. Corrupt /
   pin-mismatched / rollback bytes are refused whole, left in place,
   copied byte-exact to numbered quarantine slots
@@ -124,7 +164,18 @@ booleans, or its own evaluation (no self-promotion/self-validation).
   persist, and a rival may not strip it. Writes are CAS on exact
   ledger+pin bytes under the cooperative writer lease when
   atomic-store is present, with merge-retry on rival writes and
-  exact read-back verification. A rival write is pin-validated
+  exact read-back verification. A redundant sentinel key
+  (`apexvoidx-clr-sentinel-v1`, in the backup inventory with
+  its quarantine slots) is CAS-written with every persist:
+  ledger+pin cleared with the sentinel present loads as
+  `sentinel-loss` (fail closed, sentinel quarantined
+  byte-exact), pin absent with a matching sentinel verifies
+  exactly, legacy state without a sentinel loads disclosed
+  and gains one on the next persist, and a corrupt/mismatched
+  or rival-deleted sentinel fails closed. Clearing **every**
+  key including the sentinel remains indistinguishable from
+  first run in principle; that empty load is disclosed as
+  ambiguous and detection is never claimed. A rival write is pin-validated
   exact and must extend the baseline head before merging (event
   chains re-chained append-only, lesson accounting merged
   monotonically/restrictively, baseline lessons a rival wiped
@@ -219,5 +270,13 @@ to weaken the baseline or sham.
   rewrite is indistinguishable without an external anchor.
 - localStorage has no true atomic CAS; the lease is cooperative.
   The residual race window is the one atomic-store.js discloses.
+- Whole-medium loss: the sentinel detects ledger+pin loss only
+  while it survives. Clearing all storage keys (or a fresh
+  browser/profile) is indistinguishable from first run; the
+  empty load discloses that ambiguity instead of claiming
+  detection. Pin deletion on a legacy ledger with no sentinel
+  likewise remains first-load-unverifiable (disclosed, and
+  surfaced by the operation hook), as does a fully consistent
+  unkeyed rewrite of ledger+pin+sentinel together.
 - Browser persistence is per-browser; physical-device and live-origin
   behaviour are untested. Nothing is deployed.

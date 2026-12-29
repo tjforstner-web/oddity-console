@@ -14,6 +14,11 @@ const harness = require("../tools/lesson-loop-experiment.js");
 
 const LEDGER_KEY = "apexvoidx-clr-ledger-v1";
 const PIN_KEY = "apexvoidx-clr-pin-v1";
+const SENTINEL_KEY = "apexvoidx-clr-sentinel-v1";
+/* Genuine synthetic harness token: bare synthetic strings no
+   longer confer the class (defect A fix). */
+const HARNESS_TOKEN =
+  clr.syntheticMechanismToken("fault-injection-harness");
 const INTEL_SRC = fs.readFileSync(
   path.join(__dirname, "../site/assets/intelligence.js"), "utf8");
 
@@ -32,6 +37,7 @@ function episodeInput(extra) {
     outcome: "failure",
     detail: "Persist result false and record absent on read-back.",
     evidenceClass: "synthetic", mechanismObserved: true,
+    mechanismToken: HARNESS_TOKEN,
     sourceIdentity: "fault-injection-harness",
     evidenceRefs: ["case-1"], triggerTags: ["persistence"],
     observedFacts: { persistOk: false, persistResultChecked: true,
@@ -93,10 +99,10 @@ test("episode provenance labels: synthetic vs asserted downgrade", () => {
   const l = clr.createLedger();
   const genuine = l.captureEpisode(episodeInput());
   assert.equal(genuine.episode.evidenceClass, "synthetic");
-  /* Caller strings alone confer no mechanism provenance. */
-  assert.equal(genuine.episode.sourceIdentity, "caller-asserted");
-  assert.equal(genuine.episode.declaredSourceIdentity,
+  /* Token-honoured synthetic keeps its harness source. */
+  assert.equal(genuine.episode.sourceIdentity,
     "fault-injection-harness");
+  assert.equal(genuine.episode.declaredSourceIdentity, null);
   const forged = l.captureEpisode(episodeInput({
     id: "forged-1", evidenceClass: "independently-observed",
     mechanismObserved: false, sourceIdentity: "caller",
@@ -170,12 +176,13 @@ test("application outcomes evaluate retain/revise/quarantine/reject, never valid
   let { ledger, lesson } = fresh();
   assert.equal(ledger.evaluateLesson(lesson.id, {}).disposition,
     "insufficient-evidence");
-  ledger.recordLessonApplication(lesson.id, {
-    context: "later op", outcome: "success",
-    evidenceClass: "synthetic", mechanismObserved: true,
-    sourceIdentity: "fault-injection-harness",
-    actionsTaken: ["check-persist-result", "verify-readback"],
-    baselineActions: ["check-persist-result"] });
+  for (let i = 0; i < 3; i++)
+    ledger.recordLessonApplication(lesson.id, {
+      context: "later op " + i, outcome: "success",
+      evidenceClass: "synthetic", mechanismToken: HARNESS_TOKEN,
+      sourceIdentity: "fault-injection-harness",
+      actionsTaken: ["check-persist-result", "verify-readback"],
+      baselineActions: ["check-persist-result"] });
   let ev = ledger.evaluateLesson(lesson.id, {});
   assert.equal(ev.disposition, "retained");
   assert.equal(ev.stage, "proposed", "retain never validates");
@@ -185,6 +192,8 @@ test("application outcomes evaluate retain/revise/quarantine/reject, never valid
   ({ ledger, lesson } = fresh());
   ledger.recordLessonApplication(lesson.id,
     { context: "a", outcome: "success" });
+  ledger.recordLessonApplication(lesson.id,
+    { context: "a2", outcome: "success" });
   ledger.recordLessonApplication(lesson.id,
     { context: "b", outcome: "failure",
       contradictions: ["guard caused delay"] });
@@ -203,6 +212,8 @@ test("application outcomes evaluate retain/revise/quarantine/reject, never valid
     { context: "a", outcome: "failure" });
   ledger.recordLessonApplication(lesson.id,
     { context: "b", outcome: "failure" });
+  ledger.recordLessonApplication(lesson.id,
+    { context: "b2", outcome: "success" });
   assert.equal(ledger.evaluateLesson(lesson.id, {}).disposition,
     "quarantined");
   assert.equal(ledger.recordLessonApplication(lesson.id,
@@ -766,6 +777,10 @@ test("writer: rival deletion/rollback/fork fails closed, no rewrite", () => {
     episodesDigest: shortState.episodesDigest });
   storage.setItem(LEDGER_KEY, shortRaw);
   storage.setItem(PIN_KEY, shortPin);
+  storage.setItem(SENTINEL_KEY, JSON.stringify({ version: 1,
+    length: shortState.length, head: shortState.head,
+    lessonsDigest: shortState.lessonsDigest,
+    episodesDigest: shortState.episodesDigest }));
   a.ledger.capture({ category: "operation", title: "local2",
     detail: "d", component: "t", tags: [], outcome: "neutral" });
   result = a.persist();
@@ -787,6 +802,10 @@ test("writer: rival deletion/rollback/fork fails closed, no rewrite", () => {
     episodesDigest: forkState.episodesDigest });
   storage.setItem(LEDGER_KEY, forkRaw);
   storage.setItem(PIN_KEY, forkPin);
+  storage.setItem(SENTINEL_KEY, JSON.stringify({ version: 1,
+    length: forkState.length, head: forkState.head,
+    lessonsDigest: forkState.lessonsDigest,
+    episodesDigest: forkState.episodesDigest }));
   a.ledger.capture({ category: "operation", title: "local3",
     detail: "d", component: "t", tags: [], outcome: "neutral" });
   result = a.persist();
@@ -821,7 +840,9 @@ test("writer: rival lesson wipe merged back, history preserved", () => {
   b.ledger.capture({ category: "operation", title: "rival",
     detail: "d", component: "t", tags: [], outcome: "neutral" });
   b.persist();
-  /* Rival bytes now wipe lessons with a self-consistent pin. */
+  /* Rival bytes now wipe lessons with self-consistent pin AND
+     sentinel (a sentinel left stale fails closed instead; see
+     the F regressions). Merge must restore baseline lessons. */
   const wiped = JSON.parse(storage.getItem(LEDGER_KEY));
   wiped.lessons = {};
   wiped.lessonsDigest = clr.hash(clr.stableStringify({}));
@@ -829,6 +850,9 @@ test("writer: rival lesson wipe merged back, history preserved", () => {
   const pin = JSON.parse(storage.getItem(PIN_KEY));
   pin.lessonsDigest = wiped.lessonsDigest;
   storage.setItem(PIN_KEY, JSON.stringify(pin));
+  const sentinel = JSON.parse(storage.getItem(SENTINEL_KEY));
+  sentinel.lessonsDigest = wiped.lessonsDigest;
+  storage.setItem(SENTINEL_KEY, JSON.stringify(sentinel));
   a.ledger.capture({ category: "operation", title: "local",
     detail: "d", component: "t", tags: [], outcome: "neutral" });
   const result = a.persist();
@@ -907,4 +931,362 @@ test("beginOperation withholds candidate text without includeCandidates", () => 
     includeCandidates: true });
   assert.ok(opted.candidateRecognized.some(
     (r) => r.lessonId === lesson.id));
+});
+
+/* ---- final-verification fixes A-F: adversarial regressions ---- */
+
+test("A: bare synthetic/simulated strings downgrade, token honours", () => {
+  const l = clr.createLedger();
+  for (const cls of ["synthetic", "simulated"]) {
+    const ep = l.captureEpisode(episodeInput({
+      id: "bare-" + cls, evidenceClass: cls,
+      mechanismToken: undefined,
+      sourceIdentity: "aci-persist-result" }));
+    assert.equal(ep.ok, true);
+    assert.equal(ep.episode.evidenceClass, "caller-asserted", cls);
+    assert.equal(ep.episode.declaredEvidenceClass, cls);
+    assert.equal(ep.episode.sourceIdentity, "caller-asserted");
+    assert.equal(ep.episode.declaredSourceIdentity,
+      "aci-persist-result");
+  }
+  /* Public synthetic token cannot label a mechanism source. */
+  for (const src of ["aci-persist-result",
+      "clr-store-persist-result", "intelligence-operation-hook"])
+    assert.equal(clr.syntheticMechanismToken(src), null, src);
+  /* Genuine harness token still honours synthetic + source. */
+  const genuine = l.captureEpisode(episodeInput({ id: "genuine-a" }));
+  assert.equal(genuine.episode.evidenceClass, "synthetic");
+  assert.equal(genuine.episode.sourceIdentity,
+    "fault-injection-harness");
+  const lesson = l.proposeLessonFromEpisode(genuine.episode.id);
+  assert.equal(lesson.lesson.evidenceClass, "synthetic");
+  /* Bare synthetic application downgrades too. */
+  const app = l.recordLessonApplication(lesson.lesson.id, {
+    context: "bare synthetic app", outcome: "success",
+    evidenceClass: "synthetic",
+    sourceIdentity: "totally-made-up-source" });
+  assert.equal(app.application.evidenceClass, "caller-asserted");
+  assert.equal(app.application.declaredEvidenceClass, "synthetic");
+  assert.equal(app.application.sourceIdentity, "caller-asserted");
+  /* Import downgrades synthetic (unkeyed bytes prove nothing),
+     declaration preserved. */
+  const l2 = clr.createLedger();
+  assert.equal(l2.importState(l.exportState().state).ok, true);
+  const importedEp = l2._episodes()
+    .find((e) => e.id === "genuine-a");
+  assert.equal(importedEp.evidenceClass, "caller-asserted");
+  assert.equal(importedEp.declaredEvidenceClass, "synthetic");
+  assert.equal(importedEp.declaredSourceIdentity,
+    "fault-injection-harness");
+  assert.equal(l2._lessons()[lesson.lesson.id].evidenceClass,
+    "caller-asserted");
+  assert.equal(l2._lessons()[lesson.lesson.id]
+    .declaredEvidenceClass, "synthetic");
+});
+
+test("B: single failure never auto-quarantines; loop accumulates", () => {
+  const { ledger, lesson } = ledgerWithCandidate();
+  ledger.recordLessonApplication(lesson.id,
+    { context: "f1", outcome: "failure" });
+  let ev = ledger.evaluateLesson(lesson.id, {});
+  assert.equal(ev.disposition, "insufficient-evidence");
+  assert.equal(ev.minEvaluationApplications, 3);
+  assert.equal(ledger._lessons()[lesson.id].disposition, null,
+    "no disposition written below N");
+  /* Still applicable: the hook evaluates after every outcome. */
+  assert.equal(ledger.recordLessonApplication(lesson.id,
+    { context: "f2", outcome: "failure" }).ok, true);
+  ev = ledger.evaluateLesson(lesson.id, {});
+  assert.equal(ev.disposition, "insufficient-evidence");
+  assert.equal(ledger.recordLessonApplication(lesson.id,
+    { context: "s1", outcome: "success" }).ok, true);
+  ev = ledger.evaluateLesson(lesson.id, {});
+  assert.equal(ev.disposition, "quarantined",
+    "repeated failure dominating at N quarantines");
+  assert.equal(ledger.evaluateLesson(lesson.id, {})
+    .disposition, "quarantined", "quarantine sticky");
+  /* One success is not retained either. */
+  const other = ledgerWithCandidate();
+  other.ledger.recordLessonApplication(other.lesson.id,
+    { context: "only success", outcome: "success" });
+  assert.equal(other.ledger.evaluateLesson(other.lesson.id, {})
+    .disposition, "insufficient-evidence");
+  /* Owner quarantine is immediate and sticky, unchanged. */
+  assert.equal(other.ledger.evaluateLesson(other.lesson.id,
+    { disposition: "quarantined", owner: true }).disposition,
+    "quarantined");
+  assert.equal(other.ledger.evaluateLesson(other.lesson.id, {})
+    .disposition, "quarantined");
+});
+
+test("C: application idempotency, persist-retry and import dedupe", () => {
+  const { ledger, lesson } = ledgerWithCandidate();
+  const call = { context: "same op", outcome: "failure",
+    actionsTaken: ["check-persist-result"],
+    baselineActions: ["check-persist-result"] };
+  assert.equal(ledger.recordLessonApplication(lesson.id, call)
+    .applications, 1);
+  const dup = ledger.recordLessonApplication(lesson.id, call);
+  assert.equal(dup.applications, 1, "duplicate not double-counted");
+  assert.equal(dup.duplicate, true);
+  /* Distinct keys: genuinely distinct identical operations. */
+  assert.equal(ledger.recordLessonApplication(lesson.id,
+    { ...call, idempotencyKey: "op-2" }).applications, 2);
+  assert.equal(ledger.recordLessonApplication(lesson.id,
+    { ...call, idempotencyKey: "op-2" }).applications, 2);
+  /* Reused key with flipped outcome is a conflict. */
+  assert.equal(ledger.recordLessonApplication(lesson.id,
+    { context: "same op", outcome: "success",
+      idempotencyKey: "op-2" }).ok, false);
+  assert.equal(ledger._lessons()[lesson.id].applications.length, 2);
+
+  /* Retrying the same quota-failed persist mints one episode. */
+  const storage = memStorage();
+  const store = clr.createLedgerStore(storage,
+    { atomicStore: atomic, synthetic: true });
+  store.load(); store.ledger.seedHistorical();
+  const realSet = storage.setItem;
+  storage.setItem = () => { throw new Error("QuotaExceededError"); };
+  for (let i = 0; i < 3; i++)
+    assert.equal(store.persist().ok, false);
+  storage.setItem = realSet;
+  assert.equal(store.ledger.status().episodes, 1,
+    "three identical persist retries, one failure episode");
+  const cand = Object.values(store.ledger._lessons())
+    .find((x) => x.failureClass);
+  assert.equal(cand.supportEpisodeIds.length, 1,
+    "support not inflated by retries");
+  assert.equal(store.persist().ok, true, "recovery persist");
+
+  /* Import duplicated support/applications dedupes. */
+  const src = ledgerWithCandidate();
+  src.ledger.recordLessonApplication(src.lesson.id,
+    { context: "only app", outcome: "success",
+      idempotencyKey: "app-1" });
+  const state = JSON.parse(JSON.stringify(
+    src.ledger.exportState().state));
+  const epId = src.episode.id;
+  state.lessons[src.lesson.id].supportEpisodeIds =
+    [epId, epId, epId, epId];
+  const app = state.lessons[src.lesson.id].applications[0];
+  state.lessons[src.lesson.id].applications = [app, app, app];
+  state.lessonsDigest = clr.hash(clr.stableStringify(state.lessons));
+  const l2 = clr.createLedger();
+  const imported = l2.importState(state);
+  assert.equal(imported.ok, true);
+  const clean = l2._lessons()[src.lesson.id];
+  assert.deepEqual(clean.supportEpisodeIds, [epId]);
+  assert.equal(clean.applications.length, 1);
+  assert.equal(imported.importReport.duplicateSupportIdsDropped, 3);
+  assert.equal(imported.importReport.duplicateApplicationsDropped, 2);
+  assert.ok(clean.confidence <=
+    src.ledger._lessons()[src.lesson.id].confidence,
+    "confidence not inflated by duplicates");
+});
+
+test("D: ghost support and orphan applications demoted on import", () => {
+  const { ledger, lesson } = ledgerWithCandidate();
+  const state = JSON.parse(JSON.stringify(
+    ledger.exportState().state));
+  state.episodes = [];
+  state.episodesDigest = clr.hash(clr.stableStringify([]));
+  state.lessons[lesson.id].supportEpisodeIds =
+    ["ghost", "ghost", "ghost"];
+  state.lessons[lesson.id].applications = [{
+    at: "2026-12-28T00:00:00.000Z", context: "orphan app",
+    success: true, outcome: "success",
+    evidenceClass: "synthetic",
+    sourceIdentity: "fault-injection-harness",
+    evidenceRefs: [], actionsTaken: [], baselineActions: [],
+    candidate: true }];
+  state.lessons[lesson.id].disposition = "retained";
+  state.lessons[lesson.id].confidence = 0.68;
+  state.lessonsDigest = clr.hash(clr.stableStringify(state.lessons));
+  const l2 = clr.createLedger();
+  const imported = l2.importState(state);
+  assert.equal(imported.ok, true);
+  const clean = l2._lessons()[lesson.id];
+  assert.deepEqual(clean.supportEpisodeIds, []);
+  assert.deepEqual(clean.applications, [],
+    "orphan application dropped");
+  assert.equal(clean.disposition, null,
+    "retained not conferred without resolving support");
+  assert.equal(clean.confidence, 0);
+  assert.deepEqual(
+    imported.importReport.unresolvedSupportEpisodeIds, ["ghost"]);
+  assert.equal(imported.importReport.orphanApplicationsDropped, 1);
+  assert.ok(imported.importReport.lessonsDemoted
+    .includes(lesson.id));
+});
+
+test("E: invalid and far-future timestamps refused/disclosed", () => {
+  const l = clr.createLedger();
+  assert.equal(l.captureEpisode(episodeInput({
+    id: "future", at: "2036-01-01T00:00:00.000Z" })).ok, false);
+  assert.equal(l.captureEpisode(episodeInput({
+    id: "garbage", at: "not-a-time" })).ok, false);
+  assert.equal(l.status().episodes, 0,
+    "no silent rewrite to now");
+  const { ledger, lesson } = ledgerWithCandidate();
+  assert.equal(ledger.recordLessonApplication(lesson.id, {
+    context: "bad time", outcome: "success",
+    at: "garbage-time" }).ok, false);
+  /* Import: far-future episode dropped with disclosure, its
+     support unresolved; garbage-time application dropped. */
+  const state = JSON.parse(JSON.stringify(
+    ledger.exportState().state));
+  state.episodes[0].at = "2036-01-01T00:00:00.000Z";
+  state.episodesDigest =
+    clr.hash(clr.stableStringify(state.episodes));
+  state.lessons[lesson.id].applications = [
+    { at: "garbage-time", context: "bad", success: true,
+      outcome: "success", evidenceRefs: [], actionsTaken: [],
+      baselineActions: [], candidate: true },
+    { at: "2026-12-28T00:00:00.000Z", context: "good",
+      success: true, outcome: "success", evidenceRefs: [],
+      actionsTaken: [], baselineActions: [], candidate: true }];
+  state.lessonsDigest = clr.hash(clr.stableStringify(state.lessons));
+  const l2 = clr.createLedger();
+  const imported = l2.importState(state);
+  assert.equal(imported.ok, true);
+  assert.equal(l2.status().episodes, 0);
+  assert.equal(imported.importReport.droppedEpisodes, 1);
+  assert.equal(imported.importReport.droppedApplicationsInvalid, 1);
+  assert.deepEqual(l2._lessons()[lesson.id].supportEpisodeIds, []);
+  assert.deepEqual(l2._lessons()[lesson.id].applications, [],
+    "remaining application is orphan without support");
+});
+
+test("F: sentinel detects ledger+pin loss; whole-medium honest", () => {
+  const storage = memStorage();
+  const store = clr.createLedgerStore(storage,
+    { atomicStore: atomic });
+  store.load(); store.ledger.seedHistorical();
+  assert.equal(store.persist().ok, true);
+  assert.ok(storage.getItem(SENTINEL_KEY), "sentinel written");
+  assert.ok(atomic.KNOWN_STORES.includes(SENTINEL_KEY));
+  assert.ok(atomic.KNOWN_STORES.includes(SENTINEL_KEY + ".corrupt"));
+  assert.equal(atomic.isClrQuarantineKey(
+    SENTINEL_KEY + ".corrupt.2"), true);
+  const sentinelRaw = storage.getItem(SENTINEL_KEY);
+  /* Ledger+pin cleared, sentinel remains: loss, not first run. */
+  storage.removeItem(LEDGER_KEY);
+  storage.removeItem(PIN_KEY);
+  const probe = clr.createLedgerStore(storage,
+    { atomicStore: atomic });
+  const loaded = probe.load();
+  assert.equal(loaded.loaded, false);
+  assert.equal(probe.corrupt.status, "sentinel-loss");
+  assert.match(probe.corrupt.reason, /NOT a first run/);
+  assert.equal(storage.getItem(SENTINEL_KEY), sentinelRaw,
+    "sentinel preserved in place");
+  assert.equal(storage.getItem(SENTINEL_KEY + ".corrupt"),
+    sentinelRaw, "sentinel quarantined byte-exact");
+  assert.equal(probe.persist().ok, false);
+  /* Everything cleared including sentinel: indistinguishable
+     from first run, disclosed as ambiguous, never claimed. */
+  const cleared = memStorage();
+  const fresh = clr.createLedgerStore(cleared,
+    { atomicStore: atomic });
+  const empty = fresh.load();
+  assert.equal(empty.loaded, true);
+  assert.equal(empty.empty, true);
+  assert.equal(empty.emptyAmbiguous, true);
+  assert.match(empty.note, /indistinguishable/);
+  /* Pin absent, sentinel verifies exactly. */
+  const storage2 = memStorage();
+  const s2 = clr.createLedgerStore(storage2,
+    { atomicStore: atomic });
+  s2.load(); s2.ledger.seedHistorical(); s2.persist();
+  storage2.removeItem(PIN_KEY);
+  const probe2 = clr.createLedgerStore(storage2,
+    { atomicStore: atomic });
+  const loaded2 = probe2.load();
+  assert.equal(loaded2.loaded, true);
+  assert.equal(loaded2.pinAbsent, true);
+  assert.equal(loaded2.sentinelVerified, true);
+  assert.equal(loaded2.pinAbsentUnverifiable, false);
+  /* Legacy state without sentinel loads, is not dirty, and
+     gains a sentinel on the next genuine persist. */
+  storage2.removeItem(SENTINEL_KEY);
+  storage2.setItem(PIN_KEY, JSON.stringify({
+    length: JSON.parse(storage2.getItem(LEDGER_KEY)).length,
+    head: JSON.parse(storage2.getItem(LEDGER_KEY)).head,
+    lessonsDigest:
+      JSON.parse(storage2.getItem(LEDGER_KEY)).lessonsDigest,
+    episodesDigest:
+      JSON.parse(storage2.getItem(LEDGER_KEY)).episodesDigest }));
+  const probe3 = clr.createLedgerStore(storage2,
+    { atomicStore: atomic });
+  const loaded3 = probe3.load();
+  assert.equal(loaded3.loaded, true);
+  assert.equal(loaded3.sentinelAbsentLegacy, true);
+  assert.equal(probe3.isDirty(), false,
+    "no isDirty false positive after load");
+  probe3.ledger.capture({ category: "operation", title: "next",
+    detail: "d", component: "t", tags: [], outcome: "neutral" });
+  assert.equal(probe3.isDirty(), true);
+  assert.equal(probe3.persist().ok, true);
+  assert.ok(storage2.getItem(SENTINEL_KEY));
+  /* Corrupt / mismatched sentinel fails closed. */
+  const storage3 = memStorage();
+  const s3 = clr.createLedgerStore(storage3,
+    { atomicStore: atomic });
+  s3.load(); s3.ledger.seedHistorical(); s3.persist();
+  const goodSentinel = storage3.getItem(SENTINEL_KEY);
+  storage3.setItem(SENTINEL_KEY, "not-json");
+  let probe4 = clr.createLedgerStore(storage3,
+    { atomicStore: atomic });
+  assert.equal(probe4.load().loaded, false);
+  assert.equal(probe4.corrupt.status, "sentinel-corrupt");
+  const tampered = JSON.parse(goodSentinel);
+  tampered.head = "deadbeef";
+  storage3.setItem(SENTINEL_KEY, JSON.stringify(tampered));
+  probe4 = clr.createLedgerStore(storage3,
+    { atomicStore: atomic });
+  assert.equal(probe4.load().loaded, false);
+  assert.equal(probe4.corrupt.status, "sentinel-mismatch");
+});
+
+test("lows: own-export re-import, hook honesty, isDirty after load", () => {
+  /* Mechanism capture + validateLesson, then re-import the
+     ledger's own export into itself: canonical comparison,
+     not refused as a pinned rewrite. */
+  const storage = memStorage();
+  const store = clr.createLedgerStore(storage,
+    { atomicStore: atomic, synthetic: true });
+  store.load(); store.ledger.seedHistorical();
+  const realSet = storage.setItem;
+  storage.setItem = () => { throw new Error("QuotaExceededError"); };
+  assert.equal(store.persist().ok, false);
+  storage.setItem = realSet;
+  const cand = Object.values(store.ledger._lessons())
+    .find((x) => x.failureClass);
+  assert.ok(cand);
+  const cases = (p, w, n) => Array.from({ length: n },
+    (_, i) => ({ caseId: p + i, success: i < w }));
+  assert.equal(store.ledger.validateLesson(cand.id,
+    { treatment: cases("t", 9, 10),
+      control: cases("c", 1, 10) }).ok, true);
+  const reimported = store.ledger.importState(
+    store.ledger.exportState().state);
+  assert.equal(reimported.ok, true, JSON.stringify(reimported));
+  /* Hook records only performed actions, distinct key per op,
+     and surfaces pin-absent unverifiable. */
+  assert.doesNotMatch(INTEL_SRC,
+    /actionsTaken: persistOk\s*\? \["check-persist-result", "verify-readback"\]/);
+  assert.match(INTEL_SRC, /idempotencyKey: hook\.operationId/);
+  assert.match(INTEL_SRC, /pinAbsentUnverifiable/);
+  /* Fresh load is not dirty (no write-on-render). */
+  const storage2 = memStorage();
+  const a = clr.createLedgerStore(storage2,
+    { atomicStore: atomic, synthetic: true });
+  a.load(); a.ledger.seedHistorical();
+  const ep = a.ledger.captureEpisode(episodeInput());
+  a.ledger.proposeLessonFromEpisode(ep.episode.id);
+  assert.equal(a.persist().ok, true);
+  const b = clr.createLedgerStore(storage2,
+    { atomicStore: atomic, synthetic: true });
+  assert.equal(b.load().loaded, true);
+  assert.equal(b.isDirty(), false);
 });

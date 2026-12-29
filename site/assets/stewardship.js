@@ -449,7 +449,8 @@
     "apexvoidx-ce-assessments-v1", "apexvoidx-platform-v1",
     "apexvoidx-learning-experiment-store-v1",
     "apexvoidx-three-role-pipeline-v1",
-    "apexvoidx-clr-ledger-v1", "apexvoidx-clr-pin-v1"];
+    "apexvoidx-clr-ledger-v1", "apexvoidx-clr-pin-v1",
+    "apexvoidx-clr-sentinel-v1"];
   var CE_ASSESSMENTS_KEY = "apexvoidx-ce-assessments-v1";
   var CE_ASSESSMENTS_SCHEMA = "apexvoidx.ce-assessments.v1";
   var PLATFORM_KEY = "apexvoidx-platform-v1";
@@ -496,7 +497,7 @@
   var ACI_QUARANTINE_RE =
     /^apexvoidx\.aci\.v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
   var CLR_QUARANTINE_RE =
-    /^apexvoidx-clr-(?:ledger|pin)-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
+    /^apexvoidx-clr-(?:ledger|pin|sentinel)-v1\.corrupt(?:\.(?:[2-9]|[1-9][0-9]|100))?$/;
   var LEARNING_QUARANTINE_RE =
     /^(?:oddity-intelligence-vault-v1|oddity-learning-v1|apexvoidx\.aci\.v1)\.quarantine\.[0-9]{14}(?:\.[1-9][0-9]*)?$/;
   var LEGACY_PRESERVATION_KEYS = ["apexvoidx-clr-ledger-v1-quarantine",
