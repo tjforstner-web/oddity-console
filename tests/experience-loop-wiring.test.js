@@ -51,12 +51,24 @@ test("experience loop wiring: Intelligence loads verifier before bridge consumer
     scriptIndex(html, "../assets/learning-kernel.js"));
   assert.ok(scriptIndex(html, "../assets/experience-bridge.js") >
     scriptIndex(html, "../assets/learning-kernel.js"));
-  assert.ok(scriptIndex(html, "../assets/native-browsing.js") >
-    scriptIndex(html, "../assets/experience-bridge.js"));
   assert.ok(scriptIndex(html, "../assets/intelligence.js") >
-    scriptIndex(html, "../assets/native-browsing.js"));
-  assert.ok(scriptIndex(html, "../assets/native-store-ui.js") >
+    scriptIndex(html, "../assets/experience-bridge.js"));
+  assert.ok(scriptIndex(html, "../assets/intelligence-module-loader.js") >
     scriptIndex(html, "../assets/intelligence.js"));
+  const loader = read("site/assets/intelligence-module-loader.js");
+  const advancedStart = loader.indexOf("advanced: [");
+  const experimentalStart = loader.indexOf("experimental: [");
+  const advanced = loader.slice(advancedStart, experimentalStart);
+  const experimental = loader.slice(experimentalStart,
+    loader.indexOf("var loaded", experimentalStart));
+  assert.ok(advanced.includes('"native-browsing.js"'));
+  assert.ok(advanced.includes('"github-ci-import.js"'));
+  assert.ok(advanced.includes('"scanner-history-transfer.js"'));
+  assert.ok(advanced.indexOf('"native-browsing.js"') <
+    advanced.indexOf('"recovery-package.js"'));
+  assert.ok(experimental.includes('"native-store-ui.js"'));
+  assert.ok(experimental.includes('"competitive-engine-ui.js"'));
+  assert.doesNotMatch(html, /<script defer src="\.\.\/assets\/(native-browsing|github-ci-import|native-store-ui|recovery-package)\.js"/);
 });
 
 test("experience loop wiring: Intelligence uses the shared CLR persistence owner", () => {
