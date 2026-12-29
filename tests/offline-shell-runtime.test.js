@@ -67,6 +67,7 @@ function harness(networkFetch) {
     async keys() { return ["apexvoidx-static-shell-v1"]; },
     async delete() { return true; }
   };
+  let clientClaims = 0;
   const self = {
     location: {origin: ORIGIN},
     registration: {scope: SCOPE},
@@ -75,7 +76,7 @@ function harness(networkFetch) {
     },
     async skipWaiting() {},
     clients: {
-      async claim() {},
+      async claim() { clientClaims++; },
       async matchAll() { return []; }
     }
   };
@@ -211,19 +212,10 @@ test("service-worker refuses to cache responses redirected outside its app scope
 
 test("service-worker activation still claims clients when cache cleanup fails", async () => {
   const h = harness(async () => new MockResponse("ok"));
-  let claims = 0;
   h.caches.keys = async () => { throw new Error("Cache API unavailable"); };
-  const originalClaim = h.handlers.activate[h.handlers.activate.length - 1];
-  const harnessSource = originalClaim.toString();
-  assert.match(harnessSource, /caches\.keys/);
-  // The handler calls the worker's clients.claim after the failed cleanup.
-  const activateEvent = {
-    waitUntil(promise) { this.promise = promise; }
-  };
-  const originalClientsClaim = h;
-  assert.ok(originalClientsClaim);
-  await originalClaim(activateEvent);
-  await activateEvent.promise;
-  // No rejection is the key activation invariant.
-  assert.strictEqual(claims, 0);
+  const activate = h.handlers.activate[h.handlers.activate.length - 1];
+  const event = {waitUntil(promise) { this.promise = promise; }};
+  activate(event);
+  await event.promise;
+  assert.strictEqual(h.clientClaims(), 1);
 });
