@@ -584,6 +584,8 @@
           ? facts.writeCommitted : null,
         leaseReleased: typeof facts.leaseReleased === "boolean"
           ? facts.leaseReleased : null,
+        leaseUnreleased: typeof facts.leaseUnreleased === "boolean"
+          ? facts.leaseUnreleased : null,
         leaseReleaseUncertain:
           typeof facts.leaseReleaseUncertain === "boolean"
             ? facts.leaseReleaseUncertain : null,
@@ -1797,6 +1799,8 @@
               ? facts.writeCommitted : null,
             leaseReleased: typeof facts.leaseReleased === "boolean"
               ? facts.leaseReleased : null,
+            leaseUnreleased: typeof facts.leaseUnreleased === "boolean"
+              ? facts.leaseUnreleased : null,
             leaseReleaseUncertain:
               typeof facts.leaseReleaseUncertain === "boolean"
                 ? facts.leaseReleaseUncertain : null,
@@ -2669,27 +2673,36 @@
           operationKind: "clr-persist", component: "clr-ledger",
           failureClass: "writer-lease-release-failed",
           outcome: "failure",
-          detail: "CLR ledger write committed and read-back verified, " +
-            "but the writer lease release was not confirmed. The " +
-            "write is not retried; another writer may remain blocked " +
-            "until the lease expires.",
+          detail: warning.leaseUnreleased
+            ? "CLR ledger write committed and read-back verified, but " +
+              "our writer lease remains present after release failed. " +
+              "The write is not replayed; another writer may be blocked " +
+              "until the lease expires."
+            : "CLR ledger write committed and read-back verified, but " +
+              "lease ownership changed before release: our token is no " +
+              "longer held and another owner holds the lease.",
           evidenceClass: opts.synthetic === true
             ? "synthetic" : "independently-observed",
           mechanismToken: CLR_LEASE_RELEASE_TOKEN,
           sourceIdentity: "clr-write-lease-release",
           evidenceRefs: [LEDGER_KEY, warning.leaseKey],
           uncertainty: warning.leaseReleaseUncertain
-            ? "Release outcome remains uncertain after the bounded retry."
-            : "The lease release operation failed after the write committed.",
+            ? "Lease state is uncertain or corrupt after release was attempted."
+            : warning.leaseUnreleased
+              ? "The lease is still present after the bounded retry."
+              : "A different owner holds the lease; our token is no longer current.",
           triggerTags: ["persistence", "writer-lease",
             "lease-release", "coordination"],
           observedFacts: {
             persistOk: true, persistResultChecked: true,
             surfaced: true, readbackVerified: true,
-            writeCommitted: true, leaseReleased: false,
+            writeCommitted: true,
+            leaseReleased: warning.leaseReleased === true,
+            leaseUnreleased: warning.leaseUnreleased === true,
             leaseReleaseUncertain:
               warning.leaseReleaseUncertain === true,
-            errorReason: "lease-release-failed"
+            errorReason: warning.leaseReleaseOutcome ||
+              "lease-release-failed"
           } });
         if (!ep.ok) return false;
         ledger.proposeLessonFromEpisode(ep.episode.id);
@@ -2895,25 +2908,34 @@
               return lastPersist;
             }
             result = leased.value;
-            if (leased.leaseUnreleased === true ||
-                leased.leaseReleased !== true) {
+            if (leased.leaseReleaseWarning === true) {
+              var leaseStillPresent = leased.leaseUnreleased === true;
               leaseUnreleasedWarning = {
                 leaseKey: leased.leaseKey || atomic.leaseKeyFor(LEDGER_KEY),
-                leaseUnreleased: true,
-                leaseReleased: false,
+                leaseReleaseWarning: true,
+                leaseUnreleased: leaseStillPresent,
+                leaseReleased: leased.leaseReleased === true,
                 leaseReleaseUncertain:
                   leased.leaseReleaseUncertain === true,
                 leaseReleaseAttempts: leased.leaseReleaseAttempts || 1,
-                leaseWarning: "write committed but writer lease release " +
-                  "was not confirmed; another writer may be blocked " +
-                  "until lease expiry"
+                leaseReleaseOutcome: leased.leaseReleaseOutcome ||
+                  "unknown",
+                leaseWarning: leaseStillPresent
+                  ? "write committed but writer lease remains present; " +
+                    "another writer may be blocked until lease expiry"
+                  : "write committed but lease ownership changed; " +
+                    "our lease is gone and another owner holds the key"
               };
             }
             if (leaseUnreleasedWarning && (!result || result.ok !== true)) {
               lastPersist = { ok: false, lease: true,
-                leaseUnreleased: true, leaseReleased: false,
+                leaseReleaseWarning: true,
+                leaseUnreleased: leaseUnreleasedWarning.leaseUnreleased,
+                leaseReleased: leaseUnreleasedWarning.leaseReleased,
                 leaseReleaseUncertain:
                   leaseUnreleasedWarning.leaseReleaseUncertain,
+                leaseReleaseOutcome:
+                  leaseUnreleasedWarning.leaseReleaseOutcome,
                 reason: "lease-release-failed-after-write-refused",
                 error: "write was not committed and writer lease release " +
                   "was not confirmed; no write replayed",
