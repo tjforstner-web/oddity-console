@@ -264,3 +264,30 @@ test("experience loop wiring: owner lesson retraction and application correction
   assert.match(governance, /lesson\.stage !== "approved"/);
   assert.match(governance, /caseProvenance: "caller-supplied cases"/);
 });
+
+
+test("experience loop wiring: owner-clicked public GitHub Actions results enter local ALK only", () => {
+  const html = read("site/intelligence/index.html");
+  const intelligence = read("site/assets/intelligence.js");
+  const importer = read("site/assets/github-ci-import.js");
+  const bridge = read("site/assets/experience-bridge.js");
+  assert.match(html, /https:\/\/api\.github\.com/);
+  assert.match(html, /id="github-actions-import"/);
+  assert.match(html, /id="github-actions-import-status"/);
+  assert.ok(scriptIndex(html, "../assets/github-ci-import.js") >
+    scriptIndex(html, "../assets/experience-bridge.js"));
+  assert.ok(scriptIndex(html, "../assets/intelligence.js") >
+    scriptIndex(html, "../assets/github-ci-import.js"));
+  assert.match(html, /Nothing is fetched automatically/);
+  assert.match(intelligence, /function bindPublicGitHubActionsImport\(\)/);
+  assert.match(intelligence, /experienceBridge\.capture\(operationalEvent\)/);
+  assert.match(intelligence, /bindPublicGitHubActionsImport\]/);
+  assert.match(importer, /credentials: "omit"/);
+  assert.match(importer, /method: "GET"/);
+  assert.match(importer, /status !== "completed"/);
+  assert.match(importer, /run\.repository\.full_name !== REPOSITORY/);
+  assert.match(importer, /github-actions-run:/);
+  assert.doesNotMatch(importer, /Authorization/);
+  assert.doesNotMatch(importer, /logs_url|pull_requests|comments_url/);
+  assert.match(bridge, /function capture\(event\)/);
+});
