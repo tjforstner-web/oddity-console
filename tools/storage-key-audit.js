@@ -330,15 +330,13 @@ const PINNED_MODULES = {
     keyRefs: 0,
   },
   "assets/console.js": {
-    surface: { local: { getItem: 13, setItem: 3, ref: 6, removeItem: 1, key: 1, length: 2 } },
+    surface: { local: { getItem: 11, setItem: 3, ref: 5, removeItem: 1 } },
     keys: {
       "oddity-console-scanner-history-v1": 8, "oddity-intelligence-vault-v1": 6,
     },
     dynamic: {
-      "*": 1,
-      "oddity-console-scanner-history-v1.quarantine.*|oddity-console-scanner-history-v1.quarantine.*.*|oddity-intelligence-vault-v1.quarantine.*|oddity-intelligence-vault-v1.quarantine.*.*": 4,
+      "oddity-console-scanner-history-v1.quarantine.*|oddity-console-scanner-history-v1.quarantine.*.*|oddity-intelligence-vault-v1.quarantine.*|oddity-intelligence-vault-v1.quarantine.*.*": 3,
     },
-    enumeration: 3,
     keyRefs: 24,
   },
   "assets/evaluation-ui.js": {
