@@ -995,6 +995,29 @@
             operationKind: str(l.trigger.operationKind, 120),
             component: str(l.trigger.component, 120),
             tags: strList(l.trigger.tags, 24, 120) || [] } : null;
+          /* A historical ID with altered canonical content is still
+             a historical identity collision. Strip loop authority before
+             the later seedHistorical() repair runs; the UI may retrieve
+             lessons between import and seeding. */
+          var historicalById = HISTORICAL.filter(function (h) {
+            return h.id === id;
+          })[0];
+          var historicalCollision = !!historicalById && !hist;
+          if (historicalCollision) {
+            if (lessonFailureClass || prescriptionActions.length ||
+                trigger || dedupedSupport.length ||
+                l.candidateValidation !== undefined)
+              importReport.historicalLoopFieldsStripped.push(id);
+            prescriptionActions = [];
+            trigger = null;
+            resolvedSupport = [];
+            dedupedSupport = [];
+            lessonFailureClass = null;
+            failureClass = null;
+            l.candidateValidation = undefined;
+            validVal = false;
+            stage = "proposed";
+          }
           if (hist) {
             if (lessonFailureClass || prescriptionActions.length ||
                 trigger || dedupedSupport.length ||
@@ -1003,6 +1026,10 @@
             prescriptionActions = [];
             trigger = null;
             resolvedSupport = [];
+            dedupedSupport = [];
+            lessonFailureClass = null;
+            l.candidateValidation = undefined;
+            validVal = false;
           }
           var disposition = ["retained", "revised", "quarantined",
             "rejected"].indexOf(l.disposition) >= 0
@@ -1306,7 +1333,28 @@
               evidenceRef: h.evidenceRef, occurredAt: h.occurredAt,
               stage: "validated",
               validation: { source: "independent build report",
-                evidenceRef: h.evidenceRef } });
+                evidenceRef: h.evidenceRef },
+              /* Collision data is untrusted. Preserve usage history only;
+                 never carry loop authority or imported provenance into a
+                 report-backed historical lesson. */
+              failureClass: null,
+              prescriptionActions: [],
+              trigger: null,
+              supportEpisodeIds: [],
+              candidateValidation: undefined,
+              evidenceClass: "independently-observed",
+              declaredEvidenceClass: "independently-observed",
+              sourceIdentity: "independent build report",
+              declaredSourceIdentity: null,
+              evidenceRefs: [h.evidenceRef],
+              uncertainty: null,
+              contradictions: [],
+              disposition: null,
+              revision: 0,
+              supersedes: null,
+              supersededBy: null,
+              usedCaseIdsPruned: 0,
+              confidence: 0 });
             added.push(h.id);
             return;
           }
