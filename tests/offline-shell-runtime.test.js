@@ -72,6 +72,7 @@ function harness(networkFetch) {
     location: {origin: ORIGIN},
     registration: {scope: SCOPE},
     caches,
+    __AVX_TEST_HARNESS__: true,
     addEventListener(type, listener) {
       (handlers[type] || (handlers[type] = [])).push(listener);
     },
@@ -120,7 +121,9 @@ test("service-worker fetch interception is same-origin, GET-only and static-rout
   assert.strictEqual(await runFetch(h, request(SCOPE + "?token=secret", "GET", "navigate")), null);
   assert.strictEqual(await runFetch(h, request(SCOPE + "assets/console.css", "POST")), null);
   assert.strictEqual(await runFetch(h, request(SCOPE + "research/", "GET", "navigate")), null);
-  assert.strictEqual(await runFetch(h, request(SCOPE + "scanner/", "GET", "navigate")) === null, false);
+  const scannerResponse = await runFetch(h, request(SCOPE + "scanner/", "GET", "navigate"));
+  assert.ok(scannerResponse && scannerResponse.status === 200,
+    scannerResponse && scannerResponse.body || "Scanner route did not return a 200 response");
   assert.strictEqual(h.requests.length, 1,
     "only the explicitly allowed Scanner route may reach the network among these requests");
 
