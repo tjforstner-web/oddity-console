@@ -44,9 +44,11 @@ test("offline resource messages accept only bounded same-origin static reference
 test("root and Intelligence pages register the scoped offline shell", () => {
   const rootHtml = read("site/index.html");
   const intelligenceHtml = read("site/intelligence/index.html");
+  const scannerHtml = read("site/scanner/index.html");
   const registrar = read("site/assets/offline-shell.js");
   assert.match(rootHtml, /assets\/offline-shell\.js/);
   assert.match(intelligenceHtml, /\.\.\/assets\/offline-shell\.js/);
+  assert.match(scannerHtml, /\.\.\/assets\/offline-shell\.js/);
   assert.match(registrar, /navigator\.serviceWorker\.register/);
   assert.match(registrar, /new URL\("\.\.\/sw\.js", scriptUrl\)/);
   assert.match(registrar, /APEXVOIDX_CACHE_STATIC_RESOURCES/);
