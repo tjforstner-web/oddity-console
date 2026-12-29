@@ -2600,9 +2600,9 @@
          episode, not one per retry inflating lesson support.
          A successful persist clears the fingerprint, so a
          later genuine failure captures afresh. */
-      var fingerprint = stable([result.reason || null,
-        result.error || null, baselineRaw, baselinePinRaw,
-        baselineSentinelRaw]);
+      var leaseUnreleased = result.leaseUnreleased === true;
+      var fingerprint = stable([result.reason || null, result.error || null,
+        baselineRaw, baselinePinRaw, baselineSentinelRaw]);
       if (fingerprint === lastPersistFailureFingerprint) return;
       lastPersistFailureFingerprint = fingerprint;
       try {
@@ -2610,25 +2610,30 @@
           operationKind: "clr-persist", component: "clr-ledger",
           failureClass: "persistence-result-unchecked",
           outcome: "failure",
-          detail: "CLR ledger persist failed (" +
-            (result.reason || "unknown") +
-            "); failure surfaced to the caller, state in memory " +
-            "only until a later persist succeeds.",
+          detail: leaseUnreleased
+            ? "CLR write committed and read-back verified, but " +
+              "writer lease release failed."
+            : "CLR ledger persist failed (" +
+              (result.reason || "unknown") +
+              "); failure surfaced to the caller, state in memory " +
+              "only until a later persist succeeds.",
           evidenceClass: opts.synthetic === true
             ? "synthetic" : "independently-observed",
           mechanismToken: CLR_PERSIST_TOKEN,
           sourceIdentity: "clr-store-persist-result",
           evidenceRefs: [LEDGER_KEY],
-          uncertainty: "Cause may be transient; retry and " +
-            "read-back decide.",
-          observedFacts: { persistOk: false,
+          uncertainty: "Cause may be transient; retry and read-back decide.",
+          observedFacts: { persistOk: leaseUnreleased,
             persistResultChecked: true, surfaced: true,
-            readbackVerified: false,
+            readbackVerified: result.readbackVerified === true,
+            writeCommitted: result.written === true,
+            leaseReleased: leaseUnreleased ? false : null,
             errorReason: result.reason || null } });
         if (ep.ok) ledger.proposeLessonFromEpisode(ep.episode.id);
       } catch (e) { /* episode capture never masks the failure */ }
     }
     function persist() {
+      var leaseWarningResult = null;
       if (corruptInfo) {
         lastPersist = { ok: false, corrupt: true,
           status: corruptInfo.status, reason: corruptInfo.reason,
@@ -2826,6 +2831,15 @@
               return lastPersist;
             }
             result = leased.value;
+            if (leased.leaseUnreleased ||
+                leased.leaseReleased === false) {
+              leaseWarningResult = {
+                reason: "lease-release-failed", leaseUnreleased: true,
+                leaseReleased: false,
+                leaseWarning: "Lease release failed after write.",
+                written: true, readbackVerified: true, uncertain: true
+              };
+            }
           } else {
             result = atomic.compareAndSwapAll(storage, specs);
           }
@@ -2891,12 +2905,16 @@
           capturePersistFailure(lastPersist);
           return lastPersist;
         }
+        if (leaseWarningResult)
+          capturePersistFailure(leaseWarningResult);
         baselineRaw = serialized; baselinePinRaw = pinSerialized;
         baselineSentinelRaw = sentinelSerialized;
         baselineState = state;
         lastPersistFailureFingerprint = null;
-        lastPersist = { ok: true, attempts: attempt,
-          viaCas: !!atomic, merge: mergeNote };
+        lastPersist = Object.assign({
+          ok: true, attempts: attempt,
+          viaCas: !!atomic, merge: mergeNote
+        }, leaseWarningResult || {});
         return lastPersist;
       }
       lastPersist = { ok: false, conflict: true,
