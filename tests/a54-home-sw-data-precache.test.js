@@ -10,7 +10,7 @@
    (data/intelligence-signals.json). Fix: precache both data files
    and bump CACHE_VERSION (a54-v1 then; b24-v1 when B24 added
    resolution-due-queue.js, a57-v1 when A57 added its UI,
-   rsi1-v2 when Step 1 reconciliation changed shell bytes, rsi1-v3 for adversarial-review caps, step2-v1 for Step 2 Lesson Loop v1, step2-v2 for its review-blocker fixes, step2-v3 for final-verification fixes, step2-v5 for P1/P2/P3 blocking-defect fixes (rsi1-v1 for A87)) so
+   rsi1-v2 when Step 1 reconciliation changed shell bytes, rsi1-v3 for adversarial-review caps, step2-v1 for Step 2 Lesson Loop v1, step2-v2 for its review-blocker fixes, step2-v3 for final-verification fixes, step2-v6 for P1/P2/P3 blocking-defect fixes (rsi1-v1 for A87)) so
    activate purges old caches.
    These tests pin the fix against drift; the real-browser proof is
    the A54 headless run (evidence outside the repo). No deploy,
@@ -26,8 +26,8 @@ const sw = fs.readFileSync(path.join(site, "sw.js"), "utf8");
 
 const DATA_FILES = ["data/intelligence-signals.json", "data/status-log.json"];
 
-test("A54 shell precaches both on-load data files under step2-v5", () => {
-  assert.match(sw, /var CACHE_VERSION = "step2-v5";/,
+test("A54 shell precaches both on-load data files under step2-v6", () => {
+  assert.match(sw, /var CACHE_VERSION = "step2-v6";/,
     "shell changed, so the cache version bumped (a52 caches purge)");
   for (const rel of DATA_FILES) {
     assert.ok(sw.includes('"' + rel + '",'), "precached: " + rel);
