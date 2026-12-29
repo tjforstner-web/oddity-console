@@ -1,0 +1,212 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const recoveryApi = require("../site/assets/recovery-package.js");
+const hode = require("../site/assets/hode.js");
+
+function memoryStorage(initial) {
+  const map = new Map(Object.entries(initial || {}));
+  return {
+    get length() { return map.size; },
+    key(index) { return Array.from(map.keys())[index] || null; },
+    getItem(key) { return map.has(key) ? map.get(key) : null; },
+    setItem(key, value) { map.set(key, String(value)); },
+    removeItem(key) { map.delete(key); },
+    map
+  };
+}
+function components(storage, flags) {
+  flags = flags || {};
+  const healthyNativeStore = flags.nativeStoreMode !== "preservation-only";
+  const nativeKey = "apexvoidx-native-browsing-v2";
+  const preservation = {
+    format:"apexvoidx-native-store-recovery-v1",
+    exportedAt:"2026-12-29T10:00:00.000Z",
+    original:{key:"apexvoidx.native-store.v1",raw:null},
+    quarantine:[], lock:{key:"apexvoidx.native-store.v1.quarantine-lock.v1",raw:null}
+  };
+  const vault = {
+    exportState() {
+      return {schemaVersion:1,exportedAt:"2026-12-29T10:00:00.000Z",
+        vault:[],learning:{weights:{},resolved:0,events:0},aci:null};
+    },
+    importState(payload) {
+      storage.setItem("oddity-intelligence-vault-v1", JSON.stringify(payload.vault));
+      storage.setItem("oddity-learning-v1", JSON.stringify(payload.learning));
+      return {added:payload.vault.length,duplicates:0};
+    }
+  };
+  const kernel = {
+    exportState() { return {ok:true,export:{version:"alk-v2",length:0,head:"genesis",events:[]}}; },
+    verifyExport(payload) { return payload && payload.head === "genesis" ? {ok:true} : {ok:false}; },
+    importState(payload) {
+      storage.setItem("apexvoidx-learning-kernel-v2", JSON.stringify(payload));
+      return {ok:true,imported:payload.events.length};
+    }
+  };
+  const governance = {
+    exportState() { return {ok:true,export:{version:"apexvoidx-learning-governance-v2",length:0,head:"genesis",records:[]}}; },
+    verifyExport(payload) { return payload && payload.head === "genesis" ? {ok:true} : {ok:false}; },
+    importState(payload) {
+      storage.setItem("apexvoidx-learning-governance-v2", JSON.stringify(payload));
+      return {ok:true,imported:payload.records.length};
+    }
+  };
+  const bridge = {
+    exportState() {
+      return {ok:true,export:{format:"apexvoidx-experience-bridge-v1",
+        ledger:{length:0,head:"genesis",events:[]},
+        pin:{length:0,head:"genesis",lessonsDigest:""},
+        queue:[]}};
+    },
+    validateState(payload) { return payload && payload.format === "apexvoidx-experience-bridge-v1" ? {ok:true} : {ok:false,reason:"invalid"}; },
+    importState(payload) {
+      storage.setItem("apexvoidx-clr-ledger-v1", JSON.stringify(payload.ledger));
+      storage.setItem("apexvoidx-experience-bridge-v1", JSON.stringify(payload.queue));
+      return {ok:true,importedLedgerEvents:0,queued:0};
+    }
+  };
+  const nativeBrowsing = {
+    PERSISTENCE_KEY:nativeKey,
+    exportPersistentState(raw) {
+      return {ok:true,format:"apexvoidx-native-browsing-state-v1",
+        state:{enabled:false,autoInitiate:false,running:false,lease:null,
+          pendingIntent:null,ledger:[]}};
+    },
+    preparePersistentImport(raw, payload) {
+      return {ok:true,state:Object.assign({},payload.state,{enabled:false,
+        autoInitiate:false,running:false,lease:null,pendingIntent:null}),
+        importedEntries:0,totalEntries:(payload.state.ledger||[]).length};
+    }
+  };
+  const signalsTransfer = {
+    exportState() { return {schemaVersion:2,signals:[]}; },
+    validateState(payload) { if (!payload || !Array.isArray(payload.signals)) throw new Error("bad signals"); return true; },
+    importState(payload) {
+      storage.setItem("oddity-intelligence-signals-v1", JSON.stringify(payload.signals));
+      return {ok:true,added:payload.signals.length,duplicates:0};
+    }
+  };
+  const scannerTransfer = {
+    exportState() { return {schemaVersion:1,history:[]}; },
+    validateState(payload) { if (!payload || !Array.isArray(payload.history)) throw new Error("bad scanner history"); return true; },
+    importState(target, payload) {
+      target.setItem("oddity-console-scanner-history-v1", JSON.stringify(payload.history));
+      return {ok:true,added:payload.history.length,duplicates:0};
+    }
+  };
+  const nativeStoreAdapter = {
+    KEY:"apexvoidx.native-store.v1",
+    load() { return []; },
+    exportJson(records) { return JSON.stringify({version:"native-store-v1",records}); },
+    exportRecoveryPackage() { return {json:JSON.stringify(preservation)}; },
+    importJson(text) { return JSON.parse(text).records; },
+    recoveryRequired() { return false; },
+    merge(records) {
+      if (flags.failNativeStoreMerge) throw new Error("synthetic native-store write failure");
+      storage.setItem("apexvoidx.native-store.v1", JSON.stringify(records));
+      return {records,added:records.length,duplicates:0,total:records.length};
+    }
+  };
+  return {oddityLearning:vault,kernel,governance,bridge,nativeBrowsing,
+    nativeStoreAdapter,signalsTransfer,scannerTransfer};
+}
+function manager(storage, flags) {
+  return recoveryApi.createManager(Object.assign({
+    storage,hode
+  },components(storage,flags)));
+}
+function makeBundle(store) {
+  return manager(store).exportBundle();
+}
+
+test("owner recovery package exports named components with a HODE SHA-256 checksum", () => {
+  const storage = memoryStorage({"unrelated-private-data":"must never be read or exported"});
+  const bundle = makeBundle(storage);
+  assert.equal(bundle.format, "apexvoidx-owner-recovery-package");
+  assert.equal(bundle.schemaVersion, 1);
+  assert.equal(bundle.checksumAlgorithm, "HODE-SHA-256");
+  assert.match(bundle.checksum, /^[a-f0-9]{64}$/);
+  assert.deepEqual(Object.keys(bundle.components).sort(), [
+    "experienceBridge","experienceIndex","intelligenceSignals","lessonGovernance",
+    "nativeBrowsing","nativeStore","scannerHistory","vault"
+  ].sort());
+  assert.equal(JSON.stringify(bundle).includes("unrelated-private-data"), false);
+});
+
+test("owner recovery package refuses modified payloads and wrong formats", () => {
+  const source = manager(memoryStorage());
+  const bundle = source.exportBundle();
+  const target = manager(memoryStorage());
+  const changed = JSON.parse(JSON.stringify(bundle));
+  changed.components.vault.vault.push({id:"forged"});
+  assert.throws(() => target.validateBundle(changed), /checksum mismatch/);
+  assert.throws(() => target.validateBundle({format:"other"}), /supported APEXVOIDX/);
+});
+
+test("restore requires a downloaded safety snapshot and explicit owner confirmation", () => {
+  const current = memoryStorage({"oddity-intelligence-vault-v1":"local-vault",
+    "unrelated-private-data":"untouched"});
+  const source = manager(memoryStorage());
+  const backup = source.exportBundle();
+  const target = manager(current);
+  const prepared = target.prepareRestore(backup);
+  assert.equal(prepared.ok, true);
+  assert.ok(prepared.safetyBundle.checksum);
+  assert.equal(target.commitRestore(false).ok, false);
+  assert.match(target.commitRestore(false).reason, /Owner confirmation/);
+  const result = target.commitRestore(true);
+  assert.equal(result.ok, true);
+  assert.equal(result.refreshRequired, true);
+  assert.equal(current.getItem("unrelated-private-data"), "untouched");
+  assert.equal(current.getItem("apexvoidx-native-browsing-v2") !== null, true);
+});
+
+test("restore refuses if managed browser memory changes after safety snapshot preparation", () => {
+  const current = memoryStorage();
+  const backup = makeBundle(memoryStorage());
+  const target = manager(current);
+  assert.equal(target.prepareRestore(backup).ok, true);
+  current.setItem("oddity-learning-v1", "newer-local-data");
+  const result = target.commitRestore(true);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /changed after the safety copy/);
+  assert.equal(current.getItem("oddity-learning-v1"), "newer-local-data");
+});
+
+test("failed component import rolls back all managed keys and preserves unrelated keys", () => {
+  const original = {
+    "oddity-intelligence-vault-v1":"old-vault-bytes",
+    "apexvoidx-learning-kernel-v2":"old-kernel-bytes",
+    "unrelated-private-data":"never-captured"
+  };
+  const storage = memoryStorage(original);
+  const backup = makeBundle(memoryStorage());
+  const target = recoveryApi.createManager(Object.assign({
+    storage,hode,failNativeStoreMerge:true
+  },components(storage,{failNativeStoreMerge:true})));
+  assert.equal(target.prepareRestore(backup).ok, true);
+  const result = target.commitRestore(true);
+  assert.equal(result.ok, false);
+  assert.equal(result.rolledBack, true);
+  assert.equal(storage.getItem("oddity-intelligence-vault-v1"), original["oddity-intelligence-vault-v1"]);
+  assert.equal(storage.getItem("apexvoidx-learning-kernel-v2"), original["apexvoidx-learning-kernel-v2"]);
+  assert.equal(storage.getItem("unrelated-private-data"), "never-captured");
+});
+
+test("preservation-only Native Store is retained and never auto-restored", () => {
+  const source = memoryStorage();
+  const bundle = recoveryApi.createManager(Object.assign({storage:source,hode},
+    components(source,{nativeStoreMode:"preservation-only"}))).exportBundle();
+  assert.equal(bundle.components.nativeStore.mode,"preservation-only");
+  assert.equal(bundle.components.nativeStore.healthyBackup,null);
+  const targetStorage = memoryStorage();
+  const target = manager(targetStorage);
+  const plan = target.prepareRestore(bundle);
+  assert.equal(plan.ok,true);
+  const result = target.commitRestore(true);
+  assert.equal(result.ok,true);
+  assert.equal(result.results.manualNativeStore,true);
+  assert.equal(target.nativeStorePreservation(bundle).format,"apexvoidx-native-store-recovery-v1");
+  assert.equal(targetStorage.getItem("apexvoidx.native-store.v1"),null);
+});
