@@ -119,6 +119,7 @@ test("service-worker fetch interception is same-origin, GET-only and static-rout
   assert.strictEqual(await runFetch(h, request(SCOPE + "?token=secret", "GET", "navigate")), null);
   assert.strictEqual(await runFetch(h, request(SCOPE + "assets/console.css", "POST")), null);
   assert.strictEqual(await runFetch(h, request(SCOPE + "research/", "GET", "navigate")), null);
+  assert.strictEqual(await runFetch(h, request(SCOPE + "scanner/", "GET", "navigate")) === null, false);
   assert.strictEqual(h.requests.length, 0,
     "excluded requests must not be fetched or intercepted by the worker");
 
@@ -192,6 +193,7 @@ test("service-worker install precache includes only the root and Intelligence ro
   await Promise.all(waits);
   assert.ok(h.data.has(SCOPE));
   assert.ok(h.data.has(SCOPE + "intelligence/"));
+  assert.ok(h.data.has(SCOPE + "scanner/"));
   assert.ok(h.data.has(SCOPE + "assets/learning-kernel.js"));
   assert.ok(h.data.has(SCOPE + "assets/intelligence.js"));
   assert.ok(h.data.size <= 150);
