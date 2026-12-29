@@ -1884,7 +1884,9 @@
     } catch (e) {}
     save(); render(reason || "stopped by owner");
   }
-  document.addEventListener("DOMContentLoaded", function () {
+  function initializeNativeBrowsingUI() {
+    if (root.__apexNativeBrowsingUIInitialized) return;
+    root.__apexNativeBrowsingUIInitialized = true;
     var minsEl0 = document.getElementById("nb-minutes"), intEl0 = document.getElementById("nb-interval");
     if (minsEl0) minsEl0.value = state.dailyMinutes;
     if (intEl0) intEl0.value = state.intervalMinutes;
@@ -1946,5 +1948,8 @@
     if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", function (e) {
       if (e.data && e.data.type === "apexvoidx-native-browsing-tick" && state.enabled && state.running) runOnce();
     });
-  });
+  }
+  if (document.readyState === "loading")
+    document.addEventListener("DOMContentLoaded", initializeNativeBrowsingUI, { once: true });
+  else initializeNativeBrowsingUI();
 })(typeof window !== "undefined" ? window : globalThis);
