@@ -560,7 +560,8 @@ t('F1: exact historical import strips candidate validation and deduped support',
     controlN: 100, controlWins: 0, controlRate: 0,
     improvement: 1, effectiveBar: 0.01, attempts: 1, at: Date.now()
   };
-  state.lessons[id].dedupedSupport = ['forged-support'];
+  state.lessons[id].prescriptionActions = ['openRoute'];
+  state.lessons[id].supportEpisodeIds = ['forged-support'];
   state.lessonsDigest = clr.hash(clr.stableStringify(state.lessons));
   const restored = clr.createLedger();
   const result = restored.importState(state);
