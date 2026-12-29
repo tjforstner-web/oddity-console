@@ -837,6 +837,62 @@
       });
     }
 
+    function retractOperationalLesson(input) {
+      var raw = isObject(input) ? input : {};
+      if (!learningGovernance ||
+          typeof learningGovernance.retract !== "function")
+        return { ok: false, reason: "APEXVOIDX native learning governance unavailable" };
+      var result = learningGovernance.retract(
+        raw.id, raw.reason, raw.ownerConfirmed === true);
+      if (!result || result.ok !== true) return result;
+      var lesson = result.lesson || {};
+      var index = capture({
+        id: "native-lesson-retracted:" + lesson.id + ":" + result.recordId,
+        relatedId: lesson.id, category: "evaluation",
+        title: "APEXVOIDX operational lesson owner-retracted",
+        detail: "Native lesson " + lesson.id + "; prior stage withdrawn from reusable guidance; owner-confirmed retraction recorded. The append-only governance history retains the prior lifecycle.",
+        component: "learning-governance",
+        tags: ["lesson-retracted", "owner-confirmed"],
+        outcome: "neutral"
+      });
+      return Object.assign(result, {
+        indexCommitted: !!(index && index.committed === true),
+        indexStatus: index && index.status || "unavailable",
+        indexReason: index && index.reason || null
+      });
+    }
+
+    function correctOperationalApplication(input) {
+      var raw = isObject(input) ? input : {};
+      if (!learningGovernance ||
+          typeof learningGovernance.correctApplication !== "function")
+        return { ok: false, reason: "APEXVOIDX native learning governance unavailable" };
+      var result = learningGovernance.correctApplication(raw);
+      if (!result || result.ok !== true) return result;
+      var lesson = result.lesson || {};
+      var application = (lesson.applications || []).filter(function (item) {
+        return item.taskId === raw.taskId;
+      })[0] || {};
+      var index = capture({
+        id: "native-lesson-application-corrected:" + lesson.id + ":" +
+          raw.taskId + ":" + result.recordId,
+        relatedId: lesson.id, category: "evaluation",
+        title: "APEXVOIDX owner-corrected lesson application outcome",
+        detail: "Native lesson " + lesson.id + "; task " + raw.taskId +
+          "; prior owner-reported outcome " + raw.previousOutcome +
+          "; corrected outcome " + application.outcome +
+          ". The correction is append-only and does not alter claim truth or promotion status.",
+        component: "learning-governance",
+        tags: ["lesson-application-correction", "owner-confirmed"],
+        outcome: "neutral"
+      });
+      return Object.assign(result, {
+        indexCommitted: !!(index && index.committed === true),
+        indexStatus: index && index.status || "unavailable",
+        indexReason: index && index.reason || null
+      });
+    }
+
     function handleDevelopmentTask(event) {
       var d = isObject(event && event.detail) ? event.detail : {};
       var taskId = boundedText(d.taskId, 120);
@@ -1276,6 +1332,8 @@
       proposeOperationalLesson: proposeOperationalLesson,
       validateOperationalLesson: validateOperationalLesson,
       approveOperationalLesson: approveOperationalLesson,
+      retractOperationalLesson: retractOperationalLesson,
+      correctOperationalApplication: correctOperationalApplication,
       handleComponentFailure: handleComponentFailure,
       handleNativeStoreRecord: handleNativeStoreRecord,
       handleScannerOperation: handleScannerOperation,
