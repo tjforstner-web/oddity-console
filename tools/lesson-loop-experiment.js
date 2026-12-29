@@ -285,12 +285,17 @@ function invokeExecutionCase(payload, fixture) {
       env: { PATH: process.env.PATH || "" }
     });
     let stdout = "", stderr = "", rpcBuffer = "", settled = false;
+    let timeout = null;
     const fail = (error) => {
       if (settled) return;
       settled = true;
+      if (timeout) clearTimeout(timeout);
       try { child.kill(); } catch (_) {}
       reject(error);
     };
+    timeout = setTimeout(() => fail(new Error(
+      "execution child exceeded the 60-second limit")), 60000);
+    if (typeof timeout.unref === "function") timeout.unref();
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (chunk) => {
@@ -303,6 +308,9 @@ function invokeExecutionCase(payload, fixture) {
       if (stderr.length > 1024 * 1024)
         stderr = stderr.slice(-1024 * 1024);
     });
+    child.stdin.on("error", fail);
+    child.stdio[3].on("error", fail);
+    child.stdio[4].on("error", fail);
     child.stdio[4].setEncoding("utf8");
     child.stdio[4].on("data", (chunk) => {
       rpcBuffer += chunk;
@@ -326,6 +334,7 @@ function invokeExecutionCase(payload, fixture) {
     child.on("close", (code, signal) => {
       if (settled) return;
       settled = true;
+      if (timeout) clearTimeout(timeout);
       if (code !== 0) {
         reject(new Error("lesson-loop-experiment-worker failed (exit " +
           code + ", signal " + signal + "): " + (stderr || stdout ||
