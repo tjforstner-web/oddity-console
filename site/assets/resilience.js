@@ -2385,8 +2385,9 @@
       var droppedApps = [];
       if (allMergedApps.length > 1000) {
         var keepFailures = orderedFailures.slice(-1000);
-        var keepOthers = orderedOthers.slice(
-          -Math.max(0, 1000 - keepFailures.length));
+        var remainingSlots = Math.max(0, 1000 - keepFailures.length);
+        var keepOthers = remainingSlots > 0
+          ? orderedOthers.slice(-remainingSlots) : [];
         var keepApps = keepFailures.concat(keepOthers).sort(appOrder);
         var keepFingerprints = Object.create(null);
         keepApps.forEach(function (a) {
