@@ -1368,9 +1368,27 @@
       if (!incomingImported || incomingImported.ok !== true ||
           !incomingLedger.verify || incomingLedger.verify().ok !== true)
         return {ok:false, reason:"imported CLR ledger failed independent chain verification"};
-      var current = openLedger();
-      if (!current.ok) return {ok:false, reason:current.reason || "current CLR state unavailable"};
-      var currentExport = current.ledger.exportState().state;
+      /* A brand-new device has no persisted ledger/pin/transaction.
+         openLedger() seeds project historical lessons in memory, and those
+         seed timestamps are device-local. They are not an earned persisted
+         prefix and must not falsely fork a verified imported ledger. */
+      var rawCurrent = null, rawPending = null, rawPin = null;
+      try {
+        rawCurrent = storage.getItem(KEY);
+        rawPending = storage.getItem(PENDING);
+        rawPin = storage.getItem(PIN);
+      } catch (error) {
+        return {ok:false, reason:"current CLR persistence metadata could not be read"};
+      }
+      var currentExport;
+      if (!rawCurrent && !rawPending && !rawPin) {
+        currentExport = resilience.createLedger().exportState().state;
+      } else {
+        var current = openLedger();
+        if (!current.ok)
+          return {ok:false, reason:current.reason || "current CLR state unavailable"};
+        currentExport = current.ledger.exportState().state;
+      }
       if (input.ledger.length < currentExport.length)
         return {ok:false, reason:"CLR rollback refused; current ledger is longer"};
       for (var i = 0; i < currentExport.events.length; i++) {
