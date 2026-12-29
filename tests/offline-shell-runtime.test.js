@@ -43,6 +43,8 @@ function harness(networkFetch) {
   const handlers = Object.create(null);
   const data = new Map();
   const requests = [];
+  let cacheOpenCalls = 0;
+  let selfFetchCalls = 0;
   const cache = {
     async put(request, response) {
       data.set(keyOf(request), response);
@@ -63,7 +65,7 @@ function harness(networkFetch) {
     async delete(request) { return data.delete(keyOf(request)); }
   };
   const caches = {
-    async open(name) { return cache; },
+    async open(name) { cacheOpenCalls++; return cache; },
     async keys() { return ["apexvoidx-static-shell-v1"]; },
     async delete() { return true; }
   };
@@ -83,16 +85,21 @@ function harness(networkFetch) {
     }
   };
   async function fetchFn(url, options) {
+    selfFetchCalls++;
     requests.push({url, options});
     const response = await networkFetch(url, options);
-    if (response && !response.url) response.url = String(url);
+    const requestUrl = typeof url === "string" ? url :
+      url && typeof url.url === "string" ? url.url : "";
+    if (response && !response.url) response.url = requestUrl;
     return response;
   }
   self.fetch = fetchFn;
   vm.runInNewContext(SOURCE, {
     self, caches, URL, Promise, Response: MockResponse, console
   }, {filename:"site/sw.js"});
-  return {handlers, cache, data, requests, caches, self, clientClaims: () => clientClaims};
+  return {handlers, cache, data, requests, caches, self,
+    clientClaims: () => clientClaims,
+    metrics: () => ({cacheOpenCalls, selfFetchCalls})};
 }
 
 function request(url, method, mode) {
@@ -123,7 +130,11 @@ test("service-worker fetch interception is same-origin, GET-only and static-rout
   assert.strictEqual(await runFetch(h, request(SCOPE + "research/", "GET", "navigate")), null);
   const scannerResponse = await runFetch(h, request(SCOPE + "scanner/", "GET", "navigate"));
   assert.ok(scannerResponse && scannerResponse.status === 200,
-    scannerResponse && scannerResponse.body || "Scanner route did not return a 200 response");
+    "Scanner route response: " + JSON.stringify({
+      status: scannerResponse && scannerResponse.status,
+      body: scannerResponse && scannerResponse.body,
+      metrics: h.metrics()
+    }));
   assert.strictEqual(h.requests.length, 1,
     "only the explicitly allowed Scanner route may reach the network among these requests");
 
