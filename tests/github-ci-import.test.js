@@ -228,3 +228,22 @@ test("workflow reruns create distinct immutable observations by attempt number",
   assert.strictEqual(state.get("github-actions-run:900:attempt:1").outcome, "failure");
   assert.strictEqual(state.get("github-actions-run:900:attempt:2").outcome, "success");
 });
+
+
+test("importer deadline also covers a response body that never resolves", async () => {
+  const importer = importerApi.createImporter({
+    AbortController: null,
+    timeoutMs: 1000,
+    fetch: async () => ({
+      ok: true,
+      status: 200,
+      json: () => new Promise(() => {})
+    }),
+    capture: () => ({ok: true})
+  });
+  const result = await importer.importRecent();
+  assert.strictEqual(result.ok, false);
+  assert.match(result.reason, /request timed out/);
+  assert.strictEqual(result.accepted, 0);
+  assert.strictEqual(result.failed, 0);
+});
