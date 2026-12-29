@@ -270,13 +270,70 @@
               : "Native Store integrity/read failed. Exact raw bytes and quarantine archives are preserved. This component requires its dedicated owner-reviewed recovery flow."
           }
         },
-        exclusions: EXCLUSIONS.slice()
+        exclusions: EXCLUSIONS.slice(),
+        rawPreservation: {
+          format:"apexvoidx-managed-store-preservation-v1",
+          schemaVersion:1,
+          items:captureSnapshot(),
+          note:"Exact raw strings for named ApexVoidX browser stores and quarantine keys only. Preservation bytes are not an automatic restore authorization."
+        }
       };
       bundle.checksum = checksum(bundle);
       var serialized = json(bundle);
       if (byteLength(serialized) > MAX_BYTES)
         throw new Error("Recovery package exceeds the 20 MiB safety limit; export component backups separately. No records were truncated.");
       return bundle;
+    }
+
+    function validateRawPreservationPackage(pkg) {
+      if (!isObject(pkg) || pkg.format !== "apexvoidx-managed-store-preservation-v1" ||
+          pkg.schemaVersion !== 1 || !Array.isArray(pkg.items) ||
+          typeof pkg.checksum !== "string")
+        throw new Error("Managed-store preservation package has an unsupported format.");
+      var expected = checksum(withoutChecksum(pkg));
+      if (expected !== pkg.checksum)
+        throw new Error("Managed-store preservation checksum mismatch.");
+      var seen = new Set();
+      pkg.items.forEach(function (entry) {
+        if (!isObject(entry) || typeof entry.key !== "string" ||
+            !isManagedKey(entry.key) ||
+            !(entry.raw === null || typeof entry.raw === "string") ||
+            seen.has(entry.key))
+          throw new Error("Managed-store preservation package contains an invalid or duplicate key.");
+        seen.add(entry.key);
+      });
+      if (!MANAGED_BASES.every(function (key) { return seen.has(key); }))
+        throw new Error("Managed-store preservation package is missing a named base store.");
+      return {ok:true,items:pkg.items.length,checksum:pkg.checksum};
+    }
+
+    function exportRawPreservation() {
+      if (!storage || typeof storage.getItem !== "function" ||
+          typeof storage.setItem !== "function" || typeof storage.removeItem !== "function")
+        throw new Error("Browser storage adapter is unavailable.");
+      if (!hode || typeof hode.sha256Hex !== "function")
+        throw new Error("HODE SHA-256 verifier unavailable.");
+      var pkg = {
+        format:"apexvoidx-managed-store-preservation-v1",
+        schemaVersion:1,
+        exportedAt:new Date().toISOString(),
+        items:captureSnapshot(),
+        note:"Exact raw strings for named ApexVoidX browser stores and quarantine keys only. Preservation bytes are not an automatic restore authorization."
+      };
+      pkg.checksum = checksum(pkg);
+      if (byteLength(json(pkg)) > MAX_BYTES)
+        throw new Error("Managed-store preservation exceeds 20 MiB; keep component exports and use the existing recovery tools.");
+      return pkg;
+    }
+
+    function extractRawPreservation(bundle) {
+      if (!isObject(bundle) || bundle.format !== FORMAT ||
+          bundle.schemaVersion !== VERSION ||
+          checksum(withoutChecksum(bundle)) !== bundle.checksum)
+        throw new Error("Recovery package checksum/format invalid; preservation bytes withheld.");
+      var checked = validateRawPreservationPackage(bundle.rawPreservation);
+      if (!checked.ok) throw new Error("Managed-store preservation validation failed.");
+      return ownCopy(bundle.rawPreservation);
     }
 
     function validateBundle(bundle) {
@@ -292,6 +349,7 @@
       var expected = checksum(withoutChecksum(bundle));
       if (expected !== bundle.checksum)
         throw new Error("Recovery package SHA-256 checksum mismatch; no restore was attempted.");
+      validateRawPreservationPackage(bundle.rawPreservation);
       var c = bundle.components;
       var required = ["vault","experienceIndex","lessonGovernance",
         "experienceBridge","nativeBrowsing","intelligenceSignals",
@@ -532,6 +590,9 @@
       VERSION: VERSION, FORMAT: FORMAT, MAX_BYTES: MAX_BYTES,
       exportBundle: exportBundle, validateBundle: validateBundle,
       prepareRestore: prepareRestore, commitRestore: commitRestore,
+      exportRawPreservation: exportRawPreservation,
+      validateRawPreservation: validateRawPreservationPackage,
+      rawPreservation: extractRawPreservation,
       nativeStorePreservation: preservationPackage,
       hasPendingRestore: function () { return !!pendingRestore; }
     };
