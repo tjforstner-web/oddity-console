@@ -261,6 +261,7 @@
       sourceRole: elements.claimSource.value,
       sourceStance: elements.claimStance.value,
       sourcePassage: elements.claimPassage.value,
+      assertedCorroboration: Number(elements.claimCorroboration.value),
       sourceInspected: elements.claimSourceInspected.checked,
       counterSearched: elements.claimCounterSearched.checked,
       counterQuery: elements.claimCounterQuery.value,
