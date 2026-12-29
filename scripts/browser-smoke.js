@@ -851,7 +851,7 @@ async function main() {
     assert.deepStrictEqual(pageErrors, [], "no uncaught browser runtime errors");
     assert.deepStrictEqual(externalRequests, [],
       "smoke tests must not cause external data egress");
-    console.log("Browser smoke passed: Scanner, ALK persistence/reload, native lesson proposal/validation/approval/application, owner correction + reload, owner retraction + guidance exclusion, legacy CLR application, CLR-outage isolation, preservation-package repair, record-count warning, and confirmed Start empty.");
+    console.log("Browser smoke passed: Scanner, explicit tokenless GitHub CI summary import + repeat deduplication, ALK persistence/reload, native lesson proposal/validation/approval/application, owner correction + reload, owner retraction + guidance exclusion, legacy CLR application, CLR-outage isolation, preservation-package repair, record-count warning, and confirmed Start empty.");
   } finally {
     if (browser) await browser.close();
     if (baselineServer) await new Promise(resolve => baselineServer.close(resolve));
