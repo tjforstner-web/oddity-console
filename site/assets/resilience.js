@@ -2608,7 +2608,9 @@
       lastPersistFailureFingerprint = fingerprint;
       try {
         var ep = ledger.captureEpisode({
-          operationKind: "clr-persist", component: "clr-ledger",
+          operationKind: leaseUnreleased
+            ? "clr-lease-release" : "clr-persist",
+          component: leaseUnreleased ? "clr-writer-lease" : "clr-ledger",
           failureClass: "persistence-result-unchecked",
           outcome: "failure",
           detail: leaseUnreleased
@@ -2622,10 +2624,15 @@
           evidenceClass: opts.synthetic === true
             ? "synthetic" : "independently-observed",
           mechanismToken: CLR_PERSIST_TOKEN,
-          sourceIdentity: "clr-store-persist-result",
+          sourceIdentity: leaseUnreleased
+            ? "clr-store-lease-release"
+            : "clr-store-persist-result",
           evidenceRefs: [LEDGER_KEY],
-          uncertainty: "Cause may be transient; retry and " +
-            "read-back decide.",
+          uncertainty: leaseUnreleased
+            ? "The write and read-back are confirmed; another " +
+              "writer may be blocked until lease expiry or " +
+              "manual release."
+            : "Cause may be transient; retry and read-back decide.",
           observedFacts: { persistOk: leaseUnreleased,
             persistResultChecked: true, surfaced: true,
             readbackVerified: leaseUnreleased
