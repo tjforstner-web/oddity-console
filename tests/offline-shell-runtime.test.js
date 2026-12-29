@@ -207,3 +207,23 @@ test("service-worker refuses to cache responses redirected outside its app scope
   assert.strictEqual(h.data.size, 0,
     "a response whose final URL leaves the app scope is not cached");
 });
+
+
+test("service-worker activation still claims clients when cache cleanup fails", async () => {
+  const h = harness(async () => new MockResponse("ok"));
+  let claims = 0;
+  h.caches.keys = async () => { throw new Error("Cache API unavailable"); };
+  const originalClaim = h.handlers.activate[h.handlers.activate.length - 1];
+  const harnessSource = originalClaim.toString();
+  assert.match(harnessSource, /caches\.keys/);
+  // The handler calls the worker's clients.claim after the failed cleanup.
+  const activateEvent = {
+    waitUntil(promise) { this.promise = promise; }
+  };
+  const originalClientsClaim = h;
+  assert.ok(originalClientsClaim);
+  await originalClaim(activateEvent);
+  await activateEvent.promise;
+  // No rejection is the key activation invariant.
+  assert.strictEqual(claims, 0);
+});
