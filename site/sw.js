@@ -22,6 +22,7 @@ self.addEventListener("periodicsync", function (e) {
   var SHELL_PATHS = [
     "./",
     "intelligence/",
+    "scanner/",
     "favicon.svg",
     "media/mark.svg",
     "cover-gem.jpg",
@@ -78,7 +79,8 @@ self.addEventListener("periodicsync", function (e) {
       url.pathname.indexOf(scope.pathname) === 0 &&
       (STATIC_EXTENSION.test(url.pathname) ||
        url.pathname === scope.pathname ||
-       url.pathname === scope.pathname + "intelligence/") &&
+       url.pathname === scope.pathname + "intelligence/" ||
+       url.pathname === scope.pathname + "scanner/") &&
       !url.pathname.endsWith("/sw.js");
   }
 
@@ -94,7 +96,8 @@ self.addEventListener("periodicsync", function (e) {
     if (STATIC_EXTENSION.test(url.pathname)) return true;
     return request.mode === "navigate" &&
       (url.pathname === scope.pathname ||
-       url.pathname === scope.pathname + "intelligence/");
+       url.pathname === scope.pathname + "intelligence/" ||
+       url.pathname === scope.pathname + "scanner/");
   }
 
   function trimCache(cache) {
