@@ -114,6 +114,8 @@ test("service-worker fetch interception is same-origin, GET-only and static-rout
   const h = harness(async () => new MockResponse("ok"));
   assert.strictEqual(await runFetch(h, request("https://api.github.com/repos/x", "GET")), null);
   assert.strictEqual(await runFetch(h, request(SCOPE + "memory.json", "GET")), null);
+  assert.strictEqual(await runFetch(h, request(SCOPE + "assets/console.css?token=secret", "GET")), null);
+  assert.strictEqual(await runFetch(h, request(SCOPE + "?token=secret", "GET", "navigate")), null);
   assert.strictEqual(await runFetch(h, request(SCOPE + "assets/console.css", "POST")), null);
   assert.strictEqual(await runFetch(h, request(SCOPE + "research/", "GET", "navigate")), null);
   assert.strictEqual(h.requests.length, 0,
@@ -162,6 +164,7 @@ test("resource messages reject external and dynamic URLs and cap the cache at 15
       type:"APEXVOIDX_CACHE_STATIC_RESOURCES",
       urls:[
         SCOPE + "assets/console.css",
+        SCOPE + "assets/console.css?token=secret",
         SCOPE + "memory.json",
         SCOPE + "sw.js",
         "https://api.github.com/repos/x",
