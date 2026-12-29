@@ -544,4 +544,58 @@ t('F1: historical collision preserves usage history and repeated seed is idempot
   assert.deepStrictEqual(twice, once);
 });
 
+
+t('F2: append validation rejects oversized event detail without ledger damage', () => {
+  const l = clr.createLedger();
+  const before = l.status().events;
+  const rejected = l.capture({ category: 'scan', title: 'Oversized detail',
+    detail: 'x'.repeat(2001), component: 'test', tags: [],
+    outcome: 'neutral' });
+  assert.strictEqual(rejected.ok, false);
+  assert.strictEqual(l.status().events, before);
+  assert.strictEqual(l.status().chainValid, true);
+  const roundTrip = clr.createLedger();
+  assert.strictEqual(roundTrip.importState(l.exportState().state).ok, true);
+});
+
+t('F2: 300-character lesson title creates a verifiable bounded event', () => {
+  const l = clr.createLedger();
+  const title = 'T'.repeat(300);
+  const proposed = l.proposeLesson({ id: 'f2-max-title',
+    title, prevention: 'Keep event records within the verifier limits.',
+    tags: [] });
+  assert.strictEqual(proposed.ok, true);
+  assert.strictEqual(proposed.lesson.title, title);
+  const state = l.exportState().state;
+  assert.strictEqual(state.events[state.events.length - 1].title,
+    'Lesson proposed');
+  assert.strictEqual(l.status().chainValid, true);
+  const roundTrip = clr.createLedger();
+  assert.strictEqual(roundTrip.importState(state).ok, true);
+});
+
+t('F2: operation at 50,000-event cap refuses without appending or corrupting export', () => {
+  const l = clr.createLedger();
+  for (let i = 0; i < 50000; i++) {
+    const result = l.capture({ category: 'scan',
+      title: 'cap-' + i, detail: 'valid event ' + i,
+      component: 'f2-cap-test', tags: [], outcome: 'neutral' });
+    assert.strictEqual(result.ok, true, 'capture ' + i);
+  }
+  assert.strictEqual(l.status().events, 50000);
+  assert.strictEqual(l.status().chainValid, true);
+  const refused = l.beginOperation({ description: 'operation after cap',
+    component: 'f2-cap-test', tags: [] });
+  assert.strictEqual(refused.ok, false);
+  assert.match(refused.reason, /event cap reached/);
+  assert.strictEqual(l.status().events, 50000);
+  assert.strictEqual(l.status().chainValid, true);
+  const exported = l.exportState().state;
+  assert.strictEqual(exported.events.length, 50000);
+  const restored = clr.createLedger();
+  assert.strictEqual(restored.importState(exported).ok, true);
+  assert.strictEqual(restored.status().events, 50000);
+  assert.strictEqual(restored.status().chainValid, true);
+});
+
 console.log(n + ' resilience tests passed');
