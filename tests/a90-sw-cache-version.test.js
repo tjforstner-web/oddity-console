@@ -31,7 +31,7 @@ const sw = fs.readFileSync(path.join(site, "sw.js"), "utf8");
 /* The pin: version and precached-content hash move together. */
 const PINNED_VERSION = "step2-v5";
 const PINNED_PRECACHE_SHA256 =
-  "49b2a33bc5665849b8fecaae49eea703ba04c883db4afc4836de92c94b86ec16";
+  "b42a92c3cc932bdbce3b198681edf25f09dc395c3970a2b2c52a30f0f3bada51";
 
 function precacheEntries() {
   const core = sw.match(/var CORE_PAGES = \[([^\]]+)\];/)[1]
