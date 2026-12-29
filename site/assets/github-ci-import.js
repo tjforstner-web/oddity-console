@@ -89,9 +89,7 @@
       try {
         if (typeof AbortControllerCtor === "function")
           controller = new AbortControllerCtor();
-        if (controller)
-          timeout = setTimeout(function () { controller.abort(); }, timeoutMs);
-        var response = await fetchFn(ENDPOINT, {
+        var request = fetchFn(ENDPOINT, {
           method: "GET",
           headers: {
             "Accept": "application/vnd.github+json"
@@ -102,6 +100,17 @@
           referrerPolicy: "no-referrer",
           signal: controller ? controller.signal : undefined
         });
+        var response = await Promise.race([
+          Promise.resolve(request),
+          new Promise(function (_, reject) {
+            timeout = setTimeout(function () {
+              if (controller) {
+                try { controller.abort(); } catch (ignored) {}
+              }
+              reject(new Error("GitHub request timed out; no event was imported."));
+            }, timeoutMs);
+          })
+        ]);
         if (!response || response.ok !== true) {
           var status = response && Number.isInteger(response.status)
             ? response.status : "unknown";
