@@ -94,6 +94,17 @@
       try {
         if (typeof AbortControllerCtor === "function")
           controller = new AbortControllerCtor();
+        var rejectDeadline;
+        var deadline = new Promise(function (_, reject) {
+          rejectDeadline = reject;
+        });
+        timeout = setTimeout(function () {
+          if (controller) {
+            try { controller.abort(); } catch (ignored) {}
+          }
+          rejectDeadline(new Error(
+            "GitHub request timed out; no event was imported."));
+        }, timeoutMs);
         var request = fetchFn(ENDPOINT, {
           method: "GET",
           headers: {
@@ -106,15 +117,7 @@
           signal: controller ? controller.signal : undefined
         });
         var response = await Promise.race([
-          Promise.resolve(request),
-          new Promise(function (_, reject) {
-            timeout = setTimeout(function () {
-              if (controller) {
-                try { controller.abort(); } catch (ignored) {}
-              }
-              reject(new Error("GitHub request timed out; no event was imported."));
-            }, timeoutMs);
-          })
+          Promise.resolve(request), deadline
         ]);
         if (!response || response.ok !== true) {
           var status = response && Number.isInteger(response.status)
@@ -123,7 +126,9 @@
             ? "GitHub refused the public request (rate limit or access policy); no event was imported."
             : "GitHub public API request failed with HTTP status " + status + ".");
         }
-        var payload = await response.json();
+        var payload = await Promise.race([
+          Promise.resolve(response.json()), deadline
+        ]);
         if (!isObject(payload) || !Array.isArray(payload.workflow_runs))
           throw new Error("GitHub returned an unexpected workflow-runs response.");
         var runs = payload.workflow_runs.slice(0, MAX_RUNS);
