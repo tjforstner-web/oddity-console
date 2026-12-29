@@ -289,7 +289,7 @@ test("A118 new surface, access growth, direct writes", () => {
    * exceed the exact pin by one without adding key refs. */
   const growth = auditFixture({
     "site/assets/console.js":
-      "window.ApexACI.createStore(localStorage);\n".repeat(6),
+      "window.ApexACI.createStore(localStorage);\n".repeat(1),
   });
   expectRule(growth, "storage-access-growth", 1,
     "site/assets/console.js");
@@ -298,13 +298,8 @@ test("A118 new surface, access growth, direct writes", () => {
   /* Direct write beyond the pinned count (the
    * governed-helper bypass shape). */
   const write = auditFixture({
-    "site/assets/console.js":
-      "var HISTORY_KEY = " +
-      "\"oddity-console-scanner-history-v1\";\n" +
-      "localStorage.setItem(HISTORY_KEY, \"a\");\n" +
-      "localStorage.setItem(HISTORY_KEY, \"b\");\n" +
-      "localStorage.setItem(HISTORY_KEY, \"c\");\n" +
-      "localStorage.setItem(HISTORY_KEY, \"d\");\n",
+    "site/assets/console.js": CONSOLE_EXACT +
+      "localStorage.setItem(HISTORY_KEY, \"extra\");\n",
   });
   expectRule(write, "direct-write-unpinned", 1,
     "site/assets/console.js");
@@ -330,7 +325,7 @@ test("A118 dynamic keys and cache names", () => {
   /* Computed key in a module with no dynamic pin. */
   expectRule(auditFixture({
     "site/assets/console.js": CONSOLE_EXACT +
-      "localStorage.getItem(computedKey);\n".repeat(2),
+      "localStorage.getItem(computedKey);\n".repeat(1),
   }), "dynamic-key-unpinned", 1, "site/assets/console.js");
   /* Changed derivation suffix. */
   expectRule(auditFixture({
@@ -380,18 +375,18 @@ test("A118 indexeddb, adjacent, enumeration, obfuscated", () => {
     "site/app.js");
   expectRule(auditFixture({
     "site/assets/console.js": CONSOLE_EXACT +
-      "localStorage.clear();\n".repeat(4),
+      "localStorage.clear();\n".repeat(1),
   }), "storage-enumeration-unpinned", 1,
     "site/assets/console.js");
   expectRule(auditFixture({
     "site/assets/console.js": CONSOLE_EXACT +
       "var n = localStorage.length;\n".repeat(3) +
       "var k = localStorage.key(0);\n".repeat(2),
-  }), "storage-enumeration-unpinned", 2,
+  }), "storage-enumeration-unpinned", 5,
     "site/assets/console.js");
   expectRule(auditFixture({
     "site/assets/console.js": CONSOLE_EXACT +
-      "var v = localStorage[\"oddity-learning-v1\"];\n".repeat(4),
+      "var v = localStorage[\"oddity-learning-v1\"];\n".repeat(1),
   }), "storage-enumeration-unpinned", 1,
     "site/assets/console.js");
   /* Pinned enumeration (RSI Step 1 governed discovery):
@@ -445,10 +440,10 @@ test("A118 quarantine pattern drift and key-ref growth", () => {
   const growth = auditFixture({
     "site/assets/console.js": CONSOLE_EXACT +
       "var extra = [" +
-      Array(6).fill("\"oddity-console-scanner-history-v1\"").join(", ") +
+      Array(1).fill("\"oddity-console-scanner-history-v1\"").join(", ") +
       "];\n",
   });
-  expectRule(growth, "key-reference-growth", 2,
+  expectRule(growth, "key-reference-growth", 1,
     "site/assets/console.js");
   expectNoRule(growth, "unpinned-storage-key");
 });
