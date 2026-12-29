@@ -458,4 +458,224 @@
     MANAGED_BASES:MANAGED_BASES.slice(), createManager:createManager};
   root.ApexVoidXRecoveryPackage = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
+
+  function bindOwnerRecoveryUI() {
+    if (!root.document) return;
+    var exportButton = root.document.getElementById("owner-recovery-export");
+    var importInput = root.document.getElementById("owner-recovery-import");
+    var status = root.document.getElementById("owner-recovery-status");
+    var panel = root.document.getElementById("owner-recovery-restore");
+    var preview = root.document.getElementById("owner-recovery-preview");
+    var prepareButton = root.document.getElementById("owner-recovery-prepare");
+    var confirmInput = root.document.getElementById("owner-recovery-confirm");
+    var commitButton = root.document.getElementById("owner-recovery-commit");
+    var nativeStoreButton = root.document.getElementById("owner-recovery-native-store");
+    var reloadButton = root.document.getElementById("owner-recovery-reload");
+    if (!exportButton || !importInput || !status || !panel) return;
+
+    var manager;
+    var selectedBundle = null;
+    var safetyPrepared = false;
+
+    function report(message) {
+      status.textContent = String(message || "");
+    }
+    function downloadJson(filename, value) {
+      var content = JSON.stringify(value, null, 2);
+      if (byteLength(content) > MAX_BYTES)
+        throw new Error("Download exceeds the 20 MiB package limit.");
+      var blob = new Blob([content], {type:"application/json"});
+      var url = URL.createObjectURL(blob);
+      var anchor = root.document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      root.document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      root.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    }
+    function makeManager() {
+      if (!root.ApexResilience || !root.ApexHODE ||
+          !root.ApexLearningKernel || !root.ApexExperienceBridge ||
+          !root.ApexNativeBrowsing || !root.ApexNativeStore ||
+          !root.OddityLearning)
+        throw new Error("One or more canonical ApexVoidX memory adapters are unavailable.");
+      var kernel = root.ApexLearningKernel.createKernel({
+        storage:root.localStorage, resilience:root.ApexResilience, hode:root.ApexHODE
+      });
+      var bridge = root.ApexExperienceBridge.createBridge({
+        storage:root.localStorage, eventTarget:root,
+        resilience:root.ApexResilience, hode:root.ApexHODE,
+        nativeBrowsing:root.ApexNativeBrowsing, aci:root.ApexACI,
+        learningKernel:kernel, requireKernel:true
+      });
+      if (!bridge.learningGovernance)
+        throw new Error("Native lesson governance adapter is unavailable.");
+      return api.createManager({
+        storage:root.localStorage, hode:root.ApexHODE,
+        oddityLearning:root.OddityLearning, kernel:kernel,
+        governance:bridge.learningGovernance, bridge:bridge,
+        nativeBrowsing:root.ApexNativeBrowsing,
+        nativeStoreAdapter:root.ApexNativeStore.storageAdapter(root.localStorage),
+        signalsTransfer:root.ApexVoidXSignalsTransfer,
+        scannerTransfer:root.ApexVoidXScannerHistoryTransfer
+      });
+    }
+    function packageSummary(bundle) {
+      var c = bundle.components;
+      return [
+        "APEXVOIDX Owner Recovery Package v1",
+        "Exported: " + bundle.exportedAt,
+        "Checksum: " + bundle.checksum,
+        "Vault records: " + c.vault.vault.length + " (ACI included in this component where present)",
+        "Experience Index events: " + c.experienceIndex.events.length,
+        "Lesson Governance records: " + c.lessonGovernance.records.length,
+        "Experience Bridge: " + c.experienceBridge.ledger.length +
+          " CLR events; " + c.experienceBridge.queue.length + " queued events",
+        "Native Browsing evidence entries: " + c.nativeBrowsing.state.ledger.length +
+          " (session authority will be disabled on restore)",
+        "Intelligence local drafts: " + c.intelligenceSignals.signals.length,
+        "Scanner history: " + c.scannerHistory.history.length,
+        "Native Store: " + c.nativeStore.mode +
+          (c.nativeStore.healthyBackup
+            ? "; " + c.nativeStore.healthyBackup.records.length + " healthy record(s)"
+            : "; exact raw-byte preservation only"),
+        "Credentials and unrelated browser storage: excluded"
+      ].join("\n");
+    }
+    try {
+      manager = makeManager();
+    } catch (error) {
+      report("Portable recovery unavailable: " + errorText(error));
+      exportButton.disabled = true;
+      importInput.disabled = true;
+      return;
+    }
+
+    exportButton.addEventListener("click", function () {
+      try {
+        var bundle = manager.exportBundle();
+        downloadJson("apexvoidx-owner-recovery-v1.json", bundle);
+        report("Complete recovery package download requested (" +
+          bundle.checksum + "). Check that the file was saved outside this browser. Nothing was uploaded.");
+      } catch (error) {
+        report("Recovery export refused: " + errorText(error) +
+          ". Existing browser data was not intentionally changed.");
+      }
+    });
+
+    importInput.addEventListener("change", async function () {
+      var file = importInput.files && importInput.files[0];
+      if (!file) return;
+      selectedBundle = null;
+      safetyPrepared = false;
+      panel.hidden = true;
+      if (confirmInput) { confirmInput.checked = false; confirmInput.disabled = true; }
+      if (commitButton) commitButton.disabled = true;
+      try {
+        if (file.size > MAX_BYTES)
+          throw new Error("Selected package exceeds the 20 MiB safety limit.");
+        var payload = JSON.parse(await file.text());
+        var checked = manager.validateBundle(payload);
+        selectedBundle = payload;
+        panel.hidden = false;
+        if (preview) preview.textContent = packageSummary(payload);
+        if (nativeStoreButton)
+          nativeStoreButton.hidden = !payload.components.nativeStore.preservation;
+        if (prepareButton) prepareButton.disabled = false;
+        if (nativeStoreButton) nativeStoreButton.disabled = false;
+        if (reloadButton) reloadButton.hidden = true;
+        report("Package checksum and component preflight passed (" +
+          checked.components + " named components). No records have been written. Next step downloads a safety copy of this browser's current managed records.");
+      } catch (error) {
+        report("Recovery package refused: " + errorText(error) +
+          ". Existing browser data was not changed.");
+      } finally {
+        importInput.value = "";
+      }
+    });
+
+    if (prepareButton) prepareButton.addEventListener("click", function () {
+      if (!selectedBundle) {
+        report("Select and validate a recovery package first.");
+        return;
+      }
+      try {
+        var prepared = manager.prepareRestore(selectedBundle);
+        if (!prepared.ok) throw new Error(prepared.reason);
+        downloadJson(prepared.safetyFileName, prepared.safetyBundle);
+        safetyPrepared = true;
+        if (confirmInput) {
+          confirmInput.disabled = false;
+          confirmInput.checked = false;
+        }
+        if (commitButton) commitButton.disabled = true;
+        report("Pre-restore safety-copy download requested. Verify the file exists outside this browser. Only then check the confirmation and commit the merge. No imported records have been written yet.");
+      } catch (error) {
+        safetyPrepared = false;
+        if (confirmInput) confirmInput.disabled = true;
+        if (commitButton) commitButton.disabled = true;
+        report("Restore preparation refused: " + errorText(error) +
+          ". Nothing was imported.");
+      }
+    });
+
+    if (confirmInput) confirmInput.addEventListener("change", function () {
+      if (commitButton)
+        commitButton.disabled = !(safetyPrepared && confirmInput.checked);
+    });
+
+    if (nativeStoreButton) nativeStoreButton.addEventListener("click", function () {
+      if (!selectedBundle) return;
+      try {
+        var preserved = manager.nativeStorePreservation(selectedBundle);
+        downloadJson("apexvoidx-native-store-recovery.json", preserved);
+        report("Native Store exact-byte preservation subfile download requested. Use the existing Native Store review/attestation controls for any damaged-record repair; this bundle never repairs those records automatically.");
+      } catch (error) {
+        report("Native Store preservation export refused: " + errorText(error));
+      }
+    });
+
+    if (commitButton) commitButton.addEventListener("click", function () {
+      if (!safetyPrepared || !confirmInput || !confirmInput.checked) {
+        report("Save the pre-restore safety file and confirm before merging.");
+        return;
+      }
+      commitButton.disabled = true;
+      try {
+        var result = manager.commitRestore(true);
+        if (!result.ok) {
+          var rollbackText = result.rolledBack
+            ? " All managed records were restored to their pre-import bytes."
+            : " ROLLBACK INCOMPLETE: " + JSON.stringify(result.rollbackErrors || []);
+          report("Recovery merge refused: " + result.reason + rollbackText +
+            " " + String(result.recoveryAdvice || ""));
+          if (reloadButton) reloadButton.hidden = !result.rolledBack;
+          return;
+        }
+        var nativeNote = result.results.manualNativeStore
+          ? " Native Store remains in its dedicated manual recovery flow; its raw bytes are preserved in the included subfile."
+          : " Native Store healthy records merged without replacing local records.";
+        report("Recovery merge completed. Existing histories were retained; Native Browsing auto-initiate is OFF and the imported session is paused." +
+          nativeNote + " Reload the page to refresh all component views.");
+        if (reloadButton) reloadButton.hidden = false;
+        panel.dataset.restored = "true";
+        if (confirmInput) { confirmInput.checked = false; confirmInput.disabled = true; }
+        safetyPrepared = false;
+      } catch (error) {
+        report("Recovery merge failed: " + errorText(error) +
+          ". Check the pre-restore safety package before further writes.");
+      }
+    });
+
+    if (reloadButton) reloadButton.addEventListener("click", function () {
+      root.location.reload();
+    });
+  }
+
+  if (root.document) {
+    if (root.document.readyState === "loading")
+      root.document.addEventListener("DOMContentLoaded", bindOwnerRecoveryUI, {once:true});
+    else bindOwnerRecoveryUI();
+  }
 })(typeof window !== "undefined" ? window : globalThis);
