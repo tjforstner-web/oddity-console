@@ -378,6 +378,33 @@ async function main() {
     await page.waitForFunction(text => Array.from(
       document.querySelectorAll("#vault-results .signal-card")
     ).some(card => card.textContent.includes(text)), claimText);
+    const disclosureState = await page.evaluate(() => {
+      const core = document.querySelector("#core-loop-overview");
+      const vault = document.querySelector("#vault-title");
+      const advanced = document.querySelector("#advanced-layer");
+      const experimental = document.querySelector("#experimental-layer");
+      return {
+        coreVisible: !!core,
+        vaultBeforeAdvanced: !!(vault && advanced &&
+          (vault.compareDocumentPosition(advanced) & Node.DOCUMENT_POSITION_FOLLOWING)),
+        advancedOpen: advanced.open,
+        experimentalOpen: experimental.open,
+        coreText: core ? core.textContent : ""
+      };
+    });
+    assert.strictEqual(disclosureState.coreVisible, true);
+    assert.strictEqual(disclosureState.vaultBeforeAdvanced, true,
+      "Core Vault must appear before optional Advanced workspaces");
+    assert.strictEqual(disclosureState.advancedOpen, false);
+    assert.strictEqual(disclosureState.experimentalOpen, false);
+    assert.ok(disclosureState.coreText.includes("Claim → Evidence → Grade → Vault → Lesson"));
+    assert.ok(disclosureState.coreText.includes("MECHANISM-ONLY"));
+    await page.locator("#advanced-layer > summary").click();
+    assert.strictEqual(await page.locator("#advanced-layer").evaluate(el => el.open), true);
+    await page.locator("#experimental-layer > summary").focus();
+    await page.keyboard.press("Enter");
+    assert.strictEqual(await page.locator("#experimental-layer").evaluate(el => el.open), true);
+
     const vaultCardText = await page.evaluate(text => {
       const card = Array.from(document.querySelectorAll("#vault-results .signal-card"))
         .find(item => item.textContent.includes(text));
@@ -466,6 +493,7 @@ async function main() {
     assert.deepStrictEqual(seeded, [true, true],
       "smoke fixtures are committed to the real browser-local ALK");
     await page.reload({ waitUntil: "networkidle" });
+    await page.locator("#advanced-layer > summary").click();
     await page.waitForFunction(() =>
       document.querySelector("#clr-lesson-governance-status") &&
       document.querySelector("#clr-lesson-source-events").options.length >= 3);
