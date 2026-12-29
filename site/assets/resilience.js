@@ -685,6 +685,26 @@
         v.length > 0 && v.length <= max && v === v.trim());
     }
     /* Append-time validation mirrors fresh-load verification. */
+    function boundedEventTitle(prefix, value) {
+      var head = String(prefix || "");
+      var tail = String(value || "");
+      var room = Math.max(0, 300 - head.length);
+      if (tail.length > room)
+        tail = room > 0 ? tail.slice(0, room - 1) + "…" : "";
+      return (head + tail).slice(0, 300);
+    }
+    function summarizeIds(items, maxChars) {
+      var ids = items.map(function (x) { return x.lessonId; });
+      var out = "", used = 0;
+      for (var i = 0; i < ids.length; i++) {
+        var part = (used ? ", " : "") + ids[i];
+        if (out.length + part.length > maxChars) break;
+        out += part; used++;
+      }
+      var omitted = ids.length - used;
+      return (out || "none") + (omitted
+        ? " … (" + omitted + " additional IDs omitted from event summary)" : "");
+    }
     function validEventFields(r) {
       return isObj(r) && CATEGORIES.indexOf(r.category) >= 0 &&
         typeof r.title === "string" &&
@@ -1535,11 +1555,11 @@
           caseProvenance: "caller-supplied cases (unverified)",
           at: nowFn() };
         append({ category: "evaluation",
-          title: "Lesson caller-supplied cases " +
+          title: boundedEventTitle(
+            "Lesson caller-supplied cases " +
             (record.callerSuppliedCasesPassed
-              ? "passed bar (candidate/unverified; stage stays " +
-                "proposed)"
-              : "failed bar") + ": " + lesson.title,
+              ? "passed bar (candidate/unverified; stage stays proposed)"
+              : "failed bar") + ": ", lesson.title),
           detail: "Recomputed from raw caller-supplied cases: " +
             "treatment " + t.wins + "/" + t.n + " vs control " +
             c.wins + "/" + c.n + "; improvement " +
@@ -1581,7 +1601,7 @@
             "asserted/truthy approvals are refused");
         lesson.stage = "approved";
         append({ category: "operation",
-          title: "Lesson approved by owner: " + lesson.title,
+          title: boundedEventTitle("Lesson approved by owner: ", lesson.title),
           detail: "Owner approval recorded. Approval of a lesson " +
             "is not a production change; production changes " +
             "still require separate explicit authorization.",
@@ -1705,15 +1725,12 @@
         append({ category: "operation",
           title: "Operation begun: " + raw.description.slice(0, 200),
           detail: "Lessons retrieved before operation: " +
-            (found.lessons.map(function (x) {
-              return x.lesson.id; }).join(", ") || "none") +
+            summarizeIds(found.lessons.map(function (x) {
+              return { lessonId: x.lesson.id }; }), 420) +
             ". Recognized validated weakness classes: " +
-            (recognized.map(function (r) {
-              return r.lessonId; }).join(", ") || "none") +
+            summarizeIds(recognized, 420) +
             ". Candidate advisory guards (unverified, not " +
-            "prevention): " +
-            (candidateRecognized.map(function (r) {
-              return r.lessonId; }).join(", ") || "none") + ".",
+            "prevention): " + summarizeIds(candidateRecognized, 420) + ".",
           component: str(raw.component, 120) || "unspecified",
           tags: tags.slice(0, 24), outcome: "neutral",
           rootCause: null, correction: null, prevention: null,
@@ -1773,7 +1790,7 @@
         }
         lesson.applications.push(rec);
         append({ category: "operation",
-          title: "Lesson applied: " + lesson.title,
+          title: boundedEventTitle("Lesson applied: ", lesson.title),
           detail: raw.context + " Outcome: " +
             (rec.success ? "success" : "failure") + ".",
           component: lesson.component, tags: lesson.tags.slice(),
@@ -1898,8 +1915,8 @@
           });
           existing.confidence = loopConfidence(existing);
           append({ category: "operation",
-            title: "Candidate lesson supported by episode: " +
-              existing.title,
+            title: boundedEventTitle(
+            "Candidate lesson supported by episode: ", existing.title),
             detail: "Episode " + ep.id + " (" + ep.evidenceClass +
               ") supports candidate lesson " + id +
               "; stage stays proposed, unvalidated.",
@@ -1947,8 +1964,8 @@
         lesson.confidence = loopConfidence(lesson);
         lessons[id] = lesson;
         append({ category: "operation",
-          title: "Candidate lesson proposed from episode: " +
-            cat.title,
+          title: boundedEventTitle(
+            "Candidate lesson proposed from episode: ", cat.title),
           detail: "Derived from episode " + ep.id + " (" +
             ep.evidenceClass + ", source " + ep.sourceIdentity +
             ") via the closed failure-class catalogue. Candidate/" +
@@ -1962,6 +1979,9 @@
           candidateUnverified: true });
       },
       recordLessonApplication: function (lessonId, input) {
+        if (events.length >= MAX_EVENTS)
+          return refuse("ledger event cap reached (" + MAX_EVENTS +
+            "); application outcome refused without mutation");
         var lesson = lessons[lessonId];
         if (!lesson) return refuse("unknown lesson");
         if (lessonExcluded(lesson))
@@ -2037,7 +2057,7 @@
         });
         lesson.confidence = loopConfidence(lesson);
         append({ category: "operation",
-          title: "Lesson application outcome: " + lesson.title,
+          title: boundedEventTitle("Lesson application outcome: ", lesson.title),
           detail: raw.context + " Outcome: " + raw.outcome +
             " (stage " + lesson.stage + ", evidence " +
             rec.evidenceClass + ", material change " +
@@ -2198,8 +2218,8 @@
         lesson.disposition = disposition;
         lesson.confidence = loopConfidence(lesson);
         append({ category: "evaluation",
-          title: "Lesson evaluated (" + disposition + "): " +
-            lesson.title,
+          title: boundedEventTitle(
+            "Lesson evaluated (" + disposition + "): ", lesson.title),
           detail: "Disposition " + disposition + " from " + basis +
             ". Stage stays " + lesson.stage +
             "; evaluation never validates or promotes." +
