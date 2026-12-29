@@ -849,8 +849,14 @@ async function main() {
     // Verify the Intelligence route and its local engine scripts are cached
     // before testing an offline reopen.
     await emptyRecoveryPage.evaluate(async () => {
-      const registration = await navigator.serviceWorker.ready;
-      return !!registration.active;
+      const offline = window.ApexVoidXOfflineShell;
+      if (!offline || !offline.ready)
+        throw new Error("Offline shell registrar was not loaded on Intelligence.");
+      const registration = await offline.ready;
+      if (!registration || !registration.active)
+        throw new Error("Offline shell did not activate: " +
+          String(offline.state) + "; " + String(offline.reason || "no diagnostic"));
+      return true;
     });
     await emptyRecoveryPage.reload({ waitUntil: "networkidle" });
     await emptyRecoveryPage.waitForFunction(() =>
