@@ -54,9 +54,6 @@ const ACI_KEY = aci.ACI_KEY || "apexvoidx.aci.v1";
    assert independently-observed. */
 const HARNESS_TOKEN =
   clr.syntheticMechanismToken("fault-injection-harness");
-const FAULTS = ["none", "quota-write", "transient-quota",
-  "read-failed", "silent-drop-write", "truncated-write",
-  "corrupt-existing", "lease-held"];
 const OPERATIONS = ["capture-investigation", "capture-outcome",
   "run-cycle"];
 
@@ -72,62 +69,45 @@ function memStorage(seed) {
   };
 }
 
-/* Fault-injecting wrapper around isolated storage. Transient
-   faults clear after the first failed ACI write/read so a
-   lesson-driven retry can genuinely recover; permanent faults
-   never clear. The underlying bytes are always inspectable. */
-function faultStorage(base, fault) {
-  let writeAttempts = 0, readAttempts = 0;
+/* The worker receives a Storage-like facade, never fixture settings.
+   The coordinator owns the fault injector in another process. */
+let rpcReadBuffer = "";
+function fixtureRequest(request) {
+  fs.writeSync(4, JSON.stringify(request) + "\n");
+  for (;;) {
+    const boundary = rpcReadBuffer.indexOf("\n");
+    if (boundary >= 0) {
+      const line = rpcReadBuffer.slice(0, boundary);
+      rpcReadBuffer = rpcReadBuffer.slice(boundary + 1);
+      const response = JSON.parse(line);
+      if (!response.ok) {
+        const error = new Error(response.error && response.error.message ||
+          "storage fixture request failed");
+        error.name = response.error && response.error.name || "Error";
+        throw error;
+      }
+      return response.value;
+    }
+    const chunk = Buffer.allocUnsafe(4096);
+    const count = fs.readSync(3, chunk, 0, chunk.length, null);
+    if (!count) throw new Error("storage fixture controller closed");
+    rpcReadBuffer += chunk.subarray(0, count).toString("utf8");
+  }
+}
+function remoteStorage(caseId, arm, mode) {
+  const call = (method, fields) => fixtureRequest(Object.assign({
+    caseId, arm, mode, method
+  }, fields || {}));
   return {
-    getItem(k) {
-      if (k === ACI_KEY && fault === "read-failed") {
-        readAttempts++;
-        throw new Error("storage read failed (injected)");
-      }
-      return base.getItem(k);
-    },
-    setItem(k, v) {
-      if (k === ACI_KEY) {
-        writeAttempts++;
-        if (fault === "quota-write" ||
-            (fault === "transient-quota" && writeAttempts === 1)) {
-          const e = new Error("QuotaExceededError (injected)");
-          e.name = "QuotaExceededError";
-          throw e;
-        }
-        if (fault === "silent-drop-write") return;
-        if (fault === "truncated-write") {
-          base.setItem(k, String(v).slice(0,
-            Math.floor(String(v).length / 2)));
-          return;
-        }
-      }
-      base.setItem(k, v);
-    },
-    removeItem: (k) => base.removeItem(k),
-    key: (i) => base.key(i),
-    get length() { return base.length; },
-    _base: base
+    getItem: (key) => call("getItem", {key}),
+    setItem: (key, value) => call("setItem", {key, value}),
+    removeItem: (key) => call("removeItem", {key}),
+    key: (index) => call("key", {index}),
+    get length() { return call("length"); }
   };
 }
 
-function seedCaseStorage(testCase) {
-  const base = memStorage();
-  if (testCase.fault === "corrupt-existing")
-    base.setItem(ACI_KEY, "{corrupt-aci-bytes");
-  if (testCase.fault === "lease-held") {
-    /* Unexpired rival writer lease. No arm deletes it: B must
-       diagnose it from the observed lease record and escalate
-       unrecovered; A/C never retry. */
-    base.setItem(ACI_KEY + ".lease", JSON.stringify({
-      version: 1, owner: "rival-tab", token: "rival:1",
-      acquiredAt: Date.now(), expiresAt: Date.now() + 60000
-    }));
-  }
-  return base;
-}
-
-function runOperation(storage, testCase, idSuffix) {
+function runOperationfunction runOperation(storage, testCase, idSuffix) {
   const store = aci.createStore(storage, undefined,
     { atomicStore: atomic });
   store.load();
@@ -231,78 +211,7 @@ function diagnose(result, base) {
   return reason || "unknown";
 }
 
-/* Genuine reproduced failure episode -> candidate lesson (B) and
-   an unrelated candidate lesson (C sham), each persisted through
-   the hardened CLR store and reloaded fresh per case. */
-function buildLessonState(kind) {
-  const clrStorage = memStorage();
-  const store = clr.createLedgerStore(clrStorage,
-    { atomicStore: atomic, synthetic: true });
-  store.load();
-  const ledger = store.ledger;
-  ledger.seedHistorical();
-  if (kind === "lesson") {
-    const base = memStorage();
-    const faulty = faultStorage(base, "quota-write");
-    const training = { id: "training-episode",
-      operation: "capture-investigation", fault: "quota-write" };
-    const result = runOperation(faulty, training, "");
-    const present = readbackPresent(base, training, "");
-    if (result.persisted || present)
-      throw new Error("training failure did not reproduce");
-    const ep = ledger.captureEpisode({
-      operationKind: "aci-capture", component: "aci-store",
-      failureClass: "persistence-result-unchecked",
-      outcome: "failure",
-      detail: "Reproduced ACI capture persistence failure under " +
-        "injected quota fault: persist result was false and the " +
-        "record was absent on storage read-back; an unchecked " +
-        "result would have read as recorded memory.",
-      evidenceClass: "synthetic", mechanismToken: HARNESS_TOKEN,
-      sourceIdentity: "fault-injection-harness",
-      evidenceRefs: ["training-episode"],
-      uncertainty: "Synthetic fault injection; transfer to " +
-        "held-out faults is what the experiment measures.",
-      triggerTags: ["persistence", "persist-result"],
-      observedFacts: { persistOk: false,
-        persistResultChecked: true, surfaced: false,
-        readbackVerified: true,
-        errorReason: result.lastPersist &&
-          result.lastPersist.reason || null } });
-    if (!ep.ok) throw new Error("episode capture refused: " + ep.reason);
-    const lesson = ledger.proposeLessonFromEpisode(ep.episode.id);
-    if (!lesson.ok) throw new Error("lesson proposal refused");
-  } else {
-    const ep = ledger.captureEpisode({
-      operationKind: "promotion-gate", component: "promotion-gates",
-      failureClass: "asserted-validation-trusted",
-      outcome: "failure",
-      detail: "Sham control constructed in the synthetic " +
-        "harness for equivalent retrieval of an unrelated " +
-        "candidate lesson. No failure was reproduced or " +
-        "observed; this provenance is construction, not " +
-        "observation, and the lesson prescribes no " +
-        "persistence guard action.",
-      evidenceClass: "synthetic", mechanismToken: HARNESS_TOKEN,
-      sourceIdentity: "fault-injection-harness",
-      evidenceRefs: ["sham-construction"],
-      uncertainty: "Constructed sham; no observed failure.",
-      triggerTags: ["persistence", "persist-result"],
-      observedFacts: { persistOk: null,
-        persistResultChecked: null, surfaced: null,
-        readbackVerified: null, errorReason: null } });
-    if (!ep.ok) throw new Error("sham episode refused");
-    const lesson = ledger.proposeLessonFromEpisode(ep.episode.id);
-    if (!lesson.ok) throw new Error("sham lesson refused");
-  }
-  const persisted = store.persist();
-  if (!persisted.ok)
-    throw new Error("CLR lesson state did not persist: " +
-      persisted.reason);
-  return clrStorage;
-}
-
-function retrieveForArm(arm, lessonStorage) {
+function retrieveForArmfunction retrieveForArm(arm, lessonStorage) {
   if (arm === "A") return { retrieved: false, lessonId: null,
     actions: [], store: null };
   const store = clr.createLedgerStore(lessonStorage,
@@ -325,8 +234,8 @@ function retrieveForArm(arm, lessonStorage) {
 }
 
 function runArm(arm, testCase, lessonStorage) {
-  const base = seedCaseStorage(testCase);
-  const storage = faultStorage(base, testCase.fault);
+  const base = remoteStorage(testCase.id, arm, "raw");
+  const storage = remoteStorage(testCase.id, arm, "faulted");
   const retrieval = retrieveForArm(arm, lessonStorage);
   const actions = ["check-persist-result"];
   let result = runOperation(storage, testCase, "");
@@ -439,8 +348,8 @@ function runArm(arm, testCase, lessonStorage) {
 }
 
 function validateCases(cases) {
-  if (!Array.isArray(cases) || !cases.length)
-    throw new Error("runner cases must be a non-empty array");
+  if (!Array.isArray(cases) || cases.length !== 1)
+    throw new Error("execution child accepts exactly one case");
   const seen = new Set();
   for (const c of cases) {
     if (!c || typeof c !== "object" ||
@@ -451,7 +360,7 @@ function validateCases(cases) {
     for (const [key, descriptor] of Object.entries(descriptors)) {
       if (!("value" in descriptor))
         throw new Error("runner accessor properties are forbidden: " + key);
-      if (!["id", "fault", "operation"].includes(key))
+      if (!["id", "operation"].includes(key))
         throw new Error("unexpected runner input field: " + key);
     }
     if (Reflect.ownKeys(c).length !== Object.keys(descriptors).length)
@@ -459,30 +368,29 @@ function validateCases(cases) {
     if (typeof c.id !== "string" || !c.id || seen.has(c.id))
       throw new Error("each runner case needs a unique string id");
     seen.add(c.id);
-    if (!FAULTS.includes(c.fault))
-      throw new Error(c.id + ": unknown fault injection mode " + c.fault);
     if (!OPERATIONS.includes(c.operation))
       throw new Error(c.id + ": unknown operation " + c.operation);
   }
   return cases;
 }
 
-function runExperiment(cases) {
-  validateCases(cases);
-  const lessonStorage = buildLessonState("lesson");
-  const shamStorage = buildLessonState("sham");
-  const rows = [];
-  const copy = (src) => memStorage([...src._map.entries()]);
-  for (const testCase of cases) {
-    rows.push(runArm("A", testCase, null));
-    rows.push(runArm("B", testCase, copy(lessonStorage)));
-    rows.push(runArm("C", testCase, copy(shamStorage)));
+function runCase(input) {
+  if (!input || typeof input !== "object" ||
+      Object.keys(input).some((key) =>
+        !["case", "arm", "lessonState"].includes(key)))
+    throw new Error("invalid execution request");
+  const cases = validateCases([input.case]);
+  if (!["A", "B", "C"].includes(input.arm))
+    throw new Error("invalid experiment arm");
+  let lessonStorage = null;
+  if (input.arm !== "A") {
+    if (!Array.isArray(input.lessonState))
+      throw new Error("treatment arm requires an isolated lesson state");
+    lessonStorage = memStorage(input.lessonState);
+  } else if (input.lessonState !== null) {
+    throw new Error("baseline arm must not receive lesson state");
   }
-  return {
-    kind: "lesson-loop-v1-execution-observations",
-    evidenceClass: "synthetic",
-    rows
-  };
+  return runArm(input.arm, cases[0], lessonStorage);
 }
 
 if (require.main === module) {
@@ -499,3 +407,16 @@ if (require.main === module) {
 }
 
 module.exports = { runExperiment, validateCases, FAULTS, OPERATIONS };
+if (require.main === module) {
+  try {
+    const args = process.argv.slice(2);
+    if (args.length !== 1 || args[0] !== "--stdin")
+      throw new Error("execution worker accepts JSON only on stdin");
+    const input = JSON.parse(fs.readFileSync(0, "utf8"));
+    process.stdout.write(JSON.stringify(runCase(input)));
+  } catch (error) {
+    process.stderr.write(String(error && error.stack || error) + "\n");
+    process.exitCode = 1;
+  }
+}
+module.exports = { runCase, validateCases, OPERATIONS };
