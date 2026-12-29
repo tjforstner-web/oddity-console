@@ -42,7 +42,7 @@
 
     var branch = safeToken(run.head_branch, 48, "unknown");
     var eventType = safeToken(run.event, 32, "unknown").toLowerCase();
-    var workflow = safeToken(run.name, 60, "workflow");
+    var workflow = safeToken(run.name, 52, "workflow");
     var conclusion = run.conclusion;
     var sha = run.head_sha.toLowerCase();
     return {
@@ -114,7 +114,7 @@
         if (!isObject(payload) || !Array.isArray(payload.workflow_runs))
           throw new Error("GitHub returned an unexpected workflow-runs response.");
         var runs = payload.workflow_runs.slice(0, MAX_RUNS);
-        var scanned = runs.length, imported = 0, skipped = 0, failed = 0;
+        var scanned = runs.length, accepted = 0, skipped = 0, failed = 0;
         var reasons = [];
         for (var i = 0; i < runs.length; i++) {
           var event = buildEvent(runs[i]);
@@ -127,7 +127,7 @@
                 reasons.push(String(result && result.reason ||
                   "APEXVOIDX rejected workflow event").slice(0, 160));
             } else {
-              imported++;
+              accepted++;
             }
           } catch (error) {
             failed++;
@@ -139,7 +139,7 @@
           ok: failed === 0,
           repository: REPOSITORY,
           scanned: scanned,
-          imported: imported,
+          accepted: accepted,
           skipped: skipped,
           failed: failed,
           note: "Only completed public run summaries were considered. Stable run IDs make repeated imports idempotent in APEXVOIDX storage.",
@@ -147,7 +147,7 @@
         };
       } catch (error) {
         return {
-          ok: false, scanned: 0, imported: 0, skipped: 0, failed: 0,
+          ok: false, scanned: 0, accepted: 0, skipped: 0, failed: 0,
           reason: String(error && error.name === "AbortError"
             ? "GitHub request timed out; no event was imported."
             : error && error.message || "GitHub import failed").slice(0, 240)
