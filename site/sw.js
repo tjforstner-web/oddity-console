@@ -111,21 +111,48 @@ self.addEventListener("periodicsync", function (e) {
   function storeUrl(cache, value) {
     if (!isAllowedUrl(value)) return Promise.resolve(false);
     var url = new URL(value, self.registration.scope);
-    return self.fetch(url.href, {
-      method: "GET",
-      credentials: "same-origin",
-      cache: "reload",
-      redirect: "follow"
-    }).then(function (response) {
+    var controller = typeof AbortController === "function"
+      ? new AbortController() : null;
+    var timeout = null;
+    var request;
+    try {
+      request = self.fetch(url.href, {
+        method: "GET",
+        credentials: "same-origin",
+        cache: "reload",
+        redirect: "follow",
+        signal: controller ? controller.signal : undefined
+      });
+    } catch (error) {
+      return Promise.resolve(false);
+    }
+    return Promise.race([
+      Promise.resolve(request),
+      new Promise(function (resolve) {
+        timeout = setTimeout(function () {
+          if (controller) {
+            try { controller.abort(); } catch (ignored) {}
+          }
+          resolve(null);
+        }, 8000);
+      })
+    ]).then(function (response) {
+      if (timeout !== null) clearTimeout(timeout);
       if (!response || !response.ok || response.type !== "basic" ||
           !isAllowedUrl(response.url || url.href)) return false;
       var policy = (response.headers.get("Cache-Control") || "").toLowerCase();
       if (policy.indexOf("no-store") >= 0 ||
           policy.indexOf("private") >= 0) return false;
-      return cache.put(url.href, response.clone()).then(function () {
-        return true;
-      }).catch(function () { return false; });
-    }).catch(function () { return false; });
+      return Promise.race([
+        cache.put(url.href, response.clone()).then(function () { return true; }),
+        new Promise(function (resolve) {
+          setTimeout(function () { resolve(false); }, 8000);
+        })
+      ]).catch(function () { return false; });
+    }).catch(function () {
+      if (timeout !== null) clearTimeout(timeout);
+      return false;
+    });
   }
 
   function cacheResources(values) {
