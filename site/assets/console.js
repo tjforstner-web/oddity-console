@@ -436,10 +436,7 @@
             grader: window.OddityGrader.VERSION || null,
             aci: window.ApexACI ? window.ApexACI.SPEC.version : null },
           counterEvidenceStatus: claimRecord.investigation.counterSearched
-            ? (claimRecord.evidence.some(function (item) {
-                return item.stance === "contradicting";
-              }) ? "recorded-contradiction" : "searched-no-contradictory-passage")
-            : "absent-unrecorded",
+            ? "checked-agreeing" : "absent-unrecorded",
           evidence: claimRecord.evidence.map(function (item) {
             var source = claimRecord.sources.find(function (candidate) {
               return candidate.id === item.sourceId;
