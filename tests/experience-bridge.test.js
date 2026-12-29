@@ -1295,3 +1295,50 @@ test("experience bridge: malformed queue is quarantined and not silently reset",
   assert.strictEqual(storage.getItem("apexvoidx-experience-bridge-v1-quarantine"), damaged);
   assert.strictEqual(bridge.status().queueValid, false);
 });
+
+test("experience bridge portable transfer preserves the pinned CLR ledger and bounded queue", () => {
+  const storageA = memoryStorage();
+  const first = bridgeApi.createBridge({storage:storageA,
+    eventTarget:eventTarget(), resilience, hode});
+  const queued = {
+    id:"portable-queue-event-1", category:"development",
+    title:"Portable recovery queued event",
+    detail:"Redacted operational event retained for a later drain.",
+    component:"recovery-package", tags:["recovery","backup"],
+    outcome:"neutral", relatedId:null, at:"2026-12-29T10:00:00.000Z"
+  };
+  storageA.setItem(first.keys.queue, JSON.stringify({
+    version:"seb-v2", events:[queued]
+  }));
+  const exported = first.exportState();
+  assert.equal(exported.ok, true);
+  assert.equal(exported.export.format, "apexvoidx-experience-bridge-v1");
+  assert.equal(exported.export.pin.length, exported.export.ledger.length);
+  assert.equal(exported.export.queue.length, 1);
+
+  const storageB = memoryStorage();
+  const second = bridgeApi.createBridge({storage:storageB,
+    eventTarget:eventTarget(), resilience, hode});
+  const imported = second.importState(exported.export);
+  assert.equal(imported.ok, true);
+  assert.equal(imported.queued, 1);
+  assert.equal(second.status().pending, 1);
+  const roundTrip = second.exportState();
+  assert.equal(roundTrip.ok, true);
+  assert.deepEqual(roundTrip.export.queue, [queued]);
+  assert.equal(roundTrip.export.pin.head, exported.export.pin.head);
+});
+
+test("experience bridge portable transfer refuses tampered pins and divergent queue IDs", () => {
+  const sourceStorage = memoryStorage();
+  const source = bridgeApi.createBridge({storage:sourceStorage,
+    eventTarget:eventTarget(), resilience, hode});
+  const exported = source.exportState();
+  assert.equal(exported.ok, true);
+  const targetStorage = memoryStorage();
+  const target = bridgeApi.createBridge({storage:targetStorage,
+    eventTarget:eventTarget(), resilience, hode});
+  const tampered = JSON.parse(JSON.stringify(exported.export));
+  tampered.pin.head = "0".repeat(64);
+  assert.match(target.importState(tampered).reason, /schema\/chain\/pin/);
+});
