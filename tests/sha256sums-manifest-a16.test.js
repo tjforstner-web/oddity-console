@@ -7,7 +7,7 @@
      .github/workflows/aci-hash-manifest.yml, is to pin the canonical
      current bytes of the nine engine files in site/assets/ and to
      require the gh-pages copies to be byte-identical.
-   - Last manifest update: 74d1152 (2026-12-23, native-browsing.js).
+   - Last pre-F1 manifest update: 74d1152 (2026-12-23, native-browsing.js).
      At that commit all nine entries verified, aci.js pinned at
      a7dd4700... .
    - site/assets/aci.js then changed in two intentional, committed
@@ -17,8 +17,12 @@
      hardening ACI label+quarantine; aci.js -> 6526c797...).
      The aci.js at HEAD is byte-identical to the a2417f0 blob, so
      the source is accounted for and the pin is what went stale.
-   - At 7786ea1 the other eight entries still verify OK; only the
-     aci.js entry mismatches (flagged during A12).
+   - F1 remediation (2026-12-29): resilience.js changed to strip
+     untrusted historical-ID collision authority before retrieval and
+     rebuild collisions from canonical historical data while preserving
+     usage history. Only the resilience.js line is regenerated here;
+     no other engine pin changes. gh-pages remains unchanged until an
+     explicitly authorized deployment.
    Regeneration is therefore justified for the aci.js line only:
    a permanently stale pin makes CI's `sha256sum -c SHA256SUMS`
    meaningless. The other eight lines are untouched. Note the

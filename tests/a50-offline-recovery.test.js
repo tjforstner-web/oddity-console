@@ -155,7 +155,7 @@ test("A50 precache list exactly matches root+intelligence referenced assets + on
     bytes += fs.statSync(full).size;
   }
   assert.ok(bytes <= 2_120_000, "shell precache budget <=2.12MB (Step 2 final-fix measured 2,093,478), actual " + bytes);
-  assert.equal(w.config.version, "step2-v4"); // Step 2 Lesson Loop v1 shell bytes (A90 bump)
+  assert.equal(w.config.version, "step2-v7"); // F1 historical-import trust-boundary source refresh (A90 bump)
   assert.equal(w.config.shellCache, "apexvoidx-shell-" + w.config.version);
   assert.equal(w.config.runtimeCache, "apexvoidx-runtime-" + w.config.version);
 });

@@ -867,10 +867,13 @@
           var validVal = shapeValidValidation(l.validation);
           var hist = HISTORICAL.filter(function (h) {
             return h.id === id && h.prevention === l.prevention &&
-              h.evidenceRef === l.evidenceRef &&
-              h.title === l.title && h.rootCause === l.rootCause &&
-              h.correction === l.correction;
+              h.evidenceRef === l.evidenceRef && h.title === l.title &&
+              h.rootCause === l.rootCause && h.correction === l.correction;
           })[0];
+          var historicalCollision = !hist && HISTORICAL.some(function (h) {
+            return h.id === id;
+          });
+          var historicalBlocked = !!hist || historicalCollision;
           var importedStage = stage;
           if (stage === "approved" || stage === "validated")
             stage = "proposed";
@@ -995,14 +998,17 @@
             operationKind: str(l.trigger.operationKind, 120),
             component: str(l.trigger.component, 120),
             tags: strList(l.trigger.tags, 24, 120) || [] } : null;
-          if (hist) {
+          if (historicalBlocked) {
             if (lessonFailureClass || prescriptionActions.length ||
-                trigger || dedupedSupport.length ||
-                l.candidateValidation !== undefined)
+                trigger || dedupedSupport.length)
               importReport.historicalLoopFieldsStripped.push(id);
-            prescriptionActions = [];
-            trigger = null;
-            resolvedSupport = [];
+            if (l.candidateValidation !== undefined)
+              importReport.candidateValidationDropped.push(id);
+            if (historicalCollision) stage = "proposed";
+            prescriptionActions = []; trigger = null;
+            resolvedSupport = []; dedupedSupport = [];
+            lessonFailureClass = null; failureClass = null;
+            l.candidateValidation = undefined;
           }
           var disposition = ["retained", "revised", "quarantined",
             "rejected"].indexOf(l.disposition) >= 0
@@ -1095,10 +1101,10 @@
             applications: apps,
             /* Lesson Loop v1 fields, sanitised closed. Confidence
                is recomputed below, never imported as asserted. */
-            failureClass: failureClass,
-            prescriptionActions: prescriptionActions,
-            trigger: trigger,
-            supportEpisodeIds: resolvedSupport,
+            failureClass: historicalBlocked ? null : failureClass,
+            prescriptionActions: historicalBlocked ? [] : prescriptionActions,
+            trigger: historicalBlocked ? null : trigger,
+            supportEpisodeIds: historicalBlocked ? [] : resolvedSupport,
             evidenceClass: hist ? "independently-observed"
               : ev.evidenceClass,
             declaredEvidenceClass: hist
@@ -1125,7 +1131,7 @@
              but unusable record, and a dropped invalid `at`, are
              disclosed in the import report. */
           if (l.candidateValidation !== undefined) {
-            if (!hist &&
+            if (!historicalBlocked &&
                 shapeValidValidation(l.candidateValidation) &&
                 l.candidateValidation.validated === false &&
                 l.candidateValidation.callerSuppliedCasesPassed ===
@@ -1267,14 +1273,6 @@
         HISTORICAL.forEach(function (h) {
           var existing = lessons[h.id];
           if (existing) {
-            /* Never demote or wipe on reload: an approved (or
-               validated) historical lesson keeps its stage,
-               applications, attempts and loop fields. Only a
-               content-collision copy is restored to historical
-               content, preserving applications/attempts and
-               dropping approval that was granted to other
-               content. No event is appended when nothing changed,
-               so panel load/seed is idempotent. */
             var contentMatches =
               existing.prevention === h.prevention &&
               existing.title === h.title &&
@@ -1299,43 +1297,35 @@
               outcome: "failure", rootCause: h.rootCause,
               correction: h.correction, prevention: h.prevention,
               evidenceRef: h.evidenceRef });
-            lessons[h.id] = Object.assign({}, existing, {
-              title: h.title, component: h.component,
-              tags: h.tags.slice(), rootCause: h.rootCause,
+          } else {
+            append({ category: h.category, title: h.title,
+              detail: "Historical defect recorded from project " +
+                "reports. Root cause, correction and prevention " +
+                "preserved so the failure class is recognized " +
+                "before it recurs.",
+              component: h.component, tags: h.tags.slice(),
+              outcome: "failure", rootCause: h.rootCause,
               correction: h.correction, prevention: h.prevention,
-              evidenceRef: h.evidenceRef, occurredAt: h.occurredAt,
-              stage: "validated",
-              validation: { source: "independent build report",
-                evidenceRef: h.evidenceRef } });
-            added.push(h.id);
-            return;
+              evidenceRef: h.evidenceRef });
           }
-          append({ category: h.category, title: h.title,
-            detail: "Historical defect recorded from project " +
-              "reports. Root cause, correction and prevention " +
-              "preserved so the failure class is recognized " +
-              "before it recurs.",
-            component: h.component, tags: h.tags.slice(),
-            outcome: "failure", rootCause: h.rootCause,
+          lessons[h.id] = {
+            id: h.id, title: h.title, component: h.component,
+            tags: h.tags.slice(), rootCause: h.rootCause,
             correction: h.correction, prevention: h.prevention,
-            evidenceRef: h.evidenceRef });
-          lessons[h.id] = { id: h.id, title: h.title,
-            component: h.component, tags: h.tags.slice(),
-            rootCause: h.rootCause, correction: h.correction,
-            prevention: h.prevention, evidenceRef: h.evidenceRef,
-            occurredAt: h.occurredAt, stage: "validated",
+            evidenceRef: h.evidenceRef, occurredAt: h.occurredAt,
+            stage: "validated",
             validation: { source: "independent build report",
               evidenceRef: h.evidenceRef },
-            attempts: 0, usedCaseIds: [], applications: [],
-            failureClass: null, prescriptionActions: [],
-            trigger: null, supportEpisodeIds: [],
-            evidenceClass: "independently-observed",
+            attempts: existing ? existing.attempts : 0,
+            usedCaseIds: existing ? existing.usedCaseIds : [],
+            applications: existing ? existing.applications : [],
+            failureClass: null, prescriptionActions: [], trigger: null,
+            supportEpisodeIds: [], evidenceClass: "independently-observed",
             declaredEvidenceClass: "independently-observed",
             sourceIdentity: "independent build report",
-            declaredSourceIdentity: null,
-            evidenceRefs: [h.evidenceRef], uncertainty: null,
-            contradictions: [], disposition: null, revision: 0,
-            supersedes: null, supersededBy: null,
+            declaredSourceIdentity: null, evidenceRefs: [h.evidenceRef],
+            uncertainty: null, contradictions: [], disposition: null,
+            revision: 0, supersedes: null, supersededBy: null,
             usedCaseIdsPruned: 0, confidence: 0 };
           added.push(h.id);
         });

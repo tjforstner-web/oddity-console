@@ -439,4 +439,142 @@ t('strategic: causal, health, revise, rebuild, compounding, limits', () => {
   assert.ok(clr.discoverLimitations(l, null).limitations.length >= 1);
 });
 
+
+t('F1: historical ID content collision strips loop authority before seed', () => {
+  const source = clr.createLedger();
+  source.seedHistorical();
+  const state = JSON.parse(JSON.stringify(source.exportState().state));
+  const id = 'lesson-signal-demotion-2026-12-21';
+  const forged = state.lessons[id];
+  assert.ok(forged, 'historical fixture exists');
+  forged.title = 'Attacker-controlled replacement title';
+  forged.prevention = 'Attacker-controlled prevention';
+  forged.rootCause = 'Attacker-controlled root cause';
+  forged.correction = 'Attacker-controlled correction';
+  forged.attempts = 7;
+  forged.usedCaseIds = ['case-keep'];
+  forged.applications = [];
+  forged.failureClass = 'stale-hash';
+  forged.prescriptionActions = ['openRoute'];
+  forged.trigger = { operationKind: 'deploy', component: 'release',
+    tags: ['release'] };
+  forged.supportEpisodeIds = ['ghost-episode'];
+  forged.evidenceClass = 'independently-observed';
+  forged.declaredEvidenceClass = 'independently-observed';
+  forged.sourceIdentity = 'attacker-controlled-source';
+  forged.declaredSourceIdentity = 'attacker-controlled-declaration';
+  forged.evidenceRefs = ['attacker://evidence'];
+  forged.candidateValidation = { validated: false,
+    callerSuppliedCasesPassed: true, treatmentN: 100,
+    treatmentWins: 100, treatmentRate: 1, controlN: 100,
+    controlWins: 0, controlRate: 0, improvement: 1,
+    effectiveBar: 0.01, attempts: 1, at: Date.now() };
+
+  state.lessonsDigest = clr.hash(clr.stableStringify(state.lessons));
+  const restored = clr.createLedger();
+  const imported = restored.importState(state);
+  assert.strictEqual(imported.ok, true);
+  const beforeSeed = restored._lessons()[id];
+  assert.strictEqual(beforeSeed.stage, 'proposed');
+  assert.deepStrictEqual(beforeSeed.prescriptionActions, []);
+  assert.strictEqual(beforeSeed.trigger, null);
+  assert.strictEqual(beforeSeed.failureClass, null);
+  assert.deepStrictEqual(beforeSeed.supportEpisodeIds, []);
+  assert.strictEqual(beforeSeed.candidateValidation, undefined);
+  assert.ok(imported.importReport.historicalLoopFieldsStripped.includes(id));
+  assert.ok(imported.importReport.candidateValidationDropped.includes(id));
+  const neutral = restored.beginOperation({ description: 'ordinary note',
+    component: 'neutral-test', tags: ['neutral-test'] });
+  assert.strictEqual(neutral.applyPrevention, false);
+
+  const seeded = restored.seedHistorical();
+  assert.ok(seeded.seeded.includes(id));
+  const afterSeed = restored._lessons()[id];
+  assert.strictEqual(afterSeed.stage, 'validated');
+  assert.strictEqual(afterSeed.failureClass, null);
+  assert.deepStrictEqual(afterSeed.prescriptionActions, []);
+  assert.strictEqual(afterSeed.trigger, null);
+  assert.deepStrictEqual(afterSeed.supportEpisodeIds, []);
+  assert.strictEqual(afterSeed.candidateValidation, undefined);
+  assert.strictEqual(afterSeed.evidenceClass, 'independently-observed');
+  assert.strictEqual(afterSeed.declaredEvidenceClass,
+    'independently-observed');
+  assert.strictEqual(afterSeed.sourceIdentity, 'independent build report');
+  assert.strictEqual(afterSeed.declaredSourceIdentity, null);
+  assert.deepStrictEqual(afterSeed.evidenceRefs, [afterSeed.evidenceRef]);
+  assert.strictEqual(afterSeed.uncertainty, null);
+  assert.deepStrictEqual(afterSeed.contradictions, []);
+  assert.strictEqual(afterSeed.disposition, null);
+  assert.strictEqual(afterSeed.revision, 0);
+  assert.strictEqual(afterSeed.supersedes, null);
+  assert.strictEqual(afterSeed.supersededBy, null);
+  assert.strictEqual(afterSeed.confidence, 0);
+  assert.strictEqual(afterSeed.attempts, 7);
+  assert.deepStrictEqual(afterSeed.usedCaseIds, ['case-keep']);
+  assert.deepStrictEqual(afterSeed.applications, []);
+  const afterSeedOperation = restored.beginOperation({
+    description: 'ordinary note', component: 'neutral-test',
+    tags: ['neutral-test'] });
+  assert.strictEqual(afterSeedOperation.applyPrevention, false);
+});
+
+t('F1: historical collision preserves usage history and repeated seed is idempotent', () => {
+  const source = clr.createLedger();
+  source.seedHistorical();
+  const state = JSON.parse(JSON.stringify(source.exportState().state));
+  const id = 'lesson-signal-demotion-2026-12-21';
+  const forged = state.lessons[id];
+  forged.title = 'collision';
+  forged.prevention = 'collision';
+  forged.attempts = 11;
+  forged.usedCaseIds = ['used-a', 'used-b'];
+  forged.applications = [];
+  state.lessonsDigest = clr.hash(clr.stableStringify(state.lessons));
+  const restored = clr.createLedger();
+  assert.strictEqual(restored.importState(state).ok, true);
+  assert.strictEqual(restored.seedHistorical().seeded.length, 1);
+  const once = JSON.parse(JSON.stringify(restored._lessons()[id]));
+  assert.strictEqual(restored.seedHistorical().seeded.length, 0);
+  const twice = restored._lessons()[id];
+  assert.strictEqual(restored.status().events, source.status().events + 1);
+  assert.strictEqual(twice.attempts, 11);
+  assert.deepStrictEqual(twice.usedCaseIds, ['used-a', 'used-b']);
+  assert.deepStrictEqual(twice.applications, []);
+  assert.deepStrictEqual(twice.prescriptionActions, []);
+  assert.deepStrictEqual(twice.trigger, null);
+  assert.strictEqual(twice.failureClass, null);
+  assert.strictEqual(twice.sourceIdentity, 'independent build report');
+  assert.strictEqual(JSON.stringify(twice), JSON.stringify(once));
+  assert.strictEqual(twice.candidateValidation, undefined);
+});
+
+
+t('F1: exact historical import strips candidate validation and deduped support', () => {
+  const source = clr.createLedger();
+  source.seedHistorical();
+  const state = JSON.parse(JSON.stringify(source.exportState().state));
+  const id = 'lesson-signal-demotion-2026-12-21';
+  state.lessons[id].candidateValidation = {
+    validated: false, callerSuppliedCasesPassed: true,
+    treatmentN: 100, treatmentWins: 100, treatmentRate: 1,
+    controlN: 100, controlWins: 0, controlRate: 0,
+    improvement: 1, effectiveBar: 0.01, attempts: 1, at: Date.now()
+  };
+  state.lessons[id].prescriptionActions = ['openRoute'];
+  state.lessons[id].supportEpisodeIds = ['forged-support'];
+  state.lessonsDigest = clr.hash(clr.stableStringify(state.lessons));
+  const restored = clr.createLedger();
+  const result = restored.importState(state);
+  assert.strictEqual(result.ok, true);
+  const lesson = restored._lessons()[id];
+  assert.strictEqual(lesson.stage, 'validated');
+  assert.deepStrictEqual(lesson.prescriptionActions, []);
+  assert.strictEqual(lesson.trigger, null);
+  assert.deepStrictEqual(lesson.supportEpisodeIds, []);
+  assert.strictEqual(lesson.failureClass, null);
+  assert.strictEqual(lesson.candidateValidation, undefined);
+  assert.ok(result.importReport.historicalLoopFieldsStripped.includes(id));
+  assert.ok(result.importReport.candidateValidationDropped.includes(id));
+});
+
 console.log(n + ' resilience tests passed');
