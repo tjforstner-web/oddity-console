@@ -152,7 +152,13 @@ self.addEventListener("periodicsync", function (e) {
       return Promise.all(names.filter(function (name) {
         return name.indexOf(CACHE_PREFIX) === 0 && name !== CACHE_NAME;
       }).map(function (name) { return caches.delete(name); }));
-    }).then(function () { return self.clients.claim(); }));
+    }).catch(function () {
+      return [];
+    }).then(function () {
+      return self.clients.claim();
+    }).catch(function () {
+      return undefined;
+    }));
   });
 
   self.addEventListener("message", function (event) {
