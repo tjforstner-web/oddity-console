@@ -165,3 +165,18 @@ test("importer refuses concurrent requests and clears busy state after completio
   const third = await importer.importRecent();
   assert.strictEqual(third.ok, true);
 });
+
+
+test("importer recovers its busy state when AbortController construction fails", async () => {
+  const importer = importerApi.createImporter({
+    AbortController: () => { throw new Error("controller unavailable"); },
+    fetch: async () => response({workflow_runs: []}),
+    capture: () => ({ok: true})
+  });
+  const first = await importer.importRecent();
+  assert.strictEqual(first.ok, false);
+  assert.match(first.reason, /constructor|construct|controller unavailable/i);
+  const second = await importer.importRecent();
+  assert.strictEqual(second.ok, false);
+  assert.doesNotMatch(second.reason, /already running/);
+});
