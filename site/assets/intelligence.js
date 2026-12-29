@@ -728,6 +728,20 @@
           card.appendChild(textElement("p", "signal-observation",
             "Capture provenance: owner-confirmed inspection; source role and stance are operator assertions; search activity is owner-reported; remote fetch, source authentication and independence authentication were not performed."));
         }
+        if (entry.bayesianAssessment) {
+          var ba = entry.bayesianAssessment;
+          card.appendChild(textElement("p", "signal-observation",
+            "Bayesian evidence assessment " + ba.schema + " · prior " +
+            (ba.priorProbability * 100).toFixed(2) + "% · posterior " +
+            (ba.posteriorProbability * 100).toFixed(2) + "% · " +
+            ba.uniqueEvidenceObservations + " unique evidence observation(s) · " +
+            ba.nonNeutralLikelihoodRatios + " non-neutral calibrated LR(s) · " +
+            ba.policyStatus + ". Frozen grade remains " + ba.frozenGrade +
+            "/100; no score mutation. " + ba.limitation));
+        } else {
+          card.appendChild(textElement("p", "signal-observation",
+            "Bayesian evidence assessment: unavailable — legacy record or calculation not captured; not backfilled."));
+        }
         var provenanceGraph = cr.evidenceGraph;
         var graphApi = window.ApexVoidXEvidenceGraph;
         if (provenanceGraph && graphApi &&
