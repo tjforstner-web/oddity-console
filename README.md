@@ -38,7 +38,7 @@ This is the first operational layer, **not yet the complete learning system**. A
 | `site/assets/console.css` | Homepage and scanner styles |
 | `site/assets/console.js` | Navigation, scanner modes, telemetry, and history |
 | `site/assets/learning-kernel.js` | Provider-independent APEXVOIDX operational experience index (ALK v2) |
-| `site/assets/learning-governance.js` | Append-only APEXVOIDX native operational lesson proposals, validation, owner approval, and applications |
+| `site/assets/learning-governance.js` | Versioned append-only APEXVOIDX native operational lesson proposals, validation, owner approval, owner retraction, application recording/correction |
 | `site/assets/experience-bridge.js`, `site/assets/resilience.js` | Redacted event capture, local queue/recovery, and specialist CLR projection |
 | `site/data/status-log.json` | Searchable public status-log records |
 | `site/intelligence/` | Oddity Intelligence (Beta) research workspace |
