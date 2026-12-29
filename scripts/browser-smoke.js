@@ -82,7 +82,7 @@ async function main() {
     });
     const page = await context.newPage();
     await page.addInitScript(() => {
-      const vitals = { fcp: null, lcp: null, cls: 0, inp: null, interactions: 0 };
+      const vitals = { fcp: null, lcp: null, cls: 0, inp: null, interactions: 0, shifts: [] };
       window.__apexVoidXVitals = vitals;
       if (!("PerformanceObserver" in window)) return;
       try {
@@ -112,6 +112,26 @@ async function main() {
             }
             lastShift = entry.startTime;
             vitals.cls = Math.max(vitals.cls, sessionValue);
+            if (vitals.shifts.length < 30) {
+              vitals.shifts.push({
+                value: entry.value,
+                startTime: entry.startTime,
+                hadRecentInput: entry.hadRecentInput,
+                sources: (entry.sources || []).slice(0, 5).map(source => {
+                  const node = source.node;
+                  return {
+                    node: node && node.nodeType === 1
+                      ? node.tagName.toLowerCase() +
+                        (node.id ? "#" + node.id : "") +
+                        (node.className && typeof node.className === "string"
+                          ? "." + node.className.trim().replace(/\\s+/g, ".").slice(0, 90) : "")
+                      : null,
+                    previousRect: source.previousRect,
+                    currentRect: source.currentRect
+                  };
+                })
+              });
+            }
           });
         }).observe({ type: "layout-shift", buffered: true });
       } catch (_) {}
@@ -226,6 +246,9 @@ async function main() {
       path: path.join(responsiveArtifactDir, "console-after-375.png"),
       animations: "disabled"
     });
+    await page.waitForTimeout(300);
+    const initialVitals = await page.evaluate(() => window.__apexVoidXVitals);
+    console.log("Initial-load Web Vitals before interaction:", JSON.stringify(initialVitals));
     const responsiveAfter = await page.evaluate(() => ({
       viewportWidth: innerWidth,
       menuToggleDisplay: getComputedStyle(document.querySelector("#mobile-menu-toggle")).display,
@@ -296,6 +319,10 @@ async function main() {
     await page.waitForTimeout(250);
     const vitals = await page.evaluate(() => window.__apexVoidXVitals);
     console.log("Core Web Vitals budget:", JSON.stringify(vitals));
+    console.log("Initial CLS vs final CLS:", JSON.stringify({
+      initial: initialVitals.cls, final: vitals.cls,
+      shifts: vitals.shifts
+    }));
     assert.ok(Number.isFinite(vitals.fcp) && vitals.fcp <= 1800,
       "FCP must remain at or below 1.8 seconds");
     assert.ok(Number.isFinite(vitals.lcp) && vitals.lcp <= 2500,
