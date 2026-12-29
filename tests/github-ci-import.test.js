@@ -6,6 +6,7 @@ const importerApi = require("../site/assets/github-ci-import.js");
 function run(overrides) {
   return Object.assign({
     id: 123456789,
+    run_attempt: 1,
     name: "Node.js 24 regression suite",
     head_branch: "feature/demo-import",
     head_sha: "a".repeat(40),
@@ -55,7 +56,7 @@ test("GitHub Actions import is an explicit credential-free GET of public run sum
   assert.strictEqual(calls[0].options.headers.Authorization, undefined);
   assert.strictEqual(calls[0].options.headers["X-GitHub-Api-Version"], undefined);
   assert.strictEqual(events.length, 1);
-  assert.strictEqual(events[0].id, "github-actions-run:123456789");
+  assert.strictEqual(events[0].id, "github-actions-run:123456789:attempt:1");
   assert.strictEqual(events[0].component, "github-actions");
   assert.strictEqual(events[0].category, "development");
   assert.strictEqual(events[0].outcome, "failure");
@@ -79,7 +80,8 @@ test("importer accepts only completed runs from the pinned repository with valid
       run({id: 4, repository: {full_name: "somebody-else/fork"}}),
       run({id: 5, head_sha: "not-a-sha"}),
       run({id: 6, conclusion: "timed_out"}),
-      run({id: 7, created_at: "2026-12-29T08:00:00Z" + "x".repeat(50)})
+      run({id: 7, created_at: "2026-12-29T08:00:00Z" + "x".repeat(50)}),
+      run({id: 8, run_attempt: 0})
     ]}),
     capture: event => {
       events.push(event);
@@ -88,13 +90,13 @@ test("importer accepts only completed runs from the pinned repository with valid
   });
   const result = await importer.importRecent();
   assert.strictEqual(result.ok, true);
-  assert.strictEqual(result.scanned, 7);
+  assert.strictEqual(result.scanned, 8);
   assert.strictEqual(result.accepted, 3);
   assert.strictEqual(result.queued, 3);
-  assert.strictEqual(result.skipped, 4);
+  assert.strictEqual(result.skipped, 5);
   assert.strictEqual(result.failed, 0);
   assert.deepStrictEqual(events.map(e => e.id), [
-    "github-actions-run:1", "github-actions-run:2", "github-actions-run:6"
+    "github-actions-run:1:attempt:1", "github-actions-run:2:attempt:1", "github-actions-run:6:attempt:1"
   ]);
   assert.deepStrictEqual(events.map(e => e.outcome),
     ["success", "neutral", "failure"]);
@@ -201,4 +203,28 @@ test("importer enforces a hard request deadline without AbortController and rese
   assert.strictEqual(retried.ok, true);
   assert.strictEqual(retried.scanned, 0);
   assert.strictEqual(calls, 2);
+});
+
+
+test("workflow reruns create distinct immutable observations by attempt number", async () => {
+  const state = new Map();
+  const importer = importerApi.createImporter({
+    fetch: async () => response({workflow_runs: [
+      run({id: 900, run_attempt: 1, conclusion: "failure"}),
+      run({id: 900, run_attempt: 2, conclusion: "success"})
+    ]}),
+    capture: event => {
+      if (state.has(event.id)) {
+        assert.deepStrictEqual(state.get(event.id), event);
+        return {ok: true, duplicate: true, status: "committed"};
+      }
+      state.set(event.id, event);
+      return {ok: true, status: "committed"};
+    }
+  });
+  const result = await importer.importRecent();
+  assert.strictEqual(result.accepted, 2);
+  assert.strictEqual(state.size, 2);
+  assert.strictEqual(state.get("github-actions-run:900:attempt:1").outcome, "failure");
+  assert.strictEqual(state.get("github-actions-run:900:attempt:2").outcome, "success");
 });
