@@ -423,6 +423,8 @@ async function main() {
     // Intelligence workflow: session persistence, validated lesson discovery,
     // owner-confirmed lesson application, and reload persistence.
     await page.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    await page.locator("#advanced-layer > summary").click();
+    await page.locator("#experimental-layer > summary").click();
     await page.locator("#clr-panel").waitFor({ state: "visible" });
     await page.waitForFunction(() =>
       (document.querySelector("#clr-panel") || {}).textContent.includes("APEXVOIDX Learning Kernel"));
@@ -494,6 +496,7 @@ async function main() {
       "smoke fixtures are committed to the real browser-local ALK");
     await page.reload({ waitUntil: "networkidle" });
     await page.locator("#advanced-layer > summary").click();
+    await page.locator("#experimental-layer > summary").click();
     await page.waitForFunction(() =>
       document.querySelector("#clr-lesson-governance-status") &&
       document.querySelector("#clr-lesson-source-events").options.length >= 3);
@@ -564,6 +567,8 @@ async function main() {
       "native lesson approval is indexed in APEXVOIDX operational memory");
 
     await page.reload({ waitUntil: "networkidle" });
+    await page.locator("#advanced-layer > summary").click();
+    await page.locator("#experimental-layer > summary").click();
     await page.waitForTimeout(400);
     const pickerDiagnostic = await page.evaluate(id => {
       const kernel = window.ApexLearningKernel.createKernel({
@@ -605,6 +610,8 @@ async function main() {
       "owner-confirmed application is recorded in native governance");
 
     await page.reload({ waitUntil: "networkidle" });
+    await page.locator("#advanced-layer > summary").click();
+    await page.locator("#experimental-layer > summary").click();
     const nativeAfterReload = await page.evaluate(() => JSON.parse(
       localStorage.getItem("apexvoidx-learning-governance-v2") || "null"));
     assert.ok(nativeAfterReload.records.some(record =>
@@ -639,6 +646,8 @@ async function main() {
       "application correction is persisted as a separate audit record");
 
     await page.reload({ waitUntil: "networkidle" });
+    await page.locator("#advanced-layer > summary").click();
+    await page.locator("#experimental-layer > summary").click();
     const correctedAfterReload = await page.evaluate(() => {
       const api = window.ApexLearningGovernance.createGovernance({
         storage: window.localStorage,
@@ -748,6 +757,8 @@ async function main() {
       "CLR holds exactly one owner-confirmed validated lesson application");
 
     await page.reload({ waitUntil: "networkidle" });
+    await page.locator("#advanced-layer > summary").click();
+    await page.locator("#experimental-layer > summary").click();
     const persisted = await page.evaluate(() => ({
       kernel: localStorage.getItem("apexvoidx-learning-kernel-v2"),
       clr: localStorage.getItem("apexvoidx-clr-ledger-v1")
