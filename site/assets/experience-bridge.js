@@ -1325,13 +1325,27 @@
       }};
     }
 
-    function importState(input) {
+    function validateState(input) {
       if (!isObject(input) || input.format !== "apexvoidx-experience-bridge-v1" ||
           !isObject(input.ledger) || !Array.isArray(input.queue) ||
           input.queue.length > MAX_QUEUE_EVENTS ||
           !input.queue.every(validQueuedEvent) ||
           !validState(input.ledger, input.pin))
         return {ok:false, reason:"experience bridge backup failed schema/chain/pin validation"};
+      if (!resilience || typeof resilience.createLedger !== "function")
+        return {ok:false, reason:"CLR verifier unavailable"};
+      var verifier = resilience.createLedger();
+      var imported = verifier.importState(input.ledger);
+      if (!imported || imported.ok !== true || !verifier.verify ||
+          verifier.verify().ok !== true)
+        return {ok:false, reason:"imported CLR ledger failed independent chain verification"};
+      return {ok:true, ledgerLength:input.ledger.length,
+        queueLength:input.queue.length, head:input.pin.head};
+    }
+
+    function importState(input) {
+      var checked = validateState(input);
+      if (!checked.ok) return checked;
       if (!storage || !resilience || typeof resilience.createLedger !== "function")
         return {ok:false, reason:"storage or CLR unavailable"};
       var incomingLedger = resilience.createLedger();
@@ -1420,7 +1434,7 @@
       handleAciInvestigation: handleAciInvestigation,
       handleHodeDecision: handleHodeDecision,
       handleAciOutcome: handleAciOutcome,
-      exportState: exportState, importState: importState,
+      exportState: exportState, validateState: validateState, importState: importState,
       keys: { ledger: KEY, pin: PIN, pending: PENDING,
         quarantine: QUARANTINE, pendingQuarantine: PENDING_QUARANTINE,
         queue: QUEUE_KEY, queueQuarantine: QUEUE_QUARANTINE } };
