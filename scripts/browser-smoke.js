@@ -100,6 +100,7 @@ async function main() {
       route => route.fulfill({
         status: 200,
         contentType: "application/vnd.github+json",
+        headers: { "access-control-allow-origin": "*" },
         body: JSON.stringify({
           total_count: 1,
           workflow_runs: [{
