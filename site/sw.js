@@ -203,11 +203,9 @@ self.addEventListener("periodicsync", function (e) {
           );
         });
       });
-    }).catch(function (error) {
-      var diagnostic = self.__AVX_TEST_HARNESS__
-        ? " (" + String(error && error.message || error) + ")" : "";
+    }).catch(function () {
       return new Response(
-        "ApexVoidX offline: static cache unavailable." + diagnostic,
+        "ApexVoidX offline: static cache unavailable.",
         { status: 503, headers: {
           "Content-Type": "text/plain; charset=utf-8",
           "Cache-Control": "no-store"
