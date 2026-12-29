@@ -170,7 +170,6 @@
     });
     return { ok: errors.length === 0, errors: errors };
   }
-  }
   var api = { capture: capture, validateRecord: validateRecord };
   root.ApexVoidXScannerEvidenceCapture = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
