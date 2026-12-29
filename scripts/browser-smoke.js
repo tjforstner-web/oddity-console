@@ -907,8 +907,11 @@ async function main() {
         !!document.querySelector("#owner-recovery-export") &&
         !!document.querySelector("#owner-recovery-export-raw") &&
         !!window.ApexVoidXRecoveryPackage);
-      await recoverySourcePage.evaluate(() =>
-        localStorage.setItem("unrelated-private-test-key", "must-not-be-exported"));
+      await recoverySourcePage.evaluate(() => {
+        localStorage.setItem("unrelated-private-test-key", "must-not-be-exported");
+        localStorage.setItem("apexvoidx-native-browsing-v2-lease",
+          JSON.stringify({tabId:"source-tab",leaseOwnerInstanceId:"source-owner"}));
+      });
       const rawDownload = await Promise.all([
         recoverySourcePage.waitForEvent("download"),
         recoverySourcePage.locator("#owner-recovery-export-raw").click()
@@ -922,6 +925,9 @@ async function main() {
       assert.ok(rawPackage.checksum);
       assert.ok(rawPackage.items.some(item =>
         item.key === "apexvoidx-native-browsing-v2"));
+      assert.strictEqual(rawPackage.items.some(item =>
+        item.key === "apexvoidx-native-browsing-v2-lease"), false,
+        "portable preservation excludes separate cross-tab leases");
       assert.strictEqual(rawPackage.items.some(item =>
         item.key === "unrelated-private-test-key"), false,
         "raw preservation does not enumerate arbitrary localStorage keys");
@@ -949,8 +955,11 @@ async function main() {
       await recoveryTargetPage.waitForFunction(() =>
         !!document.querySelector("#owner-recovery-import") &&
         !!window.ApexVoidXRecoveryPackage);
-      await recoveryTargetPage.evaluate(() =>
-        localStorage.setItem("unrelated-private-target-key", "must-survive-restore"));
+      await recoveryTargetPage.evaluate(() => {
+        localStorage.setItem("unrelated-private-target-key", "must-survive-restore");
+        localStorage.setItem("apexvoidx-native-browsing-v2-lease",
+          JSON.stringify({tabId:"target-tab",leaseOwnerInstanceId:"target-owner"}));
+      });
       await recoveryTargetPage.locator("#owner-recovery-import")
         .setInputFiles(rawRecoveryPath);
       await recoveryTargetPage.waitForFunction(() =>
@@ -1003,6 +1012,10 @@ async function main() {
       assert.strictEqual(importedNative.running, false);
       assert.strictEqual(importedNative.lease, null);
       assert.strictEqual(importedNative.pendingIntent, null);
+      const leaseAfterRestore = await recoveryTargetPage.evaluate(() =>
+        localStorage.getItem("apexvoidx-native-browsing-v2-lease"));
+      assert.strictEqual(leaseAfterRestore, null,
+        "successful portable restore invalidates the target profile's separate lease");
       const unrelatedAfterRestore = await recoveryTargetPage.evaluate(() =>
         localStorage.getItem("unrelated-private-target-key"));
       assert.strictEqual(unrelatedAfterRestore, "must-survive-restore",
