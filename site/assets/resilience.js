@@ -444,8 +444,9 @@
   function noteImportLoss(report, field, id, raw, normalized) {
     var hadRaw = Array.isArray(raw) ? raw.length > 0
       : raw !== undefined && raw !== null && raw !== "";
-    var lost = hadRaw && (!Array.isArray(normalized) ||
-      normalized.length < (Array.isArray(raw) ? raw.length : 1));
+    var lost = hadRaw && (!Array.isArray(raw) ||
+      !Array.isArray(normalized) ||
+      stable(raw) !== stable(normalized));
     if (!lost) return;
     var bucket = report[field + "Dropped"];
     if (!Array.isArray(bucket)) bucket = report[field + "Dropped"] = [];
@@ -1140,9 +1141,8 @@
           var normalizedTags = hist ? hist.tags.slice()
             : strList(l.tags);
           var normalizedContradictions = stringRefs(l.contradictions);
-          if (!hist)
-            noteImportLoss(importReport, "tags", id, l.tags,
-              normalizedTags);
+          noteImportLoss(importReport, "tags", id, l.tags,
+            normalizedTags);
           noteImportLoss(importReport, "contradictions", id,
             l.contradictions, normalizedContradictions);
           var clean = { id: id,
