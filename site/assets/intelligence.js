@@ -443,6 +443,7 @@
       /* The published data file is the trusted source: only its
          explicit published:true renders Published. */
       publishedSignals = payload.signals.map(function (signal) { return normalizeSignal(signal, false, true); });
+      var localSignalsReadable = true;
       try {
         var stored = localStorage.getItem(STORAGE_KEY);
         if (stored) {
@@ -454,10 +455,12 @@
             .map(function (signal) { return normalizeSignal(signal); });
         }
       } catch (error) {
-        storageNote.textContent = "Saved local signals could not be read: " + error.message;
+        localSignalsReadable = false;
+        storageNote.textContent = "Saved local signals could not be read: " + error.message +
+          ". Recovery export/import is disabled until this store is repaired.";
       }
       status.textContent = "";
-      signalsReady = true;
+      signalsReady = localSignalsReadable;
       render();
     } catch (error) {
       showError(error.message || "unknown error");
