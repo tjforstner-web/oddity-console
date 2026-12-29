@@ -1,4 +1,5 @@
 # Lesson Loop v1 (Step 2, 2026-12-28, NOT deployed)
+Track B ledger: **NOT RUN — synthetic mechanism check only (18/35 against a programmed 32/35 gate); real sealed held-out experiment not yet executed.**
 
 Rating frozen **3.8/5**. Frozen grader unchanged. No deploy, publish,
 push to main/gh-pages, or publication-gate change. Synthetic results are
