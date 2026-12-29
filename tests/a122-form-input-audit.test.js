@@ -15,12 +15,12 @@
  * nothing, incoherent constraints -> no constraint).
  * A122 owns that surface.
  *
- * Real tree (4e6a5ab): 21 pages, 2 forms, 65 inputs
- * (8 types, 11 numeric, 5 file), 12 selects / 50
- * options / 8 selected, 17 textareas, 97 buttons (all
- * explicit type, compiled pages included), 91 labels,
- * 94 controls (20 form-owned), 3 required, 2 disabled,
- * 1 readonly, 0 checked, 18 autocomplete attrs, 0
+ * Real tree (4e6a5ab): 21 pages, 2 forms, 71 inputs
+ * (8 types, 11 numeric, 5 file), 16 selects / 70
+ * options / 12 selected, 19 textareas, 97 buttons (all
+ * explicit type, compiled pages included), 103 labels,
+ * 106 controls (32 form-owned), 6 required, 2 disabled,
+ * 1 readonly, 0 checked, 24 autocomplete attrs, 0
  * pattern attrs; clean, empty known-legacy set, zero
  * site/ bytes changed.
  *
@@ -97,25 +97,25 @@ test("A122 real tree: form/input surface pinned, clean", () => {
   const s = result.summary;
   assert.equal(s.fiPages, 21);
   assert.equal(s.fiForms, 2);
-  assert.equal(s.fiInputs, 65);
+  assert.equal(s.fiInputs, 71);
   assert.equal(s.fiInputTypes, 8);
-  assert.equal(s.fiSelects, 12);
-  assert.equal(s.fiOptions, 50);
+  assert.equal(s.fiSelects, 16);
+  assert.equal(s.fiOptions, 70);
   assert.equal(s.fiOptgroups, 0);
-  assert.equal(s.fiTextareas, 17);
+  assert.equal(s.fiTextareas, 19);
   assert.equal(s.fiButtons, 97);
-  assert.equal(s.fiLabels, 91);
-  assert.equal(s.fiFieldsets, 0);
+  assert.equal(s.fiLabels, 103);
+  assert.equal(s.fiFieldsets, 1);
   assert.equal(s.fiDatalists, 0);
   assert.equal(s.fiOutputs, 0);
-  assert.equal(s.fiControls, 94);
-  assert.equal(s.fiFormOwnedControls, 20);
-  assert.equal(s.fiRequired, 3);
+  assert.equal(s.fiControls, 106);
+  assert.equal(s.fiFormOwnedControls, 32);
+  assert.equal(s.fiRequired, 6);
   assert.equal(s.fiDisabled, 2);
   assert.equal(s.fiReadonly, 1);
   assert.equal(s.fiChecked, 0);
-  assert.equal(s.fiSelectedOptions, 8);
-  assert.equal(s.fiAutocompleteAttrs, 18);
+  assert.equal(s.fiSelectedOptions, 12);
+  assert.equal(s.fiAutocompleteAttrs, 24);
   assert.equal(s.fiPatternAttrs, 0);
   assert.equal(s.fiNumericInputs, 11);
   assert.equal(s.fiFileInputs, 5);
@@ -128,14 +128,14 @@ test("A122 real tree: form/input surface pinned, clean", () => {
   const standalone = fi.auditTree(ROOT);
   assert.equal(standalone.ok, true);
   assert.deepEqual(standalone.summary, {
-    fiPages: 21, fiForms: 2, fiInputs: 65, fiInputTypes: 8,
-    fiSelects: 12, fiOptions: 50, fiOptgroups: 0,
-    fiTextareas: 17, fiButtons: 97, fiLabels: 91,
-    fiFieldsets: 0, fiDatalists: 0, fiOutputs: 0,
-    fiControls: 94, fiFormOwnedControls: 20,
-    fiRequired: 3, fiDisabled: 2, fiReadonly: 1,
-    fiChecked: 0, fiSelectedOptions: 8,
-    fiAutocompleteAttrs: 18, fiPatternAttrs: 0,
+    fiPages: 21, fiForms: 2, fiInputs: 71, fiInputTypes: 8,
+    fiSelects: 16, fiOptions: 70, fiOptgroups: 0,
+    fiTextareas: 19, fiButtons: 97, fiLabels: 103,
+    fiFieldsets: 1, fiDatalists: 0, fiOutputs: 0,
+    fiControls: 106, fiFormOwnedControls: 32,
+    fiRequired: 6, fiDisabled: 2, fiReadonly: 1,
+    fiChecked: 0, fiSelectedOptions: 12,
+    fiAutocompleteAttrs: 24, fiPatternAttrs: 0,
     fiNumericInputs: 11, fiFileInputs: 5, fiKnownLegacy: 0,
   });
 });
