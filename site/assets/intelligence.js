@@ -1486,16 +1486,22 @@
     var proposalForm = document.getElementById("clr-lesson-proposal-form");
     var validationForm = document.getElementById("clr-lesson-validation-form");
     var approvalForm = document.getElementById("clr-lesson-approval-form");
+    var retractionForm = document.getElementById("clr-lesson-retraction-form");
+    var applicationCorrectionForm = document.getElementById("clr-lesson-application-correction-form");
     var sourceSelect = document.getElementById("clr-lesson-source-events");
     var validationSelect = document.getElementById("clr-lesson-validation-id");
     var approvalSelect = document.getElementById("clr-lesson-approval-id");
+    var retractionSelect = document.getElementById("clr-lesson-retraction-id");
+    var applicationCorrectionSelect = document.getElementById("clr-lesson-application-correction-id");
     var applicationList = document.getElementById("development-validated-lesson-list");
     var exportButton = document.getElementById("native-lesson-export");
     var importInput = document.getElementById("native-lesson-import");
     var transferNote = document.getElementById("native-lesson-transfer-note");
     var status = document.getElementById("clr-lesson-governance-status");
     if (!proposalForm || !validationForm || !approvalForm ||
-        !sourceSelect || !validationSelect || !approvalSelect || !status)
+        !retractionForm || !applicationCorrectionForm ||
+        !sourceSelect || !validationSelect || !approvalSelect ||
+        !retractionSelect || !applicationCorrectionSelect || !status)
       return;
 
     function option(select, value, label) {
@@ -1516,12 +1522,15 @@
           String(inventory && inventory.reason || "unknown local storage error").slice(0, 180);
         return;
       }
-      [sourceSelect, validationSelect, approvalSelect].forEach(function (select) {
+      [sourceSelect, validationSelect, approvalSelect,
+        retractionSelect, applicationCorrectionSelect].forEach(function (select) {
         select.textContent = "";
       });
       option(sourceSelect, "", "Select a recorded failure observation");
       option(validationSelect, "", "Select a proposed lesson");
       option(approvalSelect, "", "Select a validated lesson");
+      option(retractionSelect, "", "Select a lesson to retract");
+      option(applicationCorrectionSelect, "", "Select a recorded application");
       if (applicationList) applicationList.textContent = "";
 
       (inventory.sourceEvents || []).forEach(function (event) {
@@ -1543,6 +1552,19 @@
           option(validationSelect, lesson.id, label);
         if (native && lesson.stage === "validated")
           option(approvalSelect, lesson.id, label);
+        if (native && ["proposed", "validated", "approved"].indexOf(lesson.stage) >= 0)
+          option(retractionSelect, lesson.id, label);
+        if (native && Array.isArray(lesson.applications)) {
+          lesson.applications.forEach(function (application) {
+            if (!application || !application.taskId ||
+                ["success", "failure"].indexOf(application.outcome) < 0) return;
+            option(applicationCorrectionSelect,
+              JSON.stringify({lessonId: lesson.id, taskId: application.taskId,
+                previousOutcome: application.outcome}),
+              lesson.title + " · " + application.taskId +
+                " (recorded " + application.outcome + ")");
+          });
+        }
         if (applicationList &&
             (lesson.stage === "validated" || lesson.stage === "approved")) {
           var item = document.createElement("option");
@@ -1553,10 +1575,14 @@
           applicationList.appendChild(item);
         }
       });
+      var retractedCount = (inventory.lessons || []).filter(function (lesson) {
+        return lesson.store === "apexvoidx-native" && lesson.stage === "retracted";
+      }).length;
       status.textContent = (inventory.sourceEvents || []).length +
         " retained failure/near-failure observations available; " +
         (inventory.lessons || []).length +
-        " lesson record(s): APEXVOIDX native governance owns new lessons; legacy CLR records retain their specialist authority.";
+        " lesson record(s), " + retractedCount +
+        " retracted. Retraction removes guidance but preserves the append-only history.";
     }
 
     proposalForm.addEventListener("submit", function (event) {
@@ -1654,6 +1680,65 @@
       approvalForm.reset();
       refresh();
       status.textContent = approvalMessage;
+    });
+
+    retractionForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var reason = document.getElementById("clr-lesson-retraction-reason").value.trim();
+      var confirmation = document.getElementById("clr-lesson-retraction-confirmation");
+      var result = experienceBridge.retractOperationalLesson({
+        id: retractionSelect.value,
+        reason: reason,
+        ownerConfirmed: !!(confirmation && confirmation.checked)
+      });
+      if (!result || result.ok !== true) {
+        status.textContent = "Lesson retraction not recorded: " +
+          String(result && result.reason || "retraction refused").slice(0, 220);
+        return;
+      }
+      retractionForm.reset();
+      refresh();
+      status.textContent = "Lesson " + result.lesson.id +
+        " was retracted. It is no longer retrievable as guidance; its complete prior history remains preserved." +
+        (result.indexCommitted ? " Retraction indexed in ALK." :
+          " ALK projection: " + (result.indexStatus || "unavailable") + ".");
+    });
+
+    applicationCorrectionForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var selected;
+      try { selected = JSON.parse(applicationCorrectionSelect.value); }
+      catch (error) { selected = null; }
+      var reason = document.getElementById("clr-lesson-application-correction-reason").value.trim();
+      var outcome = document.getElementById("clr-lesson-application-correction-outcome").value;
+      var confirmation = document.getElementById("clr-lesson-application-correction-confirmation");
+      if (!selected || !selected.lessonId || !selected.taskId) {
+        status.textContent = "Choose an existing recorded application to correct.";
+        return;
+      }
+      var result = experienceBridge.correctOperationalApplication({
+        lessonId: selected.lessonId,
+        taskId: selected.taskId,
+        component: (inventory && inventory.lessons || []).filter(function (lesson) {
+          return lesson.id === selected.lessonId;
+        }).map(function (lesson) { return lesson.component; })[0],
+        previousOutcome: selected.previousOutcome,
+        outcome: outcome,
+        reason: reason,
+        ownerConfirmed: !!(confirmation && confirmation.checked)
+      });
+      if (!result || result.ok !== true) {
+        status.textContent = "Application correction not recorded: " +
+          String(result && result.reason || "correction refused").slice(0, 220);
+        return;
+      }
+      applicationCorrectionForm.reset();
+      refresh();
+      status.textContent = "Application outcome corrected for task " +
+        selected.taskId + ". Previous outcome remains in the append-only history; current recorded outcome is " +
+        outcome + "." + (result.indexCommitted
+          ? " Correction indexed in ALK."
+          : " ALK projection: " + (result.indexStatus || "unavailable") + ".");
     });
 
     function downloadGovernance(filename, value) {
