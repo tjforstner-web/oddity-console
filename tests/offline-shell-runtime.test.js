@@ -74,7 +74,6 @@ function harness(networkFetch) {
     location: {origin: ORIGIN},
     registration: {scope: SCOPE},
     caches,
-    __AVX_TEST_HARNESS__: true,
     addEventListener(type, listener) {
       (handlers[type] || (handlers[type] = [])).push(listener);
     },
