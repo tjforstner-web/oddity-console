@@ -612,6 +612,7 @@
   function bindOwnerRecoveryUI() {
     if (!root.document) return;
     var exportButton = root.document.getElementById("owner-recovery-export");
+    var exportRawButton = root.document.getElementById("owner-recovery-export-raw");
     var importInput = root.document.getElementById("owner-recovery-import");
     var status = root.document.getElementById("owner-recovery-status");
     var panel = root.document.getElementById("owner-recovery-restore");
@@ -620,11 +621,13 @@
     var confirmInput = root.document.getElementById("owner-recovery-confirm");
     var commitButton = root.document.getElementById("owner-recovery-commit");
     var nativeStoreButton = root.document.getElementById("owner-recovery-native-store");
+    var rawDownloadButton = root.document.getElementById("owner-recovery-raw-download");
     var reloadButton = root.document.getElementById("owner-recovery-reload");
     if (!exportButton || !importInput || !status || !panel) return;
 
     var manager;
     var selectedBundle = null;
+    var selectedRawPreservation = null;
     var safetyPrepared = false;
 
     function report(message) {
@@ -645,28 +648,31 @@
       root.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
     }
     function makeManager() {
-      if (!root.ApexResilience || !root.ApexHODE ||
-          !root.ApexLearningKernel || !root.ApexExperienceBridge ||
-          !root.ApexNativeBrowsing || !root.ApexNativeStore ||
-          !root.OddityLearning)
-        throw new Error("One or more canonical ApexVoidX memory adapters are unavailable.");
-      var kernel = root.ApexLearningKernel.createKernel({
-        storage:root.localStorage, resilience:root.ApexResilience, hode:root.ApexHODE
-      });
-      var bridge = root.ApexExperienceBridge.createBridge({
-        storage:root.localStorage, eventTarget:root,
-        resilience:root.ApexResilience, hode:root.ApexHODE,
-        nativeBrowsing:root.ApexNativeBrowsing, aci:root.ApexACI,
-        learningKernel:kernel, requireKernel:true
-      });
-      if (!bridge.learningGovernance)
-        throw new Error("Native lesson governance adapter is unavailable.");
+      if (!root.localStorage || !root.ApexHODE)
+        throw new Error("Browser storage or native HODE SHA-256 is unavailable.");
+      var kernel = root.ApexLearningKernel &&
+        typeof root.ApexLearningKernel.createKernel === "function" &&
+        root.ApexResilience
+          ? root.ApexLearningKernel.createKernel({
+              storage:root.localStorage, resilience:root.ApexResilience, hode:root.ApexHODE
+            }) : null;
+      var bridge = root.ApexExperienceBridge &&
+        typeof root.ApexExperienceBridge.createBridge === "function" &&
+        root.ApexResilience
+          ? root.ApexExperienceBridge.createBridge({
+              storage:root.localStorage, eventTarget:root,
+              resilience:root.ApexResilience, hode:root.ApexHODE,
+              nativeBrowsing:root.ApexNativeBrowsing, aci:root.ApexACI,
+              learningKernel:kernel, requireKernel:true
+            }) : null;
       return api.createManager({
         storage:root.localStorage, hode:root.ApexHODE,
         oddityLearning:root.OddityLearning, kernel:kernel,
-        governance:bridge.learningGovernance, bridge:bridge,
-        nativeBrowsing:root.ApexNativeBrowsing,
-        nativeStoreAdapter:root.ApexNativeStore.storageAdapter(root.localStorage),
+        governance:bridge && bridge.learningGovernance,
+        bridge:bridge, nativeBrowsing:root.ApexNativeBrowsing,
+        nativeStoreAdapter:root.ApexNativeStore &&
+          typeof root.ApexNativeStore.storageAdapter === "function"
+            ? root.ApexNativeStore.storageAdapter(root.localStorage) : null,
         signalsTransfer:root.ApexVoidXSignalsTransfer,
         scannerTransfer:root.ApexVoidXScannerHistoryTransfer
       });
@@ -696,9 +702,11 @@
     try {
       manager = makeManager();
     } catch (error) {
-      report("Portable recovery unavailable: " + errorText(error));
-      exportButton.disabled = true;
-      importInput.disabled = true;
+      report("Portable recovery unavailable: " + errorText(error) +
+        ". Check that browser storage and HODE SHA-256 are available.");
+      if (exportButton) exportButton.disabled = true;
+      if (importInput) importInput.disabled = true;
+      if (exportRawButton) exportRawButton.disabled = true;
       return;
     }
 
@@ -709,8 +717,19 @@
         report("Complete recovery package download requested (" +
           bundle.checksum + "). Check that the file was saved outside this browser. Nothing was uploaded.");
       } catch (error) {
-        report("Recovery export refused: " + errorText(error) +
-          ". Existing browser data was not intentionally changed.");
+        report("Complete logical recovery export refused: " + errorText(error) +
+          ". Use the separate raw preservation package to retain exact bytes without claiming the damaged component is valid.");
+      }
+    });
+
+    if (exportRawButton) exportRawButton.addEventListener("click", function () {
+      try {
+        var rawPackage = manager.exportRawPreservation();
+        downloadJson("apexvoidx-managed-store-preservation-v1.json", rawPackage);
+        report("Raw preservation package download requested (" +
+          rawPackage.items.length + " named-key entries). This preserves bytes only; it is not an automatic restore or repair file.");
+      } catch (error) {
+        report("Raw preservation export refused: " + errorText(error));
       }
     });
 
@@ -718,25 +737,66 @@
       var file = importInput.files && importInput.files[0];
       if (!file) return;
       selectedBundle = null;
+      selectedRawPreservation = null;
       safetyPrepared = false;
       panel.hidden = true;
       if (confirmInput) { confirmInput.checked = false; confirmInput.disabled = true; }
       if (commitButton) commitButton.disabled = true;
+      if (rawDownloadButton) rawDownloadButton.hidden = true;
+      if (nativeStoreButton) nativeStoreButton.hidden = true;
       try {
         if (file.size > MAX_BYTES)
           throw new Error("Selected package exceeds the 20 MiB safety limit.");
         var payload = JSON.parse(await file.text());
-        var checked = manager.validateBundle(payload);
-        selectedBundle = payload;
-        panel.hidden = false;
-        if (preview) preview.textContent = packageSummary(payload);
-        if (nativeStoreButton)
-          nativeStoreButton.hidden = !payload.components.nativeStore.preservation;
-        if (prepareButton) prepareButton.disabled = false;
-        if (nativeStoreButton) nativeStoreButton.disabled = false;
-        if (reloadButton) reloadButton.hidden = true;
-        report("Package checksum and component preflight passed (" +
-          checked.components + " named components). No records have been written. Next step downloads a safety copy of this browser's current managed records.");
+        if (payload && payload.format === "apexvoidx-managed-store-preservation-v1") {
+          manager.validateRawPreservation(payload);
+          selectedRawPreservation = payload;
+          panel.hidden = false;
+          if (preview) preview.textContent =
+            "MANAGED-STORE RAW PRESERVATION ONLY\n" +
+            payload.items.length + " exact named-key entries. " +
+            "This file preserves bytes but does not validate records or authorize automatic restore. Keep it outside this browser and use component-specific recovery controls.";
+          if (prepareButton) prepareButton.disabled = true;
+          if (commitButton) commitButton.disabled = true;
+          if (rawDownloadButton) rawDownloadButton.hidden = false;
+          if (rawDownloadButton) rawDownloadButton.disabled = false;
+          if (reloadButton) reloadButton.hidden = true;
+          report("Raw preservation file validated. No writes were made. You may download another copy, but it cannot be automatically restored.");
+          return;
+        }
+        try {
+          var checked = manager.validateBundle(payload);
+          selectedBundle = payload;
+          panel.hidden = false;
+          if (preview) preview.textContent = packageSummary(payload);
+          if (nativeStoreButton)
+            nativeStoreButton.hidden = !payload.components.nativeStore.preservation;
+          if (prepareButton) prepareButton.disabled = false;
+          if (nativeStoreButton) nativeStoreButton.disabled = false;
+          if (rawDownloadButton) rawDownloadButton.hidden = false;
+          if (reloadButton) reloadButton.hidden = true;
+          report("Package checksum and component preflight passed (" +
+            checked.components + " named components). No records have been written. Next step downloads a safety copy of this browser's current managed records.");
+        } catch (logicalError) {
+          try {
+            selectedRawPreservation = manager.rawPreservation(payload);
+            panel.hidden = false;
+            if (preview) preview.textContent =
+              "LOGICAL RESTORE REFUSED — RAW PRESERVATION AVAILABLE\n" +
+              "Component validation failed: " + errorText(logicalError) +
+              "\nThe package contains exact raw storage bytes for the named ApexVoidX stores. These bytes are preservation evidence only; repair remains component-specific.";
+            if (rawDownloadButton) {
+              rawDownloadButton.hidden = false;
+              rawDownloadButton.disabled = false;
+            }
+            if (prepareButton) prepareButton.disabled = true;
+            if (commitButton) commitButton.disabled = true;
+            report("Logical restore refused. Package checksum is valid and raw preservation bytes are available for a separate download. No records were changed.");
+          } catch (rawError) {
+            throw new Error(errorText(logicalError) +
+              "; raw preservation unavailable: " + errorText(rawError));
+          }
+        }
       } catch (error) {
         report("Recovery package refused: " + errorText(error) +
           ". Existing browser data was not changed.");
@@ -773,6 +833,21 @@
     if (confirmInput) confirmInput.addEventListener("change", function () {
       if (commitButton)
         commitButton.disabled = !(safetyPrepared && confirmInput.checked);
+    });
+
+    if (rawDownloadButton) rawDownloadButton.addEventListener("click", function () {
+      try {
+        if (!selectedRawPreservation) {
+          if (!selectedBundle)
+            throw new Error("Select a valid full recovery package or raw preservation file first.");
+          selectedRawPreservation = manager.rawPreservation(selectedBundle);
+        }
+        downloadJson("apexvoidx-managed-store-preservation-v1.json",
+          selectedRawPreservation);
+        report("Exact managed-store preservation download requested. This file does not auto-restore any records.");
+      } catch (error) {
+        report("Managed-store raw preservation download refused: " + errorText(error));
+      }
     });
 
     if (nativeStoreButton) nativeStoreButton.addEventListener("click", function () {
