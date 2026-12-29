@@ -752,9 +752,9 @@
           var graphOutput = document.createElement("pre");
           graphOutput.className = "signal-observation";
           graphOutput.textContent = (provenanceGraph.topologicalOrder || []).join(" → ") +
-            "\\n\\n" + (provenanceGraph.edges || []).map(function (edge) {
+            "\n\n" + (provenanceGraph.edges || []).map(function (edge) {
               return edge.from + " --" + edge.relation + "--> " + edge.to;
-            }).join("\\n");
+            }).join("\n");
           graphDisclosure.appendChild(graphOutput);
           card.appendChild(graphDisclosure);
         } else {
