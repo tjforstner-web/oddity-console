@@ -2602,7 +2602,7 @@
          later genuine failure captures afresh. */
       var leaseUnreleased = result.leaseUnreleased === true;
       var fingerprint = stable([result.reason || null, result.error || null,
-        leaseUnreleased, baselineRaw, baselinePinRaw, baselineSentinelRaw]);
+        baselineRaw, baselinePinRaw, baselineSentinelRaw]);
       if (fingerprint === lastPersistFailureFingerprint) return;
       lastPersistFailureFingerprint = fingerprint;
       try {
@@ -2834,8 +2834,9 @@
             if (leased.leaseUnreleased === true ||
                 leased.leaseReleased === false) {
               leaseUnreleasedWarning = {
-                leaseUnreleased: true, leaseReleased: false,
-                leaseWarning: "Write committed; writer lease release failed.",
+                reason: "lease-release-failed", leaseUnreleased: true,
+                leaseReleased: false,
+                leaseWarning: "Lease release failed after committed write.",
                 written: true, readbackVerified: true, uncertain: true
               };
             }
@@ -2905,10 +2906,7 @@
           return lastPersist;
         }
         if (leaseUnreleasedWarning)
-          capturePersistFailure(Object.assign({
-            reason: "lease-release-failed",
-            error: leaseUnreleasedWarning.leaseWarning
-          }, leaseUnreleasedWarning));
+          capturePersistFailure(leaseUnreleasedWarning);
         baselineRaw = serialized; baselinePinRaw = pinSerialized;
         baselineSentinelRaw = sentinelSerialized;
         baselineState = state;
