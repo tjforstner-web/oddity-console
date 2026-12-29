@@ -1306,6 +1306,84 @@
         error: queue.ok ? null : queue.reason };
     }
 
+    function exportState() {
+      var opened = openLedger();
+      if (!opened.ok) return {ok:false, reason:opened.reason || "CLR state unavailable"};
+      var queue = readQueue();
+      if (!queue.ok) return {ok:false, reason:queue.reason || "experience queue unavailable"};
+      var exported = opened.ledger.exportState();
+      var state = exported && exported.state;
+      if (!isObject(state) || !Array.isArray(state.events))
+        return {ok:false, reason:"CLR export returned an invalid state"};
+      var pin = {length:state.length, head:state.head,
+        lessonsDigest:state.lessonsDigest};
+      if (!validState(state, pin))
+        return {ok:false, reason:"CLR export failed integrity-pin verification"};
+      return {ok:true, export:{
+        format:"apexvoidx-experience-bridge-v1",
+        ledger:state, pin:pin, queue:queue.events.slice()
+      }};
+    }
+
+    function importState(input) {
+      if (!isObject(input) || input.format !== "apexvoidx-experience-bridge-v1" ||
+          !isObject(input.ledger) || !Array.isArray(input.queue) ||
+          input.queue.length > MAX_QUEUE_EVENTS ||
+          !input.queue.every(validQueuedEvent) ||
+          !validState(input.ledger, input.pin))
+        return {ok:false, reason:"experience bridge backup failed schema/chain/pin validation"};
+      if (!storage || !resilience || typeof resilience.createLedger !== "function")
+        return {ok:false, reason:"storage or CLR unavailable"};
+      var incomingLedger = resilience.createLedger();
+      var incomingImported = incomingLedger.importState(input.ledger);
+      if (!incomingImported || incomingImported.ok !== true ||
+          !incomingLedger.verify || incomingLedger.verify().ok !== true)
+        return {ok:false, reason:"imported CLR ledger failed independent chain verification"};
+      var current = openLedger();
+      if (!current.ok) return {ok:false, reason:current.reason || "current CLR state unavailable"};
+      var currentExport = current.ledger.exportState().state;
+      if (input.ledger.length < currentExport.length)
+        return {ok:false, reason:"CLR rollback refused; current ledger is longer"};
+      for (var i = 0; i < currentExport.events.length; i++) {
+        if (currentExport.events[i].id !== input.ledger.events[i].id ||
+            currentExport.events[i].hash !== input.ledger.events[i].hash)
+          return {ok:false, reason:"CLR divergent history refused; current ledger preserved"};
+      }
+      var currentQueue = readQueue();
+      if (!currentQueue.ok) return {ok:false, reason:currentQueue.reason};
+      var byId = new Map(currentQueue.events.map(function (event) {
+        return [event.id, event];
+      }));
+      var mergedQueue = currentQueue.events.slice();
+      var queued = 0, duplicates = 0;
+      for (var q = 0; q < input.queue.length; q++) {
+        var event = input.queue[q], prior = byId.get(event.id);
+        if (prior) {
+          if (JSON.stringify(prior) !== JSON.stringify(event))
+            return {ok:false, reason:"experience queue ID conflict: " + event.id};
+          duplicates++;
+          continue;
+        }
+        if (mergedQueue.length >= MAX_QUEUE_EVENTS)
+          return {ok:false, reason:"merged experience queue exceeds " + MAX_QUEUE_EVENTS + " events"};
+        byId.set(event.id, event);
+        mergedQueue.push(event);
+        queued++;
+      }
+      var ledgerResult = {ok:true, length:currentExport.length, head:currentExport.head};
+      if (input.ledger.length > currentExport.length) {
+        ledgerResult = persist(incomingLedger);
+        if (!ledgerResult.ok) return ledgerResult;
+      }
+      if (!writeQueue(mergedQueue))
+        return {ok:false, reason:"experience queue merge could not be persisted"};
+      dispatchLedgerUpdated();
+      return {ok:true, importedLedgerEvents:Math.max(0,
+        input.ledger.length-currentExport.length), queued:queued,
+        duplicateQueueEvents:duplicates, totalQueueEvents:mergedQueue.length,
+        head:ledgerResult.head};
+    }
+
     function attach() {
       if (attached || !target || typeof target.addEventListener !== "function")
         return { attached: attached };
@@ -1342,6 +1420,7 @@
       handleAciInvestigation: handleAciInvestigation,
       handleHodeDecision: handleHodeDecision,
       handleAciOutcome: handleAciOutcome,
+      exportState: exportState, importState: importState,
       keys: { ledger: KEY, pin: PIN, pending: PENDING,
         quarantine: QUARANTINE, pendingQuarantine: PENDING_QUARANTINE,
         queue: QUEUE_KEY, queueQuarantine: QUEUE_QUARANTINE } };
