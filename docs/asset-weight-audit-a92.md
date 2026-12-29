@@ -243,3 +243,7 @@ Canonical historical lesson restoration in `resilience.js` adds 3,437 bytes with
 ## Re-measure 2026-12-29 (scanner-history integrity)
 
 The scanner-history repair adds 7,312 net bytes to the prior F1-pinned site tree (console.js 42,581 bytes after requiring CAS for quarantine writes). The exact inventory is now 156 files / 7,601,669 shipped bytes; 55 precached files / 2,123,175 bytes; the largest asset is unchanged. The asset ceiling and A92 exact pins are updated to the measured totals, not raised beyond the measured total. The service-worker version is step2-v6 because a precached shell asset changed.
+
+## Final CAS-only scanner-history inventory 2026-12-29
+
+The scanner quarantine allocator now uses bounded atomic compare-and-swap instead of enumerating `localStorage`. The shipped source tree is 156 files / **7,601,302 bytes**; the 55-file service-worker precache is **2,122,808 bytes**. The scanner asset is 42,175 bytes. This is 367 bytes below the preceding inventory. `ASSET_TOTAL_BUDGET_BYTES`, A92, A50, and A90 pins were updated to the exact measured source. The service-worker version remains `step2-v6`; this is a source correction within the same cache version only if the current release has not shipped. Production is unchanged.
