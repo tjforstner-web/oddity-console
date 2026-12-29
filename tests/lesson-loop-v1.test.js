@@ -1861,9 +1861,11 @@ test("F5 caller: committed write surfaces lease warning and records exact outcom
   assert.equal(result.ok, true, "committed write remains successful");
   assert.equal(result.writeCommitted, true);
   assert.equal(result.readbackVerified, true);
+  assert.equal(result.leaseReleaseWarning, true);
   assert.equal(result.leaseUnreleased, true);
   assert.equal(result.leaseReleased, false);
   assert.equal(result.leaseReleaseUncertain, false);
+  assert.equal(result.leaseReleaseOutcome, "write-failed");
   assert.equal(result.leaseReleaseAttempts, 2);
   assert.match(result.leaseWarning, /write committed/);
   assert.equal(leaseReleaseAttempts, 2, "release retried once, write not replayed");
@@ -1878,8 +1880,9 @@ test("F5 caller: committed write surfaces lease warning and records exact outcom
   assert.deepEqual(episode.observedFacts, {
     persistOk: true, persistResultChecked: true, surfaced: true,
     readbackVerified: true, writeCommitted: true,
-    leaseReleased: false, leaseReleaseUncertain: false,
-    errorReason: "lease-release-failed"
+    leaseReleased: false, leaseUnreleased: true,
+    leaseReleaseUncertain: false,
+    errorReason: "write-failed"
   });
 
   /* Simulate owner recovery after confirming no write is in flight. */
