@@ -360,6 +360,18 @@ async function main() {
     assert.strictEqual(claimCapture.aciAction, "verify-source-independence",
       "ACI must conservatively request source-independence verification");
 
+    const homeKernel = await page.evaluate(() => ({
+      learning: !!window.ApexLearningKernel,
+      bridge: !!window.ApexExperienceBridge,
+      grader: !!window.OddityGrader,
+      state: localStorage.getItem("apexvoidx-learning-kernel-v2")
+    }));
+    assert.ok(homeKernel.learning && homeKernel.bridge && homeKernel.grader,
+      "native modules and frozen grader load together");
+    assert.ok(kernelEvents(homeKernel.state).some(event =>
+      event.component === "oddity-scanner"),
+      "Scanner completion is captured by APEXVOIDX memory");
+
     // Vault display must not visually promote source-host clusters into
     // authenticated independence or conceal the owner-reported provenance.
     await page.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
@@ -380,18 +392,6 @@ async function main() {
     assert.ok(vaultCardText.includes("The agency confirmed the measured threshold was exceeded during its 2026 review."));
     assert.doesNotMatch(vaultCardText, /independent evidence base/i,
       "Vault must not label unauthenticated host clusters as an independent evidence base");
-
-    const homeKernel = await page.evaluate(() => ({
-      learning: !!window.ApexLearningKernel,
-      bridge: !!window.ApexExperienceBridge,
-      grader: !!window.OddityGrader,
-      state: localStorage.getItem("apexvoidx-learning-kernel-v2")
-    }));
-    assert.ok(homeKernel.learning && homeKernel.bridge && homeKernel.grader,
-      "native modules and frozen grader load together");
-    assert.ok(kernelEvents(homeKernel.state).some(event =>
-      event.component === "oddity-scanner"),
-      "Scanner completion is captured by APEXVOIDX memory");
 
     // Intelligence workflow: session persistence, validated lesson discovery,
     // owner-confirmed lesson application, and reload persistence.
