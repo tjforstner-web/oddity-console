@@ -1008,6 +1008,8 @@
                 trigger || dedupedSupport.length ||
                 l.candidateValidation !== undefined)
               importReport.historicalLoopFieldsStripped.push(id);
+            if (l.candidateValidation !== undefined)
+              importReport.candidateValidationDropped.push(id);
             prescriptionActions = [];
             trigger = null;
             resolvedSupport = [];
@@ -1023,6 +1025,8 @@
                 trigger || dedupedSupport.length ||
                 l.candidateValidation !== undefined)
               importReport.historicalLoopFieldsStripped.push(id);
+            if (l.candidateValidation !== undefined)
+              importReport.candidateValidationDropped.push(id);
             prescriptionActions = [];
             trigger = null;
             resolvedSupport = [];
