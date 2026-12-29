@@ -545,3 +545,179 @@ test('snapshot read failure returns read-failed, certain nothing was written', (
     [false, 'read-failed', false, 'k1']);
   assert.deepEqual([mem[KEY], mem.k1, sets], ['v1', 'a1', 0]);
 });
+
+/* F5 — release failure is explicit; bounded retry is token-safe. */
+test('F5 API: committed work exposes an unreleased writer lease', () => {
+  const { mem, tabA } = twoTabs();
+  let workCalls = 0, releaseAttempts = 0;
+  const flaky = {
+    getItem: tabA.getItem,
+    setItem: tabA.setItem,
+    removeItem: (k) => {
+      if (k === KEY + '.lease') {
+        releaseAttempts++;
+        throw new Error('lease delete blocked');
+      }
+      tabA.removeItem(k);
+    },
+  };
+  const result = atomic.withWriteLease(flaky,
+    { key: KEY, owner: 'f5-api', ttlMs: 5000, now: 8_000_000 },
+    () => { workCalls++; return 'committed'; });
+  assert.equal(result.ok, true, 'work result is not reclassified as failed');
+  assert.equal(result.value, 'committed');
+  assert.equal(workCalls, 1, 'work must not be replayed');
+  assert.equal(result.leaseReleased, false);
+  assert.equal(result.leaseUnreleased, true);
+  assert.equal(result.leaseReleaseUncertain, false);
+  assert.equal(result.leaseReleaseAttempts, 2);
+  assert.equal(releaseAttempts, 2, 'one initial release plus one retry');
+  assert.ok(mem[KEY + '.lease'], 'failed release leaves the lease visible');
+});
+
+test('F5 API: transient release failure is retried exactly once', () => {
+  const { mem, tabA } = twoTabs();
+  let workCalls = 0, releaseAttempts = 0;
+  const flaky = {
+    getItem: tabA.getItem,
+    setItem: tabA.setItem,
+    removeItem: (k) => {
+      if (k === KEY + '.lease') {
+        releaseAttempts++;
+        if (releaseAttempts === 1) throw new Error('transient lease delete fault');
+      }
+      tabA.removeItem(k);
+    },
+  };
+  /* releaseLease maps the first removeItem exception to the explicit
+     reason "write-failed"; this is the only retry-eligible outcome. */
+  const result = atomic.withWriteLease(flaky,
+    { key: KEY, owner: 'f5-retry', ttlMs: 5000, now: 8_100_000 },
+    () => { workCalls++; return 'committed'; });
+  assert.equal(result.ok, true);
+  assert.equal(result.value, 'committed');
+  assert.equal(workCalls, 1, 'release retry must not rerun work');
+  assert.equal(releaseAttempts, 2);
+  assert.equal(result.leaseReleaseInitialReason, 'write-failed');
+  assert.equal(result.leaseReleaseOutcome, null);
+  assert.equal(result.leaseReleaseAttempts, 2);
+  assert.equal(result.leaseReleaseWarning, false);
+  assert.equal(result.leaseReleased, true);
+  assert.equal(result.leaseUnreleased, false);
+  assert.equal(result.leaseReleaseUncertain, false);
+  assert.equal(mem[KEY + '.lease'], undefined);
+});
+
+
+test('F5 API: all terminal release outcomes expose exact warning and lease state', () => {
+  const t0 = 8_200_000;
+  function check(label, storage, work, expected) {
+    const result = atomic.withWriteLease(storage,
+      { key: KEY, owner: 'f5-' + label, ttlMs: 5000, now: t0 }, work);
+    assert.deepEqual({
+      released: result.leaseReleased,
+      unreleased: result.leaseUnreleased,
+      warning: result.leaseReleaseWarning,
+      uncertain: result.leaseReleaseUncertain,
+      attempts: result.leaseReleaseAttempts,
+      outcome: result.leaseReleaseOutcome
+    }, expected, label);
+    return result;
+  }
+
+  // already-absent: no record remains, so no warning and terminal-ok.
+  {
+    const { tabA } = twoTabs();
+    check('already-absent', tabA,
+      ({ leaseKey }) => { tabA.removeItem(leaseKey); },
+      { released: true, unreleased: false, warning: false,
+        uncertain: false, attempts: 1, outcome: 'already-absent' });
+  }
+
+  // lease-held: a successor owns the key; our lease is gone, but warn.
+  {
+    const { tabA } = twoTabs();
+    let workFinished = false, releaseLeaseReads = 0;
+    const tracked = {
+      getItem: (key) => {
+        if (workFinished && key === KEY + '.lease') releaseLeaseReads++;
+        return tabA.getItem(key);
+      },
+      setItem: tabA.setItem,
+      removeItem: tabA.removeItem
+    };
+    const result = check('lease-held', tracked, ({ leaseKey }) => {
+      tabA.removeItem(leaseKey);
+      const successor = atomic.acquireLease(tabA, {
+        key: KEY, owner: 'successor', ttlMs: 5000, now: t0 + 1 });
+      assert.equal(successor.ok, true);
+      workFinished = true;
+    }, { released: true, unreleased: false, warning: true,
+      uncertain: false, attempts: 1, outcome: 'lease-held' });
+    assert.equal(releaseLeaseReads, 1,
+      'lease-held is inspected once and is never retried');
+    assert.equal(result.leaseReleaseWarning, true);
+    assert.equal(result.leaseReleased, true,
+      'our lease is no longer current');
+    assert.equal(result.leaseUnreleased, false,
+      'the successor lease is not ours and must not be reported as blocking us');
+    assert.equal(result.leaseReleaseAttempts, 1);
+  }
+
+  // lease-corrupt: state cannot be trusted; no retry, uncertain.
+  {
+    const { tabA } = twoTabs();
+    check('lease-corrupt', tabA,
+      ({ leaseKey }) => { tabA.setItem(leaseKey, '{not-json'); },
+      { released: false, unreleased: true, warning: true,
+        uncertain: true, attempts: 1, outcome: 'lease-corrupt' });
+  }
+
+  // delete-unsupported: the lease is still present; no retry.
+  {
+    const { tabA } = twoTabs();
+    const noDelete = { getItem: tabA.getItem, setItem: tabA.setItem };
+    check('delete-unsupported', noDelete, () => {},
+      { released: false, unreleased: true, warning: true,
+        uncertain: false, attempts: 1, outcome: 'delete-unsupported' });
+  }
+
+  // read-failed: inspection cannot establish whether the lease remains.
+  {
+    const { tabA } = twoTabs();
+    let failLeaseRead = false;
+    const flakyRead = {
+      getItem: (key) => {
+        if (failLeaseRead && key === KEY + '.lease')
+          throw new Error('lease read blocked');
+        return tabA.getItem(key);
+      },
+      setItem: tabA.setItem,
+      removeItem: tabA.removeItem
+    };
+    check('read-failed', flakyRead,
+      () => { failLeaseRead = true; },
+      { released: false, unreleased: true, warning: true,
+        uncertain: true, attempts: 1, outcome: 'read-failed' });
+  }
+
+  // write-failed: one bounded retry, still warned if the lease remains.
+  {
+    const { tabA } = twoTabs();
+    let attempts = 0;
+    const noRelease = {
+      getItem: tabA.getItem, setItem: tabA.setItem,
+      removeItem: (key) => {
+        if (key === KEY + '.lease') {
+          attempts++;
+          throw new Error('release write blocked');
+        }
+        tabA.removeItem(key);
+      }
+    };
+    check('write-failed', noRelease, () => {},
+      { released: false, unreleased: true, warning: true,
+        uncertain: false, attempts: 2, outcome: 'write-failed' });
+    assert.equal(attempts, 2);
+  }
+});
