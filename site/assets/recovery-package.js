@@ -425,19 +425,24 @@
         nativeStoreQuarantineCount:c.nativeStore.preservation.quarantine.length};
     }
 
-    function currentManagedKeys() {
+    function currentManagedKeys(includeSessionAuthority) {
       var keys = new Set(MANAGED_BASES);
+      if (includeSessionAuthority === true)
+        keys.add(NATIVE_BROWSING_KEY + "-lease");
       if (Number.isInteger(storage.length) && typeof storage.key === "function") {
         for (var i = 0; i < storage.length; i++) {
           var key = storage.key(i);
-          if (key && isManagedKey(key)) keys.add(key);
+          if (key && (isManagedKey(key) ||
+              (includeSessionAuthority === true &&
+               key === NATIVE_BROWSING_KEY + "-lease")))
+            keys.add(key);
         }
       }
       return Array.from(keys).sort();
     }
 
-    function captureSnapshot() {
-      var snapshot = currentManagedKeys().map(function (key) {
+    function captureSnapshot(includeSessionAuthority) {
+      var snapshot = currentManagedKeys(includeSessionAuthority === true).map(function (key) {
         return {key:key, raw:storage.getItem(key)};
       });
       return snapshot;
@@ -448,7 +453,7 @@
     function restoreSnapshot(snapshot) {
       var errors = [];
       var allowed = new Set(snapshot.map(function (entry) { return entry.key; }));
-      currentManagedKeys().forEach(function (key) {
+      currentManagedKeys(true).forEach(function (key) {
         if (!allowed.has(key)) {
           try { storage.removeItem(key); }
           catch (error) { errors.push(key + ": " + errorText(error)); }
@@ -470,7 +475,9 @@
       try {
         var validation = validateBundle(bundle);
         var safetyBundle = exportBundle();
-        var snapshot = captureSnapshot();
+        /* Preserve the current target-profile lease only in the in-memory
+           rollback snapshot. It is excluded from every portable file. */
+        var snapshot = captureSnapshot(true);
         pendingRestore = {
           bundle: ownCopy(bundle),
           snapshot: snapshot,
@@ -496,7 +503,7 @@
         return {ok:false, reason:"Owner confirmation that the pre-restore safety file was saved outside this browser is required."};
       var pending = pendingRestore;
       var currentHash;
-      try { currentHash = snapshotHash(captureSnapshot()); }
+      try { currentHash = snapshotHash(captureSnapshot(true)); }
       catch (error) {
         pendingRestore = null;
         return {ok:false, reason:"Could not re-check local storage before restore: " + errorText(error)};
@@ -538,6 +545,9 @@
         if (!nativePlan || nativePlan.ok !== true)
           throw new Error("Native Browsing import refused: " +
             String(nativePlan && nativePlan.reason || "validator refused"));
+        /* Invalidate any lease held by this browser profile. The logical
+           imported state is paused; a stale separate lease must not revive it. */
+        storage.removeItem(NATIVE_BROWSING_KEY + "-lease");
         storage.setItem(NATIVE_BROWSING_KEY, json(nativePlan.state));
         if (storage.getItem(NATIVE_BROWSING_KEY) !== json(nativePlan.state))
           throw new Error("Native Browsing imported state did not verify after storage write");
