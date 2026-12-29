@@ -59,6 +59,8 @@ test("execution worker has no evaluator-label property reads", () => {
     assert.equal(workerSource.includes(reference), false, reference);
   assert.match(workerSource, /function runExperiment\(cases\)/);
   assert.equal(workerSource.includes("const DIAGNOSIS"), false,
+  assert.equal(workerSource.includes("function mcnemarExact"), false,
+    "scoring statistic exists only in evaluator process");
     "expected-diagnosis lookup exists only in evaluator process");
 });
 test("end-to-end smoke uses separate sequential processes and preserves synthetic status", () => {

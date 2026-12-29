@@ -467,19 +467,6 @@ function validateCases(cases) {
   return cases;
 }
 
-/* Exact two-sided McNemar p-value on discordant pairs. */
-function mcnemarExact(b, c) {
-  const n = b + c;
-  if (!n) return 1;
-  const k = Math.min(b, c);
-  let logChoose = 0, sum = 0;
-  for (let i = 0; i <= k; i++) {
-    if (i > 0) logChoose += Math.log(n - i + 1) - Math.log(i);
-    sum += Math.exp(logChoose - n * Math.LN2);
-  }
-  return Math.min(1, 2 * sum);
-}
-
 function runExperiment(cases) {
   validateCases(cases);
   const lessonStorage = buildLessonState("lesson");
