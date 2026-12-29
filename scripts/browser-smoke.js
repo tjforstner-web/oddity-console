@@ -769,6 +769,42 @@ async function main() {
     assert.strictEqual(JSON.parse(persisted.clr).lessons[lessonId].applications.length, 1,
       "CLR application survives reload without duplication");
 
+    // The separate research workspace is explicitly Experimental and
+    // groups archive navigation by maturity; it remains offline and isolated.
+    const labPage = await browser.newPage();
+    const labExternalRequests = [];
+    labPage.on("request", request => {
+      const url = new URL(request.url());
+      if (url.origin !== origin && !["data:", "blob:"].includes(url.protocol))
+        labExternalRequests.push(request.url());
+    });
+    await labPage.goto(origin + "/research/", { waitUntil: "networkidle" });
+    assert.match(await labPage.locator(".avx-lab-status").innerText(), /EXPERIMENTAL.*isolated research archive/i);
+    assert.match(await labPage.locator("#lab-workspace-title").innerText(), /Research archive/);
+    const labLayers = await labPage.evaluate(() => ({
+      core: Array.from(document.querySelectorAll("#nav-desktop > a")).map(a => a.textContent.trim()),
+      advancedOpen: document.querySelector('#nav-desktop details[data-nav-layer="advanced"]').open,
+      experimentalOpen: document.querySelector('#nav-desktop details[data-nav-layer="experimental"]').open,
+      advanced: Array.from(document.querySelectorAll('#nav-desktop details[data-nav-layer="advanced"] a')).map(a => a.textContent.trim()),
+      experimental: Array.from(document.querySelectorAll('#nav-desktop details[data-nav-layer="experimental"] a')).map(a => a.textContent.trim())
+    }));
+    assert.deepStrictEqual(labLayers.core, ["Overview", "Milestones"]);
+    assert.strictEqual(labLayers.advancedOpen, false);
+    assert.strictEqual(labLayers.experimentalOpen, false);
+    assert.deepStrictEqual(labLayers.advanced, ["Timeline", "Lists", "Checklists", "Data"]);
+    assert.deepStrictEqual(labLayers.experimental, ["Compare"]);
+    await labPage.locator('#nav-desktop details[data-nav-layer="advanced"] > summary').focus();
+    await labPage.keyboard.press("Enter");
+    assert.strictEqual(await labPage.locator('#nav-desktop details[data-nav-layer="advanced"]').evaluate(el => el.open), true);
+    await labPage.locator('#nav-desktop details[data-nav-layer="experimental"] > summary').focus();
+    await labPage.keyboard.press("Enter");
+    assert.strictEqual(await labPage.locator('#nav-desktop details[data-nav-layer="experimental"]').evaluate(el => el.open), true);
+    await labPage.goto(origin + "/research/#/compare", { waitUntil: "networkidle" });
+    assert.strictEqual(await labPage.locator('#nav-desktop details[data-nav-layer="experimental"]').evaluate(el => el.open), true,
+      "direct navigation to an Experimental route opens its layer");
+    assert.deepStrictEqual(labExternalRequests, [],
+      "the isolated research workspace makes no external network requests");
+
     // Failure isolation: a deliberately damaged CLR copy in a fresh test
     // context must not stop canonical ALK capture. This context is ephemeral;
     // no user browser data or deployed site is touched.
