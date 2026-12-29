@@ -513,10 +513,10 @@
       var today = new Date().toISOString().slice(0, 10);
       var sessionEvent = {
         id: "intelligence-session:" + today,
-        /* Stable UTC-day timestamp: every browser profile creates the
-           same canonical session envelope for the same day. Without this,
-           the same deterministic ID acquires different hash-chain links
-           on separate profiles and blocks safe first-time recovery. */
+        /* Stable UTC-day identity is reproducible across browser profiles.
+           Session markers belong only to the canonical Learning Kernel;
+           projecting a page-load marker into each profile's CLR chain
+           created incompatible append-only histories during first restore. */
         at: today + "T00:00:00.000Z",
         category: "operation",
         title: "Intelligence page session",
@@ -527,10 +527,13 @@
         outcome: "neutral"
       };
 
-      /* The canonical APEXVOIDX store is first. A broken CLR projection
-         must never prevent native experience from being retained. */
+      /* APEXVOIDX's native index is the durable session owner. Do not
+         create a profile-specific CLR event for a page view: the CLR
+         remains a projection of specialist operations, and a visit to
+         Intelligence must not fork histories before a backup is restored. */
+      var canonical = null;
       if (learningKernel && typeof learningKernel.capture === "function") {
-        var canonical = learningKernel.capture(sessionEvent);
+        canonical = learningKernel.capture(sessionEvent);
         if (!canonical || canonical.ok !== true)
           return { ok: false, reason: canonical && canonical.reason ||
             "APEXVOIDX session index refused" };
@@ -543,47 +546,25 @@
         return { ok: false, reason: kernelStatus.error ||
           "APEXVOIDX Learning Kernel unavailable" };
 
-      /* Queue the specialist projection before attempting CLR access.
-         If CLR is damaged/offline, the canonical event remains indexed
-         and its secondary projection remains recoverable in the queue. */
-      var queuedSession = enqueue(sessionEvent);
-      if (!queuedSession || queuedSession.ok !== true)
-        return { ok: false, reason: queuedSession && queuedSession.reason ||
-          "Intelligence session could not be queued",
-          learningKernel: kernelStatus };
-
+      /* Open the legacy ledger for its read-only operational panel and
+         drain only genuine previously queued operations. openLedger()
+         seeds historical lessons in memory but does not persist them
+         until an actual CLR event is recorded. */
       var opened = openLedger();
       if (!opened.ok) return { ok: false,
         reason: opened.reason || "CLR unavailable",
-        learningKernel: kernelStatus, canonicalCommitted: !!(canonical && canonical.ok),
-        pendingEvents: status().pending };
-      var priorSession = opened.ledger._events().some(function (ev) {
-        return ev.title === "Intelligence page session" &&
-          String(ev.at).slice(0, 10) === today;
-      });
-      if (priorSession) {
-        /* Avoid a duplicate same-day CLR session; the ALK event above
-           still ensures that canonical native history is complete. */
-        var pendingQueue = readQueue();
-        if (!pendingQueue.ok)
-          return { ok: false, reason: pendingQueue.reason,
-            learningKernel: kernelStatus };
-        var withoutDuplicateSession = pendingQueue.events.filter(function (ev) {
-          return ev.id !== sessionEvent.id;
-        });
-        if (withoutDuplicateSession.length !== pendingQueue.events.length &&
-            !writeQueue(withoutDuplicateSession))
-          return { ok: false, reason: "Could not acknowledge duplicate CLR session projection",
-            learningKernel: kernelStatus };
-      }
+        learningKernel: kernelStatus,
+        canonicalCommitted: !!(canonical && canonical.ok) };
       var drained = drainQueue(false);
       var latest = openLedger();
       if (!latest.ok) return { ok: false,
-        reason: latest.reason || "CLR unavailable after session capture",
-        learningKernel: kernelStatus };
+        reason: latest.reason || "CLR unavailable after queue recovery",
+        learningKernel: kernelStatus,
+        canonicalCommitted: !!(canonical && canonical.ok) };
       return { ok: true, ledger: latest.ledger,
         restored: latest.restored, recovered: latest.recovered,
         pendingEvents: drained.remaining || 0,
+        canonicalCommitted: !!(canonical && canonical.ok),
         learningKernel: learningKernel && learningKernel.status
           ? learningKernel.status() : { available: false } };
     }
