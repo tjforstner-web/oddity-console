@@ -10,6 +10,7 @@ const base = {
   sourceRole: "primary",
   sourceStance: "supporting",
   sourcePassage: "The agency confirmed the measured value exceeded the stated threshold.",
+  sourceSearchQuery: "agency measured value 2026 official report",
   sourceInspected: true,
   counterSearched: true,
   counterQuery: "agency measured value did not exceed threshold evidence",
@@ -24,6 +25,7 @@ test("Scanner capture creates a validated passage-level evidence record", () => 
   assert.equal(record.evidence.length, 1);
   assert.equal(record.evidence[0].passage, base.sourcePassage);
   assert.equal(record.investigation.coder, "owner-reported");
+  assert.equal(record.investigation.query, base.sourceSearchQuery);
   assert.equal(record.investigation.counterSearched, true);
   assert.equal(global.ApexEvidenceFoundation.validateClaimRecord(record).ok, true);
 });
@@ -70,4 +72,12 @@ test("unknown/social sources do not become qualifying support", () => {
   const record = capture.capture({...base, sourceRole:"social"});
   assert.equal(record.evidenceState, "insufficient-evidence");
   assert.equal(record.evidenceSummary.qualifyingSupportingRoots, 0);
+});
+
+test("directly supplied source URL does not fabricate a search query", () => {
+  const record = capture.capture({...base, sourceSearchQuery:""});
+  assert.equal(record.investigation.searched, false);
+  assert.equal(record.investigation.query, null);
+  assert.equal(record.evidenceState, "insufficient-evidence");
+  assert.equal(global.ApexEvidenceFoundation.validateClaimRecord(record).ok, true);
 });
