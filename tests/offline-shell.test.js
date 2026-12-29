@@ -52,6 +52,8 @@ test("root and Intelligence pages register the scoped offline shell", () => {
   assert.match(registrar, /navigator\.serviceWorker\.register/);
   assert.match(registrar, /new URL\("\.\.\/sw\.js", scriptUrl\)/);
   assert.match(registrar, /APEXVOIDX_CACHE_STATIC_RESOURCES/);
+  assert.match(registrar, /20000/);
+  assert.match(registrar, /did not activate within 20 seconds/);
   assert.match(registrar, /url\.origin !== scopeUrl\.origin/);
   assert.match(registrar, /slice\(0, 100\)/);
 });
