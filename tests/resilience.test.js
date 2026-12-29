@@ -599,4 +599,146 @@ t('F2: operation at 50,000-event cap refuses without appending or corrupting exp
   assert.strictEqual(restored.status().chainValid, true);
 });
 
+
+function f3ImportFixture(tags, contradictions) {
+  const source = clr.createLedger();
+  source.capture({ category: 'scan', title: 'fixture', detail: 'fixture' });
+  const state = JSON.parse(JSON.stringify(source.exportState().state));
+  state.lessons = { 'f3-fixture': {
+    id: 'f3-fixture', title: 'F3 fixture',
+    prevention: 'Preserve evidence normalization loss.',
+    stage: 'proposed', tags, contradictions,
+    applications: [], supportEpisodeIds: []
+  } };
+  state.lessonsDigest = clr.hash(clr.stableStringify(state.lessons));
+  return state;
+}
+
+t('F3: invalid tags are explicitly reported as dropped', () => {
+  const state = f3ImportFixture(['valid', 'x'.repeat(121)], []);
+  const result = clr.createLedger().importState(state);
+  assert.strictEqual(result.ok, true);
+  assert.ok(result.importReport.tagsDropped.includes('f3-fixture'));
+  assert.strictEqual(result.importReport.summary.tagsDropped, 1);
+  assert.deepStrictEqual(
+    clr.createLedger().importState(state).ok, true);
+});
+
+t('F3: invalid contradictions are explicitly reported as dropped', () => {
+  const state = f3ImportFixture([], ['x'.repeat(301)]);
+  const result = clr.createLedger().importState(state);
+  assert.strictEqual(result.ok, true);
+  assert.ok(result.importReport.contradictionsDropped.includes('f3-fixture'));
+  assert.strictEqual(result.importReport.summary.contradictionsDropped, 1);
+});
+
+t('F3: valid evidence, empty arrays, and valid duplicates are not false-positive losses', () => {
+  const valid = f3ImportFixture(['tag-a', 'tag-b'], ['ref-a', 'ref-b']);
+  const result = clr.createLedger().importState(valid);
+  assert.strictEqual(result.ok, true);
+  assert.deepStrictEqual(result.importReport.tagsDropped, []);
+  assert.deepStrictEqual(result.importReport.contradictionsDropped, []);
+  assert.strictEqual(result.importReport.summary.tagsDropped, 0);
+  assert.strictEqual(result.importReport.summary.contradictionsDropped, 0);
+
+  const empty = f3ImportFixture([], []);
+  const emptyResult = clr.createLedger().importState(empty);
+  assert.strictEqual(emptyResult.ok, true);
+  assert.deepStrictEqual(emptyResult.importReport.tagsDropped, []);
+  assert.deepStrictEqual(emptyResult.importReport.contradictionsDropped, []);
+});
+
+function f4Application(id, outcome, at) {
+  return { idempotencyKey: id, at, context: 'merge fixture ' + id,
+    success: outcome === 'success', outcome,
+    actionsTaken: [], baselineActions: [], evidenceRefs: [] };
+}
+function f4State(applications) {
+  return { version: 'clr-v1', events: [], length: 0, head: 'genesis',
+    lessons: { 'f4-fixture': {
+      id: 'f4-fixture', title: 'F4 fixture',
+      prevention: 'Preserve negative evidence during merge.',
+      stage: 'proposed', attempts: 0, usedCaseIds: [],
+      supportEpisodeIds: ['episode-fixture'],
+      applications, failureClass: null, prescriptionActions: [],
+      trigger: null, evidenceRefs: [], contradictions: [],
+      disposition: null, revision: 0, confidence: 0
+    } }, episodes: [] };
+}
+
+t('F4: rival successes cannot evict local failure; loss is hash-chained', () => {
+  const rivalApps = [];
+  for (let i = 0; i < 1000; i++)
+    rivalApps.push(f4Application('r-' + i, 'success',
+      new Date(Date.UTC(2026, 0, 1, 0, i % 60, i % 60)).toISOString()));
+  const localFailure = f4Application('local-failure', 'failure',
+    '2026-12-20T00:00:00.000Z');
+  const merged = clr.mergeLedgerStates(
+    f4State([]), f4State([localFailure]), f4State(rivalApps));
+  assert.strictEqual(merged.refused, undefined);
+  const apps = merged.state.lessons['f4-fixture'].applications;
+  assert.strictEqual(apps.length, 1000);
+  assert.ok(apps.some(a => a.idempotencyKey === 'local-failure'));
+  assert.strictEqual(apps.filter(a => a.outcome === 'failure').length, 1);
+  const loss = merged.conflictDetails.find(x => x.lessonId === 'f4-fixture');
+  assert.strictEqual(loss.droppedTotal, 1);
+  assert.strictEqual(loss.droppedFailures, 0);
+  assert.strictEqual(loss.retained, 1000);
+  const audit = merged.state.events.find(e =>
+    e.title === 'CLR merge application truncation');
+  assert.ok(audit);
+  assert.match(audit.detail, /1 applications not retained/);
+  const restored = clr.createLedger();
+  const imported = restored.importState(merged.state);
+  assert.strictEqual(imported.ok, true);
+  assert.strictEqual(restored.status().chainValid, true);
+});
+
+t('F4: failures are prioritised up to the cap and overflow is disclosed', () => {
+  const failures = [], successes = [];
+  for (let i = 0; i < 1200; i++)
+    failures.push(f4Application('f-' + i, 'failure',
+      new Date(Date.UTC(2026, 0, 1) + i * 1000).toISOString()));
+  for (let i = 0; i < 200; i++)
+    successes.push(f4Application('s-' + i, 'success',
+      new Date(Date.UTC(2026, 1, 1) + i * 1000).toISOString()));
+  const merged = clr.mergeLedgerStates(
+    f4State([]), f4State(failures), f4State(successes));
+  const apps = merged.state.lessons['f4-fixture'].applications;
+  assert.strictEqual(apps.length, 1000);
+  assert.strictEqual(apps.filter(a => a.outcome === 'failure').length, 1000);
+  assert.strictEqual(apps.filter(a => a.outcome === 'success').length, 0);
+  const loss = merged.conflictDetails.find(x => x.lessonId === 'f4-fixture');
+  assert.strictEqual(loss.droppedTotal, 400);
+  assert.strictEqual(loss.droppedFailures, 200);
+  assert.strictEqual(loss.retained, 1000);
+  assert.ok(merged.state.events.some(e =>
+    /400 applications not retained \(200 failure records\)/.test(e.detail)));
+});
+
+t('F4: deduplication precedes cap and under-cap merge creates no loss event', () => {
+  const duplicate = f4Application('same-key', 'failure',
+    '2026-12-20T00:00:00.000Z');
+  const merged = clr.mergeLedgerStates(
+    f4State([]), f4State([duplicate]), f4State([duplicate]));
+  assert.strictEqual(merged.state.lessons['f4-fixture'].applications.length, 1);
+  assert.strictEqual(merged.state.events.length, 0);
+  assert.strictEqual(merged.conflictDetails[0].duplicatesDropped, 1);
+});
+
+t('F4: merge retention order is deterministic for identical inputs', () => {
+  const rival = [], ours = [];
+  for (let i = 0; i < 700; i++)
+    rival.push(f4Application('r-' + i, i % 3 === 0 ? 'failure' : 'success',
+      new Date(Date.UTC(2026, 0, 1) + i * 1000).toISOString()));
+  for (let i = 0; i < 700; i++)
+    ours.push(f4Application('o-' + i, i % 4 === 0 ? 'failure' : 'success',
+      new Date(Date.UTC(2026, 1, 1) + i * 1000).toISOString()));
+  const a = clr.mergeLedgerStates(f4State([]), f4State(ours), f4State(rival));
+  const b = clr.mergeLedgerStates(f4State([]), f4State(ours), f4State(rival));
+  assert.deepStrictEqual(a.state.lessons['f4-fixture'].applications,
+    b.state.lessons['f4-fixture'].applications);
+  assert.deepStrictEqual(a.conflictDetails, b.conflictDetails);
+});
+
 console.log(n + ' resilience tests passed');
