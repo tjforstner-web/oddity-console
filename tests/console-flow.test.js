@@ -9,6 +9,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const ROOT = path.join(__dirname, "..");
 const grader = require("../site/assets/grader.js");
 const { TextEncoder } = require("node:util");
 const BOOT_FILES = [
@@ -21,7 +22,6 @@ const BOOT_SOURCES = BOOT_FILES.map(name => ({
 }));
 const statusLog = require("../site/data/status-log.json");
 
-const ROOT = path.join(__dirname, "..");
 const CONSOLE_SOURCE = fs.readFileSync(
   path.join(ROOT, "site/assets/console.js"), "utf8");
 const HISTORY_KEY = "oddity-console-scanner-history-v1";
