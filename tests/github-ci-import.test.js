@@ -53,6 +53,7 @@ test("GitHub Actions import is an explicit credential-free GET of public run sum
   assert.strictEqual(calls[0].options.cache, "no-store");
   assert.strictEqual(calls[0].options.redirect, "error");
   assert.strictEqual(calls[0].options.headers.Authorization, undefined);
+  assert.strictEqual(calls[0].options.headers["X-GitHub-Api-Version"], undefined);
   assert.strictEqual(events.length, 1);
   assert.strictEqual(events[0].id, "github-actions-run:123456789");
   assert.strictEqual(events[0].component, "github-actions");
