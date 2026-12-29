@@ -16,7 +16,9 @@ test("offline shell is versioned, bounded, same-origin and static-only", () => {
   assert.match(worker, /request\.method !== "GET"/);
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.match(worker, /url\.pathname\.indexOf\(scope\.pathname\) === 0/);
-  assert.match(worker, /STATIC_EXTENSION/);\n  assert.match(worker, /url\\.pathname === scope\\.pathname \+ "intelligence\\/"/);
+  assert.match(worker, /STATIC_EXTENSION/);
+  assert.match(worker, /url\.pathname === scope\.pathname/);
+  assert.match(worker, /url\.pathname === scope\.pathname \+ "intelligence\\"/);\n  assert.match(worker, /url\\.pathname === scope\\.pathname \+ "intelligence\\/"/);
   assert.doesNotMatch(worker, /localStorage|indexedDB|api\.github\.com/);
   assert.doesNotMatch(worker, /\.json/);
   assert.match(worker, /Cache-Control/);
