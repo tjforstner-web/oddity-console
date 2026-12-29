@@ -97,7 +97,11 @@ function components(storage, flags) {
   };
   const nativeStoreAdapter = {
     KEY:"apexvoidx.native-store.v1",
-    load() { return []; },
+    load() {
+      if (flags.nativeStoreMode === "preservation-only")
+        throw new Error("synthetic damaged Native Store");
+      return [];
+    },
     exportJson(records) { return JSON.stringify({version:"native-store-v1",records}); },
     exportRecoveryPackage() { return {json:JSON.stringify(preservation)}; },
     importJson(text) { return JSON.parse(text).records; },
