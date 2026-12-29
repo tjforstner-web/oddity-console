@@ -32,6 +32,8 @@
     if (!isObject(run) || !Number.isSafeInteger(run.id) || run.id <= 0 ||
         !isObject(run.repository) ||
         run.repository.full_name !== REPOSITORY ||
+        (run.run_attempt !== undefined &&
+          (!Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1)) ||
         run.status !== "completed" ||
         CONCLUSIONS.indexOf(run.conclusion) < 0 ||
         !validSha(run.head_sha) ||
@@ -43,9 +45,10 @@
     var eventType = safeToken(run.event, 32, "unknown").toLowerCase();
     var workflow = safeToken(run.name, 52, "workflow");
     var conclusion = run.conclusion;
+    var attempt = run.run_attempt === undefined ? 1 : run.run_attempt;
     var sha = run.head_sha.toLowerCase();
     return {
-      id: "github-actions-run:" + String(run.id),
+      id: "github-actions-run:" + String(run.id) + ":attempt:" + attempt,
       category: "development",
       title: "GitHub Actions completed: " + workflow,
       detail: "Public GitHub Actions run " + run.id +
@@ -54,13 +57,15 @@
         "; branch " + branch +
         "; commit " + sha.slice(0, 12) +
         "; event " + eventType +
+        "; attempt " + attempt +
         "; conclusion " + conclusion +
         "; created " + run.created_at +
         ". Owner-triggered read-only summary; no source files, artifacts, comments or logs were fetched.",
       component: "github-actions",
       tags: ["github-actions", "ci", "workflow:" + workflow,
         "branch:" + branch, "event:" + eventType,
-        "conclusion:" + conclusion, "commit:" + sha.slice(0, 12)],
+        "attempt:" + attempt, "conclusion:" + conclusion,
+        "commit:" + sha.slice(0, 12)],
       outcome: outcomeFor(conclusion),
       relatedId: sha
     };
