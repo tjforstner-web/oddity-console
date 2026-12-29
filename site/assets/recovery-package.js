@@ -1,0 +1,463 @@
+/* APEXVOIDX Owner Recovery Package v1.
+   Wraps named component-native backups; it does not snapshot arbitrary
+   browser storage. Imports are monotonic/merge-only and wrapped in a
+   known-key snapshot rollback. Native Browsing is de-privileged on import.
+   A damaged Native Store is preserved byte-for-byte for its dedicated
+   human-reviewed recovery workflow; it is never silently replaced. */
+(function (root) {
+  "use strict";
+  var FORMAT = "apexvoidx-owner-recovery-package";
+  var VERSION = 1;
+  var MAX_BYTES = 20 * 1024 * 1024;
+  var MANAGED_BASES = [
+    "oddity-intelligence-vault-v1",
+    "oddity-learning-v1",
+    "apexvoidx.aci.v1",
+    "apexvoidx-learning-kernel-v2",
+    "apexvoidx-learning-kernel-v1",
+    "apexvoidx-learning-governance-v2",
+    "apexvoidx-learning-governance-v1",
+    "apexvoidx-clr-ledger-v1",
+    "apexvoidx-clr-pin-v1",
+    "apexvoidx-clr-ledger-v1-pending",
+    "apexvoidx-clr-ledger-v1-quarantine",
+    "apexvoidx-clr-ledger-v1-pending-quarantine",
+    "apexvoidx-experience-bridge-v1",
+    "apexvoidx-experience-bridge-v1-quarantine",
+    "apexvoidx-native-browsing-v2",
+    "oddity-intelligence-signals-v1",
+    "oddity-console-scanner-history-v1",
+    "apexvoidx.native-store.v1"
+  ];
+  var EXCLUSIONS = [
+    "Browser session identifiers, cross-tab leases and pending network intents; imported Native Browsing is paused and auto-initiate is disabled.",
+    "Published Intelligence signals; the repository data file remains authoritative and is not copied into local drafts.",
+    "Service-worker cache, temporary UI state, computed views and in-memory-only values.",
+    "Browser passwords, cookies, credentials, API keys and other unrelated browser/local-storage keys; these are never enumerated or exported.",
+    "External websites, provider accounts, GitHub private data, test logs, artifacts and remote files."
+  ];
+
+  function isObject(value) {
+    return !!value && typeof value === "object" && !Array.isArray(value);
+  }
+  function json(value) {
+    return JSON.stringify(value);
+  }
+  function byteLength(text) {
+    if (typeof TextEncoder !== "undefined")
+      return new TextEncoder().encode(text).length;
+    return unescape(encodeURIComponent(text)).length;
+  }
+  function errorText(error) {
+    return String(error && error.message || error || "unknown recovery error").slice(0, 300);
+  }
+  function ownCopy(value) {
+    return JSON.parse(JSON.stringify(value));
+  }
+  function withoutChecksum(bundle) {
+    var copy = {};
+    Object.keys(bundle).forEach(function (key) {
+      if (key !== "checksum") copy[key] = bundle[key];
+    });
+    return copy;
+  }
+  function isManagedKey(key) {
+    return MANAGED_BASES.some(function (base) {
+      return key === base || key.indexOf(base + ".quarantine") === 0 ||
+        key.indexOf(base + "-quarantine") === 0;
+    });
+  }
+
+  function createManager(options) {
+    options = isObject(options) ? options : {};
+    var storage = options.storage || (root && root.localStorage);
+    var hode = options.hode || (root && root.ApexHODE);
+    var oddityLearning = options.oddityLearning || (root && root.OddityLearning);
+    var kernel = options.kernel || null;
+    var governance = options.governance || null;
+    var bridge = options.bridge || null;
+    var nativeBrowsing = options.nativeBrowsing || (root && root.ApexNativeBrowsing);
+    var nativeStoreAdapter = options.nativeStoreAdapter || null;
+    var signalsTransfer = options.signalsTransfer ||
+      (root && root.ApexVoidXSignalsTransfer);
+    var scannerTransfer = options.scannerTransfer ||
+      (root && root.ApexVoidXScannerHistoryTransfer);
+    var pendingRestore = null;
+
+    function assertReady() {
+      if (!storage || typeof storage.getItem !== "function" ||
+          typeof storage.setItem !== "function" ||
+          typeof storage.removeItem !== "function")
+        throw new Error("Browser storage adapter is unavailable.");
+      if (!hode || typeof hode.sha256Hex !== "function")
+        throw new Error("Native HODE SHA-256 verifier is unavailable; recovery refuses an unverifiable package.");
+      if (!oddityLearning || typeof oddityLearning.exportState !== "function" ||
+          typeof oddityLearning.importState !== "function")
+        throw new Error("Oddity Vault export/import API is unavailable.");
+      if (!kernel || typeof kernel.exportState !== "function" ||
+          typeof kernel.importState !== "function" ||
+          typeof kernel.verifyExport !== "function")
+        throw new Error("APEXVOIDX Learning Kernel transfer API is unavailable.");
+      if (!governance || typeof governance.exportState !== "function" ||
+          typeof governance.importState !== "function" ||
+          typeof governance.verifyExport !== "function")
+        throw new Error("APEXVOIDX Learning Governance transfer API is unavailable.");
+      if (!bridge || typeof bridge.exportState !== "function" ||
+          typeof bridge.importState !== "function" ||
+          typeof bridge.validateState !== "function")
+        throw new Error("APEXVOIDX Experience Bridge transfer API is unavailable.");
+      if (!nativeBrowsing || typeof nativeBrowsing.exportPersistentState !== "function" ||
+          typeof nativeBrowsing.preparePersistentImport !== "function")
+        throw new Error("Native Browsing transfer API is unavailable.");
+      if (!nativeStoreAdapter || typeof nativeStoreAdapter.exportRecoveryPackage !== "function" ||
+          typeof nativeStoreAdapter.importJson !== "function" ||
+          typeof nativeStoreAdapter.merge !== "function")
+        throw new Error("Native Store recovery adapter is unavailable.");
+      if (!signalsTransfer || typeof signalsTransfer.exportState !== "function" ||
+          typeof signalsTransfer.validateState !== "function" ||
+          typeof signalsTransfer.importState !== "function")
+        throw new Error("Intelligence signal transfer adapter is unavailable.");
+      if (!scannerTransfer || typeof scannerTransfer.exportState !== "function" ||
+          typeof scannerTransfer.validateState !== "function" ||
+          typeof scannerTransfer.importState !== "function")
+        throw new Error("Scanner history transfer adapter is unavailable.");
+    }
+
+    function checksum(payload) {
+      return hode.sha256Hex(json(payload));
+    }
+
+    function exportBundle() {
+      assertReady();
+      var vault = oddityLearning.exportState();
+      if (!isObject(vault) || vault.schemaVersion !== 1 ||
+          !Array.isArray(vault.vault))
+        throw new Error("Vault export failed its existing schema check.");
+      var storedAci = storage.getItem("apexvoidx.aci.v1");
+      if (storedAci && vault.aci === null)
+        throw new Error("ACI exists in browser storage but the unified Vault export could not include it; backup refused.");
+
+      var kernelResult = kernel.exportState();
+      if (!kernelResult || kernelResult.ok !== true || !kernelResult.export ||
+          kernel.verifyExport(kernelResult.export).ok !== true)
+        throw new Error("Learning Kernel export failed SHA-256 chain verification.");
+      var governanceResult = governance.exportState();
+      if (!governanceResult || governanceResult.ok !== true ||
+          !governanceResult.export ||
+          governance.verifyExport(governanceResult.export).ok !== true)
+        throw new Error("Native lesson governance export failed chain verification.");
+      var bridgeResult = bridge.exportState();
+      if (!bridgeResult || bridgeResult.ok !== true || !bridgeResult.export ||
+          bridge.validateState(bridgeResult.export).ok !== true)
+        throw new Error("Experience Bridge export failed ledger/pin/queue validation.");
+
+      var nativeRaw = storage.getItem(nativeBrowsing.PERSISTENCE_KEY ||
+        "apexvoidx-native-browsing-v2");
+      var nativeExport = nativeBrowsing.exportPersistentState(nativeRaw);
+      if (!nativeExport || nativeExport.ok !== true)
+        throw new Error("Native Browsing export refused: " +
+          String(nativeExport && nativeExport.reason || "verification failed"));
+
+      var signals = signalsTransfer.exportState();
+      signalsTransfer.validateState(signals);
+      var scannerHistory = scannerTransfer.exportState(storage);
+      scannerTransfer.validateState(scannerHistory);
+
+      var healthyNativeStore = null, nativeStoreMode = "healthy";
+      try {
+        var records = nativeStoreAdapter.load();
+        healthyNativeStore = JSON.parse(nativeStoreAdapter.exportJson(records));
+      } catch (nativeError) {
+        nativeStoreMode = "preservation-only";
+      }
+      var preserved = nativeStoreAdapter.exportRecoveryPackage();
+      var preservation = JSON.parse(preserved.json);
+      if (!isObject(preservation) ||
+          preservation.format !== "apexvoidx-native-store-recovery-v1" ||
+          !preservation.original ||
+          preservation.original.key !== (nativeStoreAdapter.KEY || "apexvoidx.native-store.v1"))
+        throw new Error("Native Store could not produce its exact raw-byte preservation package.");
+
+      var bundle = {
+        format: FORMAT,
+        schemaVersion: VERSION,
+        exportedAt: new Date().toISOString(),
+        checksumAlgorithm: "HODE-SHA-256",
+        components: {
+          vault: vault,
+          experienceIndex: kernelResult.export,
+          lessonGovernance: governanceResult.export,
+          experienceBridge: bridgeResult.export,
+          nativeBrowsing: nativeExport,
+          intelligenceSignals: signals,
+          scannerHistory: scannerHistory,
+          nativeStore: {
+            mode: nativeStoreMode,
+            healthyBackup: healthyNativeStore,
+            preservation: preservation,
+            note: nativeStoreMode === "healthy"
+              ? "Healthy Native Store records are included as a merge-only backup; raw bytes and quarantine archives are also preserved."
+              : "Native Store integrity/read failed. Exact raw bytes and quarantine archives are preserved. This component requires its dedicated owner-reviewed recovery flow."
+          }
+        },
+        exclusions: EXCLUSIONS.slice()
+      };
+      bundle.checksum = checksum(bundle);
+      var serialized = json(bundle);
+      if (byteLength(serialized) > MAX_BYTES)
+        throw new Error("Recovery package exceeds the 20 MiB safety limit; export component backups separately. No records were truncated.");
+      return bundle;
+    }
+
+    function validateBundle(bundle) {
+      assertReady();
+      if (!isObject(bundle) || bundle.format !== FORMAT ||
+          bundle.schemaVersion !== VERSION || !isObject(bundle.components) ||
+          bundle.checksumAlgorithm !== "HODE-SHA-256" ||
+          typeof bundle.checksum !== "string")
+        throw new Error("File is not a supported APEXVOIDX Owner Recovery Package v1.");
+      var serialized = json(bundle);
+      if (byteLength(serialized) > MAX_BYTES)
+        throw new Error("Recovery package exceeds the 20 MiB safety limit.");
+      var expected = checksum(withoutChecksum(bundle));
+      if (expected !== bundle.checksum)
+        throw new Error("Recovery package SHA-256 checksum mismatch; no restore was attempted.");
+      var c = bundle.components;
+      var required = ["vault","experienceIndex","lessonGovernance",
+        "experienceBridge","nativeBrowsing","intelligenceSignals",
+        "scannerHistory","nativeStore"];
+      if (!required.every(function (key) {
+        return Object.prototype.hasOwnProperty.call(c, key);
+      }))
+        throw new Error("Recovery package is missing one or more required components.");
+      if (!isObject(c.vault) || c.vault.schemaVersion !== 1 ||
+          !Array.isArray(c.vault.vault) || c.vault.vault.length > 10000)
+        throw new Error("Vault component failed basic schema/size validation.");
+      if (storage.getItem("apexvoidx.aci.v1") != null && c.vault.aci == null)
+        throw new Error("Current device has ACI state but the backup has no ACI component; restore refused.");
+      var kernelCheck = kernel.verifyExport(c.experienceIndex);
+      if (!kernelCheck || kernelCheck.ok !== true)
+        throw new Error("Learning Kernel component failed SHA-256 chain verification.");
+      var governanceCheck = governance.verifyExport(c.lessonGovernance);
+      if (!governanceCheck || governanceCheck.ok !== true)
+        throw new Error("Native lesson governance component failed chain verification.");
+      var bridgeCheck = bridge.validateState(c.experienceBridge);
+      if (!bridgeCheck || bridgeCheck.ok !== true)
+        throw new Error("Experience Bridge component failed validation: " +
+          String(bridgeCheck && bridgeCheck.reason || "invalid state"));
+      var nativePlan = nativeBrowsing.preparePersistentImport(
+        storage.getItem(nativeBrowsing.PERSISTENCE_KEY || "apexvoidx-native-browsing-v2"),
+        c.nativeBrowsing);
+      if (!nativePlan || nativePlan.ok !== true)
+        throw new Error("Native Browsing component failed append-only preflight: " +
+          String(nativePlan && nativePlan.reason || "invalid state"));
+      signalsTransfer.validateState(c.intelligenceSignals);
+      scannerTransfer.validateState(c.scannerHistory);
+      if (!isObject(c.nativeStore) ||
+          ["healthy","preservation-only"].indexOf(c.nativeStore.mode) < 0 ||
+          !isObject(c.nativeStore.preservation) ||
+          c.nativeStore.preservation.format !== "apexvoidx-native-store-recovery-v1" ||
+          !c.nativeStore.preservation.original ||
+          c.nativeStore.preservation.original.key !==
+            (nativeStoreAdapter.KEY || "apexvoidx.native-store.v1") ||
+          !(c.nativeStore.preservation.original.raw === null ||
+            typeof c.nativeStore.preservation.original.raw === "string") ||
+          !Array.isArray(c.nativeStore.preservation.quarantine))
+        throw new Error("Native Store preservation component failed its exact-byte envelope check.");
+      if (c.nativeStore.mode === "healthy") {
+        if (!isObject(c.nativeStore.healthyBackup) ||
+            !Array.isArray(c.nativeStore.healthyBackup.records))
+          throw new Error("Healthy Native Store backup is missing its records array.");
+        nativeStoreAdapter.importJson(json(c.nativeStore.healthyBackup));
+      } else if (c.nativeStore.healthyBackup !== null) {
+        throw new Error("Preservation-only Native Store package must not include a trusted healthy backup.");
+      }
+      return {ok:true, checksum:bundle.checksum,
+        components:required.length, nativeStoreMode:c.nativeStore.mode,
+        nativeStoreQuarantineCount:c.nativeStore.preservation.quarantine.length};
+    }
+
+    function currentManagedKeys() {
+      var keys = new Set(MANAGED_BASES);
+      if (Number.isInteger(storage.length) && typeof storage.key === "function") {
+        for (var i = 0; i < storage.length; i++) {
+          var key = storage.key(i);
+          if (key && isManagedKey(key)) keys.add(key);
+        }
+      }
+      return Array.from(keys).sort();
+    }
+
+    function captureSnapshot() {
+      var snapshot = currentManagedKeys().map(function (key) {
+        return {key:key, raw:storage.getItem(key)};
+      });
+      return snapshot;
+    }
+    function snapshotHash(snapshot) {
+      return checksum(snapshot);
+    }
+    function restoreSnapshot(snapshot) {
+      var errors = [];
+      var allowed = new Set(snapshot.map(function (entry) { return entry.key; }));
+      currentManagedKeys().forEach(function (key) {
+        if (!allowed.has(key)) {
+          try { storage.removeItem(key); }
+          catch (error) { errors.push(key + ": " + errorText(error)); }
+        }
+      });
+      snapshot.forEach(function (entry) {
+        try {
+          if (entry.raw === null || entry.raw === undefined)
+            storage.removeItem(entry.key);
+          else storage.setItem(entry.key, entry.raw);
+          if (storage.getItem(entry.key) !== (entry.raw == null ? null : entry.raw))
+            throw new Error("restored bytes did not verify");
+        } catch (error) { errors.push(entry.key + ": " + errorText(error)); }
+      });
+      return errors;
+    }
+
+    function prepareRestore(bundle) {
+      try {
+        var validation = validateBundle(bundle);
+        var safetyBundle = exportBundle();
+        var snapshot = captureSnapshot();
+        pendingRestore = {
+          bundle: ownCopy(bundle),
+          snapshot: snapshot,
+          snapshotHash: snapshotHash(snapshot),
+          preparedAt: new Date().toISOString()
+        };
+        return {ok:true, validation:validation,
+          safetyBundle:safetyBundle,
+          safetyFileName:"apexvoidx-recovery-before-restore.json",
+          components:["Vault + embedded ACI","Learning Kernel","Lesson Governance",
+            "Experience Bridge","Native Browsing (paused)","Intelligence local drafts",
+            "Scanner history","Native Store (merge or manual preservation)"]};
+      } catch (error) {
+        pendingRestore = null;
+        return {ok:false, reason:errorText(error)};
+      }
+    }
+
+    function commitRestore(ownerConfirmed) {
+      if (!pendingRestore)
+        return {ok:false, reason:"No prepared restore exists. Select and validate a recovery package first."};
+      if (ownerConfirmed !== true)
+        return {ok:false, reason:"Owner confirmation that the pre-restore safety file was saved outside this browser is required."};
+      var pending = pendingRestore;
+      var currentHash;
+      try { currentHash = snapshotHash(captureSnapshot()); }
+      catch (error) {
+        pendingRestore = null;
+        return {ok:false, reason:"Could not re-check local storage before restore: " + errorText(error)};
+      }
+      if (currentHash !== pending.snapshotHash) {
+        pendingRestore = null;
+        return {ok:false, reason:"Local records changed after the safety copy was prepared. Prepare a new safety copy; nothing was restored."};
+      }
+      var c = pending.bundle.components;
+      var result = {
+        vault:null, experienceIndex:null, experienceBridge:null,
+        lessonGovernance:null, nativeBrowsing:null,
+        intelligenceSignals:null, scannerHistory:null,
+        nativeStore:null, manualNativeStore:false
+      };
+      try {
+        result.vault = oddityLearning.importState(c.vault);
+        if (!result.vault || result.vault.ok === false)
+          throw new Error("Vault/ACI import refused: " +
+            String(result.vault && result.vault.reason || "validator refused"));
+
+        result.experienceIndex = kernel.importState(c.experienceIndex);
+        if (!result.experienceIndex || result.experienceIndex.ok !== true)
+          throw new Error("Learning Kernel import refused: " +
+            String(result.experienceIndex && result.experienceIndex.reason || "validator refused"));
+
+        result.experienceBridge = bridge.importState(c.experienceBridge);
+        if (!result.experienceBridge || result.experienceBridge.ok !== true)
+          throw new Error("Experience Bridge import refused: " +
+            String(result.experienceBridge && result.experienceBridge.reason || "validator refused"));
+
+        result.lessonGovernance = governance.importState(c.lessonGovernance);
+        if (!result.lessonGovernance || result.lessonGovernance.ok !== true)
+          throw new Error("Lesson Governance import refused: " +
+            String(result.lessonGovernance && result.lessonGovernance.reason || "validator refused"));
+
+        var nativePlan = nativeBrowsing.preparePersistentImport(
+          storage.getItem(nativeBrowsing.PERSISTENCE_KEY || "apexvoidx-native-browsing-v2"),
+          c.nativeBrowsing);
+        if (!nativePlan || nativePlan.ok !== true)
+          throw new Error("Native Browsing import refused: " +
+            String(nativePlan && nativePlan.reason || "validator refused"));
+        storage.setItem(nativeBrowsing.PERSISTENCE_KEY || "apexvoidx-native-browsing-v2",
+          json(nativePlan.state));
+        if (storage.getItem(nativeBrowsing.PERSISTENCE_KEY || "apexvoidx-native-browsing-v2") !==
+            json(nativePlan.state))
+          throw new Error("Native Browsing imported state did not verify after storage write");
+        result.nativeBrowsing = {
+          ok:true, importedEntries:nativePlan.importedEntries,
+          totalEntries:nativePlan.totalEntries, autoInitiate:false
+        };
+
+        result.intelligenceSignals = signalsTransfer.importState(c.intelligenceSignals);
+        if (!result.intelligenceSignals || result.intelligenceSignals.ok !== true)
+          throw new Error("Intelligence signals import refused");
+
+        result.scannerHistory = scannerTransfer.importState(storage, c.scannerHistory);
+        if (!result.scannerHistory || result.scannerHistory.ok !== true)
+          throw new Error("Scanner history import refused");
+
+        var storeNeedsManual = c.nativeStore.mode !== "healthy";
+        try {
+          if (typeof nativeStoreAdapter.recoveryRequired === "function" &&
+              nativeStoreAdapter.recoveryRequired()) storeNeedsManual = true;
+        } catch (nativeError) {
+          storeNeedsManual = true;
+        }
+        if (storeNeedsManual) {
+          result.nativeStore = {ok:true, merged:false, reason:"Native Store requires its dedicated recovery review."};
+          result.manualNativeStore = true;
+        } else {
+          var records = nativeStoreAdapter.importJson(json(c.nativeStore.healthyBackup));
+          result.nativeStore = nativeStoreAdapter.merge(records);
+          result.nativeStore.ok = true;
+        }
+        pendingRestore = null;
+        return {ok:true, results:result,
+          note:"Existing append-only histories were retained. Imported Native Browsing is disabled until the owner explicitly reviews and restarts it.",
+          nativeStorePreservationAvailable:true,
+          refreshRequired:true};
+      } catch (error) {
+        var rollbackErrors = restoreSnapshot(pending.snapshot);
+        pendingRestore = null;
+        return {ok:false, reason:errorText(error),
+          rolledBack:rollbackErrors.length === 0,
+          rollbackErrors:rollbackErrors,
+          recoveryAdvice:rollbackErrors.length
+            ? "Rollback was incomplete. Use the pre-restore safety package and component-specific recovery controls; do not continue writing to this browser profile."
+            : "The exact pre-restore bytes were restored and verified. Existing data remains unchanged."};
+      }
+    }
+
+    function preservationPackage(bundle) {
+      var checked = validateBundle(bundle);
+      if (!checked.ok) throw new Error(checked.reason || "package validation failed");
+      return ownCopy(bundle.components.nativeStore.preservation);
+    }
+
+    return {
+      VERSION: VERSION, FORMAT: FORMAT, MAX_BYTES: MAX_BYTES,
+      exportBundle: exportBundle, validateBundle: validateBundle,
+      prepareRestore: prepareRestore, commitRestore: commitRestore,
+      nativeStorePreservation: preservationPackage,
+      hasPendingRestore: function () { return !!pendingRestore; }
+    };
+  }
+
+  var api = {VERSION:VERSION, FORMAT:FORMAT, MAX_BYTES:MAX_BYTES,
+    MANAGED_BASES:MANAGED_BASES.slice(), createManager:createManager};
+  root.ApexVoidXRecoveryPackage = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+})(typeof window !== "undefined" ? window : globalThis);
