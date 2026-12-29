@@ -153,8 +153,14 @@ test("importer rejects malformed responses and capture failures visibly", async 
 
 test("importer refuses concurrent requests and clears busy state after completion", async () => {
   let resolveFetch;
+  let calls = 0;
   const importer = importerApi.createImporter({
-    fetch: () => new Promise(resolve => { resolveFetch = resolve; }),
+    fetch: () => {
+      calls++;
+      if (calls === 1)
+        return new Promise(resolve => { resolveFetch = resolve; });
+      return Promise.resolve(response({workflow_runs: []}));
+    },
     capture: () => ({ok: true, status: "committed"})
   });
   const firstPromise = importer.importRecent();
@@ -166,6 +172,7 @@ test("importer refuses concurrent requests and clears busy state after completio
   assert.strictEqual(first.ok, true);
   const third = await importer.importRecent();
   assert.strictEqual(third.ok, true);
+  assert.strictEqual(calls, 2, "the completed retry performs one fresh request");
 });
 
 
