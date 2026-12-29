@@ -304,8 +304,12 @@
   var CLR_PERSIST_TOKEN = mintMechanismToken(
     "clr-store-persist-result",
     ["independently-observed", "synthetic"]);
+  var CLR_LEASE_RELEASE_TOKEN = mintMechanismToken(
+    "clr-write-lease-release",
+    ["independently-observed", "synthetic"]);
   var PRESCRIPTION_ACTIONS = ["check-persist-result",
-    "verify-readback", "surface-failure", "retry-transient-once",
+    "verify-readback", "verify-lease-release", "surface-failure",
+    "retry-transient-once",
     "escalate-unrecovered", "preserve-evidence",
     "quarantine-byte-exact", "refuse-capture", "surface-corruption",
     "pin-head", "refuse-rollback", "preserve-both-versions",
@@ -329,6 +333,22 @@
       actions: ["check-persist-result", "verify-readback",
         "surface-failure", "retry-transient-once",
         "escalate-unrecovered", "preserve-evidence"] },
+    "writer-lease-release-failed": {
+      title: "Writer lease release failed after commit",
+      rootCause: "A write committed but its cooperative writer lease " +
+        "remained held or release could not be confirmed, blocking " +
+        "subsequent writers until the lease expires.",
+      correction: "Retry token-bound release once, preserve the " +
+        "committed-write result, surface the lease warning, and never " +
+        "replay a write merely because release failed.",
+      prevention: "After each committed write, verify lease release " +
+        "separately; if it is not confirmed, surface the coordination " +
+        "warning and preserve the exact outcome.",
+      tags: ["persistence", "writer-lease", "lease-release",
+        "coordination"],
+      actions: ["check-persist-result", "verify-readback",
+        "verify-lease-release", "surface-failure",
+        "preserve-evidence"] },
     "corrupt-state-treated-as-empty": {
       title: "Corrupt stored state treated as empty",
       rootCause: "Corrupt or unknown-schema stored bytes were " +
@@ -560,7 +580,14 @@
           ? facts.surfaced : null,
         readbackVerified: typeof facts.readbackVerified === "boolean"
           ? facts.readbackVerified : null,
-        errorReason: str(facts.errorReason, 200) } };
+        writeCommitted: typeof facts.writeCommitted === "boolean"
+          ? facts.writeCommitted : null,
+        leaseReleased: typeof facts.leaseReleased === "boolean"
+          ? facts.leaseReleased : null,
+        leaseReleaseUncertain:
+          typeof facts.leaseReleaseUncertain === "boolean"
+            ? facts.leaseReleaseUncertain : null,
+errorReason: str(facts.errorReason, 200) } };
   }
   /* Application idempotency: a supplied idempotencyKey is the
      identity; without one, exact content (context, outcome,
@@ -1766,7 +1793,14 @@
             readbackVerified:
               typeof facts.readbackVerified === "boolean"
                 ? facts.readbackVerified : null,
-            errorReason: str(facts.errorReason, 200) } };
+            writeCommitted: typeof facts.writeCommitted === "boolean"
+          ? facts.writeCommitted : null,
+        leaseReleased: typeof facts.leaseReleased === "boolean"
+          ? facts.leaseReleased : null,
+        leaseReleaseUncertain:
+          typeof facts.leaseReleaseUncertain === "boolean"
+            ? facts.leaseReleaseUncertain : null,
+errorReason: str(facts.errorReason, 200) } };
         if (episodes.some(function (e) { return e.id === ep.id; }))
           return refuse("episode id already exists");
         episodes.push(ep);
@@ -2628,6 +2662,40 @@
         if (ep.ok) ledger.proposeLessonFromEpisode(ep.episode.id);
       } catch (e) { /* episode capture never masks the failure */ }
     }
+    function captureLeaseReleaseFailure(warning) {
+      if (opts.capturePersistFailureEpisode === false) return false;
+      try {
+        var ep = ledger.captureEpisode({
+          operationKind: "clr-persist", component: "clr-ledger",
+          failureClass: "writer-lease-release-failed",
+          outcome: "failure",
+          detail: "CLR ledger write committed and read-back verified, " +
+            "but the writer lease release was not confirmed. The " +
+            "write is not retried; another writer may remain blocked " +
+            "until the lease expires.",
+          evidenceClass: opts.synthetic === true
+            ? "synthetic" : "independently-observed",
+          mechanismToken: CLR_LEASE_RELEASE_TOKEN,
+          sourceIdentity: "clr-write-lease-release",
+          evidenceRefs: [LEDGER_KEY, warning.leaseKey],
+          uncertainty: warning.leaseReleaseUncertain
+            ? "Release outcome remains uncertain after the bounded retry."
+            : "The lease release operation failed after the write committed.",
+          triggerTags: ["persistence", "writer-lease",
+            "lease-release", "coordination"],
+          observedFacts: {
+            persistOk: true, persistResultChecked: true,
+            surfaced: true, readbackVerified: true,
+            writeCommitted: true, leaseReleased: false,
+            leaseReleaseUncertain:
+              warning.leaseReleaseUncertain === true,
+            errorReason: "lease-release-failed"
+          } });
+        if (!ep.ok) return false;
+        ledger.proposeLessonFromEpisode(ep.episode.id);
+        return true;
+      } catch (e) { return false; }
+    }
     function persist() {
       if (corruptInfo) {
         lastPersist = { ok: false, corrupt: true,
@@ -2644,6 +2712,7 @@
         return lastPersist;
       }
       for (var attempt = 1; attempt <= 5; attempt++) {
+        var leaseUnreleasedWarning = null;
         var current, currentPin, currentSentinel;
         try {
           current = storage.getItem(LEDGER_KEY);
@@ -2826,6 +2895,20 @@
               return lastPersist;
             }
             result = leased.value;
+            if (leased.leaseUnreleased === true ||
+                leased.leaseReleased !== true) {
+              leaseUnreleasedWarning = {
+                leaseKey: leased.leaseKey || atomic.leaseKeyFor(LEDGER_KEY),
+                leaseUnreleased: true,
+                leaseReleased: false,
+                leaseReleaseUncertain:
+                  leased.leaseReleaseUncertain === true,
+                leaseReleaseAttempts: leased.leaseReleaseAttempts || 1,
+                leaseWarning: "write committed but writer lease release " +
+                  "was not confirmed; another writer may be blocked " +
+                  "until lease expiry"
+              };
+            }
           } else {
             result = atomic.compareAndSwapAll(storage, specs);
           }
@@ -2897,6 +2980,17 @@
         lastPersistFailureFingerprint = null;
         lastPersist = { ok: true, attempts: attempt,
           viaCas: !!atomic, merge: mergeNote };
+        if (leaseUnreleasedWarning) {
+          var episodeCaptured =
+            captureLeaseReleaseFailure(leaseUnreleasedWarning);
+          lastPersist = Object.assign({}, lastPersist,
+            leaseUnreleasedWarning, {
+              writeCommitted: true,
+              readbackVerified: true,
+              leaseReleaseEpisodeCaptured: episodeCaptured,
+              leaseReleaseEpisodePendingPersist: episodeCaptured
+            });
+        }
         return lastPersist;
       }
       lastPersist = { ok: false, conflict: true,
