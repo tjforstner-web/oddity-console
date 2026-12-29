@@ -47,6 +47,7 @@
   <script defer src="../assets/offline-shell.js"></script>
 </head>
 <body>
+  <noscript><p class="intelligence-noscript" role="note">The Intelligence workspace requires JavaScript for Scanner evidence capture, Vault updates and local learning. Published static records remain visible. For the core Scanner workflow, return to <a href="../">ApexVoidX home</a> with JavaScript enabled.</p></noscript>
   <noscript><p class="noscript-note">ApexVoidX interactive tools require JavaScript. Published content and navigation links remain available.</p></noscript>
   <a class="skip-link" href="#content">Skip to content</a>
   <header class="site-header">
@@ -98,10 +99,10 @@
     <section class="signal-group" aria-labelledby="vault-title">
       <div class="signal-group-heading">
         <h3 id="vault-title">Verdict Vault — the learning record</h3><span class="maturity-tag maturity-beta">BETA</span>
-        <span id="vault-count" class="signal-group-count"></span>
+        <span id="vault-count" class="signal-group-count" role="status" aria-live="polite" aria-atomic="true" tabindex="-1"></span>
       </div>
       <p id="vault-calibration" class="field-help">Loading calibration…</p>
-      <div id="vault-results" class="intelligence-grid"></div>
+      <div id="vault-results" class="intelligence-grid" role="region" aria-label="Filed Verdict Vault records"></div>
       <div class="signal-file-actions">
         <button type="button" class="button button-secondary" id="vault-export-button">Export vault JSON</button>
         <button type="button" class="button button-secondary" id="vault-import-button">Import vault JSON</button>
