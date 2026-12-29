@@ -1002,6 +1002,8 @@
             if (lessonFailureClass || prescriptionActions.length ||
                 trigger || dedupedSupport.length)
               importReport.historicalLoopFieldsStripped.push(id);
+            if (l.candidateValidation !== undefined)
+              importReport.candidateValidationDropped.push(id);
             if (historicalCollision) stage = "proposed";
             prescriptionActions = []; trigger = null;
             resolvedSupport = []; dedupedSupport = [];
