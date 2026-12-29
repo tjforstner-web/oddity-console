@@ -113,11 +113,11 @@ test("A118 real tree: storage surface pinned, clean", () => {
   assert.equal(s.storageCompiledFiles, 10);
   assert.equal(s.storageInlineScripts, 14);
   assert.equal(s.storageModulesWithStorage, 28);
-  assert.equal(s.storageLocalSites, 98);
-  assert.equal(s.storageLocalGet, 42);
+  assert.equal(s.storageLocalSites, 112);
+  assert.equal(s.storageLocalGet, 49);
   assert.equal(s.storageLocalSet, 15);
   assert.equal(s.storageLocalRemove, 4);
-  assert.equal(s.storageLocalRef, 34);
+  assert.equal(s.storageLocalRef, 38);
   assert.equal(s.storageSessionSites, 6);
   assert.equal(s.storageSessionGet, 2);
   assert.equal(s.storageSessionSet, 2);
@@ -133,18 +133,18 @@ test("A118 real tree: storage surface pinned, clean", () => {
   assert.equal(s.storageCacheKeys, 1);
   assert.equal(s.storageIndexedDbSites, 0);
   assert.equal(s.storageAdjacentSites, 0);
-  assert.equal(s.storageEnumerationSites, 7); // atomic-store 4 + learning 3, governed discovery
+  assert.equal(s.storageEnumerationSites, 10); // atomic-store 4 + learning 3 + scanner-history quarantine 3
   assert.equal(s.storageObfuscatedSites, 0);
   assert.equal(s.storageDistinctLocalKeys, 37);
   assert.equal(s.storageDistinctSessionKeys, 1);
   assert.equal(s.storageDistinctCacheNames, 2);
   assert.equal(s.storageDistinctCompiledKeys, 1);
-  assert.equal(s.storageKeyRefs, 271);
-  assert.equal(s.storagePatternRefs, 20);
-  assert.equal(s.storageDynamicSites, 87);
+  assert.equal(s.storageKeyRefs, 281);
+  assert.equal(s.storagePatternRefs, 26);
+  assert.equal(s.storageDynamicSites, 90);
   assert.equal(s.storageDirectWriteSites, 21);
   assert.equal(s.storageInjectedWriteSites, 32);
-  assert.equal(s.storageHelperCalls, 39);
+  assert.equal(s.storageHelperCalls, 42);
   assert.equal(s.storageQuarantineRegexes, 20);
   assert.equal(s.storageKnownLegacy, 2);
   assert.equal(Object.keys(storage.PINNED_MODULES).length, 28);
@@ -189,7 +189,7 @@ test("A118 clean fixtures: pinned shapes stay clean", () => {
   /* Pinned cache name + prefix in the service worker. */
   expectClean(auditFixture({
     "site/sw.js":
-      "var CACHE_VERSION = \"step2-v5\";\n" +
+      "var CACHE_VERSION = \"step2-v6\";\n" +
       "var SHELL_CACHE = \"apexvoidx-shell-\" + CACHE_VERSION;\n" +
       "var CACHE_PREFIX = \"apexvoidx-\";\n" +
       "caches.open(SHELL_CACHE);\n" +
@@ -225,7 +225,7 @@ test("A118 key shape convention", () => {
     "oddity-learning-v1.quarantine.20261228034224.2",
     "apexvoidx-native-browsing-v2-lease",
     "apexvoidx-platform-v1.lease",
-    "apexvoidx-shell-step2-v5", "apexvoidx-nb-tab",
+    "apexvoidx-shell-step2-v6", "apexvoidx-nb-tab",
   ]) assert.equal(storage.keyShapeOk(ok), true, ok);
   for (const bad of [
     "foo", "apexvoidx-new", "apexvoidx-new-v",
@@ -286,7 +286,7 @@ test("A118 new surface, access growth, direct writes", () => {
   }), "new-storage-surface", 1, "site/assets/console.js");
   expectRule(auditFixture({
     "site/assets/console.js": CONSOLE_EXACT +
-      "caches.open(\"apexvoidx-shell-step2-v5\");\n",
+      "caches.open(\"apexvoidx-shell-step2-v6\");\n",
   }), "new-storage-surface", 1, "site/assets/console.js");
   /* Read/reference growth beyond the pinned count,
    * isolated: key references stay at the pin. Console
