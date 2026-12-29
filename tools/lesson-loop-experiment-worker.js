@@ -59,16 +59,6 @@ const FAULTS = ["none", "quota-write", "transient-quota",
   "corrupt-existing", "lease-held"];
 const OPERATIONS = ["capture-investigation", "capture-outcome",
   "run-cycle"];
-const DIAGNOSIS = {
-  "quota-write": "storage-write-failed",
-  "transient-quota": "storage-write-failed",
-  "read-failed": "storage-read-failed",
-  "silent-drop-write": "readback-mismatch",
-  "truncated-write": "readback-mismatch",
-  "corrupt-existing": "corrupt-state",
-  "lease-held": "writer-lease-held",
-  "none": null
-};
 
 function memStorage(seed) {
   const m = new Map(seed || []);
