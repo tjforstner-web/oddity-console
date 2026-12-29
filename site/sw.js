@@ -178,7 +178,7 @@ self.addEventListener("periodicsync", function (e) {
   self.addEventListener("fetch", function (event) {
     var request = event.request;
     if (!isCacheableRequest(request)) return;
-    event.respondWith(caches.open(CACHE_NAME).then(function (cache) {
+    var responsePromise = caches.open(CACHE_NAME).then(function (cache) {
       return fetch(request).then(function (response) {
         if (response && response.ok && response.type === "basic" &&
             isAllowedUrl(response.url || request.url)) {
@@ -203,7 +203,7 @@ self.addEventListener("periodicsync", function (e) {
           );
         });
       });
-    })).catch(function () {
+    }).catch(function () {
       return new Response(
         "ApexVoidX offline: static cache unavailable.",
         { status: 503, headers: {
@@ -212,5 +212,6 @@ self.addEventListener("periodicsync", function (e) {
         } }
       );
     });
+    event.respondWith(responsePromise);
   });
 })();
