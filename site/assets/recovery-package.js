@@ -581,8 +581,14 @@
     }
 
     function preservationPackage(bundle) {
-      var checked = validateBundle(bundle);
-      if (!checked.ok) throw new Error(checked.reason || "package validation failed");
+      if (!isObject(bundle) || bundle.format !== FORMAT ||
+          bundle.schemaVersion !== VERSION ||
+          checksum(withoutChecksum(bundle)) !== bundle.checksum)
+        throw new Error("Recovery package checksum/format invalid; Native Store preservation bytes withheld.");
+      validateRawPreservationPackage(bundle.rawPreservation);
+      if (!isObject(bundle.components) || !isObject(bundle.components.nativeStore) ||
+          !isObject(bundle.components.nativeStore.preservation))
+        throw new Error("Recovery package has no Native Store preservation component.");
       return ownCopy(bundle.components.nativeStore.preservation);
     }
 
