@@ -10,6 +10,7 @@
   var activeCategory = "signals";
   var publishedSignals = [];
   var localSignals = [];
+  var signalsReady = false;
   var results = document.getElementById("published-results");
   var drafts = document.getElementById("draft-results");
   var status = document.getElementById("intelligence-status");
@@ -456,12 +457,73 @@
         storageNote.textContent = "Saved local signals could not be read: " + error.message;
       }
       status.textContent = "";
+      signalsReady = true;
       render();
     } catch (error) {
       showError(error.message || "unknown error");
     }
   }
 
+
+  /* Recovery-package adapter. Only this module's named local draft store
+     is exported; the published data file remains the repository's authority. */
+  var signalsTransfer = {
+    KEY: STORAGE_KEY,
+    exportState: function () {
+      if (!signalsReady) throw new Error("Published signals have not finished loading; refusing an incomplete backup.");
+      return { schemaVersion: 2, signals: localSignals.map(function (signal) {
+        return normalizeSignal(signal, false, false);
+      }) };
+    },
+    validateState: function (payload) {
+      if (!payload || (payload.schemaVersion !== 1 && payload.schemaVersion !== 2) ||
+          !Array.isArray(payload.signals) || payload.signals.length > 1000 ||
+          !payload.signals.every(function (signal) {
+            return isValidSignal(signal) && signal.topic.length <= 500 &&
+              signal.observation.length <= 5000 &&
+              (signal.verdict === undefined || String(signal.verdict).length <= 2000) &&
+              (signal.tags === undefined || signal.tags.length <= 20);
+          })) throw new Error("Recovery package contains an invalid Intelligence signals component.");
+      var ids = new Set();
+      payload.signals.forEach(function (signal) {
+        if (ids.has(signal.id)) throw new Error("Recovery package contains duplicate signal ID: " + signal.id);
+        ids.add(signal.id);
+      });
+      return true;
+    },
+    importState: function (payload) {
+      if (!signalsReady) throw new Error("Published signals have not finished loading; restore was not attempted.");
+      signalsTransfer.validateState(payload);
+      var publishedIds = new Set(publishedSignals.map(function (signal) { return signal.id; }));
+      var byId = new Map(localSignals.map(function (signal) { return [signal.id, signal]; }));
+      var added = 0, duplicates = 0, skippedPublished = 0;
+      payload.signals.forEach(function (raw) {
+        if (publishedIds.has(raw.id)) { skippedPublished++; return; }
+        var candidate = normalizeSignal(raw, true);
+        var prior = byId.get(candidate.id);
+        if (prior) {
+          if (JSON.stringify(normalizeSignal(prior, false, false)) !==
+              JSON.stringify(candidate))
+            throw new Error("Intelligence signal ID conflict: " + candidate.id +
+              ". Existing local draft was preserved.");
+          duplicates++;
+          return;
+        }
+        byId.set(candidate.id, candidate);
+        added++;
+      });
+      var next = Array.from(byId.values());
+      if (next.length > 1000)
+        throw new Error("Merged Intelligence drafts exceed the 1000-record limit; no records were changed.");
+      if (!persistLocal(next))
+        throw new Error("Intelligence draft merge could not be persisted.");
+      localSignals = next;
+      render();
+      return { ok: true, added: added, duplicates: duplicates,
+        skippedPublished: skippedPublished, total: next.length };
+    }
+  };
+  window.ApexVoidXSignalsTransfer = signalsTransfer;
 
   /* Vault ranking (Mission006 B): unresolved verdicts first, sorted
      by investigation priority (not a grade) so the display cap
