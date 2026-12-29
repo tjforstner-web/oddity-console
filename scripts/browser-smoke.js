@@ -885,6 +885,109 @@ async function main() {
       url.includes("api.github.com") || url.includes("actions/runs")),
       "external GitHub API responses are never cached");
 
+    // Exercise the portable recovery UI across two independent browser profiles.
+    // The target profile must save a pre-restore safety package and explicitly
+    // confirm before a merge; this must never upload either file.
+    const recoveryErrors = [];
+    const recoverySourceContext = await browser.newContext({
+      acceptDownloads: true, reducedMotion: "reduce"
+    });
+    const recoveryTargetContext = await browser.newContext({
+      acceptDownloads: true, reducedMotion: "reduce"
+    });
+    const recoverySourcePage = await recoverySourceContext.newPage();
+    const recoveryTargetPage = await recoveryTargetContext.newPage();
+    recoverySourcePage.on("pageerror", error =>
+      recoveryErrors.push("source: " + String(error.message || error)));
+    recoveryTargetPage.on("pageerror", error =>
+      recoveryErrors.push("target: " + String(error.message || error)));
+    try {
+      await recoverySourcePage.goto(origin + "/intelligence/", {waitUntil:"networkidle"});
+      await recoverySourcePage.waitForFunction(() =>
+        !!document.querySelector("#owner-recovery-export") &&
+        !!window.ApexVoidXRecoveryPackage);
+      const recoveryExport = await Promise.all([
+        recoverySourcePage.waitForEvent("download"),
+        recoverySourcePage.locator("#owner-recovery-export").click()
+      ]).then(result => result[0]);
+      const recoveryBundlePath = path.join(responsiveArtifactDir,
+        "apexvoidx-owner-recovery-smoke.json");
+      await recoveryExport.saveAs(recoveryBundlePath);
+      const recoveryBundle = JSON.parse(fs.readFileSync(recoveryBundlePath, "utf8"));
+      assert.strictEqual(recoveryBundle.format, "apexvoidx-owner-recovery-package");
+      assert.strictEqual(recoveryBundle.checksumAlgorithm, "HODE-SHA-256");
+      assert.ok(recoveryBundle.checksum);
+      assert.ok(recoveryBundle.rawPreservation &&
+        recoveryBundle.rawPreservation.checksum,
+        "full package carries a separately checksummed raw preservation component");
+      assert.deepStrictEqual(Object.keys(recoveryBundle.components).sort(), [
+        "experienceBridge", "experienceIndex", "intelligenceSignals",
+        "lessonGovernance", "nativeBrowsing", "nativeStore",
+        "scannerHistory", "vault"
+      ].sort());
+
+      await recoveryTargetPage.goto(origin + "/intelligence/", {waitUntil:"networkidle"});
+      await recoveryTargetPage.waitForFunction(() =>
+        !!document.querySelector("#owner-recovery-import") &&
+        !!window.ApexVoidXRecoveryPackage);
+      await recoveryTargetPage.locator("#owner-recovery-import")
+        .setInputFiles(recoveryBundlePath);
+      await recoveryTargetPage.waitForFunction(() =>
+        (document.querySelector("#owner-recovery-status") || {}).textContent
+          .includes("Package checksum and component preflight passed"));
+      assert.match(await recoveryTargetPage.locator("#owner-recovery-preview").innerText(),
+        /Experience Index events/);
+      const safetyDownload = await Promise.all([
+        recoveryTargetPage.waitForEvent("download"),
+        recoveryTargetPage.locator("#owner-recovery-prepare").click()
+      ]).then(result => result[0]);
+      const safetyPath = path.join(responsiveArtifactDir,
+        "apexvoidx-recovery-before-restore-smoke.json");
+      await safetyDownload.saveAs(safetyPath);
+      const safetyPackage = JSON.parse(fs.readFileSync(safetyPath, "utf8"));
+      assert.strictEqual(safetyPackage.format, "apexvoidx-owner-recovery-package");
+      const confirmation = recoveryTargetPage.locator("#owner-recovery-confirm");
+      assert.strictEqual(await confirmation.isEnabled(), true);
+      assert.strictEqual(await confirmation.isChecked(), false,
+        "the confirmation control starts unchecked after safety download");
+      await confirmation.check();
+      assert.strictEqual(await recoveryTargetPage.locator(
+        "#owner-recovery-commit").isEnabled(), true);
+      await recoveryTargetPage.locator("#owner-recovery-commit").click();
+      await recoveryTargetPage.waitForFunction(() =>
+        (document.querySelector("#owner-recovery-status") || {}).textContent
+          .includes("Recovery merge completed"));
+      const importedNative = await recoveryTargetPage.evaluate(() => {
+        const state = JSON.parse(localStorage.getItem(
+          "apexvoidx-native-browsing-v2") || "null");
+        return state && {
+          enabled:state.enabled,
+          autoInitiate:state.autoInitiate,
+          running:state.running,
+          lease:state.lease,
+          pendingIntent:state.pendingIntent
+        };
+      });
+      assert.ok(importedNative, "Native Browsing state is present after portable restore");
+      assert.strictEqual(importedNative.enabled, false);
+      assert.strictEqual(importedNative.autoInitiate, false);
+      assert.strictEqual(importedNative.running, false);
+      assert.strictEqual(importedNative.lease, null);
+      assert.strictEqual(importedNative.pendingIntent, null);
+      await Promise.all([
+        recoverySourceContext.close(),
+        recoveryTargetContext.close()
+      ]);
+      assert.deepStrictEqual(recoveryErrors, [],
+        "portable recovery pages have no uncaught JavaScript errors");
+    } catch (error) {
+      await Promise.all([
+        recoverySourceContext.close(),
+        recoveryTargetContext.close()
+      ]);
+      throw error;
+    }
+
     // Verify local operational capture remains usable without network.
     // This is done last because offline mode intentionally blocks navigation.
     const offlineGitHubRequests = [];
