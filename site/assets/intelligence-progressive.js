@@ -123,7 +123,7 @@
       var task = group === "advanced"
         ? ensureAdvanced() : ensureExperimental();
 
-      task.then(function (result) {
+      return task.then(function (result) {
         details.dataset.loadAttempt = "complete";
         if (result.complete) {
           status.textContent = group === "advanced"
@@ -148,4 +148,10 @@
     document.querySelectorAll("details[data-load-group]"),
     bindDisclosure
   );
+
+  window.ApexIntelligenceProgressive = {
+    loadAdvanced: ensureAdvanced,
+    loadExperimental: ensureExperimental,
+    loadedScripts: function () { return Object.keys(loaded); }
+  };
 })();
