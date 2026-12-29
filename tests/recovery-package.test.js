@@ -148,6 +148,7 @@ test("owner recovery package refuses modified payloads and wrong formats", () =>
 
 test("restore requires a downloaded safety snapshot and explicit owner confirmation", () => {
   const current = memoryStorage({"oddity-intelligence-vault-v1":"local-vault",
+    "apexvoidx-native-browsing-v2-lease":"target-profile-lease",
     "unrelated-private-data":"untouched"});
   const source = manager(memoryStorage());
   const backup = source.exportBundle();
@@ -162,6 +163,8 @@ test("restore requires a downloaded safety snapshot and explicit owner confirmat
   assert.equal(result.refreshRequired, true);
   assert.equal(current.getItem("unrelated-private-data"), "untouched");
   assert.equal(current.getItem("apexvoidx-native-browsing-v2") !== null, true);
+  assert.equal(current.getItem("apexvoidx-native-browsing-v2-lease"), null,
+    "successful restore invalidates the target profile's separate Native Browsing lease");
 });
 
 test("restore refuses if managed browser memory changes after safety snapshot preparation", () => {
@@ -180,6 +183,7 @@ test("failed component import rolls back all managed keys and preserves unrelate
   const original = {
     "oddity-intelligence-vault-v1":"old-vault-bytes",
     "apexvoidx-learning-kernel-v2":"old-kernel-bytes",
+    "apexvoidx-native-browsing-v2-lease":"target-lease-before-failed-restore",
     "unrelated-private-data":"never-captured"
   };
   const storage = memoryStorage(original);
@@ -193,6 +197,9 @@ test("failed component import rolls back all managed keys and preserves unrelate
   assert.equal(result.rolledBack, true);
   assert.equal(storage.getItem("oddity-intelligence-vault-v1"), original["oddity-intelligence-vault-v1"]);
   assert.equal(storage.getItem("apexvoidx-learning-kernel-v2"), original["apexvoidx-learning-kernel-v2"]);
+  assert.equal(storage.getItem("apexvoidx-native-browsing-v2-lease"),
+    original["apexvoidx-native-browsing-v2-lease"],
+    "failed restore rolls back the target profile's separate lease");
   assert.equal(storage.getItem("unrelated-private-data"), "never-captured");
 });
 
@@ -228,6 +235,8 @@ test("raw managed-store preservation is checksummed, exact and limited to named 
   const byKey = new Map(pkg.items.map(item => [item.key,item.raw]));
   assert.equal(byKey.get("oddity-intelligence-vault-v1"),original["oddity-intelligence-vault-v1"]);
   assert.equal(byKey.get("apexvoidx-learning-kernel-v2"),original["apexvoidx-learning-kernel-v2"]);
+  assert.equal(byKey.has("apexvoidx-native-browsing-v2-lease"),false,
+    "portable raw preservation deliberately excludes separate cross-tab session leases");
   assert.equal(byKey.has("unrelated-private-data"),false);
   assert.equal(recovery.validateRawPreservation(pkg).ok,true);
   const changed = JSON.parse(JSON.stringify(pkg));
