@@ -482,6 +482,7 @@ t('F1: historical ID content collision strips loop authority before seed', () =>
   assert.deepStrictEqual(beforeSeed.supportEpisodeIds, []);
   assert.strictEqual(beforeSeed.candidateValidation, undefined);
   assert.ok(imported.importReport.historicalLoopFieldsStripped.includes(id));
+  assert.ok(imported.importReport.candidateValidationDropped.includes(id));
   const neutral = restored.beginOperation({ description: 'ordinary note',
     component: 'neutral-test', tags: ['neutral-test'] });
   assert.strictEqual(neutral.applyPrevention, false);
@@ -545,6 +546,34 @@ t('F1: historical collision preserves usage history and repeated seed is idempot
   assert.strictEqual(twice.sourceIdentity, 'independent build report');
   assert.strictEqual(JSON.stringify(twice), JSON.stringify(once));
   assert.strictEqual(twice.candidateValidation, undefined);
+});
+
+
+t('F1: exact historical import strips candidate validation and deduped support', () => {
+  const source = clr.createLedger();
+  source.seedHistorical();
+  const state = JSON.parse(JSON.stringify(source.exportState().state));
+  const id = 'lesson-signal-demotion-2026-12-21';
+  state.lessons[id].candidateValidation = {
+    validated: false, callerSuppliedCasesPassed: true,
+    treatmentN: 100, treatmentWins: 100, treatmentRate: 1,
+    controlN: 100, controlWins: 0, controlRate: 0,
+    improvement: 1, effectiveBar: 0.01, attempts: 1, at: Date.now()
+  };
+  state.lessons[id].dedupedSupport = ['forged-support'];
+  state.lessonsDigest = clr.hash(clr.stableStringify(state.lessons));
+  const restored = clr.createLedger();
+  const result = restored.importState(state);
+  assert.strictEqual(result.ok, true);
+  const lesson = restored._lessons()[id];
+  assert.strictEqual(lesson.stage, 'validated');
+  assert.deepStrictEqual(lesson.prescriptionActions, []);
+  assert.strictEqual(lesson.trigger, null);
+  assert.deepStrictEqual(lesson.supportEpisodeIds, []);
+  assert.strictEqual(lesson.failureClass, null);
+  assert.strictEqual(lesson.candidateValidation, undefined);
+  assert.ok(result.importReport.historicalLoopFieldsStripped.includes(id));
+  assert.ok(result.importReport.candidateValidationDropped.includes(id));
 });
 
 console.log(n + ' resilience tests passed');
