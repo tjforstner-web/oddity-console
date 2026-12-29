@@ -10,7 +10,7 @@
    (data/intelligence-signals.json). Fix: precache both data files
    and bump CACHE_VERSION (a54-v1 then; b24-v1 when B24 added
    resolution-due-queue.js, a57-v1 when A57 added its UI,
-   rsi1-v2 when Step 1 reconciliation changed shell bytes, rsi1-v3 for adversarial-review caps, step2-v1 for Step 2 Lesson Loop v1, step2-v2 for its review-blocker fixes, step2-v3 for final-verification fixes, step2-v7 for P1/P2/P3 blocking-defect fixes (rsi1-v1 for A87)) so
+   rsi1-v2 when Step 1 reconciliation changed shell bytes, rsi1-v3 for adversarial-review caps, step2-v1 for Step 2 Lesson Loop v1, step2-v2 for its review-blocker fixes, step2-v3 for final-verification fixes, step2-v4 for P1/P2/P3 blocking-defect fixes, step2-v7 for F1 historical-import trust-boundary fix (rsi1-v1 for A87)) so
    activate purges old caches.
    These tests pin the fix against drift; the real-browser proof is
    the A54 headless run (evidence outside the repo). No deploy,
