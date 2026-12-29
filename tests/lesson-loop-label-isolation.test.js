@@ -58,7 +58,7 @@ test("execution worker has no evaluator-label property reads", () => {
     "testCase.escalationRequired", "testCase.diagnosisClass"])
     assert.equal(workerSource.includes(reference), false, reference);
   assert.match(workerSource, /function runExperiment\(cases\)/);
-  assert.doesNotMatch(workerSource, /const DIAGNOSIS\\s*=/,
+  assert.equal(workerSource.includes("const DIAGNOSIS"), false,
     "expected-diagnosis lookup exists only in evaluator process");
 });
 test("end-to-end smoke uses separate sequential processes and preserves synthetic status", () => {
