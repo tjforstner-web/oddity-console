@@ -8,16 +8,22 @@
 (function (root) {
   "use strict";
 
-  var KEY = "apexvoidx-learning-governance-v1";
+  var LEGACY_KEY = "apexvoidx-learning-governance-v1";
+  var KEY = "apexvoidx-learning-governance-v2";
+  var LEGACY_QUARANTINE = LEGACY_KEY + "-quarantine";
   var QUARANTINE = KEY + "-quarantine";
-  var VERSION = "apexvoidx-learning-governance-v1";
+  var LEGACY_VERSION = "apexvoidx-learning-governance-v1";
+  var VERSION = "apexvoidx-learning-governance-v2";
   var MAX_RECORDS = 5000;
   var MAX_LESSONS = 500;
   var MAX_CASES_PER_ARM = 100;
   var MIN_CASES_PER_ARM = 8;
   var MIN_IMPROVEMENT = 0.15;
-  var ACTIONS = ["proposed", "validated", "validation-failed",
+  var LEGACY_ACTIONS = ["proposed", "validated", "validation-failed",
     "owner-approved", "application-recorded"];
+  var ACTIONS = LEGACY_ACTIONS.concat([
+    "owner-retracted", "application-corrected"
+  ]);
 
   function isObject(value) {
     return value !== null && typeof value === "object" &&
@@ -218,8 +224,47 @@
           }
           lesson.applications.push({
             taskId: payload.taskId, outcome: payload.outcome,
-            at: record.at, ownerConfirmed: true
+            at: record.at, ownerConfirmed: true, corrections: []
           });
+        } else if (record.action === "owner-retracted") {
+          if (!lesson ||
+              ["proposed", "validated", "approved"].indexOf(lesson.stage) < 0 ||
+              !isObject(payload) || payload.ownerConfirmed !== true ||
+              !cleanText(payload.reason, 500))
+            return refuse("lesson retraction transition invalid at record " + record.seq);
+          lesson.stage = "retracted";
+          lesson.retractedAt = record.at;
+          lesson.retraction = {
+            reason: payload.reason,
+            at: record.at,
+            ownerConfirmed: true
+          };
+        } else if (record.action === "application-corrected") {
+          if (!lesson || !isObject(payload) ||
+              payload.ownerConfirmed !== true ||
+              !cleanText(payload.taskId, 120) ||
+              payload.component !== lesson.component ||
+              ["success", "failure"].indexOf(payload.previousOutcome) < 0 ||
+              ["success", "failure"].indexOf(payload.outcome) < 0 ||
+              payload.outcome === payload.previousOutcome ||
+              !cleanText(payload.reason, 500))
+            return refuse("application correction transition invalid at record " + record.seq);
+          var correctedApplication = lesson.applications.filter(function (item) {
+            return item.taskId === payload.taskId;
+          })[0];
+          if (!correctedApplication ||
+              correctedApplication.outcome !== payload.previousOutcome)
+            return refuse("application correction does not match the recorded prior outcome at record " + record.seq);
+          if (!Array.isArray(correctedApplication.corrections))
+            correctedApplication.corrections = [];
+          correctedApplication.corrections.push({
+            previousOutcome: payload.previousOutcome,
+            outcome: payload.outcome,
+            reason: payload.reason,
+            at: record.at,
+            ownerConfirmed: true
+          });
+          correctedApplication.outcome = payload.outcome;
         } else {
           return refuse("unknown learning-governance action at record " + record.seq);
         }
@@ -229,7 +274,8 @@
     function verifyState(state) {
       if (typeof hashFn !== "function")
         return refuse("native HODE SHA-256 unavailable; learning governance fails closed");
-      if (!isObject(state) || state.version !== VERSION ||
+      if (!isObject(state) ||
+          [VERSION, LEGACY_VERSION].indexOf(state.version) < 0 ||
           !Array.isArray(state.records) || state.records.length > MAX_RECORDS ||
           state.length !== state.records.length ||
           typeof state.head !== "string")
@@ -241,7 +287,8 @@
             !cleanText(record.id, 120) || seen[record.id] ||
             !cleanText(record.at, 40) || !isFinite(Date.parse(record.at)) ||
             Date.parse(record.at) > Date.now() + 86400000 ||
-            ACTIONS.indexOf(record.action) < 0 ||
+            (state.version === LEGACY_VERSION
+              ? LEGACY_ACTIONS : ACTIONS).indexOf(record.action) < 0 ||
             !cleanText(record.lessonId, 120) ||
             !isObject(record.payload) || record.prev !== previous ||
             typeof record.hash !== "string")
@@ -258,10 +305,12 @@
       return { ok: true, length: state.records.length,
         head: previous, lessons: Object.keys(semantic.lessons).length };
     }
-    function quarantine(raw) {
+    function quarantine(raw, sourceKey) {
+      var quarantineKey = sourceKey === LEGACY_KEY
+        ? LEGACY_QUARANTINE : QUARANTINE;
       try {
-        if (storage && !storage.getItem(QUARANTINE))
-          storage.setItem(QUARANTINE, raw);
+        if (storage && !storage.getItem(quarantineKey))
+          storage.setItem(quarantineKey, raw);
       } catch (e) { /* preserve the original key */ }
     }
     function load() {
@@ -269,25 +318,33 @@
         return refuse("learning-governance storage unavailable");
       if (typeof hashFn !== "function")
         return refuse("native HODE SHA-256 unavailable; original data not modified");
-      var raw;
-      try { raw = storage.getItem(KEY); }
-      catch (e) { return refuse("learning-governance storage read failed"); }
+      var raw, sourceKey = KEY;
+      try {
+        raw = storage.getItem(KEY);
+        if (!raw) {
+          sourceKey = LEGACY_KEY;
+          raw = storage.getItem(LEGACY_KEY);
+        }
+      } catch (e) { return refuse("learning-governance storage read failed"); }
       if (!raw) return { ok: true, state: initial(), restored: false,
-        lessons: Object.create(null) };
+        sourceKey: null, lessons: Object.create(null) };
       var parsed;
       try { parsed = JSON.parse(raw); }
       catch (e) {
-        quarantine(raw);
+        quarantine(raw, sourceKey);
         return refuse("learning-governance JSON unreadable; original preserved");
       }
       var checked = verifyState(parsed);
-      if (!checked.ok) {
-        quarantine(raw);
-        return refuse(checked.reason + "; original preserved in quarantine");
+      if (!checked.ok || (sourceKey === LEGACY_KEY &&
+          parsed.version !== LEGACY_VERSION) ||
+          (sourceKey === KEY && parsed.version !== VERSION)) {
+        quarantine(raw, sourceKey);
+        return refuse((checked.reason || "learning-governance version/key mismatch") +
+          "; original preserved in quarantine");
       }
       var semantic = replay(parsed.records);
       return { ok: true, state: parsed, restored: true,
-        lessons: semantic.lessons };
+        sourceKey: sourceKey, lessons: semantic.lessons };
     }
     function save(state) {
       var checked = verifyState(state);
@@ -310,6 +367,7 @@
       };
       record.hash = digest(record);
       var candidate = clone(current.state);
+      candidate.version = VERSION;
       candidate.records.push(record);
       candidate.length = candidate.records.length;
       candidate.head = record.hash;
@@ -424,6 +482,20 @@
         ownerConfirmed: true
       });
     }
+    function retract(id, reason, ownerConfirmed) {
+      id = cleanText(id, 120);
+      reason = cleanText(reason, 500);
+      if (!id || !reason || ownerConfirmed !== true)
+        return refuse("lesson retraction requires a valid lesson ID, reason and explicit owner confirmation");
+      var opened = load();
+      if (!opened.ok) return opened;
+      var lesson = opened.lessons[id];
+      if (!lesson || ["proposed", "validated", "approved"].indexOf(lesson.stage) < 0)
+        return refuse("only a non-retracted existing lesson can be retracted");
+      return commit(opened, "owner-retracted", id, {
+        reason: reason, ownerConfirmed: true
+      });
+    }
     function recordApplication(input) {
       var raw = isObject(input) ? input : {};
       var id = cleanText(raw.lessonId, 120);
@@ -455,6 +527,37 @@
       return commit(opened, "application-recorded", id, {
         taskId: taskId, component: component,
         outcome: outcome, ownerConfirmed: true
+      });
+    }
+    function correctApplication(input) {
+      var raw = isObject(input) ? input : {};
+      var id = cleanText(raw.lessonId, 120);
+      var taskId = cleanText(raw.taskId, 120);
+      var component = cleanText(raw.component, 120);
+      var previousOutcome = cleanText(raw.previousOutcome, 40);
+      var outcome = cleanText(raw.outcome, 40);
+      var reason = cleanText(raw.reason, 500);
+      if (!id || !taskId || !component ||
+          !/^[A-Za-z0-9._:-]{1,120}$/.test(taskId) ||
+          ["success", "failure"].indexOf(previousOutcome) < 0 ||
+          ["success", "failure"].indexOf(outcome) < 0 ||
+          outcome === previousOutcome || !reason ||
+          raw.ownerConfirmed !== true)
+        return refuse("application correction requires IDs, matching component, prior and corrected outcomes, reason, and explicit owner confirmation");
+      var opened = load();
+      if (!opened.ok) return opened;
+      var lesson = opened.lessons[id];
+      if (!lesson || lesson.component !== component)
+        return refuse("application correction lesson or component mismatch");
+      var application = lesson.applications.filter(function (item) {
+        return item.taskId === taskId;
+      })[0];
+      if (!application || application.outcome !== previousOutcome)
+        return refuse("application correction must match an existing recorded outcome");
+      return commit(opened, "application-corrected", id, {
+        taskId: taskId, component: component,
+        previousOutcome: previousOutcome, outcome: outcome,
+        reason: reason, ownerConfirmed: true
       });
     }
     function inventory() {
@@ -526,9 +629,12 @@
             current[i].id !== input.records[i].id)
           return refuse("learning-governance divergent history refused");
       }
-      var saved = save(clone(input));
+      var migrated = clone(input);
+      migrated.version = VERSION;
+      var saved = save(migrated);
       return saved.ok ? { ok: true, imported: input.records.length,
-        head: input.head } : saved;
+        head: input.head, version: VERSION,
+        legacyPreserved: opened.sourceKey === LEGACY_KEY } : saved;
     }
     function status() {
       var opened = load();
@@ -544,6 +650,7 @@
         proposed: lessons.filter(function (l) { return l.stage === "proposed"; }).length,
         validated: lessons.filter(function (l) { return l.stage === "validated"; }).length,
         approved: lessons.filter(function (l) { return l.stage === "approved"; }).length,
+        retracted: lessons.filter(function (l) { return l.stage === "retracted"; }).length,
         head: opened.state.head, chainValid: true,
         providerIndependent: true, aiProviderRequired: false };
     }
@@ -551,7 +658,8 @@
     return {
       VERSION: VERSION,
       propose: propose, validate: validate, approve: approve,
-      recordApplication: recordApplication,
+      retract: retract, recordApplication: recordApplication,
+      correctApplication: correctApplication,
       getLesson: getLesson, inventory: inventory, retrieve: retrieve,
       exportState: exportState, importState: importState,
       verify: function () {
@@ -559,7 +667,8 @@
         return opened.ok ? verifyState(opened.state) : opened;
       },
       status: status,
-      keys: { state: KEY, quarantine: QUARANTINE }
+      keys: { state: KEY, quarantine: QUARANTINE,
+        legacyState: LEGACY_KEY, legacyQuarantine: LEGACY_QUARANTINE }
     };
   }
 
