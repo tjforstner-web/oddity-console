@@ -47,17 +47,36 @@
     scope: scopeUrl.pathname,
     updateViaCache: "none"
   }).then(function (registration) {
-    return root.navigator.serviceWorker.ready.then(function () {
+    var activationDeadline;
+    var activeRegistration = new Promise(function (resolve) {
+      var settled = false;
+      activationDeadline = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        resolve(null);
+      }, 20000);
+      root.navigator.serviceWorker.ready.then(function (readyRegistration) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(activationDeadline);
+        resolve(readyRegistration);
+      });
+    });
+    return activeRegistration.then(function (readyRegistration) {
+      var current = readyRegistration || registration;
       var worker = root.navigator.serviceWorker.controller ||
-        registration.active;
-      if (worker && typeof worker.postMessage === "function") {
-        worker.postMessage({
-          type: "APEXVOIDX_CACHE_STATIC_RESOURCES",
-          urls: staticResources()
-        });
+        current.active;
+      if (!worker || typeof worker.postMessage !== "function") {
+        api.state = "unavailable";
+        api.reason = "service worker did not activate within 20 seconds";
+        return null;
       }
+      worker.postMessage({
+        type: "APEXVOIDX_CACHE_STATIC_RESOURCES",
+        urls: staticResources()
+      });
       api.state = "ready";
-      return registration;
+      return current;
     });
   }).catch(function (error) {
     api.state = "unavailable";
