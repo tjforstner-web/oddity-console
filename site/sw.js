@@ -73,7 +73,8 @@ self.addEventListener("periodicsync", function (e) {
     try { url = new URL(value, self.registration.scope); }
     catch (error) { return false; }
     var scope = scopeUrl();
-    return url.origin === self.location.origin &&
+    return !url.search && !url.hash &&
+      url.origin === self.location.origin &&
       url.pathname.indexOf(scope.pathname) === 0 &&
       (STATIC_EXTENSION.test(url.pathname) ||
        url.pathname === scope.pathname ||
@@ -87,7 +88,8 @@ self.addEventListener("periodicsync", function (e) {
     try { url = new URL(request.url); }
     catch (error) { return false; }
     var scope = scopeUrl();
-    if (url.origin !== self.location.origin ||
+    if (url.search || url.hash ||
+        url.origin !== self.location.origin ||
         url.pathname.indexOf(scope.pathname) !== 0) return false;
     if (STATIC_EXTENSION.test(url.pathname)) return true;
     return request.mode === "navigate" &&
