@@ -261,6 +261,7 @@
       sourceRole: elements.claimSource.value,
       sourceStance: elements.claimStance.value,
       sourcePassage: elements.claimPassage.value,
+      sourceSearchQuery: elements.claimSourceQuery.value,
       assertedCorroboration: Number(elements.claimCorroboration.value),
       sourceInspected: elements.claimSourceInspected.checked,
       counterSearched: elements.claimCounterSearched.checked,
@@ -312,18 +313,12 @@
     try {
       if (window.ApexACI) {
         var aciStore = window.ApexACI.createStore(localStorage); aciStore.load();
-        /* Honest unknowns, derived from what the Scanner actually
-           captured (OIC 2026-12-22): it records NO original source,
-           NO counter-source attempt, and NO evidence stance, so
-           contested / raw-vs-independent split are null (unknown —
-           never asserted false, never raw=independent, which would
-           fabricate structure:independently-confirmed), counter is
-           absent-unrecorded, and stance is ["unknown"]. The
-           operator's corroboration count is carried as claimed
-           corroboration only. Unknown floors the ACI action at
-           verify-source-independence (stance-unknown +
-           counter:absent-unrecorded); it never reads as checked,
-           uncontested, or independently confirmed. */
+        /* ACI's current policy adapter is deliberately not yet
+           consuming the new passage-level EF record. Keep ACI's raw /
+           independent source split, contradiction state and stance
+           unknown rather than promoting owner-entered passages into
+           independently verified evidence. This is a separate adapter
+           task; EF remains the authoritative structured claim record. */
         var aciCtx = { claim: claim, subject: subject, sourceTier: input.source,
           corroboration: input.corroboration, extraordinary: input.extraordinary,
           flags: flags,
@@ -428,12 +423,10 @@
       recordComponentFailure("aci", "investigation-capture", "module-exception");
       /* ACI is advisory; grading proceeds on fixed policy. */
     }
-    /* HODE decision record (2026-12-22): bind this conclusion to its
-       trace — evidence descriptor hash, counter-evidence absence
-       recorded as absence, exact policy versions. The Scanner captures
-       no original source, so the single evidence ref is the
-       operator-selected source tier, labelled as such; nothing is
-       dressed up as fetched evidence. Advisory; never alters grade. */
+    /* HODE binds the unchanged grade to the validated EF record.
+       Source URLs/passages and search activity remain owner-reported;
+       no remote content is fetched or authenticated here. Advisory;
+       never alters the frozen grade. */
     try {
       if (window.ApexHODE) {
         entry.decision = window.ApexHODE.decisionRecord({
@@ -893,6 +886,7 @@
       claimSource: byId("claim-source"),
       claimUrl: byId("claim-url"),
       claimPassage: byId("claim-passage"),
+      claimSourceQuery: byId("claim-source-query"),
       claimStance: byId("claim-stance"),
       claimSourceInspected: byId("claim-source-inspected"),
       claimCounterSearched: byId("claim-counter-searched"),
