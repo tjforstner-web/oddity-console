@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#070705">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://hn.algolia.com https://api.openalex.org https://api.crossref.org https://earthquake.usgs.gov https://en.wikipedia.org https://api.dexscreener.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://hn.algolia.com https://api.openalex.org https://api.crossref.org https://earthquake.usgs.gov https://en.wikipedia.org https://api.dexscreener.com https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'none'">
   <meta name="robots" content="index,follow">
   <meta name="description" content="ApexVoidX Oddity Intelligence Engine: grade claims, challenge evidence, collapse copied sources, abstain when insufficient, and keep score.">
   <title>Oddity Intelligence (Beta) — Oddity Console</title>
@@ -27,6 +27,7 @@
   <script defer src="../assets/learning-kernel.js"></script>
   <script defer src="../assets/learning-governance.js"></script>
   <script defer src="../assets/experience-bridge.js"></script>
+  <script defer src="../assets/github-ci-import.js"></script>
   <script defer src="../assets/native-browsing.js"></script>
   <script defer src="../assets/intelligence.js"></script>
   <script defer src="../assets/competitive-engine.js"></script>
@@ -324,6 +325,12 @@
         </div>
       </form>
       <p id="development-operation-status" class="signal-storage-note" role="status" aria-live="polite">No development operation recorded from this form yet.</p>
+      <div class="signal-form" id="github-ci-import-panel">
+        <h4>Import public GitHub Actions outcomes</h4>
+        <p class="field-help">Optional owner-triggered read-only request to GitHub's public API. Imports up to 20 completed workflow-run summaries for this repository into local APEXVOIDX memory. No token is used; no logs, artifacts, source files, comments, private PR content, or repository writes are requested. Nothing is fetched automatically.</p>
+        <button type="button" class="button button-secondary" id="github-actions-import">Import latest public CI run summaries</button>
+        <p id="github-actions-import-status" class="signal-storage-note" role="status" aria-live="polite">No GitHub request has been made in this browser session.</p>
+      </div>
       <div class="signal-form" id="clr-lesson-governance">
         <h4>APEXVOIDX native learning lifecycle</h4>
         <p class="field-help">This is the controlled learning loop for operational lessons. Proposals must reference retained ALK failure observations. Validation recomputes outcomes from caller-supplied treatment/control cases; it does not authenticate case provenance or prove real-world transfer. Owner approval is a separate explicit step and never authorizes production changes.</p>
