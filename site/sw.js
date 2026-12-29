@@ -143,12 +143,19 @@ self.addEventListener("periodicsync", function (e) {
       var policy = (response.headers.get("Cache-Control") || "").toLowerCase();
       if (policy.indexOf("no-store") >= 0 ||
           policy.indexOf("private") >= 0) return false;
+      var putTimeout = null;
       return Promise.race([
         cache.put(url.href, response.clone()).then(function () { return true; }),
         new Promise(function (resolve) {
-          setTimeout(function () { resolve(false); }, 8000);
+          putTimeout = setTimeout(function () { resolve(false); }, 8000);
         })
-      ]).catch(function () { return false; });
+      ]).then(function (saved) {
+        if (putTimeout !== null) clearTimeout(putTimeout);
+        return saved;
+      }).catch(function () {
+        if (putTimeout !== null) clearTimeout(putTimeout);
+        return false;
+      });
     }).catch(function () {
       if (timeout !== null) clearTimeout(timeout);
       return false;
