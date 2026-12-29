@@ -250,7 +250,7 @@
   function gradeClaim(claim) {
     var subject = elements.claimSubject.value;
     var sourceUrl = elements.claimUrl.value.trim();
-    if (!/^https?:\\/\\/\\S+$/i.test(sourceUrl)) throw new Error("Enter the URL of the source you inspected.");
+    if (!/^https?:\/\/\S+$/i.test(sourceUrl)) throw new Error("Enter the URL of the source you inspected.");
     var evidenceCapture = window.ApexVoidXScannerEvidenceCapture;
     if (!evidenceCapture || typeof evidenceCapture.capture !== "function" ||
         !window.ApexEvidenceFoundation)
