@@ -37,12 +37,12 @@
      node tools/lesson-loop-experiment.js --cases cases.json
      node tools/lesson-loop-experiment.js --cases cases.json --out rows.json
 
-   Case schema: {id, kind: "fault"|"no-fault", fault, operation,
-   recoverable, escalationRequired, diagnosisClass}
-   fault: none | quota-write | transient-quota | read-failed |
-     silent-drop-write | truncated-write | corrupt-existing |
-     lease-held
-   operation: capture-investigation | capture-outcome | run-cycle
+   Coordinator schema: {id, kind, fault, operation, recoverable,
+   escalationRequired, diagnosisClass}
+   Execution child request: {case: {id, operation}, arm, lessonState}.
+   Fault configuration and ground-truth labels remain in the coordinator;
+   this worker receives one case and one arm only. Storage calls cross a
+   narrow synchronous RPC facade and expose API behavior, not fault names.
 */
 const fs = require("node:fs");
 const aci = require("../site/assets/aci.js");
