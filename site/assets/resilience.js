@@ -1363,7 +1363,6 @@
             revision: 0, supersedes: null, supersededBy: null,
             usedCaseIdsPruned: usedCaseIdsPruned, confidence: 0
           };
-          restored.confidence = loopConfidence(restored);
           return restored;
         }
 
