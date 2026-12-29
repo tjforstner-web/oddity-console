@@ -655,14 +655,28 @@
     /* Scoring frozen (2026-12-23): click-outcome weights are
        recorded but never applied to grades — label them frozen,
        never "active". */
-    calEl.textContent = cal.resolved
-      ? "Vault click-outcome calibration (not governed claim Brier): " + cal.resolved +
+    var claimCal = cal.claimCalibration || {
+      sampleN: 0, brier: null, ece: null,
+      excluded: { unresolved: 0, legacyWithoutEvidenceGraph: 0,
+        invalidGradeOrOutcome: 0, invalidEvidence: 0, duplicateId: 0 },
+      note: "Claim calibration is unavailable."
+    };
+    var excludedTotal = Object.keys(claimCal.excluded || {}).reduce(function (sum, key) {
+      return sum + (claimCal.excluded[key] || 0);
+    }, 0);
+    var claimCalText = "Vault claim calibration · Brier " +
+      (claimCal.brier === null ? "n/a" : claimCal.brier.toFixed(4)) +
+      " · 10-bin ECE " + (claimCal.ece === null ? "n/a" : claimCal.ece.toFixed(4)) +
+      " · N=" + claimCal.sampleN + " · owner-reported outcomes · " +
+      excludedTotal + " excluded. " + claimCal.note;
+    var clickCalText = cal.resolved
+      ? "Separate click-learning metric (not primary claim calibration): " + cal.resolved +
         " resolved · click-Brier " + cal.brier +
-        " (0.25 = coin flip, lower is better; governed claim Brier separate, N=0) · learned weights recorded on " +
-        Object.keys(cal.weights).filter(function (k) { return Math.abs(cal.weights[k]) >= 0.1; }).length +
-        " checks (frozen — not applied to grades; scoring is frozen)."
-      : "Vault click-outcome calibration: no resolved verdicts yet (governed claim Brier separate, N=0). " +
-        "Learned weights, if any, are frozen and not applied to grades.";
+        " · " + Object.keys(cal.weights).filter(function (k) {
+          return Math.abs(cal.weights[k]) >= 0.1;
+        }).length + " learned check weights (frozen; not applied to grades)."
+      : "Separate click-learning metric: no resolved labels; weights remain frozen and are not applied to grades.";
+    calEl.textContent = claimCalText + " " + clickCalText;
     try {
       if (window.ApexACI) {
         var aciStore2 = window.ApexACI.createStore(localStorage); aciStore2.load();
