@@ -461,9 +461,11 @@ test("Native Store portable merge is append-only and rejects divergent duplicate
   assert.deepEqual(adapter.load().map(record => record.id), [first.id, imported.id]);
 
   const beforeConflict = backing[ns.KEY];
-  const divergent = JSON.parse(JSON.stringify(first));
-  divergent.claim = "Different content with the same record ID.";
-  divergent.integrity = first.integrity;
+  const divergent = ns.addInvestigationStep(first,
+    "A different independently recorded investigation step",
+    {now:"2026-12-29T10:02:00.000Z"});
+  assert.equal(ns.verifyRecord(divergent), true,
+    "conflict fixture must still pass native integrity validation");
   assert.throws(() => adapter.merge([divergent]), /ID conflict/);
   assert.equal(backing[ns.KEY], beforeConflict,
     "a same-ID divergent import must not overwrite or partially mutate the store");
