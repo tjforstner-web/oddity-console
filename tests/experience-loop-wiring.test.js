@@ -287,6 +287,8 @@ test("experience loop wiring: owner-clicked public GitHub Actions results enter 
   assert.match(importer, /status !== "completed"/);
   assert.match(importer, /run\.repository\.full_name !== REPOSITORY/);
   assert.match(importer, /github-actions-run:/);
+  assert.match(importer, /run\.run_attempt/);
+  assert.match(importer, /:attempt:/);
   assert.doesNotMatch(importer, /Authorization/);
   assert.doesNotMatch(importer, /logs_url|pull_requests|comments_url/);
   assert.match(bridge, /function capture\(event\)/);
