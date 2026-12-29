@@ -90,7 +90,7 @@ function harness(networkFetch) {
     self, caches, fetch: fetchFn, URL, Promise,
     Response: MockResponse, console
   }, {filename:"site/sw.js"});
-  return {handlers, cache, data, requests};
+  return {handlers, cache, data, requests, caches, clientClaims: () => clientClaims};
 }
 
 function request(url, method, mode) {
