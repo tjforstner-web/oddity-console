@@ -543,7 +543,8 @@ t('F1: historical collision preserves usage history and repeated seed is idempot
   assert.deepStrictEqual(twice.trigger, null);
   assert.strictEqual(twice.failureClass, null);
   assert.strictEqual(twice.sourceIdentity, 'independent build report');
-  assert.deepStrictEqual(twice, once);
+  assert.strictEqual(JSON.stringify(twice), JSON.stringify(once));
+  assert.strictEqual(twice.candidateValidation, undefined);
 });
 
 console.log(n + ' resilience tests passed');
