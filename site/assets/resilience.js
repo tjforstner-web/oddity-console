@@ -2601,22 +2601,18 @@
          A successful persist clears the fingerprint, so a
          later genuine failure captures afresh. */
       var leaseUnreleased = result.leaseUnreleased === true;
-      var fingerprint = stable([result.reason || null,
-        result.error || null, leaseUnreleased,
-        baselineRaw, baselinePinRaw, baselineSentinelRaw]);
+      var fingerprint = stable([result.reason || null, result.error || null,
+        leaseUnreleased, baselineRaw, baselinePinRaw, baselineSentinelRaw]);
       if (fingerprint === lastPersistFailureFingerprint) return;
       lastPersistFailureFingerprint = fingerprint;
       try {
         var ep = ledger.captureEpisode({
-          operationKind: leaseUnreleased
-            ? "clr-lease-release" : "clr-persist",
-          component: leaseUnreleased ? "clr-writer-lease" : "clr-ledger",
+          operationKind: "clr-persist", component: "clr-ledger",
           failureClass: "persistence-result-unchecked",
           outcome: "failure",
           detail: leaseUnreleased
-            ? "CLR ledger write committed and read-back verified, " +
-              "but writer lease release failed; another writer may " +
-              "be blocked until lease expiry or manual release."
+            ? "CLR write committed and read-back verified, but " +
+              "writer lease release failed."
             : "CLR ledger persist failed (" +
               (result.reason || "unknown") +
               "); failure surfaced to the caller, state in memory " +
@@ -2624,21 +2620,13 @@
           evidenceClass: opts.synthetic === true
             ? "synthetic" : "independently-observed",
           mechanismToken: CLR_PERSIST_TOKEN,
-          sourceIdentity: leaseUnreleased
-            ? "clr-store-lease-release"
-            : "clr-store-persist-result",
+          sourceIdentity: "clr-store-persist-result",
           evidenceRefs: [LEDGER_KEY],
-          uncertainty: leaseUnreleased
-            ? "The write and read-back are confirmed; another " +
-              "writer may be blocked until lease expiry or " +
-              "manual release."
-            : "Cause may be transient; retry and read-back decide.",
+          uncertainty: "Cause may be transient; retry and read-back decide.",
           observedFacts: { persistOk: leaseUnreleased,
             persistResultChecked: true, surfaced: true,
-            readbackVerified: leaseUnreleased
-              ? result.readbackVerified === true : false,
-            writeCommitted: leaseUnreleased
-              ? result.written === true : false,
+            readbackVerified: result.readbackVerified === true,
+            writeCommitted: result.written === true,
             leaseReleased: leaseUnreleased ? false : null,
             errorReason: result.reason || null } });
         if (ep.ok) ledger.proposeLessonFromEpisode(ep.episode.id);
@@ -2846,14 +2834,9 @@
             if (leased.leaseUnreleased === true ||
                 leased.leaseReleased === false) {
               leaseUnreleasedWarning = {
-                leaseUnreleased: true,
-                leaseReleased: false,
-                leaseWarning: "write committed but writer lease was " +
-                  "not released; another writer may be blocked until " +
-                  "lease TTL expiry or manual release",
-                written: true,
-                readbackVerified: true,
-                uncertain: true
+                leaseUnreleased: true, leaseReleased: false,
+                leaseWarning: "Write committed; writer lease release failed.",
+                written: true, readbackVerified: true, uncertain: true
               };
             }
           } else {
@@ -2921,16 +2904,11 @@
           capturePersistFailure(lastPersist);
           return lastPersist;
         }
-        if (leaseUnreleasedWarning) {
-          /* The data write and read-back succeeded; only lease
-             cleanup failed. Record that exact distinction. The
-             episode is added after serialization so it is written
-             by the next persist, not falsely included in this one. */
+        if (leaseUnreleasedWarning)
           capturePersistFailure(Object.assign({
             reason: "lease-release-failed",
             error: leaseUnreleasedWarning.leaseWarning
           }, leaseUnreleasedWarning));
-        }
         baselineRaw = serialized; baselinePinRaw = pinSerialized;
         baselineSentinelRaw = sentinelSerialized;
         baselineState = state;
