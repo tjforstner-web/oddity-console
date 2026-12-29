@@ -1000,9 +1000,15 @@
                 trigger || dedupedSupport.length ||
                 l.candidateValidation !== undefined)
               importReport.historicalLoopFieldsStripped.push(id);
+            if (l.candidateValidation !== undefined)
+              importReport.candidateValidationDropped.push(id);
             prescriptionActions = [];
             trigger = null;
             resolvedSupport = [];
+            dedupedSupport = [];
+            lessonFailureClass = null;
+            l.candidateValidation = undefined;
+            validVal = false;
           }
           var disposition = ["retained", "revised", "quarantined",
             "rejected"].indexOf(l.disposition) >= 0
