@@ -416,6 +416,7 @@ async function main() {
         searched: entry.claimRecord.investigation.searched,
         counterSearched: entry.claimRecord.investigation.counterSearched,
         validated: recordCheck.ok,
+        bayesianAssessment: entry.bayesianAssessment,
         graph: entry.claimRecord.evidenceGraph,
         graphValidation: window.ApexVoidXEvidenceGraph.validateGraph(
           entry.claimRecord.evidenceGraph, entry.claimRecord),
@@ -447,6 +448,12 @@ async function main() {
       "three operator-asserted corroborations remain discrepant from zero qualifying passage roots");
     assert.strictEqual(claimCapture.score, claimCapture.unchangedScore,
       "evidence integration must not change the frozen grade");
+    assert.strictEqual(claimCapture.bayesianAssessment.schema, "avx-bayes-v1");
+    assert.strictEqual(claimCapture.bayesianAssessment.frozenGrade, claimCapture.score);
+    assert.strictEqual(claimCapture.bayesianAssessment.priorProbability, claimCapture.score / 100);
+    assert.strictEqual(claimCapture.bayesianAssessment.posteriorProbability, claimCapture.score / 100);
+    assert.strictEqual(claimCapture.bayesianAssessment.nonNeutralLikelihoodRatios, 0);
+    assert.strictEqual(claimCapture.bayesianAssessment.gradeMutation, "none");
     assert.strictEqual(claimCapture.sourceRoleVerified, false,
       "operator-selected primary source type remains explicitly unverified");
     assert.strictEqual(claimCapture.assertedSourceRole, "primary");
@@ -615,6 +622,8 @@ async function main() {
     }, claimText);
     assert.ok(vaultCardText.includes("source-origin clusters"));
     assert.ok(vaultCardText.includes("Evidence Graph avx-eg-v1"));
+    assert.ok(vaultCardText.includes("Bayesian evidence assessment avx-bayes-v1"));
+    assert.ok(vaultCardText.includes("non-neutral calibrated LR(s)"));
     assert.ok(vaultCardText.includes("provenance DAG VERIFIED"));
     const graphSummaryText = await page.locator("#vault-results .signal-card")
       .filter({ hasText: claimText })
