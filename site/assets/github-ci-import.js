@@ -84,10 +84,11 @@
       if (typeof capture !== "function")
         return { ok: false, reason: "APEXVOIDX experience capture is unavailable" };
       busy = true;
-      var controller = typeof AbortControllerCtor === "function"
-        ? new AbortControllerCtor() : null;
+      var controller = null;
       var timeout = null;
       try {
+        if (typeof AbortControllerCtor === "function")
+          controller = new AbortControllerCtor();
         if (controller)
           timeout = setTimeout(function () { controller.abort(); }, timeoutMs);
         var response = await fetchFn(ENDPOINT, {
