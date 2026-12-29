@@ -8,7 +8,7 @@
    pre-A87 shell indefinitely and activate would never purge the
    a57-v1 caches; the other five are runtime-cached on visit, so
    they too could serve stale bytes offline under the old version.
-   Fix: CACHE_VERSION a57-v1 -> rsi1-v1 -> rsi1-v2 -> rsi1-v3 (adversarial-review caps) (activate purges every older
+   Fix: CACHE_VERSION a57-v1 -> rsi1-v1 -> rsi1-v2 -> rsi1-v3 (adversarial-review caps) -> step2-v1 (Step 2 Lesson Loop v1) (activate purges every older
    apexvoidx-* cache; update lifecycle itself is A55-pinned).
    Regression pin: a SHA-256 manifest hash over every precached
    file's bytes, tied to the version string below. Any future edit
@@ -29,9 +29,9 @@ const site = path.join(root, "site");
 const sw = fs.readFileSync(path.join(site, "sw.js"), "utf8");
 
 /* The pin: version and precached-content hash move together. */
-const PINNED_VERSION = "rsi1-v3";
+const PINNED_VERSION = "step2-v1";
 const PINNED_PRECACHE_SHA256 =
-  "9bb40e70dc786770a2c13ea78274e4fb8a41615e7609c3e5c35f2c6829b3ce9f";
+  "b77c2bd6d51f1d234f80ea0f2855d82410de84467ae07c140b917260921e0f98";
 
 function precacheEntries() {
   const core = sw.match(/var CORE_PAGES = \[([^\]]+)\];/)[1]
@@ -53,8 +53,8 @@ function precacheHash(entries, readFile) {
   return hash.digest("hex");
 }
 
-test("A90 CACHE_VERSION is bumped to rsi1-v3 for the reconciled shell bytes", () => {
-  assert.match(sw, /var CACHE_VERSION = "rsi1-v3";/,
+test("A90 CACHE_VERSION is bumped to step2-v1 for the Step 2 shell bytes", () => {
+  assert.match(sw, /var CACHE_VERSION = "step2-v1";/,
     "A87 changed precached intelligence/ bytes; version must bump " +
     "so activate purges the a57-v1 shell/runtime caches");
   assert.ok(!sw.includes('"a57-v1"'), "no stale a57-v1 version string in sw.js");

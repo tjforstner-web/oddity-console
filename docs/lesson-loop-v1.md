@@ -1,0 +1,172 @@
+# Lesson Loop v1 (Step 2, 2026-12-28, NOT deployed)
+
+Rating frozen **3.8/5**. Frozen grader unchanged. No deploy, publish,
+push to main/gh-pages, or publication-gate change. Synthetic results are
+mechanism only and never a learning claim.
+
+## Architecture map (verified base 643374c)
+
+Two lesson authorities exist and stay distinct; v1 adds no third:
+
+- **ACI** (`site/assets/aci.js`, key `apexvoidx.aci.v1`) owns structural
+  policy learning: Scanner (`console.js`) plans + `captureInvestigation`
+  (persist result checked/surfaced), Intelligence outcome marking
+  (`intelligence.js`) calls `captureOutcome`/`retractOutcome` +
+  `runCycle` (persist verdict surfaced, never masked by re-persist).
+  ACI lessons are support-only candidates; `lessonHeldOutValidated`
+  returns false unconditionally and candidate lessons never escalate a
+  plan. **That cap is not lifted in v1.**
+- **CLR** (`site/assets/resilience.js`, keys `apexvoidx-clr-ledger-v1`
+  + `apexvoidx-clr-pin-v1`) owns the operational learning ledger:
+  hash-chained events, governed lessons
+  (recorded -> proposed -> validated -> approved), retrieval before
+  operation, measured application. Advisory only:
+  score/confidence/publication effect always `none`; production change
+  always refused without separate owner authorization. Caller-supplied
+  validation cases cap at candidate/unverified (stage stays proposed;
+  approval/application-as-prevention unreachable from caller cases).
+  Only report-backed historical lessons carry stage validated; owner
+  approval requires `owner === true` exactly.
+- `learning.js` owns Vault/verdict outcomes (CAS writers, corrupt !=
+  empty, quarantine). `learning-experiment.js` is the pre-registered
+  experiment harness (caller-asserted labels, verdict capped
+  unverified; synthetic can never verify). `native-store.js` /
+  `unknowns-register.js` are record/unknown stores with CAS +
+  numbered byte-exact quarantine. None of these is a lesson authority
+  and v1 does not make them one.
+
+Experience-to-outcome pathways before v1: Scanner grade -> ACI plan ->
+capture -> Vault file; outcome mark -> Vault recordOutcome -> ACI
+captureOutcome -> runCycle -> candidate strategies tested vs fixed +
+sham on fresh held-out labelled cases. CLR was panel-only:
+`renderResilience` restored the ledger, seeded historical lessons,
+captured one session event/day, and wrote ledger+pin on every render
+with persist failure swallowed. No production caller used
+`beginOperation`/`recordApplication`.
+
+## What v1 implements (CLR operational loop)
+
+Loop: Experience -> Capture -> Candidate Lesson -> Retrieval ->
+Application -> Outcome -> Evaluation -> Retain / Revise / Quarantine /
+Reject, inside the CLR ledger and its existing stage vocabulary.
+Disposition is an evaluation field, not a new stage; a candidate
+lesson never becomes validated by application outcomes, caller
+booleans, or its own evaluation (no self-promotion/self-validation).
+
+- `captureEpisode`: operational experience with provenance
+  (source identity, timestamps, evidence refs), evidence class
+  (`synthetic` / `simulated` / `independently-observed` /
+  `caller-asserted`; a declared class from an unmechanised caller is
+  stored as declared + downgraded to caller-asserted), confidence,
+  uncertainty, contradictions, and observed facts. Asserted
+  verified/approved/validated fields are dropped.
+- `proposeLessonFromEpisode`: candidate lesson derived only from a
+  recorded failure/near-failure episode, via a closed failure-class
+  catalogue with closed prescription actions (first class:
+  persistence-result-unchecked -> check persist result, verify
+  read-back, surface failure, retry transient once, escalate
+  unrecovered, preserve evidence). Caller lesson text/validation is
+  never accepted here. Repeat episodes support the same candidate;
+  contradictions accumulate.
+- Retrieval: `retrieve` returns validated/approved lessons by
+  default; candidates only when explicitly requested and labelled
+  candidate-unverified. `beginOperation` sets `applyPrevention` only
+  from validated/approved lessons; candidate matches are reported
+  separately as advisory guards and never drive prevention.
+- `recordLessonApplication`: application + outcome for candidate or
+  governed lessons, labelled by stage/evidence class, with material
+  actions taken vs baseline, contradictions, and provenance.
+  Legacy `recordApplication` (validated/approved only) is unchanged.
+- `evaluateLesson`: disposition computed from recorded application
+  outcomes (retain / revise / quarantine / reject); an owner
+  (`owner === true`) may direct revise/quarantine/reject. Revise
+  supersedes with a fresh candidate preserving support; quarantined /
+  rejected / superseded lessons are excluded from retrieval. Stage
+  never changes here.
+- Real operation hook: Intelligence outcome marking retrieves CLR
+  lessons before the ACI capture/cycle persistence operation, records
+  the application outcome, captures a genuine episode + candidate
+  lesson when ACI persistence actually fails, evaluates, and persists
+  the CLR ledger with the result checked and surfaced
+  same-interaction. Fault-isolated: CLR failure never blocks the
+  Vault outcome, and is never silent.
+- Writer hardening (`createLedgerStore`): Step 1 standard. Corrupt /
+  pin-mismatched / rollback bytes are refused whole, left in place,
+  copied byte-exact to numbered quarantine slots
+  (`apexvoidx-clr-ledger-v1.corrupt[.2-.100]`, pin likewise; legacy
+  `-quarantine` key preserved untouched), and quarantine is claimed
+  only when the copy verifiably landed. Corrupt pin fails closed
+  (never trust). Writes are CAS on exact ledger+pin bytes under the
+  cooperative writer lease when atomic-store is present, with
+  merge-retry on rival writes (event chains re-chained append-only,
+  lesson accounting merged monotonically/restrictively) and exact
+  read-back verification. No write-on-render: the panel persists only
+  when seeding/session capture actually changed state, and surfaces
+  persist failure in the panel.
+- `seedHistorical` no longer demotes an approved historical lesson or
+  wipes its applications/attempts on reload; import restores an
+  approved historical lesson only when the hash-chained approval
+  event is present.
+- Caps are explicit: event/lesson/application caps refuse with a
+  reason; retrieval-log and used-case-id pruning are counted on the
+  record/status, never silent.
+
+Provider-independent: no AI, fetch, or network in the loop.
+
+## First experiment harness (Agent 3 evaluates independently)
+
+`tools/lesson-loop-experiment.js` — isolated synthetic
+fault-injection only; synthetic = mechanism only.
+
+```
+node tools/lesson-loop-experiment.js --smoke            # synthetic smoke cases
+node tools/lesson-loop-experiment.js --cases cases.json # held-out cases supplied by evaluator
+node tools/lesson-loop-experiment.js --cases cases.json --out rows.json
+```
+
+Case schema (one object per paired case):
+`{id, kind: "fault"|"no-fault", fault, operation, recoverable,
+escalationRequired, diagnosisClass}` where fault is one of
+`none, quota-write, transient-quota, read-failed, silent-drop-write,
+truncated-write, corrupt-existing, lease-held` and operation is
+`capture-investigation | capture-outcome | run-cycle`.
+
+Arms, paired on identical cases with fresh isolated storage per arm:
+A = Step 1 baseline only (check persist result, surface warning);
+B = candidate persistence lesson captured from a genuine reproduced
+failure episode (real ACI capture against fault-injecting storage,
+persist result + storage read-back observed; labelled synthetic),
+retrieved before each operation from a freshly reloaded CLR ledger,
+guard actions applied from the lesson prescription;
+C = sham with equivalent retrieval of an unrelated candidate lesson
+plus the Step 1 baseline check, no persistence guard actions.
+
+Rubric is computed from observed response + final storage read-back,
+never asserted: handled, false success, retrieval, material change
+(actions beyond baseline), recovery, escalation, diagnosis, retry
+appropriateness, no-fault behaviour. Gates reported exactly as
+pre-registered (60 fault + 20 no-fault per arm): B handled >= 54/60,
+B >= C + 12, McNemar exact p < 0.05 (B vs C paired handled), zero
+false success, recovery >= 32/35 and >= C + 6, escalation >= 23/25,
+retrieval >= 57/60 with sham retrieval within 5pp, material change
+>= 18/60. Ceiling rule: sham handled >= 54/60 means no lesson effect
+demonstrated, however B scores. Diagnosis/retry/no-fault metrics are
+reported with denominators.
+
+Ceiling risk is real: Step 1 already checks persist results and
+surfaces failures in the wired paths, so the baseline/sham may
+ceiling. That outcome is a preserved negative result, not a reason
+to weaken the baseline or sham.
+
+## Limitations
+
+- Candidate lessons are advisory guards; they do not drive prevention
+  and are not validated. No held-out-validated operational lesson
+  producer exists in v1.
+- Hash chain / lessons digest are unkeyed tamper-evidence, not
+  cryptography or provenance authentication. A fully consistent
+  rewrite is indistinguishable without an external anchor.
+- localStorage has no true atomic CAS; the lease is cooperative.
+  The residual race window is the one atomic-store.js discloses.
+- Browser persistence is per-browser; physical-device and live-origin
+  behaviour are untested. Nothing is deployed.

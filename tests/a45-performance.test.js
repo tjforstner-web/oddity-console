@@ -63,27 +63,29 @@ test("A45 budgets: page totals (HTML + unique local assets, uncompressed)", () =
   // Measured A45: home 577,082; intelligence 1,521,061;
   // domains 45,457; crypto ~44,384 (was 170,360 / 1,645,964 /
   // ~169k before the mark derivative on domains/intelligence/crypto).
-  // Re-measured 2026-12-28 after RSI Step 1 (storage/verdict
-  // hardening + atomic-store.js now loaded on home): home
+  // Re-measured 2026-12-28 after RSI Step 1: home
   // 682,838; intelligence 1,627,062; domains 45,653; crypto
-  // 44,561. Budgets below = measured + ~2-3% headroom only.
-  assert.ok(home.total <= 700_000, `home ${home.total}`);
-  assert.ok(intelligence.total <= 1_660_000, `intelligence ${intelligence.total}`);
+  // 44,561. Re-measured 2026-12-28 after Step 2 Lesson
+  // Loop v1 (CLR loop + hardened writer): home 694,425;
+  // intelligence 1,714,270; domains/crypto unchanged.
+  // Budgets below = measured + ~2-3% headroom only.
+  assert.ok(home.total <= 715_000, `home ${home.total}`);
+  assert.ok(intelligence.total <= 1_770_000, `intelligence ${intelligence.total}`);
   assert.ok(domains.total <= 52_000, `domains ${domains.total}`);
   assert.ok(crypto.total <= 52_000, `crypto ${crypto.total}`);
 });
 
 test("A45 budgets: JS/CSS subtotals and largest single asset per page", () => {
-  assert.ok(home.js <= 390_000, `home js ${home.js}`); // measured 376,475 (RSI Step 1; was 270,988 at A45)
+  assert.ok(home.js <= 400_000, `home js ${home.js}`); // measured 388,062 (Step 2; 376,475 RSI Step 1)
   assert.ok(home.css <= 34_000, `home css ${home.css}`); // measured 30,495
-  assert.ok(intelligence.js <= 1_580_000, `intelligence js ${intelligence.js}`); // 1,540,055 (RSI Step 1; was 1,435,316)
+  assert.ok(intelligence.js <= 1_680_000, `intelligence js ${intelligence.js}`); // 1,627,263 (Step 2; 1,540,055 RSI Step 1)
   assert.ok(intelligence.css <= 34_000, `intelligence css ${intelligence.css}`); // 30,503
   assert.ok(domains.css <= 36_000, `domains css ${domains.css}`); // 32,868
-  // Largest asset: home/intelligence aci.js 124,348 after RSI
-  // Step 1 (was home word-only.png 117,761, intelligence
-  // native-browsing.js 112,735); domains merged-preview.css.
-  assert.ok(home.largest <= 130_000, `home largest ${home.largest}`);
-  assert.ok(intelligence.largest <= 130_000, `intelligence largest ${intelligence.largest}`);
+  // Largest asset: home aci.js 128,937; intelligence
+  // resilience.js 144,470 after Step 2 CLR loop (aci.js
+  // 124,348 after RSI Step 1); domains merged-preview.css.
+  assert.ok(home.largest <= 135_000, `home largest ${home.largest}`);
+  assert.ok(intelligence.largest <= 150_000, `intelligence largest ${intelligence.largest}`);
   assert.ok(domains.largest <= 16_000, `domains largest ${domains.largest}`);
 });
 

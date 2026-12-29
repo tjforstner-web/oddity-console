@@ -3607,3 +3607,28 @@ caller cases). `site/sw.js` `CACHE_VERSION` is now
 Nothing here is deployed or published; production
 `main`/`gh-pages` are untouched, rating stays 3.8/5, Gate A
 CONDITIONAL FAIL and Gate B FAIL/BLOCKED are unchanged.
+
+## Step 2 Lesson Loop v1 addendum (2026-12-28, NOT deployed)
+
+Lesson Loop v1 landed on branch
+`step2/lesson-loop-v1-2026-12-28` from the Step 1 reconciled base
+`643374c`: CLR operational loop (episode capture -> candidate
+lesson -> retrieval -> application -> outcome -> evaluation ->
+retain/revise/quarantine/reject) inside the existing resilience
+authority, hardened CLR writer (CAS/lease/merge, fail-closed pin,
+numbered byte-exact quarantine, persist failure surfaced, no
+write-on-render), seedHistorical demotion bug fixed, candidate
+lessons advisory only and never prevention-driving, ACI policy
+cap untouched. `site/sw.js` `CACHE_VERSION` is now
+`step2-v1` (the adversarial-review caps addendum above, `rsi1-v3`,
+stands as written); asset total re-pinned 7,478,179 -> 7,539,499
+bytes (156 files, zero headroom); KNOWN_STORES 32 -> 34 (CLR
+ledger/pin `.corrupt` static slots, +198 numbered slots);
+storage-key, A45 page-weight and precache pins re-measured with
+reasons recorded in their docs/tests; SHA256SUMS re-pinned for
+resilience.js. Experiment harness is synthetic mechanism only
+(baseline/sham/lesson arms); no lesson effect, learning, or rating
+change is claimed. Nothing here is deployed or published;
+production `main`/`gh-pages` are untouched, the go/no-go gate
+above still governs, rating stays 3.8/5, Gate A CONDITIONAL FAIL
+and Gate B FAIL/BLOCKED are unchanged by this addendum.

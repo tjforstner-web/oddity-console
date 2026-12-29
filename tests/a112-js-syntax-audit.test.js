@@ -103,7 +103,7 @@ test("A112 real tree: exact JS inventory pinned", () => {
     JSON.stringify(result.findings));
   const s = result.summary;
   assert.equal(s.jsFiles, 63);
-  assert.equal(s.jsBytes, 2457616); // RSI Step 1 storage/verdict hardening
+  assert.equal(s.jsBytes, 2518936); // Step 2 Lesson Loop v1 CLR loop + hardened writer (2457616 after RSI Step 1)
   assert.equal(s.jsClassicExpected, 53);
   assert.equal(s.jsModuleExpected, 10);
   assert.equal(s.jsBothExpected, 0);
@@ -124,7 +124,7 @@ test("A112 real tree: exact JS inventory pinned", () => {
     s.jsDynamicLiteral, s.jsLocalSpecifiers);
   assert.equal(s.jsImportMeta, 3);
   assert.equal(s.jsExportedNames, 14);
-  assert.equal(s.jsRequireCalls, 20);
+  assert.equal(s.jsRequireCalls, 21); // Step 2: resilience.js requires atomic-store.js for CAS/lease
   assert.equal(s.jsInlineScripts, 14);
   assert.equal(s.jsInlineClassic, 14);
   assert.equal(s.jsInlineModule, 0);

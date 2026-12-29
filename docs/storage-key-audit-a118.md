@@ -283,3 +283,20 @@ cache names `apexvoidx-{shell,runtime}-rsi1-v3`. Distinct
 local keys stay 33; enumeration stays 7 (atomic 4, learning 3).
 No rule was removed or loosened; pins moved to exact measured
 values only.
+
+## Re-measure 2026-12-28 (Step 2 Lesson Loop v1, not deployed)
+
+CLR hardened writer wired through resilience.js (new pinned
+module: injected get 10 / set 3, ledger+pin keys 6 refs each,
+dynamic `.corrupt` signature 3, key refs 14) and the intelligence
+operation hook re-measured: modules with storage 27 -> 28, local
+sites 101 -> 98 (get 44 -> 42, set 17 -> 15, ref 33 -> 34),
+injected 77 -> 90 (get 45 -> 55, set 23 -> 26), distinct local
+keys 33 -> 35 (CLR ledger/pin `.corrupt` static slots), key refs
+244 -> 261 (pattern 18 -> 20), dynamic-key sites 85 -> 87,
+direct-write 23 -> 21, injected-write 28 -> 31, governed-helper
+calls 37 -> 39, quarantine regexes 18 -> 20 (atomic-store and
+stewardship each carry the same 10 patterns, hash-pinned
+identically), cache names `apexvoidx-{shell,runtime}-step2-v1`.
+Enumeration stays 7 (atomic 4, learning 3). No rule was removed
+or loosened; pins moved to exact measured values only.

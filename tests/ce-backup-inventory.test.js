@@ -54,7 +54,7 @@ test("A11 inventory: CE main + first quarantine key in KNOWN_STORES, shape table
   assert.ok(A.KNOWN_STORES.includes(Q1));
   assert.equal(new Set(A.KNOWN_STORES).size, A.KNOWN_STORES.length,
     "no duplicate inventory entries");
-  assert.equal(A.KNOWN_STORES.length, 32); // Step 1 reconciled: + ACI .corrupt (31 after RSI Step 1 native-store .corrupt); A24/A23/A17 before that
+  assert.equal(A.KNOWN_STORES.length, 34); // Step 2: + CLR ledger/pin .corrupt static slots (32 after Step 1 reconciled ACI .corrupt); A24/A23/A17 before that
   assert.equal(A.CE_ASSESSMENTS_KEY, KEY);
   assert.equal(CE.KEY, KEY, "inventory key matches the CE store's own key");
   assert.equal(CE.CORRUPT_KEY, Q1);
@@ -88,7 +88,7 @@ test("A11 quarantine key pattern: exactly the keys the CE store can create", () 
   for (const k of [KEY + ".corrupt.1", KEY + ".corrupt.101"])
     assert.ok(!ALLOWED.includes(k), k + " never created, stays refused");
   assert.equal(new Set(ALLOWED).size, ALLOWED.length);
-  assert.equal(ALLOWED.length, A.KNOWN_STORES.length + 891); // CE + unknowns + prediction + platform + learning-experiment + three-role + native-store + ACI numbered quarantine (Step 1 reconciled: +99 ACI .corrupt.2-.100 over +792)
+  assert.equal(ALLOWED.length, A.KNOWN_STORES.length + 1089); // CE + unknowns + prediction + platform + learning-experiment + three-role + native-store + ACI numbered quarantine (Step 2: +198 CLR ledger/pin .corrupt.2-.100 slots over Step 1 +891)
   // UI must restore against the full allowlist, not the static list.
   const ui = fs.readFileSync(
     path.join(__dirname, "../site/assets/stewardship-ui.js"), "utf8");

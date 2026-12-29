@@ -840,6 +840,11 @@ test("A143 deploy prep: current to a8dd84b, checklist, go/no-go, steps, rollback
   assert.match(doc, /CACHE_VERSION` is now\s*\n?\s*`rsi1-v2`/);
   assert.match(doc, /Adversarial-review caps addendum \(2026-12-28, NOT deployed\)/);
   assert.match(doc, /CACHE_VERSION` is now\s*\n?\s*`rsi1-v3`/);
+  // Step 2 Lesson Loop v1 addendum: current cache version step2-v1;
+  // historical rsi1-v3 addendum above stays as written.
+  assert.match(doc, /Step 2 Lesson Loop v1 addendum \(2026-12-28, NOT deployed\)/);
+  assert.match(doc, /CACHE_VERSION` is now\s*\n?\s*`step2-v1`/);
+  assert.match(doc, /KNOWN_STORES 32 -> 34/);
   assert.match(doc, /site\/css\/styles\.css/);
   assert.match(doc, /site\/domains\/crypto\/index\.html/);
   assert.match(doc, /site\/updates\.html/);

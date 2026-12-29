@@ -186,3 +186,15 @@ with no file added or removed: still 156 files, total
 1,995,467 -> 1,999,703 bytes, largest file unchanged (444,179).
 `ASSET_TOTAL_BUDGET_BYTES` and the exact pins were re-pinned to
 the new exact measured total (zero headroom kept).
+
+## Re-pin 2026-12-28 (Step 2 Lesson Loop v1, not deployed)
+
+CLR operational lesson loop plus hardened CLR writer
+(resilience.js, intelligence.js operation hook, atomic-store /
+stewardship CLR quarantine inventory) and SW cache `step2-v1`
+changed shipped JS/SW bytes with no file added or removed under
+`site/`: still 156 files, total 7,478,179 -> **7,539,499 bytes**
+(+61,320), precached 55 files 1,999,703 -> 2,061,024 bytes,
+largest file unchanged (444,179). `ASSET_TOTAL_BUDGET_BYTES` and
+the exact pins were re-pinned to the new exact measured total
+(zero headroom kept). Synthetic mechanism only; no rating change.

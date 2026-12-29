@@ -1,5 +1,5 @@
 /* ApexVoidX service worker (A50, home registration A52, data
-   precache A54, cache version rsi1-v3 for the Step 1 reconciled shell bytes): offline
+   precache A54, cache version step2-v1 for the Lesson Loop v1 shell bytes): offline
    app shell + periodic-sync
    messaging to open clients only.
 
@@ -34,7 +34,7 @@
      is NOT guaranteed. */
 "use strict";
 
-var CACHE_VERSION = "rsi1-v3";
+var CACHE_VERSION = "step2-v1";
 var SHELL_CACHE = "apexvoidx-shell-" + CACHE_VERSION;
 var RUNTIME_CACHE = "apexvoidx-runtime-" + CACHE_VERSION;
 var CACHE_PREFIX = "apexvoidx-";
