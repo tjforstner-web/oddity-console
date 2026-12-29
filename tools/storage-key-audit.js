@@ -264,7 +264,7 @@ function isCandidateKey(key) {
  * (CLR hardened writer, cache step2-v2);
  * atomic-store/resilience/stewardship/sw re-measured
  * 2026-12-28 after Step 2 final-verification fixes
- * (CLR redundant sentinel key, cache step2-v4).
+ * (CLR redundant sentinel key, cache step2-v7).
  * surface: type -> op -> access-site ceiling.
  * keys: exact key -> reference-count ceiling.
  * dynamic: dynamic access signature -> site ceiling.
@@ -511,7 +511,7 @@ const PINNED_MODULES = {
   "sw.js": {
     surface: { cache: { open: 4, add: 1, keys: 1, delete: 1, match: 2, put: 1 } },
     keys: {
-      "apexvoidx-shell-step2-v4": 5, "apexvoidx-runtime-step2-v4": 4,
+      "apexvoidx-shell-step2-v7": 5, "apexvoidx-runtime-step2-v7": 4,
       "apexvoidx-": 1,
     },
     dynamic: { "*": 1 },
