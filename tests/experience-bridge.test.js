@@ -1311,7 +1311,7 @@ test("experience bridge portable transfer preserves the pinned CLR ledger and bo
     version:"seb-v2", events:[queued]
   }));
   const exported = first.exportState();
-  assert.equal(exported.ok, true);
+  assert.equal(exported.ok, true, exported.reason);
   assert.equal(exported.export.format, "apexvoidx-experience-bridge-v1");
   assert.equal(exported.export.pin.length, exported.export.ledger.length);
   assert.equal(exported.export.queue.length, 1);
