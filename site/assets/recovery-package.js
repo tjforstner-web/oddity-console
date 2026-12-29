@@ -91,7 +91,7 @@
         throw new Error("Browser storage adapter is unavailable.");
       if (!hode || typeof hode.sha256Hex !== "function")
         throw new Error("Native HODE SHA-256 verifier is unavailable; recovery refuses an unverifiable package.");
-      if (!oddityLearning || typeof oddityLearning.exportState !== "function" ||
+      if (!oddityLearning || typeof oddityLearning.exportVerified !== "function" ||
           typeof oddityLearning.importState !== "function")
         throw new Error("Oddity Vault export/import API is unavailable.");
       if (!kernel || typeof kernel.exportState !== "function" ||
@@ -196,7 +196,11 @@
 
     function exportBundle() {
       assertReady();
-      var vault = oddityLearning.exportState();
+      var verifiedVault = oddityLearning.exportVerified();
+      if (!verifiedVault || verifiedVault.verified !== true ||
+          !verifiedVault.payload)
+        throw new Error("Vault export failed its existing count/serialization verification.");
+      var vault = verifiedVault.payload;
       if (!isObject(vault) || vault.schemaVersion !== 1 ||
           !Array.isArray(vault.vault))
         throw new Error("Vault export failed its existing schema check.");
@@ -299,6 +303,14 @@
       if (!isObject(c.vault) || c.vault.schemaVersion !== 1 ||
           !Array.isArray(c.vault.vault) || c.vault.vault.length > 10000)
         throw new Error("Vault component failed basic schema/size validation.");
+      if (c.vault.aci != null) {
+        if (!root.ApexACI || typeof root.ApexACI.importState !== "function")
+          throw new Error("ACI verifier unavailable; bundled ACI data cannot be trusted.");
+        try { root.ApexACI.importState(json(c.vault.aci)); }
+        catch (error) {
+          throw new Error("Bundled ACI component failed its own hash validation: " + errorText(error));
+        }
+      }
       var kernelCheck = kernel.verifyExport(c.experienceIndex);
       if (!kernelCheck || kernelCheck.ok !== true)
         throw new Error("Learning Kernel component failed SHA-256 chain verification.");
@@ -325,7 +337,16 @@
             (nativeStoreAdapter.KEY || "apexvoidx.native-store.v1") ||
           !(c.nativeStore.preservation.original.raw === null ||
             typeof c.nativeStore.preservation.original.raw === "string") ||
-          !Array.isArray(c.nativeStore.preservation.quarantine))
+          !isObject(c.nativeStore.preservation.lock) ||
+          typeof c.nativeStore.preservation.lock.key !== "string" ||
+          !(c.nativeStore.preservation.lock.raw === null ||
+            typeof c.nativeStore.preservation.lock.raw === "string") ||
+          !Array.isArray(c.nativeStore.preservation.quarantine) ||
+          !c.nativeStore.preservation.quarantine.every(function (entry) {
+            return isObject(entry) && typeof entry.key === "string" &&
+              entry.key.indexOf((nativeStoreAdapter.KEY || "apexvoidx.native-store.v1") + ".quarantine") === 0 &&
+              (entry.raw === null || typeof entry.raw === "string");
+          }))
         throw new Error("Native Store preservation component failed its exact-byte envelope check.");
       if (c.nativeStore.mode === "healthy") {
         if (!isObject(c.nativeStore.healthyBackup) ||
