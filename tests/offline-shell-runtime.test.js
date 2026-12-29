@@ -86,9 +86,9 @@ function harness(networkFetch) {
     if (response && !response.url) response.url = String(url);
     return response;
   }
+  self.fetch = fetchFn;
   vm.runInNewContext(SOURCE, {
-    self, caches, fetch: fetchFn, URL, Promise,
-    Response: MockResponse, console
+    self, caches, URL, Promise, Response: MockResponse, console
   }, {filename:"site/sw.js"});
   return {handlers, cache, data, requests, caches, clientClaims: () => clientClaims};
 }
