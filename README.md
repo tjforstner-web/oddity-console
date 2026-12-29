@@ -59,6 +59,17 @@ This is the first operational layer, **not yet the complete learning system**. A
 
 See [docs/DEMO.md](docs/DEMO.md) for a six-minute local walkthrough of Scanner, native experience capture, lesson proposal/validation/owner approval, task application, audited correction, and retraction. The demo uses synthetic outcomes and a private browser profile; it does not demonstrate real-world learning improvement or deploy anything.
 
+## Run locally
+
+Node.js 22 or newer is required. From PowerShell or a terminal:
+
+```powershell
+npm ci
+npm run dev
+```
+
+Open `http://127.0.0.1:8080/`. To use another port in PowerShell: `$env:PORT=8081; npm run dev`. The included server serves only the `site/` directory and includes traversal, symlink, method, and MIME handling.
+
 ## Preview and checks
 
 From the repository root:
