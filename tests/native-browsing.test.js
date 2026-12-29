@@ -429,3 +429,59 @@ assert.strictEqual(nb.planNext(s2, task).action, "Search");
   assert.ok(src7.includes("persist owner setting before start reloads state"));
   console.log("native-browsing auto-initiate toggle tests PASS");
 })();
+
+test("Native Browsing portable state export deprivileges auto-initiate and pending work", () => {
+  const state = nb.createState();
+  state.enabled = true;
+  state.autoInitiate = true;
+  state.running = true;
+  state.lease = {tabId:"old-tab"};
+  state.pendingIntent = {source:"hn",taskId:"task-old",phase:"intent"};
+  state.task = {taskId:"task-old",stopRules:{},successCriteria:{},status:"running"};
+  const exported = nb.exportPersistentState(state);
+  assert.equal(exported.ok, true);
+  assert.equal(exported.state.enabled, false);
+  assert.equal(exported.state.autoInitiate, false);
+  assert.equal(exported.state.running, false);
+  assert.equal(exported.state.lease, null);
+  assert.equal(exported.state.pendingIntent, null);
+  assert.equal(exported.state.task.status, "paused");
+  assert.equal(exported.state.task.ownerReviewRequired, true);
+});
+
+test("Native Browsing portable restore extends only a matching chain and keeps browsing disabled", () => {
+  const current = nb.createState();
+  nb.capture(current, [{title:"First evidence",url:"https://example.com/one",source:"hn",domain:"technology"}],
+    "2026-12-29T10:00:00.000Z");
+  const incoming = JSON.parse(JSON.stringify(current));
+  nb.capture(incoming, [{title:"Second evidence",url:"https://example.com/two",source:"usgs",domain:"earth"}],
+    "2026-12-29T10:01:00.000Z");
+  incoming.enabled = true;
+  incoming.autoInitiate = true;
+  const exported = nb.exportPersistentState(incoming);
+  const planned = nb.preparePersistentImport(JSON.stringify(current), exported);
+  assert.equal(planned.ok, true);
+  assert.equal(planned.importedEntries, 1);
+  assert.equal(planned.state.ledger.length, 2);
+  assert.equal(planned.state.enabled, false);
+  assert.equal(planned.state.autoInitiate, false);
+  assert.equal(planned.state.running, false);
+  assert.equal(planned.ownerApprovalRequired, true);
+});
+
+test("Native Browsing portable restore refuses rollback and divergent chains", () => {
+  const longer = nb.createState();
+  nb.capture(longer, [{title:"First evidence",url:"https://example.com/one",source:"hn",domain:"technology"}],
+    "2026-12-29T10:00:00.000Z");
+  nb.capture(longer, [{title:"Second evidence",url:"https://example.com/two",source:"usgs",domain:"earth"}],
+    "2026-12-29T10:01:00.000Z");
+  const shorter = nb.exportPersistentState(longer);
+  const oneEntry = JSON.parse(JSON.stringify(longer));
+  oneEntry.ledger = oneEntry.ledger.slice(0,1);
+  const shortBackup = nb.exportPersistentState(oneEntry);
+  assert.match(nb.preparePersistentImport(JSON.stringify(longer), shortBackup).reason, /rollback refused/);
+  const divergent = nb.createState();
+  nb.capture(divergent, [{title:"Different first event",url:"https://example.com/different",source:"hn",domain:"technology"}],
+    "2026-12-29T10:00:00.000Z");
+  assert.match(nb.preparePersistentImport(JSON.stringify(divergent), shorter).reason, /divergent history refused/);
+});
