@@ -846,6 +846,35 @@ async function main() {
     assert.ok(emptyRecoveryResult.quarantine,
       "the damaged record remains in the quarantine archive after the explicit empty start");
     assert.strictEqual(emptyRecoveryResult.lock, null);
+    // Verify the Intelligence route and its local engine scripts are cached
+    // before testing an offline reopen.
+    await emptyRecoveryPage.evaluate(async () => {
+      const registration = await navigator.serviceWorker.ready;
+      return !!registration.active;
+    });
+    await emptyRecoveryPage.reload({ waitUntil: "networkidle" });
+    await emptyRecoveryPage.waitForFunction(() =>
+      !!navigator.serviceWorker.controller);
+    await emptyRecoveryPage.waitForFunction(async () => {
+      const cache = await caches.open("apexvoidx-static-shell-v1");
+      const page = await cache.match(location.href, { ignoreSearch: true });
+      const script = await cache.match(
+        new URL("../assets/intelligence.js", location.href).href);
+      return !!page && !!script;
+    });
+    const offlineCacheAudit = await emptyRecoveryPage.evaluate(async () => {
+      const cache = await caches.open("apexvoidx-static-shell-v1");
+      const keys = await cache.keys();
+      return keys.map(key => key.url);
+    });
+    assert.ok(offlineCacheAudit.length > 0);
+    assert.ok(offlineCacheAudit.every(url =>
+      new URL(url).origin === new URL(emptyRecoveryPage.url()).origin),
+      "offline cache contains same-origin resources only");
+    assert.ok(!offlineCacheAudit.some(url =>
+      url.includes("api.github.com") || url.includes("actions/runs")),
+      "external GitHub API responses are never cached");
+
     // Verify local operational capture remains usable without network.
     // This is done last because offline mode intentionally blocks navigation.
     const offlineGitHubRequests = [];
@@ -854,6 +883,10 @@ async function main() {
         offlineGitHubRequests.push(request.url());
     });
     await context.setOffline(true);
+    await emptyRecoveryPage.reload({ waitUntil: "networkidle" });
+    await emptyRecoveryPage.waitForFunction(() =>
+      !!document.querySelector("#github-actions-import") &&
+      !!document.querySelector("#development-operation-form"));
     await emptyRecoveryPage.locator("#github-actions-import").click();
     await emptyRecoveryPage.waitForFunction(() =>
       (document.querySelector("#github-actions-import-status") || {}).textContent
@@ -890,7 +923,7 @@ async function main() {
     assert.deepStrictEqual(pageErrors, [], "no uncaught browser runtime errors");
     assert.deepStrictEqual(externalRequests, [],
       "smoke tests must not cause external data egress");
-    console.log("Browser smoke passed: Scanner, explicit tokenless GitHub CI summary import + repeat deduplication, offline local operational capture, ALK persistence/reload, native lesson proposal/validation/approval/application, owner correction + reload, owner retraction + guidance exclusion, legacy CLR application, CLR-outage isolation, preservation-package repair, record-count warning, and confirmed Start empty.");
+    console.log("Browser smoke passed: Scanner, explicit tokenless GitHub CI summary import + repeat deduplication, offline app-shell reopen + local operational capture, ALK persistence/reload, native lesson proposal/validation/approval/application, owner correction + reload, owner retraction + guidance exclusion, legacy CLR application, CLR-outage isolation, preservation-package repair, record-count warning, and confirmed Start empty.");
   } finally {
     if (browser) await browser.close();
     if (baselineServer) await new Promise(resolve => baselineServer.close(resolve));
