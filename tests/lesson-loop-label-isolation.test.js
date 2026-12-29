@@ -63,7 +63,8 @@ test("execution worker has no fixture identity or evaluator-label access", () =>
   for (const reference of ["testCase.fault", "testCase.kind",
     "testCase.recoverable", "testCase.escalationRequired",
     "testCase.diagnosisClass", "faultStorage(", "seedCaseStorage(",
-    "const FAULTS"])
+    "const FAULTS", "quota-write", "transient-quota", "read-failed",
+    "silent-drop-write", "truncated-write", "corrupt-existing", "lease-held"])
     assert.equal(workerSource.includes(reference), false, reference);
   assert.match(workerSource, /function runCase\(input\)/);
   assert.equal(workerSource.includes("const DIAGNOSIS"), false,
