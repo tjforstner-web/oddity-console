@@ -43,6 +43,59 @@
     return !!r && r.origin === "native-core" && r.aiUsed === false &&
       r.integrity === hash(canonical(r));
   }
+
+  function normalizeOutcomeEvidenceRefs(input, outcomeAt, maxAgeDays) {
+    if (input == null) return { references: [], status: "none" };
+    if (!Array.isArray(input) || input.length > 20)
+      throw new Error("outcome evidenceRefs must be an array of at most 20 references");
+    var seen = Object.create(null), refs = [], hasSupport = false, hasContradiction = false;
+    var maxAge = maxAgeDays == null ? 365 : Number(maxAgeDays);
+    if (!isFinite(maxAge) || maxAge < 0)
+      throw new Error("maxEvidenceAgeDays must be a finite non-negative number");
+    var outcomeTime = Date.parse(outcomeAt);
+    input.forEach(function (item, index) {
+      if (!item || typeof item !== "object" || Array.isArray(item))
+        throw new Error("outcome evidence reference " + index + " must be an object");
+      var reference = text(item.reference);
+      var source = text(item.source);
+      var capturedAt = text(item.capturedAt);
+      var stance = text(item.stance).toLowerCase();
+      if (!reference || reference.length > 500 ||
+          !(/^(?:https?:\\/\\/\\S+|(?:evidence|vault):[A-Za-z0-9._:-]+)$/i).test(reference))
+        throw new Error("outcome evidence reference " + index + " has an invalid reference URI or ID");
+      if (!source || source.length > 200)
+        throw new Error("outcome evidence reference " + index + " requires a source label");
+      if (!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$/.test(capturedAt) ||
+          !isFinite(Date.parse(capturedAt)))
+        throw new Error("outcome evidence reference " + index + " requires an ISO 8601 capturedAt timestamp");
+      var capturedTime = Date.parse(capturedAt);
+      if (capturedTime > outcomeTime)
+        throw new Error("outcome evidence reference " + index + " is future-dated");
+      if (["supports", "contradicts", "unclear"].indexOf(stance) < 0)
+        throw new Error("outcome evidence reference " + index + " stance must be supports, contradicts or unclear");
+      if (seen[reference])
+        throw new Error("duplicate outcome evidence reference: " + reference);
+      seen[reference] = true;
+      if (stance === "supports") hasSupport = true;
+      if (stance === "contradicts") hasContradiction = true;
+      var stale = outcomeTime - capturedTime > maxAge * 86400000;
+      refs.push({
+        reference: reference,
+        source: source,
+        capturedAt: capturedAt,
+        stance: stance,
+        freshness: stale ? "stale" : "within-configured-age",
+        verificationStatus: "owner-supplied-unverified"
+      });
+    });
+    var hasStale = refs.some(function (ref) { return ref.freshness === "stale"; });
+    var status = refs.length ? "owner-supplied-unverified" : "none";
+    if (hasSupport && hasContradiction)
+      status = hasStale ? "conflicting-and-stale" : "conflicting";
+    else if (hasStale)
+      status = "stale";
+    return { references: refs, status: status };
+  }
   function addInvestigationStep(record, step, opts) {
     if (!verifyRecord(record)) throw new Error("record integrity check failed");
     step = text(step); if (step.length < 8) throw new Error("investigation step must be substantive");
@@ -61,10 +114,24 @@
       throw new Error("outcome result must be supported, contradicted or unresolved");
     if (evidence.length < 12) throw new Error("outcome requires substantive evidence");
     var at = (opts && opts.now) || new Date().toISOString();
+    if (!isFinite(Date.parse(at))) throw new Error("outcome recordedAt must parse");
     if (Date.parse(at) < Date.parse(record.createdAt)) throw new Error("outcome cannot predate record");
+    var evidenceRefs = normalizeOutcomeEvidenceRefs(outcome.evidenceRefs, at,
+      opts && opts.maxEvidenceAgeDays);
+    var executionClaimed = outcome.executedCheck === true;
     var next = JSON.parse(JSON.stringify(record));
-    next.outcome = { result: result, evidence: evidence, recordedAt: at,
-      executedCheck: outcome.executedCheck === true };
+    next.outcome = {
+      result: result,
+      evidence: evidence,
+      recordedAt: at,
+      executedCheck: executionClaimed,
+      attribution: "owner-reported",
+      executionStatus: executionClaimed ? "owner-asserted-execution" : "not-asserted",
+      independentlyExecuted: false,
+      evidenceReferences: evidenceRefs.references,
+      evidenceReferenceStatus: evidenceRefs.status,
+      verificationStatus: "not-independently-verified"
+    };
     next.investigation.status = "closed";
     next.history.push({ at: at, event: "outcome", note: result });
     return next;
