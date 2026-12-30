@@ -228,6 +228,19 @@
     status.textContent = "Intelligence data could not be loaded: " + message;
   }
 
+  function recordIntelligenceSpecialistOperation(specialist, operation, result, recordCount, changedCount) {
+    try {
+      if (!window.dispatchEvent || !window.CustomEvent) return;
+      window.dispatchEvent(new window.CustomEvent(
+        "apexvoidx-specialist-operation-recorded", { detail: {
+          origin: "native-core", specialist: specialist,
+          operation: operation, status: result,
+          recordCount: Number.isSafeInteger(recordCount) ? Math.min(50000, Math.max(0, recordCount)) : 0,
+          changedCount: Number.isSafeInteger(changedCount) ? Math.min(50000, Math.max(0, changedCount)) : 0
+        } }));
+    } catch (_) { /* Specialist store remains authoritative. */ }
+  }
+
   function recordSignalOperation(operation, result, recordCount, changedCount) {
     try {
       if (!window.dispatchEvent || !window.CustomEvent) return;
@@ -1463,6 +1476,7 @@
          is a copy and never deletes/truncates the vault. */
       var exp = window.OddityLearning.exportVerified();
       if (!exp.verified) {
+        recordIntelligenceSpecialistOperation("vault-store", "export", "failure", exp.count, 0);
         note.textContent = "Verified export failed its re-read check (" + exp.count
           + " verdicts); nothing was downloaded and the vault is unchanged. Try again.";
         return;
@@ -1476,6 +1490,7 @@
       link.click();
       link.remove();
       window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      recordIntelligenceSpecialistOperation("vault-store", "export", "success", exp.count, 0);
       note.textContent = "Verified vault export downloaded: " + exp.count
         + " verdict(s), checksum " + exp.checksum + ". Confirm the file actually saved — "
         + "a started download is not proof of saving. Nothing was deleted from this vault."
@@ -1500,7 +1515,11 @@
           + (result.total >= 450
             ? " Vault at/over 450: export a verified backup and confirm it saved." : "");
         renderVault();
+        recordIntelligenceSpecialistOperation("vault-store", "import", "success",
+          result.total, result.added);
       } catch (error) {
+        recordIntelligenceSpecialistOperation("vault-store", "import", "failure",
+          0, 0);
         note.textContent = "Vault import failed: " + error.message;
       } finally {
         importFile.value = "";
