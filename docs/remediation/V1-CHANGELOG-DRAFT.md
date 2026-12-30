@@ -1,0 +1,86 @@
+# APEXVOIDX V1 — Changelog draft (UNRELEASED)
+
+**Release state:** DRAFT ONLY — no Version 1 tag exists and no production release is authorized.  
+**Baseline:** main 4c48b184315cb4ec7e65391bbd6368bd4ff16e3a.  
+**Benchmark:** frozen at 3.8/5; unchanged.  
+**Audience:** internal release review.
+
+This draft is maintained on remediation PR #56. It does not change a published changelog or imply that draft PRs have been merged.
+
+## Proposed V1 remediation candidate
+
+### Integrity and record handling
+- Added a versioned full-record integrity representation to the Native Store draft, with explicit legacy compatibility and preview/apply/rollback migration controls.
+- Guarantee limit: FNV-1a 32-bit over deterministic recursively key-sorted JSON; non-cryptographic, not RFC 8785 JCS, not collision-resistant, not a signature, and not adversarial-tamper protection.
+- Added additive outcome provenance fields distinguishing owner-reported assertions from caller-supplied source references, capture timestamps, stance, freshness and verification status.
+
+### Privacy and provider boundary
+- Provider-supplied locality hints no longer bypass explicit egress authorization.
+- Caller-controlled local speech flags are not treated as host locality attestations.
+- No concrete external provider or trusted local runtime has been connected.
+
+### Backup secret handling
+- Added heuristic value-pattern checks for several common credential formats while retaining field-name scanning.
+- Matched values are not echoed in diagnostic messages.
+- Detection is incomplete and can produce false positives; this is not comprehensive secret scanning.
+
+### Governance and evaluation semantics
+- Owner confirmation controls are disclosed as local owner assertions, not authenticated identity.
+- Caller-supplied treatment/control comparisons are described as internal gates only; independent holdout and source attestation are not available in V1.
+- Historic append-only fields/stage names are retained for compatibility rather than silently rewriting user records.
+
+### CSP
+- The site-wide CSP was aligned with the existing credential-free GitHub importer origin.
+- Live deployed response headers and Netlify deploy-context policy remain unverified pending owner-supplied evidence.
+
+### Retention
+- Historical branches, specialist stores and compatibility pages are retained. No branch/store/page was deleted, archived or consolidated.
+
+## Automated verification observed on draft branches
+
+The following are GitHub Actions results on exact PR heads, not local runs and not results on production main:
+
+| Work package | Tested head | Node 22/24/26 | ACI hash | Chromium |
+|---|---|---|---|---|
+| WP-02 | 26a801219bac8ef18af8c3ea25245237a4ffc156 | PASS | PASS | PASS |
+| WP-04 | a7a1456147263240e539bb50fb72141a6407ffe7 | PASS | PASS | PASS |
+| WP-05 | 4f0eb7ef96269e47924ee572df987d05db57e6a6 | PASS | PASS | PASS |
+| WP-06 | f54dd06043bfaf6d4535531a9131debe34b3bf1e | PASS | PASS | PASS |
+| WP-07 | 7be76c177c98f771792ae33c57c9e871a0eff5fd | Node PASS; browser in progress at drafting | PASS | pending |
+| WP-08 | bd31739ee7eba7853cf02ec8088024b03a1c1a84 | Node PASS; browser in progress at drafting | PASS | pending |
+| WP-09 | e65816dea2a09a815462d66517c35e34fa9bc553 | PASS | PASS | PASS |
+
+Red-before regression evidence:
+- WP-07 baseline-only branch 43be7d04f340bb21a46e994f154df0808c23126: Node 22/24/26 failed the new owner-assertion disclosure test. Node 22: 382 tests / 375 passed / 1 failed / 6 TODO.
+- WP-08 baseline-only branch 5b65b9703fdf95e00966e7e76652201a11d2b64f: Node 22/24/26 failed the new evaluation qualification test. Node 22: 381 tests / 374 passed / 1 failed / 6 TODO.
+- WP-09 baseline-only branch 5edfe899b7b86d9b77ba753de6552519611fc0e0: Node 22/24/26 failed four new provenance cases. Node 22: 384 tests / 374 passed / 4 failed / 6 TODO.
+
+Commands confirmed in repository CI:
+- npm test
+- npm run test:browser
+
+These commands were not locally re-executed by this agent in the current runtime.
+
+## Not included / not claimed
+
+- WP-01 release gate is BLOCKED — RULESET NOT VERIFIED. main and gh-pages report classic protection disabled; repository rulesets API returned an empty list; Netlify production deploy-context restrictions are unverified. No detector faked and no gate weakened.
+- WP-03 cross-context write serialization is a scoped deferral; no no-lost-write guarantee across local stores.
+- Live production CSP/header behavior remains unverified.
+- No independent source-attested holdout or real learning-improvement proof; real cohort evidence remains N=0 / NOT VERIFIED.
+- No connected model provider, trusted host-local runtime attestation, or independent provider isolation review.
+- G-07 full source-to-ALK coverage remains incomplete; G-10 local health report/diagnostic export is not implemented; G-11 live deploy/header evidence remains unverified.
+- Repository visibility intent is unconfirmed; public default applied without changing visibility.
+- Hosted multi-tenant architecture is out of scope; V1 default remains local/single-user.
+- Production deployment, publication, spending, provider activation, branch deletion, historical consolidation and user-record migration are not authorized or performed.
+- The benchmark rating was not increased and remains frozen at 3.8/5.
+
+## Release prerequisites
+
+1. Enforce and independently verify WP-01 for both main and gh-pages and verify Netlify production publishing is restricted to protected main.
+2. Obtain exact-head CI PASS on every final PR head after all rebases/reconciliation.
+3. Complete substantive human review of AI-authored changes.
+4. Reconcile WP-02 integrity and WP-09 outcome provenance on one final integration candidate and rerun tamper tests.
+5. Reconcile all other draft PRs in dependency order without bypassing production protection.
+6. Keep the acceptance appendix and owner-action list attached to the release candidate and eventual tag.
+
+**This is a release-notes draft, not a release. No Version 1 tag has been created.**
