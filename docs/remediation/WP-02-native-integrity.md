@@ -1,7 +1,7 @@
 # WP-02 — Native Store canonical integrity
 
 **Findings:** AVX-01, G-02  
-**Status:** Implementation submitted in draft PR #47; GitHub Actions regression runs pending at this revision.  
+**Status:** Code and regression tests pass on the current draft branch; substantive human review and WP-01 merge gate remain open.  
 **Named verification owner:** ApexVoidX remediation agent.  
 **Baseline:** main 4c48b184315cb4ec7e65391bbd6368bd4ff16e3a; original Native Store blob 071cd5e625a76b60d4c11d97c547c2872d7e1777.
 
@@ -20,12 +20,13 @@ The retained primitive is FNV-1a 32-bit over a stable, recursively key-sorted JS
 ## Verification
 
 - Added `tests/native-store-integrity-v2.test.js`.
-- GitHub Actions on PR head `68c2e852bed27297f2d7553136abcdf312703ea8` had Node 22/24/26 suites in progress when this record was written; exact final conclusions are still pending.
-- Local execution of `npm test` and `npm run test:browser` was not possible because the runtime cannot resolve github.com for cloning and has no local checkout. No local test pass is claimed.
+- Fail-before evidence: the regression-test-only commit `984a354ffee4ca1b52c7d8607a59f9dc6e65436c` failed Node 22/24/26 because the v2 migration API did not exist yet; the job log records `TypeError: ns.applyIntegrityMigration is not a function`.
+- Fail-after evidence: commit `be0a0070c1dbc2d0189421719c5fa47d7831d413` passed Node 22, Node 24, Node 26, asset-hash verification, and Chromium browser acceptance. Node 22 log reports 384 tests, 378 pass, 0 fail, 6 todo; all four new AVX-01/G-02 tests are `ok`.
+- Local execution of `npm test` and `npm run test:browser` was not possible because the runtime cannot resolve github.com for cloning and has no local checkout. GitHub Actions, not a local shell run, supplies the pass evidence.
 
 ## Remaining acceptance
 
-This work package is not closed until all Node suites and browser acceptance complete successfully on the PR head, the exact results are recorded, and the migration/rollback behavior has been reviewed. No production merge or data migration has occurred.
+This work package has passing automated regression evidence on PR head `be0a0070c1dbc2d0189421719c5fa47d7831d413`. It remains subject to substantive human review and release-gate verification. The migration is explicit and reversible, but the FNV-1a guarantee is only accidental-mutation detection, not adversarial security. No production merge or data migration has occurred.
 
 ---
 
