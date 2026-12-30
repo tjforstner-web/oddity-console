@@ -34,7 +34,12 @@ pull_request:
     action: "Refresh/rebase the PR branch against the current base before merge; rerun checks on the refreshed head."
 
 scope:
-  pr_changed_file_count: 34
+  pr_changed_file_count_at_candidate_snapshot: 34
+  pr_changed_file_count_after_manifest_added: 35
+  manifest_documentation_path: "docs/release-gate-v1.yaml"
+  manifest_added_after_candidate_commit: "0d2056f1976ab428acfdc96c63801fe862ac4fcf"
+  manifest_creation_commit: "662572d5e4f90c80a7a248db590e7c480e376c8d"
+  manifest_commit_changes_runtime_code: false
   pr_wide_scope_is_five_files: false
   vault_recovery_continuation_paths:
     - "site/assets/vault-event-store.js"
@@ -44,7 +49,9 @@ scope:
     - "scripts/browser-smoke.js"
   note: >-
     These five paths identify the incremental Vault/recovery work. They are
-    not the complete PR #33 diff; the PR contains 34 changed files.
+    not the complete PR #33 diff. The tested candidate snapshot contained 34
+    changed files; this release-gate document is one additional documentation
+    path, making the current PR total 35 changed files.
   grader:
     file: "site/assets/grader.js"
     candidate_blob_sha: "c73cb5ecac152f032af2a4453da88602fffc4c0f"
