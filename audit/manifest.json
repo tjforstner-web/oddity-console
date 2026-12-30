@@ -2,9 +2,11 @@
   "repo": "tjforstner-web/oddity-console",
   "branch": "agent/model-provider-boundary-audit",
   "base_sha": "094f6fa8ddafbd64c90aee7d6380102adf7625ce",
-  "parent_head_sha": "8c8b1db3e16bf88f35889c70c9919da9988f6a65",
-  "head_sha": "SELF-REFERENCE: this manifest is committed in the second audit commit; its own SHA cannot be embedded. Final head is reported in the commit/PR description and verifiable via git rev-parse HEAD. Diff range for review: base_sha..HEAD.",
-  "generated_at": "2026-12-30T00:58:10Z",
+  "parent_head_sha": "fd05820bf595285a526233c693d8851bfb56d2f4",
+  "parent_tree_sha": "f225e0f5683ae73a871f5e34ea07a425edd2167a",
+  "tree_anchor_note": "Detached anchor: tree of parent commit fd05820 (git rev-parse fd05820^{tree}); manifest self-hash impossible, commit SHA is the integrity anchor.",
+  "head_sha": "SELF-REFERENCE: this manifest is committed in the audit commits; its own SHA cannot be embedded. Final head is reported in the commit/PR description and verifiable via git rev-parse HEAD. Diff range for review: base_sha..HEAD.",
+  "generated_at": "2026-12-30T01:02:50Z",
   "environment": {
     "os": "Linux (VM)",
     "node": "v24.22.1",
@@ -16,7 +18,8 @@
       "command": "node --test tests/*.test.js",
       "exit_code": 0,
       "result": "636 pass, 0 fail, 6 todo (642 total)",
-      "log_sha256": "c67d0c198f07043334f1e23666097131b8b2cc712a5667668c40558246c5b0e8"
+      "log_sha256": "b94b46816a53eaa47224e0b489c2259212722ced529b770e932ba3921bb01a5b",
+      "log_file": "audit/evidence/test-run.txt"
     },
     {
       "command": "git status --porcelain",
@@ -98,7 +101,7 @@
   "artifact_hashes": [
     {
       "path": "audit/REVIEW_CHECKLIST.md",
-      "sha256": "6fb1dd17aa946f0d0601ddff71fb55059b1330c1a68050784f304e9747372d12"
+      "sha256": "920f8a1765ea7d1cbfad3c2935deafe2b55b4e81143e16bc8be605e2c99fda5c"
     },
     {
       "path": "audit/egress.json",
@@ -147,6 +150,10 @@
     {
       "path": "audit/evidence/sendbeacon.txt",
       "sha256": "c407daf793c769f827a2b89ebd8534cd417700880a5b32768e4551a418c9b8a4"
+    },
+    {
+      "path": "audit/evidence/test-run.txt",
+      "sha256": "b94b46816a53eaa47224e0b489c2259212722ced529b770e932ba3921bb01a5b"
     },
     {
       "path": "audit/evidence/websocket.txt",

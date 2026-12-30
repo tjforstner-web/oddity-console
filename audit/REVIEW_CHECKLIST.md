@@ -12,8 +12,8 @@ adopted before connecting a provider.
 - [ ] Protected logic untouched: diff name list contains no Scanner, Evidence
       Foundation, calibration, Vault, grader, or benchmark files
 - [ ] Tests: `node --test tests/*.test.js` → 636 pass, 0 fail, 6 todo
-      (642 total), exit 0; log SHA-256 `c67d0c198f07043334f1e23666097131b8b2cc712a5667668c40558246c5b0e8`
-      (log captured outside repo; re-run to reproduce, hash will differ by timing lines)
+      (642 total), exit 0; log SHA-256 `b94b46816a53eaa47224e0b489c2259212722ced529b770e932ba3921bb01a5b`
+      (log committed at `audit/evidence/test-run.txt`; verify with `sha256sum audit/evidence/test-run.txt`)
 - [ ] `audit/invariants.json`: type=demonstrated → status=pass only;
       type=proposed → status=todo, never counted as pass
 - [ ] `audit/evidence/absence-proof.json`: every network-capable API listed
