@@ -2,7 +2,7 @@
 
 **Findings:** AVX-08, G-08  
 **Decision:** OWNER DEFAULT APPLIED — subject to reversal on owner override.  
-**Status:** Runtime labels and metadata, UI copy, documentation, and regression coverage pass on draft PR #53 head 470b47cc7d68af0e6a064f7c3f704fb457492c6f.  
+**Status:** Runtime labels and metadata, UI copy, documentation, and regression coverage pass on draft PR #53 head 2b0ff1387e5bf5a2699f984b9f6d89888449ab91.  
 **Named verification owner:** ApexVoidX remediation agent.
 
 ## Decision record
@@ -37,9 +37,9 @@
 
 ## Verification
 
-- Earlier PR head `3ac43fc03b3ecb0bfcffba7a97c1fbda2f233bae`: Node.js 22/24/26 and ACI passed. Chromium failed because browser-smoke still expected the old validation wording.
-- Current PR head `470b47cc7d68af0e6a064f7c3f704fb457492c6f` passed Node.js 22, Node.js 24, Node.js 26, ACI hash verification, and Chromium browser acceptance. No local test pass is claimed.
-- No local npm test or browser test is claimed; this execution environment cannot resolve GitHub for a local checkout. Automated results cited are GitHub Actions only.
+- Fail-before branch `verification/wp-08-evaluation-gate-red-before-20261230`, baseline `4c48b184315cb4ec7e65391bbd6368bd4ff16e3a`, commit `5b65b9703fdf95e00966e7e76652201a11d2b64f`: Node 22/24/26 all FAILED on the new qualification test. Node 22 reports 381 tests / 374 passed / 1 failed / 6 TODO; the failed assertion shows the baseline result lacked the internal-gate basis. ACI hash passed.
+- Pass-after head `2b0ff1387e5bf5a2699f984b9f6d89888449ab91`: Node 22/24/26 PASS, ACI hash PASS, Chromium browser acceptance PASS. Node 22 reports 381 tests / 375 passed / 0 failed / 6 TODO.
+- No local npm test or browser test is claimed; the execution environment cannot resolve GitHub for a local checkout. Automated results cited are GitHub Actions only.
 
 ## Open limitations
 
