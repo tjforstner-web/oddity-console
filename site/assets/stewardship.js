@@ -14,7 +14,7 @@
     "restore-test", "monitor", "propose-improvement"];
   var SECRET_KEY = /(secret|password|passwd|\bpwd\b|api[\s_-]?key|private[\s_-]?key|token|bearer|authorization|cookie|session|credential|seed|mnemonic)/i;
   // Heuristic formats only. False positives are possible; no pattern set can
-  // No scanner can detect every credential or secret.
+  // A scanner cannot detect every credential or secret.
   var SECRET_VALUE_PATTERNS = [
     { name: "GitHub personal access token", re: /\bgh[pousr]_[A-Za-z0-9]{20,}\b/ },
     { name: "GitHub fine-grained personal access token", re: /\bgithub_pat_[A-Za-z0-9_]{20,}\b/ },
