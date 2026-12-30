@@ -620,6 +620,21 @@ async function main() {
       "fault injection must actually block an Experimental module request");
     assert.ok(await moduleFailurePage.locator("#vault-count").isVisible(),
       "Experimental load failure never hides the Core Vault");
+    await moduleFailurePage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!state && Array.isArray(state.events) && state.events.some(event =>
+        event.component === "intelligence-experimental-loader" &&
+        event.category === "failure" && event.outcome === "failure" &&
+        event.tags.includes("class:module-load"));
+    }, null, { timeout: 5000 });
+    const loaderFailure = await moduleFailurePage.evaluate(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return state.events.find(event =>
+        event.component === "intelligence-experimental-loader" &&
+        event.tags.includes("class:module-load"));
+    });
+    assert.doesNotMatch(JSON.stringify(loaderFailure), /possibility\.js.*error|stack trace/i,
+      "lazy-module ALK observation contains no raw error text");
     await moduleFailureContext.close();
 
     // Vault display must not visually promote source-host clusters into
@@ -1538,6 +1553,13 @@ async function main() {
         recoverySourcePage.waitForEvent("download"),
         recoverySourcePage.locator("#owner-recovery-export-raw").click()
       ]).then(result => result[0]);
+      await recoverySourcePage.waitForFunction(() => {
+        const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+        return !!state && state.events.some(event =>
+          event.category === "recovery" &&
+          event.detail.includes("raw-preservation-export") &&
+          event.outcome === "success");
+      }, null, { timeout: 5000 });
       const rawRecoveryPath = path.join(responsiveArtifactDir,
         "apexvoidx-managed-store-preservation-smoke.json");
       await rawDownload.saveAs(rawRecoveryPath);
@@ -1569,6 +1591,13 @@ async function main() {
         "apexvoidx-owner-recovery-smoke.json");
       await recoveryExport.saveAs(recoveryBundlePath);
       const recoveryBundle = JSON.parse(fs.readFileSync(recoveryBundlePath, "utf8"));
+      await recoverySourcePage.waitForFunction(() => {
+        const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+        return !!state && state.events.some(event =>
+          event.category === "recovery" &&
+          event.detail.includes("logical-export") &&
+          event.outcome === "success");
+      }, null, { timeout: 5000 });
       assert.strictEqual(recoveryBundle.format, "apexvoidx-owner-recovery-package");
       assert.strictEqual(recoveryBundle.checksumAlgorithm, "HODE-SHA-256");
       assert.ok(recoveryBundle.checksum);
@@ -1605,6 +1634,13 @@ async function main() {
       await recoveryTargetPage.waitForFunction(() =>
         (document.querySelector("#owner-recovery-status") || {}).textContent
           .includes("Raw preservation file validated"));
+      await recoveryTargetPage.waitForFunction(() => {
+        const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+        return !!state && state.events.some(event =>
+          event.category === "recovery" &&
+          event.detail.includes("package-validation") &&
+          event.detail.includes("raw-only"));
+      }, null, { timeout: 5000 });
       assert.strictEqual(await recoveryTargetPage.locator(
         "#owner-recovery-commit").isDisabled(), true,
         "raw preservation-only file can never enable automatic restore");
@@ -1613,6 +1649,13 @@ async function main() {
       await recoveryTargetPage.waitForFunction(() =>
         (document.querySelector("#owner-recovery-status") || {}).textContent
           .includes("Package checksum and component preflight passed"));
+      await recoveryTargetPage.waitForFunction(() => {
+        const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+        return !!state && state.events.some(event =>
+          event.category === "recovery" &&
+          event.detail.includes("package-validation") &&
+          event.outcome === "success");
+      }, null, { timeout: 5000 });
       assert.match(await recoveryTargetPage.locator("#owner-recovery-preview").innerText(),
         /Experience Index events/);
       const safetyDownload = await Promise.all([
@@ -1623,6 +1666,13 @@ async function main() {
         "apexvoidx-recovery-before-restore-smoke.json");
       await safetyDownload.saveAs(safetyPath);
       const safetyPackage = JSON.parse(fs.readFileSync(safetyPath, "utf8"));
+      await recoveryTargetPage.waitForFunction(() => {
+        const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+        return !!state && state.events.some(event =>
+          event.category === "recovery" &&
+          event.detail.includes("restore-prepared") &&
+          event.outcome === "success");
+      }, null, { timeout: 5000 });
       assert.strictEqual(safetyPackage.format, "apexvoidx-owner-recovery-package");
       const confirmation = recoveryTargetPage.locator("#owner-recovery-confirm");
       assert.strictEqual(await confirmation.isEnabled(), true);
@@ -1636,6 +1686,13 @@ async function main() {
         await recoveryTargetPage.waitForFunction(() =>
           (document.querySelector("#owner-recovery-status") || {}).textContent
             .includes("Recovery merge completed"), null, { timeout: 10000 });
+        await recoveryTargetPage.waitForFunction(() => {
+          const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+          return !!state && state.events.some(event =>
+            event.category === "recovery" &&
+            event.detail.includes("restore-committed") &&
+            event.outcome === "success");
+        }, null, { timeout: 5000 });
       } catch (error) {
         const recoveryDiagnostic = await recoveryTargetPage.evaluate(() => ({
           status: (document.querySelector("#owner-recovery-status") || {}).textContent || "",
