@@ -14,9 +14,10 @@ This is deliberately fail-closed and means local speech recognition/synthesis is
 
 - Added `tests/provider-locality-attestation.test.js` for forged `provider.local: true`, direct `localEngine/localVoice` booleans, and the disclosed V1 limitation.
 - Updated `tests/runtime.test.js` so private-offline voice/provider expectations match the fail-closed policy.
-- Fail-before evidence: the test-only commit `69263aec4bc9cc5bce980d16230f6e88e2223d45` failed Node 22/24/26 and Chromium browser acceptance. The Node 22 log shows both AVX-05 tests failed because the forged local assertions were accepted (`actual: true`, `expected: false`).
-- The runtime source SHA-256 manifest was updated for the intentional `site/assets/runtime.js` change. The source manifest check must pass on the current PR head; a manifest mismatch is not to be waived.
-- GitHub Actions on the latest PR head passed Node 22, Node 24, Node 26, source asset-hash verification, and Chromium browser acceptance. No local test run is claimed.
+- **Fresh fail-before baseline branch:** `verification/wp-05-provider-locality-red-before-20261230`, test-only head `21a04771710e05430dc9ddd22d7c765c125ffa12`, based on frozen main. Node 22/24/26 all FAILED, while ACI hash passed. Node 22 reported 383 tests, 372 pass, 5 fail, 6 TODO. The failures show `provider.local: true`, untrusted registry locality, and localEngine/localVoice booleans being accepted where the new contract expects denial.
+- The runtime source SHA-256 manifest was updated for the intentional `site/assets/runtime.js` change; the ACI manifest check must pass on the PR head.
+- **Pass-after evidence:** draft implementation head `4f0eb7ef96269e47924ee572df987d05db57e6a6` passed Node 22/24/26, ACI hash, and Chromium browser acceptance. No local test run is claimed.
+- An earlier test-only failure on another candidate branch is retained in workflow history; the fresh frozen-main red branch above is the finding-specific evidence used here.
 
 ## Limits and remaining acceptance
 
