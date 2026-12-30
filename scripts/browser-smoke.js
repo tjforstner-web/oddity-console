@@ -623,6 +623,8 @@ async function main() {
     await moduleFailureContext.close();
 
     // G-10 diagnostics are on-demand, privacy-minimized and read-only.
+    // Use the main acceptance page's own browser profile after opening Intelligence.
+    await page.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
     // Preview generation must not write storage or cause network egress.
     const diagnosticsEgressBefore = externalRequests.length;
     const diagnosticsGitHubBefore = githubRequests.length;
@@ -670,7 +672,6 @@ async function main() {
 
     // Vault display must not visually promote source-host clusters into
     // authenticated independence or conceal the owner-reported provenance.
-    await page.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
     await page.waitForFunction(text => Array.from(
       document.querySelectorAll("#vault-results .signal-card")
     ).some(card => card.textContent.includes(text)), claimText);
