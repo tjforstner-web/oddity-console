@@ -311,7 +311,7 @@
       return;
     }
     var confirmed = window.confirm(
-      "Start the Native Store empty with 0 records?\n\nThis replaces the damaged active store with []. The existing records will not be restored. Continue only because you have downloaded and confirmed the recovery package outside this browser. Keep that file: it is the only complete preservation copy if no usable backup exists."
+      "Start the Native Store empty with 0 records?\n\nThis replaces the damaged active store with []. The existing records will not be restored. Continue only because you have downloaded and confirmed the recovery package outside this browser. This checkbox/dialog is a local owner assertion, not authenticated identity. Keep that file: it is the only complete preservation copy if no usable backup exists."
     );
     if (!confirmed) return;
     try {
