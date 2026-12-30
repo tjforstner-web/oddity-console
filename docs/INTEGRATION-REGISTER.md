@@ -1,18 +1,54 @@
 # ApexVoidX Integration Register
 
-## Current follow-up state (2026-12-29; supersedes older snapshots)
+## Current verified state — 2026-12-30
 
-- Protected refs verified: `main` remains `51f88bb2677237900a4c957c3aa6ddccea1aa507`; `gh-pages` remains `dc01353a5c617ae98ab4ba8ed78247e050fd2539`. All follow-up work remains in drafts; the frozen 3.8/5 benchmark and grader are unchanged.
-- Draft PR #28 [Lesson Loop evaluator-label isolation](https://github.com/tjforstner-web/oddity-console/pull/28), based on Step 2, passed 1,844/1,844 Node tests on both push and PR checks at its verified head. It remains a synthetic mechanism test, not a real held-out browser-storage experiment.
-- Draft PR #29 [Reversible owner governance](https://github.com/tjforstner-web/oddity-console/pull/29), based on `main`, passed Node 22 (279/279), Node 24/26, Chromium correction/retraction acceptance and specialist asset hash check at head `10ba653becaf58c012a15d21e552b2eb6a9db6cb`.
-- Draft PR #30 [Public GitHub Actions importer](https://github.com/tjforstner-web/oddity-console/pull/30) is based on PR #29. It imports up to 20 completed public run summaries on owner click only, without token/log/artifact/source/review data. IDs include run ID plus attempt. Its latest head `c7adeda3d83d0086e98fdcf59f096f81d5b58d23` passed Node 22/24/26, Chromium and asset hash checks.
-- Draft PR #31 [Static offline app shell](https://github.com/tjforstner-web/oddity-console/pull/31) is dependent on PR #30. Latest head `97a7c3921ce6b03c505ab60e2c2724bb0a8d0df4` passed Node 22 (306/306), Node 24/26, asset hash verification and Chromium acceptance. It caches only root/Scanner/Intelligence routes and whitelisted same-origin static resources; it excludes user storage, JSON, query/hash URLs, external APIs, private/no-store responses, off-scope redirects and arbitrary extensionless routes. Cache cap is 150; individual precache fetch/write operations have 8-second bounds and activation has a 20-second deadline.
-- The local six-minute walkthrough is in [`docs/DEMO.md`](DEMO.md). The local run uses `npm ci` then `npm run dev`; Node.js 22+ is required. The offline reopen part is now verified on the draft candidate but remains unreleased until owner-approved integration/deployment.
-- Public GitHub Actions summaries are owner-triggered and bounded. Code-review discussions/decisions, issues, private runs, raw test logs, artifacts and other external development details remain unimported.
-- Remaining release blockers: independently sourced case provenance and a controlled held-out learning experiment; full specialist lifecycle/event adapters; mobile/real-device and real storage-quota acceptance; cross-device backup/restore; security review; and measured real-world learning-transfer/resource-efficiency evidence. Synthetic comparisons do not close these.
-- PRs #28–#31 remain drafts and have not been merged. No production deployment, publication, grader change, benchmark update or strategy promotion is authorized.
+The APEXVOIDX v1 product stack has been integrated into repository `main`. This is **code integration, not production release**.
 
+### Merged product stack
 
+- PRs **#29–#33** were merged in dependency order: reversible owner governance, owner-triggered public CI summary import, offline static shell, portable owner recovery, and Scanner provenance-labelled evidence capture.
+- PR **#34** merged the provider-independence source audit, egress inventory, evidence hashes, and source-pinned regression invariants.
+- The stack merge commit for PR #29 is `1aee808ccccd350d618bd6d6fc959745697f80ba`; provider-audit merge commit for PR #34 is `6809d13749d55d1a20734b429b052b47a18af9b0`.
+- The final PR #29 combined candidate passed Node 22/24/26 (368 tests), specialist asset hash checks, and Chromium browser acceptance. PR #34 audit head `25f39cdf60062c664e00222661a4bef3dfa99461` passed 374 tests, zero failures, and six intentionally TODO adapter tests across Node 22/24/26; specialist hash and Chromium browser smoke also passed.
+- The product demo in [`docs/DEMO.md`](DEMO.md) is now a five-minute Scanner **Claim → Evidence → Grade → Vault** walkthrough. The source URL, exact passage and inspection confirmation are owner-entered; the application does not remotely authenticate source content.
+- The current scanner visibly marks source inspection as required. Failure to save is explicitly distinguished from a successful Vault filing.
+- The Owner Recovery package preserves named durable stores and damaged Native Store values; raw preservation content is sensitive and is never auto-restored. Restore remains explicit and merge-only, with Native Browsing de-privileged and paused for owner review.
+- Offline mode caches a bounded same-origin static app shell only. User memory remains in local browser storage; the shell is not cross-device synchronization.
+
+### Integrity and governance boundaries
+
+- The frozen grader formula is unchanged; its main-branch blob remains `c73cb5ecac152f032af2a4453da88602fffc4c0f`. The frozen internal 3.8/5 benchmark is unchanged.
+- Vault projection mismatches are preserved before repair. Quarantine-write failure is fail-closed; exact preservation is verified as JavaScript localStorage string equality, not as a physical disk-byte guarantee.
+- The localStorage event journal is a single-writer workflow. Cross-tab/multi-writer compare-and-swap or transactional safety is not claimed.
+- Lesson comparison uses caller-supplied cases. Owner approval, retraction, and outcome correction are explicit audited transitions; no validated lesson is automatically promoted, applied to production, or treated as independently established truth.
+- Public GitHub Actions summaries are imported only on owner click, without a token; private runs, discussions, issues, raw logs and artifacts are not imported.
+
+### Provider independence — bounded result
+
+- The shipped application currently contains no AI-provider SDK dependency, model-inference endpoint, or model call. Independence is demonstrated **by absence**, not by a connected interchangeable adapter architecture.
+- A policy-only, read-only provider context interface exists but no model adapter invokes it. It is not a hardened isolation boundary against compromised same-origin code.
+- The current runtime registry accepts a descriptor with `local: true`; the provider read projection trusts that flag to skip external-egress authorization. A future adapter must not self-assert local status. Registration and local-runtime attestation must be controlled by trusted host code and covered by negative tests.
+- Six proposed adapter behaviours remain TODO because no ModelAdapter or NullAdapter is implemented. This is intentional; they must never be counted as passing tests before implementation.
+- The credential-field refusal is name-based, not a general arbitrary secret-value scanner. The independent audit's own manual Chromium/provider-runtime check was unverified in its environment; separate product CI Chromium acceptance passed.
+
+### Remaining work before a production-release decision
+
+- Independently sourced case provenance and real held-out learning evaluation; measure transfer and resource-efficiency gains without treating synthetic results as real-world proof.
+- Complete specialist lifecycle/event adapters while preserving the specialist stores' authoritative records and semantics.
+- Cross-tab/multi-writer Vault coordination before enabling concurrent writers.
+- Exhaustive browser storage quota and quarantine archive-slot exhaustion testing.
+- Explicit owner-reviewed quarantine restore UX and manual cross-profile recovery acceptance.
+- Physical-device mobile widths, accessibility/assistive-technology walkthrough and real-user acceptance.
+- Before any model adapter: approve its contract; implement NullAdapter/default behaviour, trusted provider registration and local attestation, per-scope external-egress consent, output trust labels, failure-as-data/timeouts, provider substitution tests and independent review.
+- No raw-preservation v2 downgrade compatibility is promised for old v1 readers.
+
+### Repository and deployment state
+
+- PRs **#29–#34 are merged**. The separate Track B/Step 2 experiment PRs (#8–#28) remain separate draft work and were not swept into this product merge.
+- GitHub Pages still serves `gh-pages`, which remains at `dc01353a5c617ae98ab4ba8ed78247e050fd2539`. None of these merges deployed or published the new stack.
+- The release gate remains `NOT_APPROVED` for production release. No change to `gh-pages`, publication, frozen scoring or owner-authority boundaries is implied.
+
+## Historical integration snapshots (preserved; superseded by the verified state above)
 
 PR #1 was squash-merged into `main` at `39d5c614a5a0030549c1746f4fc9e4e4b5ae07aa`. A follow-up development branch `integration/learning-kernel-completion-2026-12-28` was created from that main commit. `gh-pages` remains unchanged at `dc01353a5c617ae98ab4ba8ed78247e050fd2539`.
 
