@@ -1,7 +1,7 @@
 # WP-02 — Native Store canonical integrity
 
 **Findings:** AVX-01, G-02  
-**Status:** Implementation and regression tests are on the draft branch. Latest head `d69bb7565d234d60d76cce4ca848547a9ea6052e` passes Node 22/24/26, ACI hash and Chromium browser acceptance.  
+**Status:** Implementation and regression tests are on the draft branch. The AVX-01 red-before/fix-after pair has been added; exact-head CI is pending for that addition.  
 **Named verification owner:** ApexVoidX remediation agent.  
 **Baseline:** main 4c48b184315cb4ec7e65391bbd6368bd4ff16e3a; original Native Store blob 071cd5e625a76b60d4c11d97c547c2872d7e1777.
 
@@ -16,7 +16,7 @@
 
 ## Integrity guarantee and limitation
 
-The retained primitive is FNV-1a 32-bit over stable, recursively key-sorted JSON. The representation is deterministic for the supported JSON data model, but it does **not** claim RFC 8785 conformance. The 32-bit non-cryptographic tag detects many accidental mutations across covered fields; it is not collision-resistant, an authenticity signature, or protection against an actor who can edit both a record and its tag. This PR does not claim adversarial tamper resistance. The exact guarantee is intentionally limited and visible in code/docs. A cryptographic digest/signature and trusted-key or external-verifier boundary would be a separate enhancement.
+**Owner decision — FNV-1a retained for V1.** The AVX-01 defect was incomplete field coverage, not the choice of primitive. SHA-256 stored in the same editable record would not add adversarial tamper protection: an actor able to edit the record can recompute an in-record digest. HMAC with key management or external transparency anchoring is required for that stronger property; both are V2 scope. Do not migrate to SHA-256 in V1 and do not reopen this decision absent an owner override.\n\nThe exact V1 integrity limitation is: **FNV-1a 32-bit over recursively key-sorted JSON is a non-cryptographic tamper-evidence check. It detects many accidental mutations across covered fields, but it is not collision-resistant, is not an authenticity signature, and does not protect against an actor who can edit both a record and its tag. No RFC 8785 conformance or adversarial tamper resistance is claimed.**
 
 ## Regression coverage
 
@@ -33,7 +33,7 @@ The retained primitive is FNV-1a 32-bit over stable, recursively key-sorted JSON
 
 ## Remaining acceptance
 
-The new full-field regression set must pass on the latest PR head. The limited FNV-1a guarantee remains an explicit tradeoff for owner review. No production merge or data migration has occurred. Merge remains blocked until WP-01 is independently verified and substantive human owner review occurs.
+The new AVX-01 red-before/fix-after pair must pass on the latest PR head. The owner-approved FNV-1a limitation is retained verbatim and must appear in the OPEN ITEMS APPENDIX and any future release notes. No production merge or data migration has occurred. Merge remains blocked until WP-01 is independently verified and substantive human owner review occurs.
 
 ---
 
