@@ -51,6 +51,14 @@ function serve() {
       waitUntil: "domcontentloaded", timeout: 20000
     });
     assert.ok(response && response.ok(), "Intelligence page must load over the local test server");
+
+    /* Universal Runtime is intentionally isolated in the lazy Experimental
+       bundle. Open that owner-visible layer before asserting its controls exist. */
+    await page.locator("#experimental-layer > summary").click();
+    await page.waitForFunction(() => {
+      const status = document.getElementById("experimental-load-status");
+      return !!status && /Experimental modules ready/.test(status.textContent || "");
+    }, { timeout: 20000 });
     await page.waitForFunction(() =>
       !!window.ApexRuntime &&
       !!document.getElementById("ur-egress") &&
