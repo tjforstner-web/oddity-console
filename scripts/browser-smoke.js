@@ -313,10 +313,9 @@ async function main() {
       menuItemBeforeEscape,
       focusAfterEscape
     }));
-    /* Exercise a real control interaction, then enforce field budgets. */
-    await page.locator("#mobile-menu-toggle").click();
-    await page.locator("#mobile-menu-toggle").click();
-    await page.waitForTimeout(250);
+    /* The preceding keyboard navigation generated real discrete
+       interactions for INP. Do not click the menu here: preserving focus on
+       the Scan disclosure is part of the subsequent keyboard-only flow. */
     const vitals = await page.evaluate(() => window.__apexVoidXVitals);
     console.log("Core Web Vitals budget:", JSON.stringify(vitals));
     console.log("Initial CLS vs final CLS:", JSON.stringify({
