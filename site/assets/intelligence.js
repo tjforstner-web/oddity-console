@@ -1136,8 +1136,9 @@
      invokeAdapter call site, defaulting to NullAdapter (no
      provider/network/key). Swapping in another adapter is a
      setAdapter call here; assist call sites do not change.
-     Output would remain untrusted/attributable and never
-     affects native grading. No UI feature invokes it yet. */
+     Output remains untrusted/attributable; admission into
+     canonical stores goes only through assistAndAdmit +
+     createCanonicalAdmission (modelAssistAndAdmit below). */
   var urAssist = null;
   var urRecognition = null;
   var urLastTranscript = "";
@@ -2170,6 +2171,33 @@
     },
     initializeRuntimeControls: function () {
       safeStep("runtime controls after lazy load", bindRuntimeControls);
+    },
+    /* Shipped admission caller (v1 item 4): default NullAdapter
+       assist through the production gate into canonical stores.
+       Refuses as data when any canonical store is unavailable;
+       provider failure never reaches admission. */
+    modelAssistAndAdmit: function (request, context) {
+      var rt = window.ApexRuntime;
+      if (!rt || !window.ApexLearningKernel ||
+          !window.ApexEvidenceFoundation || !window.OddityGrader)
+        return Promise.resolve({ ok: false, reason: "unavailable",
+          providerId: "null", untrusted: true, admitted: false });
+      try {
+        if (!urAssist) urAssist = rt.createModelAssist();
+        var admission = rt.createCanonicalAdmission({
+          kernel: window.ApexLearningKernel.createKernel({
+            storage: localStorage, resilience: window.ApexResilience }),
+          evidenceFoundation: window.ApexEvidenceFoundation,
+          grader: window.OddityGrader,
+          storage: localStorage,
+          claim: context && context.claim,
+          gradeInput: context && context.gradeInput,
+          evidenceRecord: context && context.evidenceRecord });
+        return urAssist.assistAndAdmit(request, {}, admission.admit);
+      } catch (error) {
+        return Promise.resolve({ ok: false, reason: "unavailable",
+          providerId: "null", untrusted: true, admitted: false });
+      }
     }
   };
 })();

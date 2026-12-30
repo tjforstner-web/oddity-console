@@ -131,6 +131,113 @@ test("provider substitution: Null/Mock swap at one production call site, untrust
   } finally { globalThis.fetch = realFetch; }
 });
 
+test("item 3 default: shipped wiring selects NullAdapter with no provider configured", async () => {
+  /* Actual default selection, not manual construction: load the
+     shipped runtime + intelligence modules in a VM with no
+     provider configured anywhere, let intelligence init run its
+     real bindRuntimeControls/renderRuntime path, and read the
+     adapter the shipped summary reports. Fetch is poisoned and
+     counted; any hidden remote fallback would record egress. */
+  const vm = require("node:vm");
+  const appended = [];
+  const el = () => ({ addEventListener() {}, textContent: "",
+    className: "", dataset: {}, value: "", checked: false,
+    classList: { toggle() {} }, setAttribute() {},
+    appendChild(c) { appended.push(c.textContent || ""); },
+    append() {}, querySelectorAll: () => [] });
+  let egress = 0; const fetched = [];
+  const sandbox = { console, URL, Date, JSON, Map, Set, Array, Object,
+    Promise, setTimeout, clearTimeout,
+    document: { getElementById: () => el(), querySelectorAll: () => [],
+      createElement: () => el(), body: el() },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    fetch: async url => { egress++; fetched.push(String(url));
+      throw new Error("offline in test"); } };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  /* Shipped order: intelligence loads first, runtime is
+     lazy-loaded (Experimental group), then the loader calls
+     initializeRuntimeControls(). Mirror that exactly. */
+  vm.runInContext(read("site/assets/intelligence.js"), sandbox);
+  vm.runInContext(read("site/assets/runtime.js"), sandbox);
+  assert.strictEqual(typeof sandbox.window.ApexRuntime.createModelAssist,
+    "function");
+  sandbox.window.ApexVoidXIntelligenceUI.initializeRuntimeControls();
+  const summary = appended.join("\n");
+  assert.match(summary, /Model assist adapter: null/,
+    "shipped default is NullAdapter, summary was: " + summary);
+  assert.doesNotMatch(summary, /Model assist adapter: (mock|unavailable)/);
+  /* No provider was configured or swapped in shipped code: the
+     only construction is the no-argument default, and shipped
+     intelligence code never calls setAdapter. */
+  const intel = read("site/assets/intelligence.js");
+  assert.match(intel, /createModelAssist\(\)/);
+  for (const f of shippedJs) {
+    if (f === "site/assets/runtime.js") continue;
+    assert.doesNotMatch(read(f), /\.setAdapter\(|createMockAdapter\(/,
+      f + " must not swap/configure a provider");
+  }
+  /* Native/offline: default assist resolves unavailable with
+     zero egress, and native grading still works. */
+  const assist = sandbox.window.ApexRuntime.createModelAssist();
+  assert.strictEqual(assist.adapterId(), "null");
+  const before = egress;
+  const r = await assist.assist({ task: "summarize", input: "x" });
+  assert.deepStrictEqual([r.ok, r.reason, r.providerId],
+    [false, "unavailable", "null"]);
+  assert.strictEqual(egress, before, "no hidden remote fallback");
+  assert.ok(fetched.every(u => !/openai|anthropic|ollama|api\./i.test(u)),
+    "no provider fetch during shipped init: " + fetched.join(","));
+  const grader = require("../site/assets/grader.js");
+  const g = grader.grade({ claim: "Reservoir level rose 12 percent",
+    subject: "science", source: "primary", flags: ["dated"] });
+  assert.ok(g.score >= 2 && g.score <= 98, "native grading offline");
+});
+
+test("item 4 shipped caller: modelAssistAndAdmit default Null admits nothing", async () => {
+  const vm = require("node:vm");
+  const backing = {};
+  const el = () => ({ addEventListener() {}, textContent: "",
+    className: "", dataset: {}, value: "", checked: false,
+    classList: { toggle() {} }, setAttribute() {},
+    appendChild() {}, append() {}, querySelectorAll: () => [] });
+  const sandbox = { console, URL, Date, JSON, Map, Set, Array, Object,
+    Promise, setTimeout, clearTimeout,
+    document: { getElementById: () => el(), querySelectorAll: () => [],
+      createElement: () => el(), body: el() },
+    localStorage: { getItem: k => backing[k] ?? null,
+      setItem: (k, v) => { backing[k] = String(v); },
+      removeItem: k => { delete backing[k]; } },
+    fetch: async () => { throw new Error("offline in test"); } };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  /* Intelligence page core scripts (admission-relevant subset,
+     in page order) + lazy runtime, as shipped. */
+  for (const f of ["grader.js", "evidence-foundation.js", "hode.js",
+      "learning-kernel.js", "intelligence.js", "runtime.js"])
+    vm.runInContext(read("site/assets/" + f), sandbox);
+  sandbox.window.ApexVoidXIntelligenceUI.initializeRuntimeControls();
+  const ef = sandbox.window.ApexEvidenceFoundation;
+  const claim = "Reservoir level rose 12 percent in March 2026";
+  const evidenceRecord = ef.createClaimRecord({ claim,
+    primarySource: { id: "primary", name: "Primary" },
+    evidence: [{ sourceId: "primary", stance: "supporting",
+      passage: "Reservoir level rose 12 percent", quality: "primary" }] });
+  const before = JSON.stringify(backing);
+  const r = await sandbox.window.ApexVoidXIntelligenceUI
+    .modelAssistAndAdmit({ task: "summarize", input: "claim text" },
+      { claim, evidenceRecord,
+        gradeInput: { claim, subject: "science", source: "primary",
+          flags: ["dated"], corroboration: 0 } });
+  assert.deepStrictEqual([r.ok, r.reason, r.providerId, r.admitted],
+    [false, "unavailable", "null", false]);
+  assert.strictEqual(JSON.stringify(backing), before,
+    "default failure writes no canonical store");
+  /* Grader is on the intelligence page script list. */
+  assert.match(read("site/intelligence/index.html"),
+    /assets\/grader\.js/);
+});
+
 /* Proposed adapter contract — Null/Mock built; remaining (real
    external provider, CSP change, AbortSignal timeout) must not fake-pass.
    They become real tests only if the owner approves building the contract

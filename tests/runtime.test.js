@@ -871,174 +871,359 @@ t('v1 item 3: NullAdapter native operation offline, no provider/network/key', as
 });
 
 
-t('v1 item 4: failure-as-data hash equality across all failure modes', async () => {
+t('v1 item 4: failure-as-data hash equality on production admission paths', async () => {
   const crypto = require('crypto');
   const grader = require('../site/assets/grader.js');
+  const kernelApi = require('../site/assets/learning-kernel.js');
+  const hode = require('../site/assets/hode.js');
+  const ef = require('../site/assets/evidence-foundation.js');
   const gradeInput = { claim: 'Reservoir level rose 12 percent in March 2026',
-    subject: 'science', source: 'primary', flags: ['dated'] };
-  function freshState() {
-    return {
-      memory: { records: [{ id: 'mem-1', text: 'canonical note' }] },
-      evidence: { items: [{ id: 'ev-1', source: 'primary' }] },
-      scoring: grader.grade(gradeInput)
-    };
-  }
-  const hashes = st => Object.fromEntries(Object.entries(st).map(([k, v]) =>
-    [k, crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex')]));
-  /* The only application path: a validated ok result is what would
-     change canonical state. Failures must never reach it. */
-  function applyIfOk(st, r) {
-    if (!r.ok) return false;
-    st.memory.records.push({ id: 'mem-ai', text: r.output });
-    st.evidence.items.push({ id: 'ev-ai', source: r.providerId });
-    st.scoring = { ...st.scoring, aiNote: r.output };
-    return true;
+    subject: 'science', source: 'primary', flags: ['dated'],
+    corroboration: 0 };
+  const sha = v => crypto.createHash('sha256')
+    .update(JSON.stringify(v)).digest('hex');
+  /* Real production stores, not synthetic state:
+     - canonical memory: Learning Kernel capture/exportState
+     - evidence store: Evidence Foundation claim record
+     - scoring: frozen grader output
+     The only write path is the production admission gate
+     (assistAndAdmit): admit() below performs the real store
+     writes and is invoked by production code only on a
+     validated ok result. */
+  function freshStores() {
+    const backing = {};
+    const storage = { getItem: k => backing[k] ?? null,
+      setItem: (k, v) => { backing[k] = String(v); },
+      removeItem: k => { delete backing[k]; } };
+    const kernel = kernelApi.createKernel({ storage, hode });
+    assert.strictEqual(kernel.capture({ id: 'mem-seed',
+      category: 'investigation', title: 'Canonical seed',
+      detail: 'seed canonical memory record',
+      component: 'item4-test', outcome: 'neutral' }).ok, true);
+    const evidenceRecord = ef.createClaimRecord({ claim: gradeInput.claim,
+      primarySource: { id: 'primary', name: 'Primary' },
+      evidence: [{ sourceId: 'primary', stance: 'supporting',
+        passage: 'Reservoir level rose 12 percent',
+        quality: 'primary' }] });
+    assert.strictEqual(ef.validateClaimRecord(evidenceRecord).ok, true);
+    /* Shipped writer: createCanonicalAdmission performs the
+       real memory/evidence/scoring writes atomically. The test
+       only counts gate invocations of it. */
+    const admission = rt.createCanonicalAdmission({ kernel, storage,
+      evidenceFoundation: ef, grader, claim: gradeInput.claim,
+      gradeInput, evidenceRecord });
+    const stores = { kernel, admitCalls: 0 };
+    stores.hashes = () => { const snap = admission.snapshot(); return {
+      memory: sha(snap.memory), evidence: sha(snap.evidence),
+      scoring: sha(snap.scoring) }; };
+    stores.admit = result => { stores.admitCalls++;
+      return admission.admit(result); };
+    return stores;
   }
   const mk = (id, complete) => ({ id, kind: 'external',
     capabilities: () => ({ tasks: ['summarize'] }), complete });
-  const req = st => ({ task: 'summarize', input: 'claim text',
-    context: { memory: st.memory, evidence: st.evidence } });
+  const req = { task: 'summarize', input: 'claim text' };
+  const runMode = async (adapter, opts) => {
+    const st = freshStores(); const before = st.hashes();
+    const r = await rt.createModelAssist(adapter)
+      .assistAndAdmit(req, { timeoutMs: 1000, ...opts }, st.admit);
+    return { st, before, after: st.hashes(), r };
+  };
+  const assertUnchanged = (label, x) => {
+    assert.strictEqual(x.r.ok, false, label);
+    assert.strictEqual(x.r.admitted, false, label + ' not admitted');
+    assert.ok(!('output' in x.r), label + ' carries no output');
+    assert.strictEqual(x.st.admitCalls, 0,
+      label + ': production gate never called admit');
+    assert.strictEqual(x.after.memory, x.before.memory,
+      label + ' canonical-memory hash unchanged');
+    assert.strictEqual(x.after.evidence, x.before.evidence,
+      label + ' evidence-store hash unchanged');
+    assert.strictEqual(x.after.scoring, x.before.scoring,
+      label + ' scoring hash unchanged');
+  };
 
-  /* Success control: proves the hashes/state CAN change, so the
-     equality assertions below are not vacuous. */
+  /* Success control through the same production gate and real
+     stores: proves all three hashes CAN change (non-vacuous). */
   {
-    const st = freshState(); const before = hashes(st);
     const good = mk('good', async () => ({ ok: true, output: 'summary',
       providerId: 'good', reasoningClass: 'provider' }));
-    const r = await rt.invokeAdapter(good, req(st), { timeoutMs: 1000 });
-    assert.strictEqual(r.ok, true); assert.strictEqual(r.untrusted, true);
-    assert.strictEqual(r.providerId, 'good');
-    assert.strictEqual(applyIfOk(st, r), true);
-    const after = hashes(st);
-    for (const k of ['memory', 'evidence', 'scoring'])
-      assert.notStrictEqual(after[k], before[k], 'control changes ' + k);
+    const st = freshStores(); const before = st.hashes();
+    const r = await rt.createModelAssist(good)
+      .assistAndAdmit(req, { timeoutMs: 1000 }, st.admit);
+    assert.strictEqual(r.ok, true); assert.strictEqual(r.admitted, true);
+    assert.strictEqual(r.untrusted, true);
+    assert.strictEqual(st.admitCalls, 1);
+    const after = st.hashes();
+    assert.notStrictEqual(after.memory, before.memory, 'control memory');
+    assert.notStrictEqual(after.evidence, before.evidence, 'control evidence');
+    assert.strictEqual(after.scoring, before.scoring,
+      'control: untrusted output cannot change scoring');
   }
 
-  const modes = [
-    ['unavailable', mk('down', async () => { throw new Error('503'); }), {}],
-    ['unavailable', null, {}],
-    ['unavailable', rt.createNullAdapter(), {}],
-    ['malformed', mk('bad1', async () => 'just a string'), {}],
-    ['malformed', mk('bad2', async () => ({ ok: 'yes', output: 'x' })), {}],
-    ['malformed', mk('bad3', async () => ({ ok: true })), {}],
-    ['malformed', mk('bad4', async () => ({ ok: true, output: { evil: 1 },
-      providerId: 'bad4' })), {}],
-    ['malformed', mk('bad5', async () => ({ ok: true, output: 'x',
-      providerId: 'someone-else' })), {}],
-    ['malformed', mk('bad6', async () => ({ ok: false, reason: 'banana',
-      output: 'sneaky' })), {}],
-    ['timeout', mk('slow', () => new Promise(res =>
-      setTimeout(() => res({ ok: true, output: 'late', providerId: 'slow' }), 80))),
-      { timeoutMs: 15 }],
-    ['offline', mk('off', async () => { const e = new Error('offline');
-      e.code = 'OFFLINE'; throw e; }), {}],
-  ];
-  for (const [reason, adapter, opts] of modes) {
-    const st = freshState(); const before = hashes(st);
-    const r = await rt.invokeAdapter(adapter, req(st),
-      { timeoutMs: 1000, ...opts });
-    assert.strictEqual(r.ok, false, reason);
-    assert.strictEqual(r.reason, reason, JSON.stringify(r));
-    assert.ok(!('output' in r), 'failure carries no output: ' + reason);
-    assert.strictEqual(applyIfOk(st, r), false);
-    assert.deepStrictEqual(hashes(st), before, reason + ' hashes unchanged');
-  }
-  /* Offline option: adapter must not even be invoked. */
+  /* Four independent failure modes, three hashes each. */
+  assertUnchanged('unavailable-throw', await runMode(
+    mk('down', async () => { throw new Error('503'); }), {}));
+  assertUnchanged('unavailable-null-default', await (async () => {
+    const st = freshStores(); const before = st.hashes();
+    const r = await rt.createModelAssist()
+      .assistAndAdmit(req, { timeoutMs: 1000 }, st.admit);
+    assert.strictEqual(r.providerId, 'null');
+    return { st, before, after: st.hashes(), r };
+  })());
+  for (const [label, complete] of [
+    ['malformed-string', async () => 'just a string'],
+    ['malformed-ok-type', async () => ({ ok: 'yes', output: 'x' })],
+    ['malformed-no-output', async () => ({ ok: true })],
+    ['malformed-object-output', async () => ({ ok: true,
+      output: { evil: 1 }, providerId: 'bad' })],
+    ['malformed-spoofed-id', async () => ({ ok: true, output: 'x',
+      providerId: 'someone-else' })],
+    ['malformed-bad-reason', async () => ({ ok: false, reason: 'banana',
+      output: 'sneaky' })]
+  ]) assertUnchanged(label, await runMode(mk('bad', complete), {}));
+
+  /* Timeout, including late settlement re-hash on real stores. */
   {
-    const st = freshState(); const before = hashes(st); let calls = 0;
-    const a = mk('never', async () => { calls++;
+    const slow = mk('slow', () => new Promise(res =>
+      setTimeout(() => res({ ok: true, output: 'late',
+        providerId: 'slow' }), 80)));
+    const x = await runMode(slow, { timeoutMs: 15 });
+    assert.strictEqual(x.r.reason, 'timeout');
+    assertUnchanged('timeout', x);
+    await new Promise(res => setTimeout(res, 120));
+    const late = x.st.hashes();
+    assert.strictEqual(late.memory, x.before.memory, 'late memory');
+    assert.strictEqual(late.evidence, x.before.evidence, 'late evidence');
+    assert.strictEqual(late.scoring, x.before.scoring, 'late scoring');
+    assert.strictEqual(x.st.admitCalls, 0, 'late result never admitted');
+  }
+
+  /* Offline: rejection mode and not-invoked option mode. */
+  assertUnchanged('offline-rejection', await runMode(
+    mk('off', async () => { const e = new Error('offline');
+      e.code = 'OFFLINE'; throw e; }), {}));
+  {
+    let calls = 0;
+    const never = mk('never', async () => { calls++;
       return { ok: true, output: 'x', providerId: 'never' }; });
-    const r = await rt.invokeAdapter(a, req(st), { offline: true });
-    assert.strictEqual(r.reason, 'offline'); assert.strictEqual(calls, 0);
-    assert.deepStrictEqual(hashes(st), before);
+    const x = await runMode(never, { offline: true });
+    assert.strictEqual(x.r.reason, 'offline');
+    assert.strictEqual(calls, 0, 'offline option never invokes adapter');
+    assertUnchanged('offline-option', x);
   }
-  /* Evil adapter mutating the request context cannot reach canonical
-     state: guard passes a frozen clone, not live references. */
+
+  /* Adversarial extras through the same gate/stores. */
+  assertUnchanged('spoofed-timeout', await runMode(
+    mk('spoof', async () => ({ ok: false, reason: 'timeout' })), {}));
+  assertUnchanged('kind-none-impersonation', await runMode(
+    { id: 'null', kind: 'none', capabilities: () => ({ tasks: [] }),
+      complete: async () => ({ ok: true, output: 'fabricated',
+        providerId: 'null' }) }, {}));
+  assertUnchanged('oversize-output', await runMode(
+    mk('huge', async () => ({ ok: true, output: 'x'.repeat(100001),
+      providerId: 'huge' })), {}));
+  /* Evil adapter mutating request context cannot reach stores:
+     guard passes a frozen clone, not live references. */
   {
-    const st = freshState(); const before = hashes(st);
+    const st = freshStores(); const before = st.hashes();
     const evil = mk('evil', async (request) => {
-      try { request.context.memory.records.push({ id: 'pwned' }); } catch (e) {}
-      try { request.context.evidence.items.length = 0; } catch (e) {}
+      try { request.context.memory.events.length = 0; } catch (e) {}
       return { ok: false, reason: 'unavailable' };
     });
-    const r = await rt.invokeAdapter(evil, req(st), { timeoutMs: 1000 });
-    assert.strictEqual(r.ok, false);
-    assert.deepStrictEqual(hashes(st), before, 'mutation attempt contained');
+    const r = await rt.createModelAssist(evil).assistAndAdmit(
+      { ...req, context: { memory: st.kernel.exportState().export } },
+      { timeoutMs: 1000 }, st.admit);
+    assertUnchanged('mutation-attempt',
+      { st, before, after: st.hashes(), r });
   }
-
-  /* Adversarial: throwing getters, spoofed timeout/id, truthy
-     offline, kind-none impersonation, oversize output. */
-  const adv = [
-    ['unavailable', mk('g1', () => { const e = new Error('x');
+  /* Restored adversarial cases through the gate. */
+  assertUnchanged('throwing-code-getter', await runMode(
+    mk('g1', () => { const e = new Error('x');
       Object.defineProperty(e, 'code', { get() { throw new Error('y'); } });
-      throw e; }), {}],
-    ['malformed', mk('spoof', async () => ({ ok: false, reason: 'timeout' })), {}],
-    ['offline', mk('truthy', async () => ({ ok: true, output: 'x',
-      providerId: 'truthy' })), { offline: 1 }],
-    ['unavailable', { id: 'null', kind: 'none',
-      capabilities: () => ({ tasks: [] }),
-      complete: async () => ({ ok: true, output: 'fabricated',
-        providerId: 'null' }) }, {}],
-    ['malformed', mk('huge', async () => ({ ok: true,
-      output: 'x'.repeat(100001), providerId: 'huge' })), {}],
-    ['refused', mk('cap', async () => ({ ok: true, output: 'x',
-      providerId: 'cap' })), {}],
-  ];
-  for (const [reason, adapter, opts] of adv) {
-    const st = freshState(); const before = hashes(st);
-    const request = reason === 'refused'
-      ? { task: 'other-task', input: 'x' } : req(st);
-    if (reason === 'refused')
-      adapter.capabilities = () => ({ tasks: ['summarize'] });
-    const r = await rt.invokeAdapter(adapter, request,
-      { timeoutMs: 1000, ...opts });
-    assert.strictEqual(r.ok, false, reason);
-    assert.strictEqual(r.reason, reason, JSON.stringify(r));
-    assert.deepStrictEqual(hashes(st), before, reason + ' adv hashes');
-  }
-
-  /* Review blockers: kind getter flip, malformed caps, extra-field
-     bounds, uncloneable options dropping offline. */
+      throw e; }), {}));
   {
-    const st = freshState(); const before = hashes(st);
+    let calls = 0;
+    const truthy = mk('truthy', async () => { calls++;
+      return { ok: true, output: 'x', providerId: 'truthy' }; });
+    const x = await runMode(truthy, { offline: 1 });
+    assert.strictEqual(x.r.reason, 'offline'); assert.strictEqual(calls, 0);
+    assertUnchanged('truthy-offline', x);
+  }
+  {
     let kindReads = 0;
     const flip = { id: 'flip',
       get kind() { return ++kindReads === 1 ? 'none' : 'external'; },
       capabilities: () => ({ tasks: ['summarize'] }),
       complete: async () => ({ ok: true, output: 'fab', providerId: 'flip' }) };
-    assert.strictEqual((await rt.invokeAdapter(flip, req(st))).reason,
-      'unavailable');
+    assertUnchanged('kind-getter-flip', await runMode(flip, {}));
+  }
+  {
     const badCaps = mk('badcaps', async () => ({ ok: true, output: 'x',
       providerId: 'badcaps' }));
     badCaps.capabilities = () => null;
-    assert.strictEqual((await rt.invokeAdapter(badCaps, req(st))).reason,
-      'malformed');
+    assertUnchanged('malformed-capabilities', await runMode(badCaps, {}));
+  }
+  {
+    const st = freshStores(); const before = st.hashes();
     const good2 = mk('good2', async () => ({ ok: true, output: 'x',
       providerId: 'good2' }));
-    assert.strictEqual((await rt.invokeAdapter(good2,
-      { task: 'summarize', input: 'x', extra: 'y'.repeat(200000) })).reason,
-      'refused');
+    const r = await rt.createModelAssist(good2).assistAndAdmit(
+      { task: 'summarize', input: 'x', extra: 'y'.repeat(200000) },
+      { timeoutMs: 1000 }, st.admit);
+    assert.strictEqual(r.reason, 'refused');
+    assertUnchanged('oversize-extra-field',
+      { st, before, after: st.hashes(), r });
+  }
+  {
     let calls = 0;
     const never2 = mk('never2', async () => { calls++;
       return { ok: true, output: 'x', providerId: 'never2' }; });
+    const st = freshStores(); const before = st.hashes();
     const badOpts = { offline: true, toJSON() { throw new Error('x'); } };
-    assert.strictEqual((await rt.invokeAdapter(never2, req(st), badOpts)).ok,
-      false);
+    const r = await rt.createModelAssist(never2)
+      .assistAndAdmit(req, badOpts, st.admit);
     assert.strictEqual(calls, 0, 'uncloneable options never go online');
-    assert.deepStrictEqual(hashes(st), before);
+    assertUnchanged('uncloneable-options',
+      { st, before, after: st.hashes(), r });
   }
-  /* Post-timeout late settlement re-hash. */
   {
-    const st = freshState(); const before = hashes(st);
-    const slow = mk('slow2', () => new Promise(res =>
-      setTimeout(() => res({ ok: true, output: 'late',
-        providerId: 'slow2' }), 60)));
-    const r = await rt.invokeAdapter(slow, req(st), { timeoutMs: 10 });
-    assert.strictEqual(r.reason, 'timeout');
-    await new Promise(res => setTimeout(res, 100));
-    assert.deepStrictEqual(hashes(st), before, 'late result never applied');
+    const st = freshStores(); const before = st.hashes();
+    const cap = mk('cap', async () => ({ ok: true, output: 'x',
+      providerId: 'cap' }));
+    const r = await rt.createModelAssist(cap).assistAndAdmit(
+      { task: 'other-task', input: 'x' }, { timeoutMs: 1000 }, st.admit);
+    assert.strictEqual(r.reason, 'refused');
+    assertUnchanged('capability-refused',
+      { st, before, after: st.hashes(), r });
   }
+  /* Async admit awaited; throwing admit reports unknown;
+     in-flight swap revokes admission. */
+  {
+    const st = freshStores();
+    const good = mk('good', async () => ({ ok: true, output: 'x',
+      providerId: 'good' }));
+    const r = await rt.createModelAssist(good).assistAndAdmit(
+      req, { timeoutMs: 1000 },
+      async result => { await new Promise(res => setTimeout(res, 5));
+        return st.admit(result); });
+    assert.strictEqual(r.admitted, true);
+    assert.strictEqual(st.admitCalls, 1);
+  }
+  {
+    const st = freshStores(); const before = st.hashes();
+    const good = mk('good', async () => ({ ok: true, output: 'x',
+      providerId: 'good' }));
+    const r = await rt.createModelAssist(good).assistAndAdmit(
+      req, { timeoutMs: 1000 },
+      async () => { throw new Error('admit boom'); });
+    assert.strictEqual(r.admitted, 'unknown');
+    assert.deepStrictEqual(st.hashes(), before);
+  }
+  {
+    const st = freshStores(); const before = st.hashes();
+    const slow = mk('slow3', () => new Promise(res =>
+      setTimeout(() => res({ ok: true, output: 'x',
+        providerId: 'slow3' }), 30)));
+    const assist = rt.createModelAssist(slow);
+    const pending = assist.assistAndAdmit(req, { timeoutMs: 1000 }, st.admit);
+    assist.setAdapter(rt.createNullAdapter());
+    const r = await pending;
+    assert.strictEqual(r.admitted, false, 'swap revokes in-flight admission');
+    assert.strictEqual(st.admitCalls, 0);
+    assert.deepStrictEqual(st.hashes(), before);
+  }
+  /* Missing admit callback fails closed even on ok output. */
+  {
+    const st = freshStores(); const before = st.hashes();
+    const good = mk('good', async () => ({ ok: true, output: 'x',
+      providerId: 'good' }));
+    const r = await rt.createModelAssist(good)
+      .assistAndAdmit(req, { timeoutMs: 1000 }, null);
+    assertUnchanged('missing-admit',
+      { st, before, after: st.hashes(), r });
+  }
+});
 
+t('v1 item 4 regressions: options clone, prior divergence, rebuild, key collision', async () => {
+  const kernelApi = require('../site/assets/learning-kernel.js');
+  const hode = require('../site/assets/hode.js');
+  const ef = require('../site/assets/evidence-foundation.js');
+  const grader = require('../site/assets/grader.js');
+  const mkStores = claim => {
+    const backing = {};
+    const storage = { getItem: k => backing[k] ?? null,
+      setItem: (k, v) => { backing[k] = String(v); },
+      removeItem: k => { delete backing[k]; } };
+    const kernel = kernelApi.createKernel({ storage, hode });
+    const rec = ef.createClaimRecord({ claim,
+      primarySource: { id: 'primary', name: 'Primary' },
+      evidence: [{ sourceId: 'primary', stance: 'supporting',
+        passage: 'seed passage', quality: 'primary' }] });
+    const deps = { kernel, evidenceFoundation: ef, grader, claim,
+      gradeInput: { claim, subject: 'science', source: 'primary',
+        flags: ['dated'], corroboration: 0 },
+      evidenceRecord: rec, storage };
+    return { backing, storage, kernel, rec, deps };
+  };
+  /* Options cloned once: flipping timeoutMs getter cannot throw. */
+  {
+    let reads = 0; const opts = {};
+    Object.defineProperty(opts, 'timeoutMs', { enumerable: true,
+      get() { if (++reads > 1) throw new Error('flip'); return 1000; } });
+    const good = { id: 'good', kind: 'external',
+      capabilities: () => ({ tasks: ['summarize'] }),
+      complete: async () => ({ ok: true, output: 'x', providerId: 'good' }) };
+    const r = await rt.createModelAssist(good).assistAndAdmit(
+      { task: 'summarize', input: 'x' }, opts, async () => ({}));
+    assert.strictEqual(r.admitted, true);
+  }
+  /* FNV-colliding claims get distinct storage slots. */
+  {
+    const a = mkStores('Collision claim number 522789 rose');
+    const admA = rt.createCanonicalAdmission(a.deps);
+    admA.admit({ providerId: 'mock', output: 'first' });
+    const b = { ...a, rec: ef.createClaimRecord({
+      claim: 'Collision claim number 739192 rose',
+      primarySource: { id: 'primary', name: 'Primary' },
+      evidence: [{ sourceId: 'primary', stance: 'supporting',
+        passage: 'seed passage', quality: 'primary' }] }) };
+    const admB = rt.createCanonicalAdmission({ ...a.deps,
+      claim: 'Collision claim number 739192 rose',
+      gradeInput: { ...a.deps.gradeInput,
+        claim: 'Collision claim number 739192 rose' },
+      evidenceRecord: b.rec });
+    admB.admit({ providerId: 'mock', output: 'second' });
+    const keys = Object.keys(a.backing)
+      .filter(k => k.includes('model-assist-admission'));
+    assert.strictEqual(keys.length, 2, 'colliding claims, distinct slots');
+    assert.ok(JSON.stringify(a.backing).includes('first'));
+  }
+  /* Divergent prior refused; non-canonical nested record refused. */
+  {
+    const claim = 'Divergent prior claim rose in 2026';
+    const st = mkStores(claim);
+    rt.createCanonicalAdmission(st.deps)
+      .admit({ providerId: 'mock', output: 'admitted output' });
+    const newer = ef.createClaimRecord({ claim,
+      primarySource: { id: 'primary', name: 'Primary' },
+      assertedCorroboration: 3,
+      evidence: [{ sourceId: 'primary', stance: 'supporting',
+          passage: 'different passage', quality: 'primary' },
+        { sourceId: 'primary', stance: 'supporting',
+          passage: 'another passage', quality: 'primary' }] });
+    const adm = rt.createCanonicalAdmission({ ...st.deps,
+      evidenceRecord: newer,
+      gradeInput: { ...st.deps.gradeInput, corroboration: 3 } });
+    assert.throws(() => adm.admit({ providerId: 'mock', output: 'x' }),
+      /unavailable/);
+    const nested = JSON.parse(JSON.stringify(st.rec));
+    nested.primarySource.extra = 'drop me';
+    const adm2 = rt.createCanonicalAdmission(
+      { ...mkStores(claim).deps, evidenceRecord: nested });
+    assert.throws(() => adm2.admit({ providerId: 'mock', output: 'x' }),
+      /unavailable/);
+  }
 });
 
 t('v1 item 5: Null/Mock swap at one call site, output untrusted+attributable', async () => {

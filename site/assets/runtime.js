@@ -1770,9 +1770,10 @@
     catch (x) { return "unavailable"; }
   }
   function invokeAdapter(adapter, request, options) {
-    if (options !== undefined && !isObj(clone(options)))
+    var clonedOptions = options === undefined ? {} : clone(options);
+    if (!isObj(clonedOptions))
       return Promise.resolve(adapterFailure("refused", "null"));
-    var opts = isObj(clone(options)) ? clone(options) : {};
+    var opts = clonedOptions;
     var id, kind, capsFn, completeFn;
     try {
       if (!isObj(adapter)) throw new Error("adapter");
@@ -1886,6 +1887,7 @@
      real transport adapter is swapped in. */
   function createModelAssist(adapter) {
     var current = adapter === undefined ? createNullAdapter() : adapter;
+    var generation = 0;
     function currentId() {
       try {
         return isModelAdapter(current) ? current.id : "null";
@@ -1896,13 +1898,256 @@
       assist: function (request, options) {
         return invokeAdapter(current, request, options);
       },
+      /* Admission gate (v1 item 4): the production path from an
+         adapter result into canonical stores. The admit callback
+         performs the actual store writes (see
+         createCanonicalAdmission for the shipped atomic writer);
+         this gate invokes it only for a validated ok result and
+         only if the adapter that produced the result is still
+         current — swapping adapters mid-flight revokes admission.
+         Every provider failure resolves admitted:false and admit
+         is never called. Async admit is awaited; a throwing or
+         rejecting admit reports admitted:"unknown" (its writes,
+         if any, are the admit implementation's responsibility —
+         the shipped canonical admission is atomic by design). */
+      assistAndAdmit: function (request, options, admit) {
+        var snapshot = current, snapshotGeneration = generation;
+        return invokeAdapter(snapshot, request, options)
+          .then(function (result) {
+            if (!result.ok)
+              return Object.freeze({ ok: false, reason: result.reason,
+                providerId: result.providerId, untrusted: true,
+                admitted: false });
+            if (current !== snapshot || generation !== snapshotGeneration ||
+                typeof admit !== "function")
+              return Object.freeze({ ok: false, reason: "refused",
+                providerId: result.providerId, untrusted: true,
+                admitted: false });
+            var admitTimeout = 30000;
+            try {
+              if (options && typeof options.timeoutMs === "number" &&
+                  isFinite(options.timeoutMs) && options.timeoutMs > 0)
+                admitTimeout = Math.min(options.timeoutMs, 120000);
+            } catch (e) { /* default timeout */ }
+            var admitTimer = null;
+            return Promise.race([
+              Promise.resolve().then(function () { return admit(result); }),
+              new Promise(function (_, reject) {
+                admitTimer = setTimeout(function () {
+                  reject(new Error("admit timeout")); }, admitTimeout);
+              })]).then(function (v) {
+                clearTimeout(admitTimer); return v;
+              }, function (e) {
+                clearTimeout(admitTimer); throw e;
+              })
+              .then(function (admission) {
+                if (generation !== snapshotGeneration)
+                  return Object.freeze({ ok: false, reason: "refused",
+                    providerId: result.providerId, untrusted: true,
+                    admitted: "unknown" });
+                return Object.freeze({ ok: true, output: result.output,
+                  providerId: result.providerId, untrusted: true,
+                  reasoningClass: result.reasoningClass, admitted: true,
+                  admission: admission });
+              }, function () {
+                return Object.freeze({ ok: false, reason: "refused",
+                  providerId: result.providerId, untrusted: true,
+                  admitted: "unknown" });
+              });
+          });
+      },
       setAdapter: function (next) {
         if (!isModelAdapter(next))
           return Object.freeze({ ok: false, reason: "refused",
             providerId: currentId(), untrusted: true });
-        current = next;
+        current = next; generation++;
         return Object.freeze({ ok: true,
           providerId: currentId(), untrusted: true });
+      }
+    });
+  }
+
+  /* Shipped canonical admission writer (v1 item 4): the actual
+     memory/evidence/scoring writes behind assistAndAdmit. This
+     object is a trusted-caller capability (like kernel.capture
+     itself), never handed to a provider; providers only ever
+     see the frozen request clone inside invokeAdapter.
+     deps: {kernel, evidenceFoundation, grader, claim,
+     gradeInput, evidenceRecord, storage?, storageKey?}.
+     Atomic by construction: next evidence/scoring are computed
+     and validated first, evidence/scoring are persisted next
+     (when storage is supplied), the fallible kernel capture
+     runs after, and in-memory assignment is last. Provider
+     output enters evidence only as an unknown-quality neutral
+     passage attributed to its providerId; scoring is recomputed
+     by the frozen grader from the caller's gradeInput unchanged
+     — untrusted output never boosts corroboration or score.
+     Claim/gradeInput/evidence coherence is required, and
+     construction never throws: invalid deps yield an admission
+     whose admit() throws before any write. */
+  function createCanonicalAdmission(deps) {
+    var kernel = null, ef = null, grader = null, storage = null,
+      claim = "", gradeInput = {}, evidence = null, depsOk = true;
+    try {
+      deps = isObj(deps) ? deps : {};
+      kernel = deps.kernel; ef = deps.evidenceFoundation;
+      grader = deps.grader; storage = deps.storage || null;
+      claim = typeof deps.claim === "string" ? deps.claim : "";
+      gradeInput = isObj(clone(deps.gradeInput))
+        ? clone(deps.gradeInput) : {};
+      evidence = clone(deps.evidenceRecord);
+    } catch (e) { depsOk = false; }
+    /* Per-claim storage slot: admissions for different claims
+       never overwrite each other. */
+    var storageKey = "apexvoidx-model-assist-admission-v1:" +
+      (claim ? encodeURIComponent(claim) : "invalid");
+    var scoring = null, valid = true;
+    function rebuild(rec) {
+      return ef.createClaimRecord({ claim: rec.originalClaim,
+        stance: rec.assertedStance, primarySource: rec.primarySource,
+        sources: rec.sources, investigation: rec.investigation,
+        resolution: rec.resolution,
+        missingEvidence: rec.missingEvidence,
+        assertedCorroboration: rec.assertedCorroboration,
+        sourceUrl: rec.priorityInputs && rec.priorityInputs.sourceUrl,
+        significance: rec.priorityInputs &&
+          rec.priorityInputs.significance,
+        evidence: rec.evidence });
+    }
+    function isExtension(prior, base) {
+      if (!prior || prior.originalClaim !== claim ||
+          (prior.assertedCorroboration || 0) !==
+            (gradeInput.corroboration || 0) ||
+          !ef.validateClaimRecord(prior).ok ||
+          stable(rebuild(prior)) !== stable(prior)) return false;
+      var pe = prior.evidence || [], be = base.evidence || [];
+      if (pe.length < be.length) return false;
+      for (var i = 0; i < be.length; i++)
+        if (stable(pe[i]) !== stable(be[i])) return false;
+      return true;
+    }
+    try {
+      var canonicalKeys = ["schema", "performanceSystem",
+        "originalClaim", "exactText", "atoms", "stance",
+        "assertedStance", "primarySource", "sources", "evidence",
+        "investigation", "truncation", "missingEvidence",
+        "resolution", "assertedCorroboration",
+        "assertedCorroborationNote", "priorityInputs",
+        "independence", "evidenceSummary",
+        "corroborationDiscrepancy", "evidenceState", "priority"];
+      if (!depsOk || !kernel || !ef || !grader || !claim ||
+          !evidence || evidence.originalClaim !== claim ||
+          gradeInput.claim !== claim ||
+          (gradeInput.corroboration || 0) !==
+            (evidence.assertedCorroboration || 0) ||
+          Object.keys(evidence).some(function (k) {
+            return canonicalKeys.indexOf(k) < 0; }) ||
+          (evidence.evidence || []).some(function (e) {
+            return Object.keys(e).some(function (k) {
+              return ["sourceId", "stance", "passage", "url",
+                "quality"].indexOf(k) < 0; }); }) ||
+          (evidence.truncation &&
+            (evidence.truncation.claimTruncated ||
+             evidence.truncation.sourcesTruncated ||
+             evidence.truncation.evidenceTruncated)) ||
+          !ef.validateClaimRecord(evidence).ok ||
+          stable(rebuild(evidence)) !== stable(evidence))
+        valid = false;
+      else scoring = grader.grade(clone(gradeInput));
+    } catch (e) { valid = false; scoring = null; }
+    if (valid && storage) {
+      try {
+        var raw = storage.getItem(storageKey);
+        if (raw) {
+          var prior = JSON.parse(raw);
+          if (prior && prior.evidence) {
+            if (isExtension(prior.evidence, evidence)) {
+              evidence = prior.evidence;
+              scoring = grader.grade(clone(gradeInput));
+            } else if (stable(prior.evidence) !== stable(evidence))
+              valid = false;
+          }
+        }
+      } catch (e) { /* prior admission unreadable: keep supplied */ }
+    }
+    var seq = 0;
+    return Object.freeze({
+      snapshot: function () {
+        var memory = null;
+        try {
+          memory = kernel && kernel.exportState
+            ? kernel.exportState().export : null;
+        } catch (e) { memory = null; }
+        return { memory: memory,
+          evidence: clone(evidence), scoring: clone(scoring) };
+      },
+      admit: function (result) {
+        if (!valid) throw new Error("canonical admission unavailable");
+        if (storage) {
+          try {
+            var rawNow = storage.getItem(storageKey);
+            var priorNow = rawNow ? JSON.parse(rawNow) : null;
+            if (priorNow && priorNow.evidence &&
+                stable(priorNow.evidence) !== stable(evidence)) {
+              if (isExtension(priorNow.evidence, evidence))
+                evidence = priorNow.evidence;
+              else throw new Error("divergent prior admission refused");
+            }
+          } catch (e) {
+            if (e && /divergent prior/.test(e.message)) throw e;
+          }
+        }
+        if ((evidence.evidence || []).length >= 100)
+          throw new Error("evidence admission cap reached");
+        var nextEvidence = ef.createClaimRecord({
+          claim: claim,
+          stance: evidence.assertedStance,
+          primarySource: evidence.primarySource,
+          sources: evidence.sources,
+          investigation: evidence.investigation,
+          resolution: evidence.resolution,
+          missingEvidence: evidence.missingEvidence,
+          assertedCorroboration: evidence.assertedCorroboration,
+          sourceUrl: evidence.priorityInputs &&
+            evidence.priorityInputs.sourceUrl,
+          significance: evidence.priorityInputs &&
+            evidence.priorityInputs.significance,
+          evidence: (evidence.evidence || []).concat([{
+            sourceId: result.providerId, stance: "neutral",
+            passage: String(result.output).slice(0, 200),
+            quality: "unknown" }]) });
+        if (!ef.validateClaimRecord(nextEvidence).ok)
+          throw new Error("evidence admission invalid");
+        var nextScoring = grader.grade(clone(gradeInput));
+        var priorRaw = null;
+        if (storage) {
+          priorRaw = storage.getItem(storageKey);
+          storage.setItem(storageKey, JSON.stringify(
+            { evidence: nextEvidence, scoring: nextScoring }));
+        }
+        var cap;
+        try { cap = kernel.capture({ id: "mem-ai-" + Date.now().toString(36) +
+            "-" + (++seq) + "-" +
+            Math.random().toString(36).slice(2, 10) + "-" +
+            result.providerId,
+          category: "investigation", title: "Model assist admission",
+          detail: "untrusted output from " + result.providerId + ": " +
+            String(result.output).slice(0, 200),
+          component: "model-assist", outcome: "neutral" });
+        } catch (e) { cap = null; }
+        if (!cap || cap.ok !== true) {
+          if (storage) {
+            try {
+              if (priorRaw === null) storage.removeItem(storageKey);
+              else storage.setItem(storageKey, priorRaw);
+            } catch (e) { /* rollback best effort */ }
+          }
+          throw new Error("canonical memory admission refused");
+        }
+        evidence = nextEvidence; scoring = nextScoring;
+        return Object.freeze({ memoryId: cap.id,
+          providerId: result.providerId, untrusted: true,
+          evidence: clone(evidence), scoring: clone(scoring) });
       }
     });
   }
@@ -1944,6 +2189,7 @@
     isModelAdapter: isModelAdapter,
     invokeAdapter: invokeAdapter,
     createModelAssist: createModelAssist,
+    createCanonicalAdmission: createCanonicalAdmission,
     classifyEndpointLocality: classifyEndpointLocality,
     advise: advise, hash: hash, stableStringify: stable };
   root.ApexRuntime = api;
