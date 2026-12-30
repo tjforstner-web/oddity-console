@@ -386,7 +386,7 @@ test("start-empty is available only after recovery export download and explicit 
 
   assert.throws(() => adapter.startEmpty({
     exportConfirmationId: recoveryExport.id, ownerConfirmedEmpty: false
-  }), /explicit owner confirmation/i);
+  }), /explicit local owner assertion.*not authenticated/i);
   assert.strictEqual(backing[ns.KEY], original,
     "missing owner confirmation must not overwrite original bytes");
 
