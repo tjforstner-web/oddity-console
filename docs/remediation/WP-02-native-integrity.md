@@ -1,7 +1,7 @@
 # WP-02 — Native Store canonical integrity
 
 **Findings:** AVX-01, G-02  
-**Status:** Implementation and regression tests are on the draft branch. Earlier CI passed on the implementation head; the latest expanded test head is queued for re-verification.  
+**Status:** Implementation and regression tests are on the draft branch. Full-field migration tests previously passed; an added WP-07 owner-assertion metadata regression is now queued for exact-head CI.  
 **Named verification owner:** ApexVoidX remediation agent.  
 **Baseline:** main 4c48b184315cb4ec7e65391bbd6368bd4ff16e3a; original Native Store blob 071cd5e625a76b60d4c11d97c547c2872d7e1777.
 
@@ -10,7 +10,7 @@
 - New records use integrity representation version 2.
 - The deterministic representation covers all record properties other than the integrity tag itself, including id, title, claim, createdAt, origin, aiUsed, complete nested provenance/evidenceRefs, investigation, outcome, history, integrity version/algorithm metadata, and recovery-review metadata.
 - Legacy v1 records remain readable using the exact historical field subset. Loading legacy records does not rewrite them.
-- Added explicit migration preview/apply/rollback APIs. Apply requires explicit owner confirmation and a substantive review note, stores the exact original serialized bytes in a separate local backup key, writes and verifies the v2 representation, and compensates by restoring the original bytes on write failure.
+- Added explicit migration preview/apply/rollback APIs. Apply requires the legacy `ownerConfirmed` option (now explicitly defined as a local owner assertion, not authenticated identity) and a substantive review note; it stores the exact original serialized bytes in a separate local backup key, writes and verifies the v2 representation, and compensates by restoring the original bytes on write failure. The migration record includes `ownerAssertionAttribution: "local-owner-assertion-not-authenticated"`.
 - Migration apply is idempotent: an all-v2 store returns an already-current result without rewriting. Rollback is accepted only while the active store still exactly matches the migration output, preventing it from overwriting later changes.
 - No existing user data has been migrated by this PR; the migration is not run on load.
 
@@ -22,7 +22,7 @@ The retained primitive is FNV-1a 32-bit over stable, recursively key-sorted JSON
 
 - tests/native-store-integrity-v2.test.js checks mutation of all requested material fields and nested values: id, title, claim, createdAt, origin, aiUsed, provenance source/locator/capturedAt/evidenceRefs, investigation status/steps, outcome result/evidence/recordedAt/executedCheck, and history entries/additions.
 - The latest test-only addition also checks integrityVersion, integrityAlgorithm, and nested recoveryReview metadata.
-- Migration tests cover legacy read compatibility, preview without write, explicit owner confirmation, review of legacy unprotected fields, idempotence, apply, and exact-byte rollback.
+- Migration tests cover legacy read compatibility, preview without write, local owner assertion disclosure/metadata, review of legacy unprotected fields, idempotence, apply, and exact-byte rollback. The existing `ownerConfirmed` option name is retained for compatibility; it is not an identity credential or trusted authorization boundary.
 
 ## Verification
 
