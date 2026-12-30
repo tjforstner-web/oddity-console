@@ -638,13 +638,8 @@ async function main() {
     const diagnosticsPreview = await page.locator(
       "#local-diagnostics-preview").innerText();
     assert.match(diagnosticsPreview, /apexvoidx-local-diagnostics/);
-    assert.doesNotMatch(diagnosticsPreview, new RegExp(
-      claimText.replace(/[.*+?^${}()|[\]\\]/g, "\\    // Vault display must not visually promote source-host clusters into
-    // authenticated independence or conceal the owner-reported provenance.
-    await page.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
-    await page.waitForFunction(text => Array.from(
-      document.querySelectorAll("#vault-results .signal-card")
-    ).some(card => card.textContent.includes(text)), claimText);")));
+    assert.strictEqual(diagnosticsPreview.includes(claimText), false,
+      "default report never includes raw claim text");
     assert.strictEqual(await page.locator("#local-diagnostics-export").isDisabled(), true,
       "export stays disabled until the report preview is explicitly approved");
     assert.strictEqual(await page.evaluate(() =>
