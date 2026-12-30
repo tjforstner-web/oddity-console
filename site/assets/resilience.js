@@ -227,6 +227,11 @@
     var opts = isObj(options) ? options : {};
     var nowFn = typeof opts.now === "function" ? opts.now
       : function () { return new Date().toISOString(); };
+    /* Host-only restoration hook. A candidate import cannot supply a pin;
+       the application bridge captures this provider from its own storage.
+       This is not protection against compromised same-origin executable code. */
+    var trustedPinProvider = typeof opts.trustedPinProvider === "function"
+      ? opts.trustedPinProvider : null;
     var events = [];       /* hash-chained learning events */
     var lessons = Object.create(null); /* id -> lesson record */
     var pinnedLessons = null; /* id -> prevention digest pin */
@@ -338,7 +343,7 @@
           (v.treatmentRate - v.controlRate)) < 1e-9 &&
         v.improvement >= 0.15;
     }
-    function importStateInner(input, opts) {
+    function importStateInner(input) {
         if (isObj(input) && Array.isArray(input.events) &&
             input.events.length > 50000)
           return refuse("ledger import cap: 50000 events");
@@ -376,10 +381,19 @@
         /* Lessons rebuilt in known stages. Imported approval is never trusted: approved demotes to v */
         var cleanLessons = Object.create(null);
         var strippedHistorical = [];
-        var pin = isObj(opts) && isObj(opts.trustedPin)
-          ? opts.trustedPin : null;
-        var pinTrusted = !!(pin && pin.length === raw.length &&
-          pin.head === raw.head &&
+        /* Only the host-captured provider can attest to a local pin.
+           Extra arguments passed to importState are never consulted. */
+        var pin = null;
+        if (trustedPinProvider) {
+          try {
+            var hostPin = trustedPinProvider();
+            pin = isObj(hostPin) ? clone(hostPin) : null;
+          } catch (e) { pin = null; }
+        }
+        var pinTrusted = !!(pin &&
+          Number.isInteger(pin.length) && pin.length === raw.length &&
+          typeof pin.head === "string" && pin.head === raw.head &&
+          typeof pin.lessonsDigest === "string" &&
           pin.lessonsDigest === raw.lessonsDigest &&
           raw.lessonsDigest === hash(stable(raw.lessons)));
         Object.keys(raw.lessons).forEach(function (id) {
@@ -846,8 +860,10 @@
           lessonsDigest: hash(stable(lessons)),
           head: head(), length: events.length } });
       },
-      importState: function (input, opts) {
-        try { return importStateInner(input, opts); }
+      /* The second and later arguments are deliberately ignored. Trusted
+         restoration is sourced only from the provider captured at construction. */
+      importState: function (input) {
+        try { return importStateInner(input); }
         catch (err) {
           return refuse("malformed ledger state refused: " +
             String(err && err.message || err).slice(0, 200));
