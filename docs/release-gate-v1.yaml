@@ -261,31 +261,37 @@ hardening_candidate:
   branch: "hardening/ten-package-completion-2026-12-30"
   pull_request: 41
   state: "OPEN_DRAFT"
-  verified_head: "baf8ac6c11f5172d8dfd1addd2e48349cbf92b6f"
-  documentation_tip: "a88c7cbd16743d3a87b8935fd2cc41a2e6828bba"
+  verified_head: "d1ada93a2a480dac45e6ce42fe44db1d53d72af4"
+  documentation_note: "README, release gate, audit and technical-debt records reconciled after exact-head source verification."
   verification:
     node_22:
       status: PASS
-      workflow_run: 52719604646
-      tests: 422
-      passed: 421
+      workflow_run: 52722830152
+      tests: 423
+      passed: 422
       failed: 0
       todo: 1
     node_24:
       status: PASS
-      workflow_run: 52719604646
+      workflow_run: 52722830152
+      tests: 423
+      failed: 0
+      todo: 1
     node_26:
       status: PASS
-      workflow_run: 52719604646
+      workflow_run: 52722830152
+      tests: 423
+      failed: 0
+      todo: 1
     candidate_source_hash_manifest:
       status: PASS
-      workflow_run: 52719604646
+      workflow_run: 52722830152
     released_gh_pages_source_hash_manifest:
       status: PASS
-      workflow_run: 52719604646
+      workflow_run: 52722830152
     chromium_browser_acceptance:
       status: PASS
-      workflow_run: 52719604638
+      workflow_run: 52722830358
       checks:
         - "Actual Scanner claim input, owner-entered evidence validation and frozen grade"
         - "Claim filed to local Vault event store and rendered as a Vault card on Intelligence page"
@@ -298,6 +304,8 @@ hardening_candidate:
         - "Post-mutation QuotaExceededError restores exact previous storage bytes"
         - "Disk-backed temporary profile survives close/reopen with both records"
         - "No unexpected external requests or uncaught page errors"
+        - "Documented npm run dev starts the real local server and serves the homepage"
+
   provider_boundary_tests:
     null_adapter_runtime_default: PASS
     malformed_output_rejection: PASS
@@ -316,6 +324,8 @@ hardening_candidate:
     - "Sanitized lazy module-load failures enter canonical experience memory"
     - "Owner-triggered neutral public GitHub review metadata importer"
     - "Legacy HTML sink removed from story counter; DOM regression added"
+    - "npm run dev entry point has a child-process startup/HTTP smoke test"
+
   still_blocked:
     - "Trusted external evaluator verifier/key and real held-out cohort (N=0); verdict NOT_VERIFIED"
     - "Independent real-workflow quality, time, cost and ROI measurement"
