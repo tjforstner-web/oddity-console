@@ -2,7 +2,7 @@
 
 **Findings:** AVX-08, G-08  
 **Decision:** OWNER DEFAULT APPLIED — subject to reversal on owner override.  
-**Status:** Runtime labels and metadata, UI copy, documentation, and regression coverage are now on this draft branch. Node 22/24/26 and ACI pass; Chromium rerun is pending after its expected-label update.  
+**Status:** Runtime labels and metadata, UI copy, documentation, and regression coverage pass on draft PR #53 head 470b47cc7d68af0e6a064f7c3f704fb457492c6f.  
 **Named verification owner:** ApexVoidX remediation agent.
 
 ## Decision record
@@ -37,8 +37,8 @@
 
 ## Verification
 
-- Earlier PR head `3ac43fc03b3ecb0bfcffba7a97c1fbda2f233bae`: Node.js 22/24/26 and ACI passed. Chromium failed because browser-smoke still expected the old “Validated APEXVOIDX-native lesson application saved” wording.
-- Current changes add explicit validation-basis metadata and tests and update that browser expectation. Exact-head CI conclusions are pending.
+- Earlier PR head `3ac43fc03b3ecb0bfcffba7a97c1fbda2f233bae`: Node.js 22/24/26 and ACI passed. Chromium failed because browser-smoke still expected the old validation wording.
+- Current PR head `470b47cc7d68af0e6a064f7c3f704fb457492c6f` passed Node.js 22, Node.js 24, Node.js 26, ACI hash verification, and Chromium browser acceptance. No local test pass is claimed.
 - No local npm test or browser test is claimed; this execution environment cannot resolve GitHub for a local checkout. Automated results cited are GitHub Actions only.
 
 ## Open limitations
