@@ -15,8 +15,13 @@
     return ("0000000" + h.toString(16)).slice(-8);
   }
   function canonical(r) {
-    return [r.id, r.title, r.claim, r.createdAt, r.origin, r.provenance.source,
-      r.provenance.locator, r.provenance.capturedAt].join("|");
+    if (!r || typeof r !== "object" || Array.isArray(r))
+      throw new Error("record must be an object");
+    var provenance = r.provenance;
+    if (!provenance || typeof provenance !== "object" || Array.isArray(provenance))
+      throw new Error("record provenance must be an object");
+    return [r.id, r.title, r.claim, r.createdAt, r.origin, provenance.source,
+      provenance.locator, provenance.capturedAt].join("|");
   }
   function createRecord(input, opts) {
     input = input || {}; opts = opts || {};
@@ -40,8 +45,26 @@
     return record;
   }
   function verifyRecord(r) {
-    return !!r && r.origin === "native-core" && r.aiUsed === false &&
-      r.integrity === hash(canonical(r));
+    /* This is a total predicate: imported and damaged values must be rejected,
+       never allowed to throw while the store is deciding whether to quarantine. */
+    try {
+      if (!r || typeof r !== "object" || Array.isArray(r)) return false;
+      if (typeof r.id !== "string" || typeof r.title !== "string" ||
+          typeof r.claim !== "string" || typeof r.createdAt !== "string" ||
+          r.origin !== "native-core" || r.aiUsed !== false) return false;
+      var provenance = r.provenance;
+      if (!provenance || typeof provenance !== "object" || Array.isArray(provenance))
+        return false;
+      if (typeof provenance.source !== "string" ||
+          typeof provenance.locator !== "string" ||
+          typeof provenance.capturedAt !== "string") return false;
+      if (typeof r.integrity !== "string" || !/^[0-9a-f]{8}$/i.test(r.integrity))
+        return false;
+      return r.integrity === hash(canonical(r));
+    } catch (e) {
+      /* Getters/proxies and malformed nested values are untrusted input too. */
+      return false;
+    }
   }
   function addInvestigationStep(record, step, opts) {
     if (!verifyRecord(record)) throw new Error("record integrity check failed");

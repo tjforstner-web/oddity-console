@@ -105,7 +105,12 @@
     var storeNeedsRecovery = false;
     if (recoveryConfirmationId && noUsableBackupSelected && !prepared) {
       try { storeNeedsRecovery = adapter.recoveryRequired(); }
-      catch (e) { storeNeedsRecovery = false; }
+      catch (e) {
+        /* An unreadable recovery state must not be reported as healthy.
+           Actions remain export-confirmation gated and the adapter rechecks
+           every destructive operation before writing. */
+        storeNeedsRecovery = true;
+      }
     }
     if (recoveryStartEmptyButton) {
       recoveryStartEmptyButton.hidden = !storeNeedsRecovery;

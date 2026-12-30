@@ -470,3 +470,65 @@ test("Native Store portable merge is append-only and rejects divergent duplicate
   assert.equal(backing[ns.KEY], beforeConflict,
     "a same-ID divergent import must not overwrite or partially mutate the store");
 });
+
+
+test("Native Store verification is total for malformed records and nested provenance", () => {
+  const valid = ns.createRecord({
+    title: "Malformed provenance guard",
+    claim: "Verifier must reject malformed nested provenance without throwing."
+  }, { now: "2026-12-30T00:00:00.000Z" });
+  const missing = { ...valid }; delete missing.provenance;
+  const malformed = [
+    null,
+    undefined,
+    "not a record",
+    [],
+    {},
+    { ...valid, provenance: null },
+    { ...valid, provenance: "not-an-object" },
+    { ...valid, provenance: [] },
+    missing
+  ];
+  malformed.forEach(value => {
+    assert.doesNotThrow(() => ns.verifyRecord(value));
+    assert.strictEqual(ns.verifyRecord(value), false);
+  });
+
+  const throwingGetter = { ...valid };
+  Object.defineProperty(throwingGetter, "provenance", {
+    enumerable: true,
+    get() { throw new Error("hostile getter"); }
+  });
+  assert.doesNotThrow(() => ns.verifyRecord(throwingGetter));
+  assert.strictEqual(ns.verifyRecord(throwingGetter), false);
+});
+
+test("malformed nested provenance is quarantined and recovery inspection reports it safely", () => {
+  const valid = ns.createRecord({
+    title: "Recovery inspection malformed record",
+    claim: "A nested missing provenance object must be safely quarantined."
+  }, { now: "2026-12-30T00:01:00.000Z" });
+  const malformed = { ...valid, provenance: null };
+  const originalRaw = JSON.stringify([malformed]);
+  const backing = { [ns.KEY]: originalRaw };
+  const storage = {
+    getItem(key) { return Object.prototype.hasOwnProperty.call(backing, key) ? backing[key] : null; },
+    setItem(key, value) { backing[key] = String(value); }
+  };
+  const adapter = ns.storageAdapter(storage);
+
+  assert.throws(() => adapter.load(), /corruption detected/i);
+  assert.strictEqual(backing[ns.KEY], originalRaw,
+    "quarantine must preserve the exact authoritative source string");
+  assert.ok(backing[ns.QUARANTINE_KEY],
+    "a malformed record should be archived, not crash the verifier");
+
+  const inspected = adapter.inspectRecoveryPackage({
+    format: "apexvoidx-native-store-recovery-v1",
+    original: { key: ns.KEY, raw: originalRaw },
+    quarantine: []
+  });
+  assert.strictEqual(inspected.count, 1);
+  assert.strictEqual(inspected.verifiedCount, 0);
+  assert.deepStrictEqual(inspected.invalidRecords.map(item => item.index), [0]);
+});
