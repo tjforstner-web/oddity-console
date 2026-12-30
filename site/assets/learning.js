@@ -287,8 +287,12 @@
       }
       if (seen[entry.id]) { excluded.duplicateId++; return; }
       seen[entry.id] = true;
-      if (entry.outcome !== true && entry.outcome !== false) {
+      if (entry.outcome === null || entry.outcome === undefined) {
         excluded.unresolved++;
+        return;
+      }
+      if (entry.outcome !== true && entry.outcome !== false) {
+        excluded.invalidGradeOrOutcome++;
         return;
       }
       var score = entry.originalScore !== undefined ? entry.originalScore : entry.score;
