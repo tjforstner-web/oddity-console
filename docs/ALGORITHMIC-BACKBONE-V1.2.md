@@ -20,7 +20,7 @@ fit models or certify nested tuning without a supplied evaluator. M4 requires
 explicit temporality and reports the random-versus-expanding loss gap; the
 seven Generalization Validity Map dimensions default to NOT_ASSESSED.
 M5/M6 never promote mined rules or contradiction observations to verified
-facts. M7 requires a recorded seed and evaluates the statistical anchor first.
+facts. M7 requires a recorded seed and an explicitly typed statistical anchor. A built-in Holt linear-trend forecast is available; a caller-supplied baseline must declare `baselineKind: statistical`. The harness evaluates that anchor before the candidate. The current fixture tests do not constitute an external shared-condition benchmark.
 
 All tests are mechanism/falsification tests on fixtures, not external
 validation. Independent learning remains **N=0 / NOT VERIFIED**. No measured
