@@ -5,18 +5,20 @@
     {
       "api": "fetch",
       "file": "site/assets/console.js",
-      "line": 52,
+      "line": 80,
       "target": "same-origin data/status-log.json",
       "ai_provider_path": false,
-      "why": "Same-origin static JSON; no model endpoint, no payload egress."
+      "why": "Same-origin static JSON; no model endpoint, no payload egress.",
+      "classification": "application fetch call site"
     },
     {
       "api": "fetch",
       "file": "site/assets/intelligence.js",
-      "line": 449,
+      "line": 433,
       "target": "same-origin ../data/intelligence-signals.json",
       "ai_provider_path": false,
-      "why": "Same-origin static JSON; no model endpoint, no payload egress."
+      "why": "Same-origin static JSON; no model endpoint, no payload egress.",
+      "classification": "application fetch call site"
     },
     {
       "api": "fetch",
@@ -24,7 +26,26 @@
       "line": 1785,
       "target": "6 allowlisted public read-only APIs (lines 38-49)",
       "ai_provider_path": false,
-      "why": "Allowlist+CSP gated public data APIs; credential-free, owner-enabled, recorded-only; none is a model/inference endpoint."
+      "why": "Allowlist+CSP gated public data APIs; credential-free, owner-enabled, recorded-only; none is a model/inference endpoint.",
+      "classification": "application fetch call site"
+    },
+    {
+      "api": "self.fetch",
+      "classification": "service-worker fetch handling",
+      "file": "site/sw.js",
+      "line": 119,
+      "target": "same-origin URL within service-worker scope (GET, credentials same-origin, cache reload)",
+      "ai_provider_path": false,
+      "why": "Service-worker cache refresh of same-origin shell assets; not application-origin egress to an AI provider and not a model/inference endpoint."
+    },
+    {
+      "api": "self.fetch",
+      "classification": "service-worker fetch handling",
+      "file": "site/sw.js",
+      "line": 216,
+      "target": "intercepted same-origin cacheable request",
+      "ai_provider_path": false,
+      "why": "Service-worker fetch-event passthrough/cache handling for allowed same-origin requests; not an AI-provider endpoint."
     },
     {
       "api": "XMLHttpRequest/EventSource/sendBeacon",

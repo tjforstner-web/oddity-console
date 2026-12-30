@@ -30,11 +30,16 @@ the dependence this audit is meant to prevent.
   dependency-free IIFE modules (`site/assets/*.js`, 50+ files).
 
 ### Network egress (complete list)
-Only three `fetch` call sites exist in shipped code:
-1. `site/assets/console.js:52` — same-origin `data/status-log.json`.
-2. `site/assets/intelligence.js:449` — same-origin
+Five `fetch` occurrences exist in shipped code: three application fetch
+call sites plus two service-worker `self.fetch()` calls. Application:
+1. `site/assets/console.js:80` — same-origin `data/status-log.json`.
+2. `site/assets/intelligence.js:433` — same-origin
    `../data/intelligence-signals.json`.
 3. `site/assets/native-browsing.js:1785` — allowlisted external APIs only.
+Service worker (same-origin cache/fetch handling, not application-origin
+egress and not AI-provider endpoints):
+4. `site/sw.js:119` — `self.fetch(url.href, …)` GET, same-origin credentials.
+5. `site/sw.js:216` — `self.fetch(request)` fetch-event passthrough.
 
 Native Browsing allowlist (`site/assets/native-browsing.js:38-49`), six
 public read-only APIs: HN Algolia, OpenAlex, Crossref, USGS, Wikipedia,
@@ -195,7 +200,8 @@ Contract rules:
 
 `tests/model-provider-boundary.test.js`:
 - Demonstrated (must pass now): no provider endpoints/SDKs/keys in shipped
-  code; exactly three fetch sites with allowlisted/same-origin targets;
+  code; exactly five fetch occurrences (3 application call sites with
+  allowlisted/same-origin targets + 2 service-worker `self.fetch()` calls);
   CSP `connect-src` matches the Native Browsing allowlist; grader runs
   deterministically with no network/provider; secret scan pattern covers
   provider key shapes.
