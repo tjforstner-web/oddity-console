@@ -1557,7 +1557,7 @@
       el.appendChild(textElement("p", "signal-observation",
         "Learning ledger " + (restored ? "restored" : "started") +
         ": " + st.events + " persistent events, " + st.lessons +
-        " lessons (" + st.byStage.validated + " validated, " +
+        " lessons (" + st.byStage.validated + " passed internal caller-supplied gate, " +
         st.byStage.approved + " approved), chain " +
         (st.chainValid ? "valid" : "INVALID") + ", head " +
         st.head + "; " + queueText + "."));
@@ -1698,7 +1698,7 @@
             message += application.duplicate
               ? " This task's lesson application was already recorded; no duplicate was added."
               : (application.store === "apexvoidx-native"
-                  ? " Validated APEXVOIDX-native lesson application saved"
+                  ? " Internal caller-supplied comparison-gate lesson application saved"
                   : " Legacy CLR lesson application saved") +
                 (application.indexCommitted
                   ? " and indexed in APEXVOIDX memory."
@@ -1768,7 +1768,7 @@
       });
       option(sourceSelect, "", "Select a recorded failure observation");
       option(validationSelect, "", "Select a proposed lesson");
-      option(approvalSelect, "", "Select a validated lesson");
+      option(approvalSelect, "", "Select a lesson that passed the internal caller-supplied comparison gate");
       option(retractionSelect, "", "Select a lesson to retract");
       option(applicationCorrectionSelect, "", "Select a recorded application");
       if (applicationList) applicationList.textContent = "";
@@ -1887,7 +1887,7 @@
             v.controlWins + "/" + v.controlN + " control (" +
             (v.improvement * 100).toFixed(1) + " percentage-point difference). " +
             (v.validated
-              ? "Lesson is internally validated; owner approval remains a separate step."
+              ? "The internal caller-supplied comparison gate passed. Cases were not independently sourced and no independent holdout was run; owner approval remains a separate step."
               : "Failure was retained. Lesson remains proposed; use fresh case IDs for a new attempt.");
           validationForm.reset();
           refresh();
