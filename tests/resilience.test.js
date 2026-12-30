@@ -483,4 +483,31 @@ t('F2: 50000-event cap refuses further appends, store intact', () => {
   assert.strictEqual(re.importState(l.exportState().state).ok, true);
 });
 
+t('F1/F2 review residuals: approved recognition, bounded appends', () => {
+  const l = clr.createLedger(); l.seedHistorical();
+  const hist = clr.HISTORICAL[0];
+  l.recordApplication(hist.id, { context: ' leading space',
+    success: true });
+  assert.strictEqual(l.verify().ok, true);
+  assert.strictEqual(l.approveLesson(hist.id, { owner: true }).ok, true);
+  const begun = l.beginOperation({
+    description: 'normalize map-callback demotion check',
+    tags: ['map-callback'] });
+  assert.strictEqual(begun.applyPrevention, true,
+    'approved historical lesson must still be recognized');
+  const appsBefore = l._lessons()[hist.id].applications.length;
+  l.seedHistorical();
+  assert.strictEqual(l._lessons()[hist.id].stage, 'approved');
+  assert.strictEqual(l._lessons()[hist.id].applications.length,
+    appsBefore);
+  const many = clr.createLedger();
+  for (let i = 0; i < 120; i++)
+    many.proposeLesson({ id: 'lesson-' + i, title: 't' + i,
+      prevention: 'p', tags: ['shared'] });
+  many.beginOperation({ description: 'shared work', tags: ['shared'] });
+  assert.strictEqual(many.verify().ok, true);
+  assert.strictEqual(clr.createLedger()
+    .importState(many.exportState().state).ok, true);
+});
+
 console.log(n + ' resilience tests passed');

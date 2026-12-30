@@ -406,8 +406,8 @@
           if (id === "__proto__" || id === "constructor" ||
               id === "prototype") return;
           var l = raw.lessons[id];
-          if (!isObj(l) || l.id !== id || !str(l.title, 300) ||
-              !str(l.prevention, 1000)) return;
+          if (!isObj(l) || l.id !== id || id.length > 120 ||
+              !str(l.title, 300) || !str(l.prevention, 1000)) return;
           var stage = STAGES.indexOf(l.stage) >= 0 ? l.stage
             : "proposed";
           var validVal = shapeValidValidation(l.validation);
@@ -430,12 +430,12 @@
                 apps.push({ at: str(a.at, 40), context: a.context,
                   success: a.success === true });
             });
-          cleanLessons[id] = { id: id, title: l.title,
+          cleanLessons[id] = { id: id, title: l.title.trim(),
             component: str(l.component, 120) || "unspecified",
             tags: strList(l.tags) || [],
             rootCause: str(l.rootCause, 1000),
             correction: str(l.correction, 1000),
-            prevention: l.prevention,
+            prevention: l.prevention.trim(),
             evidenceRef: str(l.evidenceRef, 300),
             occurredAt: str(l.occurredAt, 40),
             stage: stage,
@@ -450,7 +450,14 @@
                   return str(x, 120); })
                   .map(function (x) { return x.trim(); })
                   .slice(-2000) : [],
-            applications: apps };
+            applications: hist ? [] : apps };
+          if (hist) {
+            cleanLessons[id].tags = hist.tags.slice();
+            cleanLessons[id].component = hist.component;
+            cleanLessons[id].attempts = 0;
+            cleanLessons[id].usedCaseIds = [];
+            cleanLessons[id].occurredAt = hist.occurredAt;
+          }
         });
         /* Negative evidence cannot be dropped or rewritten
            against a pinned state. */
@@ -515,12 +522,23 @@
         return advisory({ event: append(ev) });
       },
       seedHistorical: function () {
-        var cap = capRefusal(HISTORICAL.length);
+        var needed = HISTORICAL.filter(function (h) {
+          var cur = lessons[h.id];
+          return !(cur && (cur.stage === "validated" ||
+            cur.stage === "approved") && cur.title === h.title &&
+            cur.component === h.component &&
+            cur.rootCause === h.rootCause &&
+            cur.correction === h.correction &&
+            cur.prevention === h.prevention &&
+            cur.evidenceRef === h.evidenceRef);
+        }).length;
+        var cap = capRefusal(needed);
         if (cap) return cap;
         var added = [];
         HISTORICAL.forEach(function (h) {
           var cur = lessons[h.id];
-          if (cur && cur.stage === "validated" &&
+          if (cur && (cur.stage === "validated" ||
+              cur.stage === "approved") &&
               cur.title === h.title &&
               cur.component === h.component &&
               cur.rootCause === h.rootCause &&
@@ -592,6 +610,9 @@
          Case ids must be unique and disjoint across arms. */
       validateLesson: function (id, evidence) {
         var cap = capRefusal(); if (cap) return cap;
+        if (HISTORICAL.some(function (h) { return h.id === id; }))
+          return refuse("historical lessons are validated by " +
+            "their canonical reports; caller validation refused");
         var lesson = lessons[id];
         if (!lesson) return refuse("unknown lesson");
         if (lesson.stage !== "proposed" && lesson.stage !== "recorded")
@@ -735,7 +756,8 @@
           var sigHist = HISTORICAL.filter(function (h) {
             return h.id === sig.lessonId; })[0];
           if (hit && sigLesson && sigHist &&
-              sigLesson.stage === "validated" &&
+              (sigLesson.stage === "validated" ||
+               sigLesson.stage === "approved") &&
               sigLesson.prevention === sigHist.prevention &&
               sigLesson.title === sigHist.title)
             recognized.push({ lessonId: sig.lessonId,
@@ -747,8 +769,7 @@
         append({ category: "operation",
           title: "Operation begun: " + raw.description.slice(0, 200),
           detail: "Lessons retrieved before operation: " +
-            (found.lessons.map(function (x) {
-              return x.lesson.id; }).join(", ") || "none") +
+            found.lessons.length + " lesson(s)" +
             ". Recognized historical weakness classes: " +
             (recognized.map(function (r) {
               return r.lessonId; }).join(", ") || "none") + ".",
@@ -775,12 +796,12 @@
             !str(raw.context, 500))
           return refuse("application requires context and " +
             "boolean success");
-        var rec = { at: nowFn(), context: raw.context,
+        var rec = { at: nowFn(), context: raw.context.trim(),
           success: raw.success === true };
         lesson.applications.push(rec);
         append({ category: "operation",
           title: "Lesson applied: " + lesson.id,
-          detail: raw.context + " Outcome: " +
+          detail: rec.context + " Outcome: " +
             (rec.success ? "success" : "failure") + ".",
           component: lesson.component, tags: lesson.tags.slice(),
           outcome: rec.success ? "success" : "failure",
