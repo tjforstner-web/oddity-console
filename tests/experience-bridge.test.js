@@ -712,6 +712,25 @@ test("experience bridge: owner recovery outcomes are bounded, redacted and prese
     /PRIVATE RECOVERY JSON|private credential|recovery bytes/);
 });
 
+test("experience bridge: recovery event listener is attached and canonical capture is durable", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const kernel = kernelApi.createKernel({ storage, resilience, hode });
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, hode, learningKernel: kernel,
+    requireKernel: true, CustomEvent: CustomEventMock });
+  assert.strictEqual(bridge.attach().attached, true);
+  target.emit("apexvoidx-recovery-operation-recorded", {
+    origin: "native-core", operation: "logical-export", status: "success",
+    componentCount: 8, recordCount: 0
+  });
+  const event = kernel.exportState().export.events.find(item =>
+    item.component === "owner-recovery");
+  assert.ok(event);
+  assert.strictEqual(event.outcome, "success");
+  assert.strictEqual(event.category, "recovery");
+});
+
 test("experience bridge: component failure event rejects unknown components/classes", () => {
   const storage = memoryStorage();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
