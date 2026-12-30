@@ -1,0 +1,57 @@
+# G-07 — ALK source coverage and outcome map
+
+**Status: IMPLEMENTED ON AN ISOLATED CANDIDATE BRANCH — exact-head verification pending. G-07 is not yet closed.**
+
+This inventory defines where the ApexVoidX Learning Kernel (ALK) receives operational observations. It is a source-to-event map, not a claim that every browser write, every third-party service, or every item in the separate Research Archive is observed.
+
+## Capture contract
+
+The specialist store or authoritative module remains the source of truth. ALK receives a bounded projection: component, fixed operation/category, outcome class, approved status vocabulary, and bounded counts/timestamps where needed. It must not receive claim/evidence text, prompts, source URLs, credentials, raw storage bytes, raw recovery packages, arbitrary exception messages, or user-entered content.
+
+- **Success** means the emitting module reports that its own persistence/operation completed. It does not establish the truth of a claim, the quality of evidence, independent verification, or successful download to a user's external filesystem.
+- **Failure** means an explicit operation/persistence failure or a recognized runtime/module failure.
+- **Neutral** means a lifecycle observation, owner-aborted action, stop/refusal, or an owner-labelled outcome that ALK must not reinterpret as independently verified truth.
+- ALK capture is best-effort. If ALK itself is unavailable, full, or corrupt, the specialist operation remains authoritative and the UI/queue reports the failure; ALK cannot create a trustworthy self-witness while its own persistence is unavailable.
+- The candidate hash chain remains tamper-evident rather than cryptographic authentication. A successful projection is not an independent verifier.
+
+## Source-to-ALK map
+
+| Source / operation | Projection path | Outcome / boundaries |
+|---|---|---|
+| Scanner claim/scan operation | console.js → apexvoidx-scanner-operation-recorded → Experience Bridge | Neutral operational observation with mode, timestamp and result count; no query or result text. |
+| Scanner history import/export/clear | console.js → apexvoidx-specialist-operation-recorded (scanner-history) | Success/failure/aborted plus counts; history records remain in Scanner storage. |
+| Native Store create | native-store-ui.js → apexvoidx-native-store-recorded → handleNativeStoreRecord | Neutral. Native Store ID (which contains a title slug) and free-form provenance source are intentionally omitted from ALK. |
+| Native Store backup and recovery | native-store-ui.js → specialist operation events (native-store) | Export, raw preservation, recovery confirmation, package validation, restore preparation/commit, and start-empty are represented with counts/status only. |
+| Vault record/outcome | Scanner / learning.js → Vault event store and apexvoidx-vault-outcome-recorded | Owner-labelled outcome remains neutral in ALK; Vault and its append-only journal remain authoritative. |
+| Vault import/export | intelligence.js → specialist operation events (vault-store) | Verified export and import success/failure plus counts. Projection replay is not duplicated into ALK. |
+| ACI investigation/outcome | Scanner → apexvoidx-aci-investigation-recorded / apexvoidx-aci-outcome-recorded | Action labels, counts and owner-entered outcome status only; ACI remains authoritative for claim-learning semantics. |
+| HODE decision trace | Scanner → apexvoidx-hode-decision-recorded | Only verified trace/status metadata; original claim and evidence remain in their owner store. |
+| Development, bug, audit, evaluation and operational tasks | Intelligence development/audit capture → Experience Bridge | Owner-entered task metadata is bounded and redacted; this is not automatic ingestion of arbitrary source code, CI logs or credentials. |
+| Component/module failures | Module loader, Native Browsing, Native Store and GitHub CI importer → apexvoidx-component-failure | Fixed component/phase/failure-class vocabulary; raw exception text and stack traces are excluded. Lazy Advanced/Experimental load failures now pass the bridge allowlist. |
+| Native Browsing task completion/refusal/runner failure | native-browsing.js → apexvoidx-native-browsing-finalized and component-failure events | Final task status, action/evidence counts and normalized stop reason only; task content, evidence and URLs remain in Native Browsing. |
+| Owner recovery-package operations | recovery-package.js → apexvoidx-recovery-operation-recorded | Fixed operation/status and bounded component/record counts; raw packages and recovery data remain local. |
+| Learning governance | Native governance bridge methods plus Intelligence backup import/export events | Propose/validate/approve/retract/application events remain separately governed; export/import events contain counts only. |
+| GitHub Actions run summaries | Owner-triggered github-ci-import.js → capture for each eligible public workflow run | Stable run IDs, branch/workflow/attempt/conclusion metadata only; no source, artifact, comment or log ingestion. Import request/capture failures now produce a redacted component-failure observation. |
+| Unknowns Register | competitive-engine-ui.js → specialist operation events (unknowns-register) | Assess/resolve/export success/failure with counts only; propositions and evidence stay in its own store. |
+| Prediction Ledger | prediction-ledger-ui.js → specialist operation events (prediction-ledger) | Lock/import/export success/failure with counts only; proposition, resolution, sources and evidence stay in the ledger. |
+| Intelligence signals | intelligence.js → specialist operation events (intelligence-signals) | Draft-save/promote/import/export success/failure; owner-cancelled promotion is neutral; signal text and URLs stay in the signal store. |
+| ODI / PEL / ACS / IME strategy memories | beyond-frontier.js, possibility.js, superstructure.js, multiplication.js persist functions → specialist operation events | Each storage commit reports save success/failure and record count only. Strategy candidates, prompts, evidence, lineage and representations remain in each specialist store. |
+
+## Explicit exclusions and limits
+
+1. **Separate Research Archive:** site/research/ is a distinct Experimental workspace with its own site/research/js/store.js and no Core Experience Bridge/ALK runtime. Its local records are deliberately not projected into Core ALK. No claim of coverage is made for that separate origin or store.
+2. **ALK self-import/export:** ALK's own import/export changes its canonical ledger. A second event appended through a potentially stale in-memory kernel would be misleading and could create self-referential or ordering problems. The transfer's verified result is surfaced by the existing UI; no separate self-event is claimed.
+3. **Unavailable/disconnected providers:** no external AI provider or trusted host-attested local model adapter is connected in this V1 candidate. Provider-internal operations are not monitorable; no coverage claim is made for a disconnected model.
+4. **No recursive guarantee:** an event cannot be durably observed by ALK when ALK storage itself is unavailable, full or corrupt. Existing bridge queue and status paths can retain a retry/projection where available, but cannot replace independent backup or repair.
+5. **Not every internal action is a separate event:** for example, Native Browsing emits a task-level completion/failure summary rather than copying every search/extract action into ALK. A source store's append-only record remains the detailed history.
+6. **No automatic promotion or publication:** these observations do not change grades, confidence, publication, owner approval, strategy promotion or production state.
+
+## Required verification
+
+G-07 remains open until the exact candidate head passes:
+- Node 22/24/26 regression matrix, including bridge allowlists, source redaction and specialist-memory persistence tests;
+- candidate source hash-manifest checks for the hash-pinned specialist assets;
+- Chromium browser acceptance for lazy-module failure, Native Store backup/restore, recovery workflow, Scanner/signal/Vault/governance transfers, and each of the four strategy-memory stores;
+- a final source/writer inventory review against this table.
+
+No production branch, deployed site, frozen grading formula or 3.8/5 benchmark is changed by this candidate. Draft-only; no merge or release authorization.
