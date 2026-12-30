@@ -1421,6 +1421,8 @@
       return {ok:true, importedLedgerEvents:Math.max(0,
         input.ledger.length-currentExport.length), queued:queued,
         duplicateQueueEvents:duplicates, totalQueueEvents:mergedQueue.length,
+        importReport: incomingImported.importReport || {
+          strippedUntrustedHistoricalState: [] },
         head:ledgerResult.head};
     }
 
