@@ -247,9 +247,28 @@
   }
 
   /* ===== 2. Modes + granular permission state machine ===== */
+  function validRegistration(v) {
+    return typeof v === "string" && v.length <= 80 &&
+      /^reg-[A-Za-z0-9-]+$/.test(v);
+  }
+  /* Live registration tokens issued by registries in this
+     process. Replace/unregister retire the token; a restarted
+     process starts empty, so persisted grants cannot authorize
+     until the provider is re-registered and re-granted. */
+  var liveRegistrations = Object.create(null);
+  function registrationLive(state, provider, registration) {
+    return validRegistration(registration) &&
+      own(liveRegistrations, registration) === provider &&
+      own(registrationsOf(state), provider) === registration;
+  }
+  function registrationsOf(s) {
+    if (!isObj(s.providerRegistrations)) s.providerRegistrations = {};
+    return s.providerRegistrations;
+  }
   function defaultPermissions() {
     return { version: SPEC.version, mode: SPEC.defaultMode,
-      providers: [], agents: {}, memoryRead: {}, memoryWrite: {},
+      providers: [], providerRegistrations: {}, agents: {},
+      memoryRead: {}, memoryWrite: {},
       dataEgress: false, aiActions: false, aiLearning: false,
       audioRetention: "none", onlineFallback: false };
   }
@@ -264,6 +283,15 @@
         s.providers.length > SPEC.maxProviders ||
         !s.providers.every(validId)) return false;
     if (new Set(s.providers).size !== s.providers.length) return false;
+    if (s.providerRegistrations !== undefined) {
+      if (!isObj(s.providerRegistrations) ||
+          Object.keys(s.providerRegistrations).length > SPEC.maxProviders)
+        return false;
+      for (var rp in s.providerRegistrations) {
+        if (!validId(rp) || s.providers.indexOf(rp) < 0 ||
+            !validRegistration(s.providerRegistrations[rp])) return false;
+      }
+    }
     if (!isObj(s.agents) ||
         Object.keys(s.agents).length > SPEC.maxAgents) return false;
     for (var a in s.agents) {
@@ -311,11 +339,19 @@
         { state: s });
     if (r.kind === "provider") {
       if (!validId(r.provider)) return refuse("valid provider id required", { state: s });
+      if (r.registration !== undefined && !validRegistration(r.registration))
+        return refuse("valid provider registration required", { state: s });
       if (s.providers.indexOf(r.provider) < 0) {
         if (s.providers.length >= SPEC.maxProviders)
           return refuse("provider capacity cap reached", { state: s });
         s.providers.push(r.provider);
       }
+      /* Authorization binds to one registration instance. An
+         unbound (id-only) grant clears any prior binding, so
+         registry-mediated use fails closed until re-grant. */
+      if (r.registration === undefined)
+        delete registrationsOf(s)[r.provider];
+      else registrationsOf(s)[r.provider] = r.registration;
     } else if (r.kind === "agent") {
       if (!validId(r.agent) || !validId(r.provider))
         return refuse("valid agent and provider ids required", { state: s });
@@ -374,6 +410,7 @@
     if (r.kind === "provider") {
       if (!validId(r.provider)) return refuse("valid provider id required", { state: s });
       s.providers = s.providers.filter(function (x) { return x !== r.provider; });
+      delete registrationsOf(s)[r.provider];
       /* Revoking a provider kills its agents immediately. */
       Object.keys(s.agents).forEach(function (a) {
         if (s.agents[a].provider === r.provider) {
@@ -482,6 +519,9 @@
         if (!agE) return deny(action, "unknown agent; no inherited egress");
         if (s.providers.indexOf(agE.provider) < 0)
           return deny(action, "agent provider not granted; no egress");
+        if (!registrationLive(s, agE.provider, r.registration))
+          return deny(action, "provider registration changed or unbound; " +
+            "prior authorization invalidated, re-grant required");
         if (agE.egress !== true)
           return deny(action, "agent has no egress grant (no inheritance)");
       }
@@ -500,6 +540,9 @@
         if (!agM) return deny(action, "unknown agent; no inherited memory access");
         if (s.providers.indexOf(agM.provider) < 0)
           return deny(action, "agent provider not granted; no memory access");
+        if (!registrationLive(s, agM.provider, r.registration))
+          return deny(action, "provider registration changed or unbound; " +
+            "prior authorization invalidated, re-grant required");
         var list = action === "memory-read" ? agM.memoryRead : agM.memoryWrite;
         if (list.indexOf(r.store) < 0)
           return deny(action, "agent has no " + action + " grant for store " +
@@ -516,6 +559,12 @@
       return deny(action, "AI disabled in " + mode + " mode");
     if (!validId(r.provider) || s.providers.indexOf(r.provider) < 0)
       return deny(action, "provider not granted (AI is opt-in)");
+    /* Registry-mediated calls carry the current registration;
+       replacement/removal/restart changes it and prior grants
+       no longer authorize. Explicit re-grant is required. */
+    if (!registrationLive(s, r.provider, r.registration))
+      return deny(action, "provider registration changed or unbound; " +
+        "prior authorization invalidated, re-grant required");
     if (action === "ai-learning" && s.aiLearning !== true)
       return deny(action, "AI learning not granted");
     if (action === "agent-action" && r.agent === undefined)
@@ -1473,9 +1522,36 @@
       local: classifyEndpointLocality(endpoint),
       label: cleanText(raw.label, 100) || raw.id };
   }
+  var registryEpoch = 0;
   function createRegistry() {
     var providers = Object.create(null);
     var attachedState = null;
+    var generation = 0;
+    /* Per-instance epoch: a restarted registry (new instance,
+       even identical provider) issues different registrations. */
+    var epochBytes = "";
+    try {
+      var buf = new Uint8Array(12);
+      (typeof crypto !== "undefined" ? crypto : root.crypto)
+        .getRandomValues(buf);
+      epochBytes = Array.prototype.map.call(buf, function (b) {
+        return ("0" + b.toString(16)).slice(-2); }).join("");
+    } catch (e) {
+      epochBytes = hash(String(Date.now()) + ":" + Math.random()) +
+        hash(String(Math.random()) + ":" + Date.now());
+    }
+    var epoch = (++registryEpoch).toString(36) + "-" + epochBytes;
+    function issueRegistration(p) {
+      p.registration = "reg-" + epoch + "-" + (++generation) + "-" +
+        hash(stable({ id: p.id, kind: p.kind,
+          endpoint: p.endpoint, capabilities: p.capabilities }));
+      liveRegistrations[p.registration] = p.id;
+      return p;
+    }
+    function retire(provider) {
+      if (provider && provider.registration)
+        delete liveRegistrations[provider.registration];
+    }
     function stateHash() {
       if (attachedState === null || attachedState === undefined) return null;
       var st = safeStable(attachedState);
@@ -1504,13 +1580,14 @@
           return refuse("provider already registered; use replace");
         if (Object.keys(providers).length >= SPEC.maxRegistryProviders)
           return refuse("registry capacity cap reached");
-        providers[p.id] = p;
+        providers[p.id] = issueRegistration(p);
         return advisory({ ok: true, component: "provider-register",
           provider: clone(p) });
       },
       unregister: function (id) {
         if (!validId(id) || own(providers, id) === undefined)
           return refuse("unknown provider; nothing unregistered");
+        retire(providers[id]);
         delete providers[id];
         return advisory({ ok: true, component: "provider-unregister",
           provider: id, stateHash: stateHash(),
@@ -1524,8 +1601,9 @@
         if (p.id !== oldId && own(providers, p.id) !== undefined)
           return refuse("replacement id already registered");
         var before = stateHash();
+        retire(providers[oldId]);
         delete providers[oldId];
-        providers[p.id] = p;
+        providers[p.id] = issueRegistration(p);
         return advisory({ ok: true, component: "provider-replace",
           replaced: oldId, provider: clone(p),
           statePreserved: before === stateHash(), stateHash: stateHash(),
@@ -1553,19 +1631,26 @@
           var p = candidates[i];
           var auth;
           if (p.kind === "ai")
-            auth = authorize(perms, { action: "ai-call", provider: p.id });
+            auth = authorize(perms, { action: "ai-call", provider: p.id,
+              registration: p.registration });
           else if (p.kind === "cloud") {
             /* Cloud needs both: this provider granted AND egress. */
             var permsClone = clone(perms);
             auth = validPermissionState(permsClone) &&
-                permsClone.providers.indexOf(p.id) >= 0
+                permsClone.providers.indexOf(p.id) >= 0 &&
+                own(registrationsOf(permsClone), p.id) === p.registration
               ? authorize(perms, { action: "egress" })
               : { allowed: false,
                   reason: "cloud provider not granted" };
           }
-          else /* audio */
-            auth = authorize(perms, { action: "voice-recognition",
-              localEngine: p.local === true });
+          else /* audio: same registration binding as ai/cloud */
+            auth = validPermissionState(clone(perms)) &&
+                registrationLive(clone(perms), p.id, p.registration)
+              ? authorize(perms, { action: "voice-recognition",
+                  localEngine: p.local === true })
+              : { allowed: false,
+                  reason: "audio provider not granted for current " +
+                    "registration; re-grant required" };
           if (auth.allowed)
             return advisory({ ok: true, component: "provider-select",
               provider: clone(p), reason: auth.reason });
