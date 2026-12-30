@@ -341,6 +341,7 @@ v1_0_closeout_checkpoint:
     - "No connected AI provider or provider activation."
     - "No claim of independently proven learning transfer, intelligence superiority or measured ROI."
     - "PR #41 remains a separate future hardening candidate and is not part of this v1.0 acceptance."
+    - "PR #44 v1.2 algorithmic/metric scaffold is a separate future-version candidate, intentionally excluded from this v1.0 package. Its feature branch remains preserved; no v1.2 source, tests, or documentation are included in this release candidate."
 
 
 
@@ -373,74 +374,7 @@ development_learning_acceptance_candidate:
   evidence_boundary: "Manual task inputs and owner-reported test counts remain un-attested; the tests prove persistence and retry behavior only, not task correctness or real-world learning transfer. Keep this PR separate from main until reviewed; it is not a runtime release."
 
 
-v1_2_algorithmic_backbone:
-  pull_request: 44
-  branch: "feature/v1.2-honest-metric-backbone-2026-12-30"
-  exact_head: "f99dcbc0bafe0ff71dabbd217a1c8da4769cfe7c"
-  status: "MERGED_INTO_ISOLATED_RELEASE_CANDIDATE_NOT_MAIN"
-  merge_commit: "bf90757957ebfeb83129656ca834290f7f6ecb2d"
-  node_and_hash:
-    run_id: 52744708357
-    url: "https://github.com/tjforstner-web/oddity-console/actions/runs/52744708357"
-    node_22: "394 total; 388 passed; 0 failed; 6 intentional provider-adapter TODO"
-    node_24: "PASS"
-    node_26: "PASS"
-    candidate_specialist_hashes: "PASS"
-    released_gh_pages_specialist_hashes: "PASS"
-  chromium:
-    run_id: 52744708347
-    url: "https://github.com/tjforstner-web/oddity-console/actions/runs/52744708347"
-    status: "PASS"
-  backbone:
-    M1:
-      implementation: "lib/algorithmic-backbone-v1.2.js:brierScore"
-      tests: ["M1 Brier perfect, overconfident and underconfident", "M1 refuses owner-entered outcomes"]
-      falsification: "Perfect forecasts score 0; over/underconfidence are penalized; capture:owner-entered is rejected."
-      status: "NOT_COMPUTABLE"
-      reason: "No eligible independent observed outcome set; project cohort N=0."
-    M2:
-      implementation: "lib/algorithmic-backbone-v1.2.js:expectedCalibrationError"
-      tests: ["M2 ECE refuses empty and owner-only data", "M2 ECE computes weighted calibration gap on independent data"]
-      falsification: "Empty and owner-only outcomes return NOT_COMPUTABLE / no_independent_outcomes."
-      status: "NOT_COMPUTABLE"
-      reason: "No eligible independent observed outcome set."
-    M3:
-      implementation: "lib/algorithmic-backbone-v1.2.js:nestedGroupCV"
-      tests: ["M3 nested group folds and confusion matrices", "M3 falsification rejects deliberately leaked group assignment"]
-      falsification: "Deliberately split per-record assignments for one group are rejected as group leakage."
-      status: "SCAFFOLDED_ONLY"
-      reason: "Mechanism and fixture folds only; no eligible cohort or model-selection evaluator run."
-    M4:
-      implementation: "lib/algorithmic-backbone-v1.2.js:temporalValidation"
-      tests: ["M4 refuses generalization without temporality", "M4 reports optimism gap and seven validity dimensions"]
-      falsification: "Unaddressed temporality blocks output; supplied random/expanding losses expose optimism gap."
-      status: "SCAFFOLDED_ONLY"
-      reason: "No eligible temporal dataset or reproducible paired loss estimates."
-    M5:
-      implementation: "lib/algorithmic-backbone-v1.2.js:mineRules"
-      tests: ["M5 mines known positive pattern with confidence", "M5 surfaces negative rule candidate"]
-      falsification: "Known positive pattern gets support/confidence; negative example yields mined negative candidate."
-      status: "SCAFFOLDED_ONLY"
-      reason: "Synthetic graph fixtures only; mined rules remain hypotheses, not verified facts."
-    M6:
-      implementation: "lib/algorithmic-backbone-v1.2.js:negativeRuleCheck"
-      tests: ["M6 contradiction is owner-reviewable, not auto-resolved"]
-      falsification: "Matched negative example is logged owner-review-required, never auto-resolved."
-      status: "SCAFFOLDED_ONLY"
-      reason: "No adjudicated production provenance graph or owner review cohort."
-    M7:
-      implementation: "lib/algorithmic-backbone-v1.2.js:anchorFirstHarness"
-      tests: ["M7 baseline runs first and worse candidate means no improvement"]
-      falsification: "Baseline runs before candidate; worse candidate returns no_improvement_over_baseline."
-      status: "SCAFFOLDED_ONLY"
-      reason: "No eligible shared-condition benchmark with a trusted external evaluator."
-  independent_learning:
-    held_out_cohort_n: 0
-    verdict: "N=0 / NOT VERIFIED"
-    efficiency_or_roi: "NOT MEASURED"
-  evidence_boundary: "All M1-M7 tests are executable mechanism/falsification tests on fixtures. No test establishes real-world learning transfer, external calibration, or product efficiency."
-
-v1_2_development_learning:
+development_learning_acceptance:
   pull_request: 43
   exact_head: "5924af4ca3a5f99d515f8064eab534441e693c9c"
   status: "MERGED_INTO_ISOLATED_RELEASE_CANDIDATE_NOT_MAIN"
