@@ -741,3 +741,141 @@ test("Native Store outcome corrections preserve prior evidence in append-only hi
   tampered.outcomes[0].evidence = "silently rewritten original evidence";
   assert.strictEqual(ns.verifyRecord(tampered), false);
 });
+
+
+test("Native Store save cannot delete records or rewrite immutable/append-only history", () => {
+  const backing = {};
+  const storage = {
+    getItem(key) { return Object.prototype.hasOwnProperty.call(backing, key) ? backing[key] : null; },
+    setItem(key, value) { backing[key] = String(value); }
+  };
+  const adapter = ns.storageAdapter(storage);
+  const first = ns.createRecord({
+    title: "Append-only save protection one",
+    claim: "Existing investigation records cannot silently disappear."
+  }, { now: "2026-12-30T12:00:00.000Z" });
+  const second = ns.createRecord({
+    title: "Append-only save protection two",
+    claim: "Existing record history must be preserved across writes."
+  }, { now: "2026-12-30T12:01:00.000Z" });
+  adapter.save([first, second]);
+  const before = backing[ns.KEY];
+
+  assert.throws(() => adapter.save([first]),
+    /cannot be deleted or silently omitted/i);
+  assert.strictEqual(backing[ns.KEY], before);
+
+  const shortened = ns.addInvestigationStep(first,
+    "First evidence review step", { now: "2026-12-30T12:02:00.000Z" });
+  const corruptHistory = JSON.parse(JSON.stringify(shortened));
+  corruptHistory.history[0].note = "rewritten initial event";
+  corruptHistory.integrity = ns.sha256(ns.sha256 ? "not used" : "bad");
+  // Re-sealing is intentionally not exposed as a public bypass; the v2 check still refuses it.
+  assert.throws(() => adapter.save([corruptHistory, second]),
+    /integrity/i);
+  assert.strictEqual(backing[ns.KEY], before);
+
+  const validExtension = ns.addInvestigationStep(first,
+    "Verified append-only investigation step", { now: "2026-12-30T12:03:00.000Z" });
+  assert.doesNotThrow(() => adapter.save([validExtension, second]));
+  assert.strictEqual(adapter.load().length, 2);
+});
+
+test("Native Store save restores exact prior value after a partial synthetic quota write", () => {
+  const backing = {};
+  let failAfterMutation = false;
+  const storage = {
+    getItem(key) { return Object.prototype.hasOwnProperty.call(backing, key) ? backing[key] : null; },
+    setItem(key, value) {
+      backing[key] = String(value);
+      if (failAfterMutation && key === ns.KEY) throw new Error("QuotaExceededError");
+    },
+    removeItem(key) { delete backing[key]; }
+  };
+  const adapter = ns.storageAdapter(storage);
+  const record = ns.createRecord({
+    title: "Quota rollback exact bytes",
+    claim: "A failed local storage write must restore its prior exact string."
+  }, { now: "2026-12-30T12:10:00.000Z" });
+  adapter.save([record]);
+  const before = backing[ns.KEY];
+  failAfterMutation = true;
+  const newer = ns.createRecord({
+    title: "Quota rollback appended record",
+    claim: "This second record will trigger the synthetic quota failure."
+  }, { now: "2026-12-30T12:11:00.000Z" });
+  assert.throws(() => adapter.save([record, newer]),
+    /exact pre-write bytes were restored and verified/i);
+  assert.strictEqual(backing[ns.KEY], before);
+});
+
+test("Native Store refuses writes outside the Web Locks writer and serializes multiple callers", async () => {
+  const storage = { getItem() { return null; }, setItem() {} };
+  const calls = [];
+  let active = 0, maxActive = 0;
+  const locks = {
+    request(name, options, callback) {
+      calls.push({ name, options });
+      const previous = gate;
+      let release;
+      gate = new Promise(resolve => { release = resolve; });
+      return previous.then(async () => {
+        active++; maxActive = Math.max(maxActive, active);
+        try { return await callback(); }
+        finally { active--; release(); }
+      });
+    }
+  };
+  let gate = Promise.resolve();
+  const fakeRoot = {
+    navigator: { locks },
+    window: null
+  };
+  fakeRoot.window = fakeRoot;
+  const source = require("node:fs").readFileSync(
+    require("node:path").join(__dirname, "../site/assets/native-store.js"), "utf8");
+  const vm = require("node:vm");
+  const sandbox = { module: { exports: {} }, globalThis: null,
+    Math, Date, JSON, Object, Array, String, Number, Map, Promise, isFinite,
+    setTimeout, clearTimeout, Error, RegExp };
+  sandbox.window = fakeRoot;
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(source.replace(
+    "})(typeof window !== \"undefined\" ? window : globalThis);",
+    "})(window);"), sandbox);
+  const browserNs = sandbox.window.ApexNativeStore;
+  const browserAdapter = browserNs.storageAdapter(storage);
+  assert.throws(() => browserAdapter.save([]), /exclusive writer lock/i);
+  const order = [];
+  await Promise.all([
+    browserAdapter.writeExclusive(async () => {
+      order.push("first-start");
+      await new Promise(resolve => setTimeout(resolve, 8));
+      order.push("first-end");
+    }),
+    browserAdapter.writeExclusive(async () => {
+      order.push("second-start");
+      order.push("second-end");
+    })
+  ]);
+  assert.strictEqual(maxActive, 1);
+  assert.deepStrictEqual(calls.map(c => c.options.mode), ["exclusive", "exclusive"]);
+  assert.deepStrictEqual(order, ["first-start", "first-end", "second-start", "second-end"]);
+});
+
+test("Native Store quarantine archive-slot exhaustion leaves the original bytes untouched", () => {
+  const backing = {};
+  backing[ns.KEY] = "{ damaged exact source";
+  for (let i = 0; i < 1000; i++)
+    backing[i === 0 ? ns.QUARANTINE_KEY : ns.QUARANTINE_KEY + "." + i] = "occupied-" + i;
+  const storage = {
+    getItem(key) { return Object.prototype.hasOwnProperty.call(backing, key) ? backing[key] : null; },
+    setItem(key, value) { backing[key] = String(value); }
+  };
+  const adapter = ns.storageAdapter(storage);
+  assert.throws(() => adapter.load(), /original bytes remain in place|corruption detected/i);
+  assert.strictEqual(backing[ns.KEY], "{ damaged exact source");
+  assert.strictEqual(Object.keys(backing).filter(key =>
+    key === ns.QUARANTINE_KEY || key.indexOf(ns.QUARANTINE_KEY + ".") === 0).length, 1000);
+});

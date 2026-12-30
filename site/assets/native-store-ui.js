@@ -6,30 +6,35 @@
   var integrityUpgradeButton = document.getElementById("native-store-integrity-v2");
   function render(message) {
     var q = document.getElementById("native-search-input").value;
-    var records;
-    try { records = window.ApexNativeStore.retrieve(adapter.load(), q); }
-    catch (e) {
+    adapter.writeExclusive(function () {
+      return window.ApexNativeStore.retrieve(adapter.load(), q);
+    }).then(function (records) {
+      out.textContent = (message ? message + "\n" : "") + (records.length ?
+        records.map(function (r) {
+          return "- " + r.title + " [" + r.investigation.status + "] " + r.claim +
+            " (source: " + r.provenance.source + ", origin: " + r.origin +
+            ", AI used: " + r.aiUsed + (r.outcome ? ", outcome: " + r.outcome.result : "") + ")";
+        }).join("\n") : "No native investigations stored yet.");
+    }).catch(function (e) {
       out.textContent = (message ? message + "\n" : "") +
         "Native Store unavailable: " + e.message +
-        "\nNo stored records were discarded. Writes are blocked until recovery. " +
-        "Use Download original bytes + quarantine, save and confirm the package, then restore a reviewed backup or explicitly start empty if none is usable.";
-      return;
-    }
-    out.textContent = (message ? message + "\n" : "") + (records.length ?
-      records.map(function (r) {
-        return "- " + r.title + " [" + r.investigation.status + "] " + r.claim +
-          " (source: " + r.provenance.source + ", origin: " + r.origin +
-          ", AI used: " + r.aiUsed + (r.outcome ? ", outcome: " + r.outcome.result : "") + ")";
-      }).join("\n") : "No native investigations stored yet.");
+        "\nNo stored data was intentionally discarded. Writes are serialized by an origin-wide exclusive lock; if this browser lacks Web Locks, close the other ApexVoidX tabs or use a supported browser. Recovery export and review controls remain available.";
+    });
   }
-  document.getElementById("native-store-save").addEventListener("click", function () {
-    try {
+  var nativeSaveButton = document.getElementById("native-store-save");
+  nativeSaveButton.addEventListener("click", function () {
+    nativeSaveButton.disabled = true;
+    adapter.writeExclusive(function () {
       var record = window.ApexNativeStore.createRecord({
         title: document.getElementById("native-title-input").value,
         claim: document.getElementById("native-claim-input").value,
         source: document.getElementById("native-source-input").value
       });
-      var records = adapter.load(); records.push(record); adapter.save(records);
+      var records = adapter.load();
+      records.push(record);
+      adapter.save(records);
+      return record;
+    }).then(function (record) {
       if (window.dispatchEvent && window.CustomEvent) {
         try {
           window.dispatchEvent(new window.CustomEvent(
@@ -41,8 +46,8 @@
         } catch (eventError) { /* Native Store save remains authoritative */ }
       }
       render("Stored offline-native investigation: " + record.id);
-    } catch (e) {
-      var failureClass = /storage|quota|setItem|write/i.test(String(e && e.message || ""))
+    }).catch(function (e) {
+      var failureClass = /storage|quota|setItem|write|exclusive writer|Web Locks/i.test(String(e && e.message || ""))
         ? "storage-write" : "input-validation";
       try {
         if (window.dispatchEvent && window.CustomEvent)
@@ -53,7 +58,9 @@
             } }));
       } catch (eventError) { /* Store error display remains authoritative */ }
       render("Not stored: " + e.message);
-    }
+    }).finally(function () {
+      nativeSaveButton.disabled = false;
+    });
   });
   document.getElementById("native-search-input").addEventListener("input", function () { render(); });
   document.getElementById("native-store-export").addEventListener("click", function () {
@@ -234,17 +241,22 @@
     if (!window.confirm("Upgrade all legacy Native Store records to full-record SHA-256 integrity v2? This operation changes the stored record format. It will proceed only from the exact snapshot in the recovery package you downloaded and confirmed. SHA-256 detects record changes when the digest is not also rewritten; it is not an external authenticity signature. Continue?"))
       return;
     try {
-      var result = adapter.migrateIntegrityV2({
-        exportConfirmationId: recoveryConfirmationId
+      adapter.writeExclusive(function () {
+        return adapter.migrateIntegrityV2({
+          exportConfirmationId: recoveryConfirmationId
+        });
+      }).then(function (result) {
+        recoveryConfirmationId = null;
+        recoveryExportId = null;
+        if (recoveryConfirmButton) recoveryConfirmButton.disabled = true;
+        updateRecoveryRunAvailability();
+        recoveryStatus("Native Store integrity v2 verified: " + result.migrated +
+          " legacy record(s) upgraded; " + result.alreadyV2 +
+          " record(s) already v2; " + result.total + " total. The exact pre-migration state remains in the downloaded recovery package.");
+        render("Full-record SHA-256 integrity v2 migration verified.");
+      }).catch(function (e) {
+        recoveryStatus("Integrity v2 migration refused or rolled back: " + e.message);
       });
-      recoveryConfirmationId = null;
-      recoveryExportId = null;
-      if (recoveryConfirmButton) recoveryConfirmButton.disabled = true;
-      updateRecoveryRunAvailability();
-      recoveryStatus("Native Store integrity v2 verified: " + result.migrated +
-        " legacy record(s) upgraded; " + result.alreadyV2 +
-        " record(s) already v2; " + result.total + " total. The exact pre-migration state remains in the downloaded recovery package.");
-      render("Full-record SHA-256 integrity v2 migration verified.");
     } catch (e) {
       recoveryStatus("Integrity v2 migration refused or rolled back: " + e.message);
     }
@@ -316,22 +328,29 @@
       "\n\nThis replaces the entire active Native Store. Records added after this backup was created may not be in the selected file. Keep the recovery package you just exported; it preserves the current damaged bytes and quarantine archives. Continue?";
     if (!window.confirm(confirmMessage)) return;
     try {
-      adapter.recover(preparedRecoveryRecords, { exportConfirmationId: recoveryConfirmationId });
-      recoveryExportId = null;
-      recoveryConfirmationId = null;
-      recoveryCandidateRecords = null;
-      preparedRecoveryRecords = null;
-      recoveryFileKind = null;
-      recoverySourceFileName = "";
-      recoverySourceExportedAt = null;
-      if (recoveryConfirmButton) recoveryConfirmButton.disabled = true;
-      recoveryRunButton.disabled = true;
-      recoveryFileInput.value = "";
-      showRecoveryReview(false, false);
-      recoveryPreviewStatus("");
-      recoveryStatus("Recovery completed: " + restoredCount + " reviewed record(s) restored. The exported original recovery package remains your external preservation copy.");
-      render("Native Store recovered with " + restoredCount + " record(s).");
-      updateRecoveryRunAvailability();
+      adapter.writeExclusive(function () {
+        return adapter.recover(preparedRecoveryRecords, {
+          exportConfirmationId: recoveryConfirmationId
+        });
+      }).then(function () {
+        recoveryExportId = null;
+        recoveryConfirmationId = null;
+        recoveryCandidateRecords = null;
+        preparedRecoveryRecords = null;
+        recoveryFileKind = null;
+        recoverySourceFileName = "";
+        recoverySourceExportedAt = null;
+        if (recoveryConfirmButton) recoveryConfirmButton.disabled = true;
+        recoveryRunButton.disabled = true;
+        recoveryFileInput.value = "";
+        showRecoveryReview(false, false);
+        recoveryPreviewStatus("");
+        recoveryStatus("Recovery completed: " + restoredCount + " reviewed record(s) restored. The exported original recovery package remains your external preservation copy.");
+        render("Native Store recovered with " + restoredCount + " record(s).");
+        updateRecoveryRunAvailability();
+      }).catch(function (e) {
+        recoveryStatus("Recovery refused: " + e.message + ". The exported recovery package remains unchanged.");
+      });
     } catch (e) {
       recoveryStatus("Recovery refused: " + e.message + ". The exported recovery package remains unchanged.");
     }
@@ -346,26 +365,31 @@
     );
     if (!confirmed) return;
     try {
-      var result = adapter.startEmpty({
-        exportConfirmationId: recoveryConfirmationId,
-        ownerConfirmedEmpty: true
+      adapter.writeExclusive(function () {
+        return adapter.startEmpty({
+          exportConfirmationId: recoveryConfirmationId,
+          ownerConfirmedEmpty: true
+        });
+      }).then(function (result) {
+        recoveryExportId = null;
+        recoveryConfirmationId = null;
+        recoveryCandidateRecords = null;
+        preparedRecoveryRecords = null;
+        recoveryFileKind = null;
+        recoverySourceFileName = "";
+        recoverySourceExportedAt = null;
+        if (recoveryConfirmButton) recoveryConfirmButton.disabled = true;
+        recoveryRunButton.disabled = true;
+        recoveryStartEmptyButton.hidden = true;
+        recoveryStartEmptyButton.disabled = true;
+        if (recoveryFileInput) recoveryFileInput.value = "";
+        showRecoveryReview(false, false);
+        recoveryPreviewStatus("");
+        recoveryStatus("Native Store started empty with " + result.count + " records. Your confirmed recovery package remains the external copy of the damaged records.");
+        render("Native Store started empty. Original data remains only in the confirmed recovery package and any quarantine archives.");
+      }).catch(function (e) {
+        recoveryStatus("Start empty refused: " + e.message + ". The exported recovery package remains unchanged.");
       });
-      recoveryExportId = null;
-      recoveryConfirmationId = null;
-      recoveryCandidateRecords = null;
-      preparedRecoveryRecords = null;
-      recoveryFileKind = null;
-      recoverySourceFileName = "";
-      recoverySourceExportedAt = null;
-      if (recoveryConfirmButton) recoveryConfirmButton.disabled = true;
-      recoveryRunButton.disabled = true;
-      recoveryStartEmptyButton.hidden = true;
-      recoveryStartEmptyButton.disabled = true;
-      if (recoveryFileInput) recoveryFileInput.value = "";
-      showRecoveryReview(false, false);
-      recoveryPreviewStatus("");
-      recoveryStatus("Native Store started empty with " + result.count + " records. Your confirmed recovery package remains the external copy of the damaged records.");
-      render("Native Store started empty. Original data remains only in the confirmed recovery package and any quarantine archives.");
     } catch (e) {
       recoveryStatus("Start empty refused: " + e.message + ". The exported recovery package remains unchanged.");
       updateRecoveryRunAvailability();

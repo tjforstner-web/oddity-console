@@ -14,3 +14,5 @@ This file records known limitations without expanding the v1.0 implementation sc
 These limitations must remain visible in v1.0 documentation and release claims. Do not attempt to resolve them as opportunistic v1.0 work.
 
 7. **Outcome history is append-only by API, not externally immutable.** Native Store corrections retain prior outcome/evidence snapshots and require a reason; SHA-256 v2 detects edits unless the local executable rewrites both data and digest.
+
+8. **Cross-tab safety depends on the Web Locks API.** Official Native Store mutators now run inside one origin-wide exclusive writer lock; direct same-origin storage writes can still bypass it. Browsers without Web Locks fail closed for Native Store mutations.

@@ -509,7 +509,7 @@
       }
     }
 
-    function commitRestore(ownerConfirmed) {
+    function commitRestoreCore(ownerConfirmed) {
       if (!pendingRestore)
         return {ok:false, reason:"No prepared restore exists. Select and validate a recovery package first."};
       if (ownerConfirmed !== true)
@@ -607,6 +607,16 @@
             ? "Rollback was incomplete. Use the pre-restore safety package and component-specific recovery controls; do not continue writing to this browser profile."
             : "The exact pre-restore bytes were restored and verified. Existing data remains unchanged."};
       }
+    }
+
+    function commitRestore(ownerConfirmed) {
+      if (nativeStoreAdapter &&
+          typeof nativeStoreAdapter.writeExclusive === "function") {
+        return nativeStoreAdapter.writeExclusive(function () {
+          return commitRestoreCore(ownerConfirmed);
+        });
+      }
+      return Promise.resolve(commitRestoreCore(ownerConfirmed));
     }
 
     function preservationPackage(bundle) {
@@ -912,8 +922,9 @@
         return;
       }
       commitButton.disabled = true;
-      try {
-        var result = manager.commitRestore(true);
+      Promise.resolve().then(function () {
+        return manager.commitRestore(true);
+      }).then(function (result) {
         if (!result.ok) {
           var rollbackText = result.rolledBack
             ? " All managed records were restored to their pre-import bytes."
@@ -932,10 +943,12 @@
         panel.dataset.restored = "true";
         if (confirmInput) { confirmInput.checked = false; confirmInput.disabled = true; }
         safetyPrepared = false;
-      } catch (error) {
+      }).catch(function (error) {
         report("Recovery merge failed: " + errorText(error) +
           ". Check the pre-restore safety package before further writes.");
-      }
+      }).finally(function () {
+        commitButton.disabled = false;
+      });
     });
 
     if (reloadButton) reloadButton.addEventListener("click", function () {

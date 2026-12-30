@@ -6,6 +6,10 @@
 (function (root) {
   var VERSION = "native-store-v2-2026-12-30";
   var KEY = "apexvoidx.native-store.v1";
+  var WRITE_LOCK_NAME = "apexvoidx.native-store.write.v1";
+  var MAX_RECORDS = 10000;
+  var MAX_STORE_BYTES = 2 * 1024 * 1024;
+  var MAX_QUARANTINE_ARCHIVES = 1000;
   function text(v) { return String(v == null ? "" : v).trim(); }
   function validTimestamp(value) {
     if (typeof value !== "string") return false;
@@ -298,12 +302,99 @@
     var pendingRecoveryExports = Object.create(null);
     var confirmedRecoveryExports = Object.create(null);
     var recoveryExportCounter = 0;
+    var writerLockDepth = 0;
 
     function fail(message, cause) {
       var error = new Error(message);
       if (cause) error.cause = cause;
       return error;
     }
+    function assertWriteAccess() {
+      if (root && root.window === root) {
+        var locks = root.navigator && root.navigator.locks;
+        if (!locks || typeof locks.request !== "function")
+          throw fail("Native Store writes are disabled because this browser does not expose the Web Locks API; use a supported browser to protect cross-tab storage integrity");
+        if (writerLockDepth < 1)
+          throw fail("Native Store write refused outside its origin-wide exclusive writer lock");
+      }
+    }
+    function writeExclusive(operation) {
+      if (typeof operation !== "function")
+        return Promise.reject(fail("exclusive writer operation must be a function"));
+      if (!(root && root.window === root)) {
+        try { return Promise.resolve(operation()); }
+        catch (e) { return Promise.reject(e); }
+      }
+      var locks = root.navigator && root.navigator.locks;
+      if (!locks || typeof locks.request !== "function")
+        return Promise.reject(fail("Native Store writes are disabled because this browser does not expose the Web Locks API; use a supported browser to protect cross-tab storage integrity"));
+      return locks.request(WRITE_LOCK_NAME, { mode: "exclusive" }, function () {
+        writerLockDepth++;
+        var value;
+        try { value = operation(); }
+        catch (e) {
+          writerLockDepth--;
+          throw e;
+        }
+        return Promise.resolve(value).finally(function () {
+          writerLockDepth--;
+        });
+      });
+    }
+    function stableValue(value) {
+      return canonicalValue(value, [], 0);
+    }
+    function assertAppendOnlyUpdate(previous, next, index) {
+      var mutable = { integrity: true, history: true, investigation: true,
+        outcome: true, outcomes: true };
+      var priorBase = {}, nextBase = {};
+      Object.keys(previous).forEach(function (key) {
+        if (!mutable[key]) priorBase[key] = previous[key];
+      });
+      Object.keys(next).forEach(function (key) {
+        if (!mutable[key]) nextBase[key] = next[key];
+      });
+      if (stableValue(priorBase) !== stableValue(nextBase))
+        throw fail("Native Store save refused: immutable fields changed for existing record " +
+          previous.id + " at index " + index);
+      var oldHistory = Array.isArray(previous.history) ? previous.history : [];
+      var newHistory = Array.isArray(next.history) ? next.history : [];
+      if (newHistory.length < oldHistory.length)
+        throw fail("Native Store save refused: append-only history was shortened for " + previous.id);
+      for (var h = 0; h < oldHistory.length; h++)
+        if (stableValue(oldHistory[h]) !== stableValue(newHistory[h]))
+          throw fail("Native Store save refused: prior history was rewritten for " + previous.id);
+      var oldSteps = previous.investigation && Array.isArray(previous.investigation.steps)
+        ? previous.investigation.steps : [];
+      var newSteps = next.investigation && Array.isArray(next.investigation.steps)
+        ? next.investigation.steps : [];
+      if (newSteps.length < oldSteps.length)
+        throw fail("Native Store save refused: investigation steps were removed for " + previous.id);
+      for (var s = 0; s < oldSteps.length; s++)
+        if (stableValue(oldSteps[s]) !== stableValue(newSteps[s]))
+          throw fail("Native Store save refused: a prior investigation step was rewritten for " + previous.id);
+      var ranks = { open: 0, investigating: 1, closed: 2 };
+      var oldStatus = previous.investigation && previous.investigation.status;
+      var newStatus = next.investigation && next.investigation.status;
+      if (!Object.prototype.hasOwnProperty.call(ranks, oldStatus) ||
+          !Object.prototype.hasOwnProperty.call(ranks, newStatus) ||
+          ranks[newStatus] < ranks[oldStatus])
+        throw fail("Native Store save refused: investigation status regressed or is invalid for " + previous.id);
+      var oldOutcomes = Array.isArray(previous.outcomes) ? previous.outcomes.slice() : [];
+      if (!oldOutcomes.length && previous.outcome) oldOutcomes.push(previous.outcome);
+      var newOutcomes = Array.isArray(next.outcomes) ? next.outcomes : [];
+      if (newOutcomes.length < oldOutcomes.length)
+        throw fail("Native Store save refused: outcome history was shortened for " + previous.id);
+      for (var o = 0; o < oldOutcomes.length; o++)
+        if (stableValue(oldOutcomes[o]) !== stableValue(newOutcomes[o]))
+          throw fail("Native Store save refused: prior outcome evidence was rewritten for " + previous.id);
+      if (next.outcome && newOutcomes.length &&
+          stableValue(next.outcome) !== stableValue(newOutcomes[newOutcomes.length - 1]))
+        throw fail("Native Store save refused: latest outcome pointer does not match append-only history for " + previous.id);
+      if (newOutcomes.length && !next.outcome)
+        throw fail("Native Store save refused: latest outcome pointer is missing for " + previous.id);
+    }
+
     function locked() {
       var marker;
       try { marker = storage.getItem(LOCK_KEY); }
@@ -320,8 +411,11 @@
       try {
         while (storage.getItem(archiveKey) !== null) {
           suffix++;
+          if (suffix >= MAX_QUARANTINE_ARCHIVES)
+            throw new Error("Native Store quarantine archive slots are exhausted");
           archiveKey = QUARANTINE_KEY + "." + suffix;
         }
+        assertWriteAccess();
         storage.setItem(archiveKey, JSON.stringify({
           version: 1, quarantinedAt: new Date().toISOString(),
           reason: reason, raw: raw
@@ -350,7 +444,7 @@
       }
       // Minimal storage adapters used in tests may not implement key()/length.
       // Quarantine names are allocated sequentially, so stop at the first gap.
-      for (i = 0; i < 10000; i++) {
+      for (i = 0; i < MAX_QUARANTINE_ARCHIVES; i++) {
         key = i === 0 ? QUARANTINE_KEY : QUARANTINE_KEY + "." + i;
         if (storage.getItem(key) === null) break;
         keys.push(key);
@@ -400,6 +494,8 @@
     }
     function validateRecords(records, label) {
       if (!Array.isArray(records)) throw fail(label + " must be an array");
+      if (records.length > MAX_RECORDS)
+        throw fail(label + " exceeds the " + MAX_RECORDS + " record limit");
       records.forEach(function (r, i) {
         if (!verifyRecord(r))
           throw fail(label + " contains a record failing integrity at index " + i +
@@ -498,17 +594,58 @@
       return { records: prepared, repairedCount: repairedCount, count: prepared.length };
     }
     return {
+      writeExclusive: writeExclusive,
       load: function () {
         return inspectStored();
       },
       save: function (records) {
-        // Never use a caller-supplied subset to overwrite bytes that have not
-        // first been read and verified from the authoritative store.
-        inspectStored();
+        assertWriteAccess();
+        var existing = inspectStored();
         validateRecords(records, "records to save");
+        var incoming = new Map();
+        records.forEach(function (record) {
+          if (incoming.has(record.id))
+            throw fail("Native Store save refused: duplicate record ID " + record.id);
+          incoming.set(record.id, record);
+        });
+        existing.forEach(function (record, index) {
+          var candidate = incoming.get(record.id);
+          if (!candidate)
+            throw fail("Native Store save refused: existing record " + record.id +
+              " cannot be deleted or silently omitted");
+          assertAppendOnlyUpdate(record, candidate, index);
+        });
         var serialized = JSON.stringify(records);
-        try { storage.setItem(KEY, serialized); }
-        catch (e) { throw fail("native store write failed; existing data was not intentionally replaced", e); }
+        if (serialized.length * 2 > MAX_STORE_BYTES)
+          throw fail("Native Store save refused: the serialized store exceeds the " +
+            MAX_STORE_BYTES + " byte safety limit; existing data remains unchanged");
+        var before;
+        try { before = storage.getItem(KEY); }
+        catch (readError) {
+          throw fail("Native Store save refused because the pre-write value could not be snapshotted", readError);
+        }
+        try {
+          storage.setItem(KEY, serialized);
+          if (storage.getItem(KEY) !== serialized)
+            throw new Error("stored bytes did not match the requested write");
+          validateRecords(JSON.parse(storage.getItem(KEY)), "post-write store");
+        } catch (writeError) {
+          var rollbackError = null;
+          try {
+            if (before === null || before === undefined) {
+              if (typeof storage.removeItem !== "function")
+                throw new Error("storage adapter cannot remove a newly created value");
+              storage.removeItem(KEY);
+            } else storage.setItem(KEY, before);
+            if (storage.getItem(KEY) !== (before == null ? null : before))
+              throw new Error("pre-write bytes did not verify after rollback");
+          } catch (restoreError) { rollbackError = restoreError; }
+          throw fail("Native Store write failed; " +
+            (rollbackError
+              ? "rollback incomplete: " + String(rollbackError.message || rollbackError)
+              : "exact pre-write bytes were restored and verified") +
+            ". " + String(writeError.message || writeError), writeError);
+        }
         return records;
       },
       inspectRecoveryPackage: inspectRecoveryPackage,
@@ -517,6 +654,7 @@
         return recoveryNeeded(captureRecoveryState());
       },
       startEmpty: function (opts) {
+        assertWriteAccess();
         opts = opts || {};
         var exportId = opts.exportConfirmationId;
         var confirmedFingerprint = exportId && confirmedRecoveryExports[exportId];
@@ -581,6 +719,7 @@
         return { confirmed: true, id: id };
       },
       migrateIntegrityV2: function (opts) {
+        assertWriteAccess();
         opts = opts || {};
         var exportId = opts.exportConfirmationId;
         var confirmedFingerprint = exportId && confirmedRecoveryExports[exportId];
@@ -616,6 +755,8 @@
         }
         var originalRaw = state.originalRaw;
         var serialized = JSON.stringify(upgraded);
+        if (serialized.length * 2 > MAX_STORE_BYTES)
+          throw fail("v2 migration refused: the migrated store exceeds the storage safety limit; legacy bytes remain unchanged");
         try {
           storage.setItem(KEY, serialized);
           if (storage.getItem(KEY) !== serialized)
@@ -646,6 +787,7 @@
           total: upgraded.length };
       },
       recover: function (records, opts) {
+        assertWriteAccess();
         opts = opts || {};
         var exportId = opts.exportConfirmationId;
         var confirmedFingerprint = exportId && confirmedRecoveryExports[exportId];
@@ -662,6 +804,8 @@
         if (state.lockRaw && typeof storage.removeItem !== "function")
           throw fail("recovery blocked: storage adapter cannot clear the quarantine lock");
         var serialized = JSON.stringify(records);
+        if (serialized.length * 2 > MAX_STORE_BYTES)
+          throw fail("recovery refused: the replacement store exceeds the storage safety limit; original bytes remain unchanged");
         try {
           storage.setItem(KEY, serialized);
           if (storage.getItem(KEY) !== serialized)
@@ -677,6 +821,7 @@
         return records;
       },
       merge: function (records) {
+        assertWriteAccess();
         var existing = inspectStored();
         validateRecords(records || [], "records to merge");
         var byId = new Map();
@@ -705,6 +850,8 @@
             throw fail("Native Store merge refused because the original bytes could not be snapshotted", readError);
           }
           var serialized = JSON.stringify(merged);
+          if (serialized.length * 2 > MAX_STORE_BYTES)
+            throw fail("Native Store merge refused: the merged store exceeds the storage safety limit; original bytes remain unchanged");
           try {
             storage.setItem(KEY, serialized);
             if (storage.getItem(KEY) !== serialized)

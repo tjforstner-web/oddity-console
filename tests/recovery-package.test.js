@@ -156,9 +156,9 @@ test("restore requires a downloaded safety snapshot and explicit owner confirmat
   const prepared = target.prepareRestore(backup);
   assert.equal(prepared.ok, true);
   assert.ok(prepared.safetyBundle.checksum);
-  assert.equal(target.commitRestore(false).ok, false);
-  assert.match(target.commitRestore(false).reason, /Owner confirmation/);
-  const result = target.commitRestore(true);
+  assert.equal((await target.commitRestore(false)).ok, false);
+  assert.match((await target.commitRestore(false)).reason, /Owner confirmation/);
+  const result = await target.commitRestore(true);
   assert.equal(result.ok, true);
   assert.equal(result.refreshRequired, true);
   assert.equal(current.getItem("unrelated-private-data"), "untouched");
