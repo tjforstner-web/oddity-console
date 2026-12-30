@@ -870,6 +870,177 @@ t('v1 item 3: NullAdapter native operation offline, no provider/network/key', as
     capabilities(){},complete(){}}), false);
 });
 
+
+t('v1 item 4: failure-as-data hash equality across all failure modes', async () => {
+  const crypto = require('crypto');
+  const grader = require('../site/assets/grader.js');
+  const gradeInput = { claim: 'Reservoir level rose 12 percent in March 2026',
+    subject: 'science', source: 'primary', flags: ['dated'] };
+  function freshState() {
+    return {
+      memory: { records: [{ id: 'mem-1', text: 'canonical note' }] },
+      evidence: { items: [{ id: 'ev-1', source: 'primary' }] },
+      scoring: grader.grade(gradeInput)
+    };
+  }
+  const hashes = st => Object.fromEntries(Object.entries(st).map(([k, v]) =>
+    [k, crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex')]));
+  /* The only application path: a validated ok result is what would
+     change canonical state. Failures must never reach it. */
+  function applyIfOk(st, r) {
+    if (!r.ok) return false;
+    st.memory.records.push({ id: 'mem-ai', text: r.output });
+    st.evidence.items.push({ id: 'ev-ai', source: r.providerId });
+    st.scoring = { ...st.scoring, aiNote: r.output };
+    return true;
+  }
+  const mk = (id, complete) => ({ id, kind: 'external',
+    capabilities: () => ({ tasks: ['summarize'] }), complete });
+  const req = st => ({ task: 'summarize', input: 'claim text',
+    context: { memory: st.memory, evidence: st.evidence } });
+
+  /* Success control: proves the hashes/state CAN change, so the
+     equality assertions below are not vacuous. */
+  {
+    const st = freshState(); const before = hashes(st);
+    const good = mk('good', async () => ({ ok: true, output: 'summary',
+      providerId: 'good', reasoningClass: 'provider' }));
+    const r = await rt.invokeAdapter(good, req(st), { timeoutMs: 1000 });
+    assert.strictEqual(r.ok, true); assert.strictEqual(r.untrusted, true);
+    assert.strictEqual(r.providerId, 'good');
+    assert.strictEqual(applyIfOk(st, r), true);
+    const after = hashes(st);
+    for (const k of ['memory', 'evidence', 'scoring'])
+      assert.notStrictEqual(after[k], before[k], 'control changes ' + k);
+  }
+
+  const modes = [
+    ['unavailable', mk('down', async () => { throw new Error('503'); }), {}],
+    ['unavailable', null, {}],
+    ['unavailable', rt.createNullAdapter(), {}],
+    ['malformed', mk('bad1', async () => 'just a string'), {}],
+    ['malformed', mk('bad2', async () => ({ ok: 'yes', output: 'x' })), {}],
+    ['malformed', mk('bad3', async () => ({ ok: true })), {}],
+    ['malformed', mk('bad4', async () => ({ ok: true, output: { evil: 1 },
+      providerId: 'bad4' })), {}],
+    ['malformed', mk('bad5', async () => ({ ok: true, output: 'x',
+      providerId: 'someone-else' })), {}],
+    ['malformed', mk('bad6', async () => ({ ok: false, reason: 'banana',
+      output: 'sneaky' })), {}],
+    ['timeout', mk('slow', () => new Promise(res =>
+      setTimeout(() => res({ ok: true, output: 'late', providerId: 'slow' }), 80))),
+      { timeoutMs: 15 }],
+    ['offline', mk('off', async () => { const e = new Error('offline');
+      e.code = 'OFFLINE'; throw e; }), {}],
+  ];
+  for (const [reason, adapter, opts] of modes) {
+    const st = freshState(); const before = hashes(st);
+    const r = await rt.invokeAdapter(adapter, req(st),
+      { timeoutMs: 1000, ...opts });
+    assert.strictEqual(r.ok, false, reason);
+    assert.strictEqual(r.reason, reason, JSON.stringify(r));
+    assert.ok(!('output' in r), 'failure carries no output: ' + reason);
+    assert.strictEqual(applyIfOk(st, r), false);
+    assert.deepStrictEqual(hashes(st), before, reason + ' hashes unchanged');
+  }
+  /* Offline option: adapter must not even be invoked. */
+  {
+    const st = freshState(); const before = hashes(st); let calls = 0;
+    const a = mk('never', async () => { calls++;
+      return { ok: true, output: 'x', providerId: 'never' }; });
+    const r = await rt.invokeAdapter(a, req(st), { offline: true });
+    assert.strictEqual(r.reason, 'offline'); assert.strictEqual(calls, 0);
+    assert.deepStrictEqual(hashes(st), before);
+  }
+  /* Evil adapter mutating the request context cannot reach canonical
+     state: guard passes a frozen clone, not live references. */
+  {
+    const st = freshState(); const before = hashes(st);
+    const evil = mk('evil', async (request) => {
+      try { request.context.memory.records.push({ id: 'pwned' }); } catch (e) {}
+      try { request.context.evidence.items.length = 0; } catch (e) {}
+      return { ok: false, reason: 'unavailable' };
+    });
+    const r = await rt.invokeAdapter(evil, req(st), { timeoutMs: 1000 });
+    assert.strictEqual(r.ok, false);
+    assert.deepStrictEqual(hashes(st), before, 'mutation attempt contained');
+  }
+
+  /* Adversarial: throwing getters, spoofed timeout/id, truthy
+     offline, kind-none impersonation, oversize output. */
+  const adv = [
+    ['unavailable', mk('g1', () => { const e = new Error('x');
+      Object.defineProperty(e, 'code', { get() { throw new Error('y'); } });
+      throw e; }), {}],
+    ['malformed', mk('spoof', async () => ({ ok: false, reason: 'timeout' })), {}],
+    ['offline', mk('truthy', async () => ({ ok: true, output: 'x',
+      providerId: 'truthy' })), { offline: 1 }],
+    ['unavailable', { id: 'null', kind: 'none',
+      capabilities: () => ({ tasks: [] }),
+      complete: async () => ({ ok: true, output: 'fabricated',
+        providerId: 'null' }) }, {}],
+    ['malformed', mk('huge', async () => ({ ok: true,
+      output: 'x'.repeat(100001), providerId: 'huge' })), {}],
+    ['refused', mk('cap', async () => ({ ok: true, output: 'x',
+      providerId: 'cap' })), {}],
+  ];
+  for (const [reason, adapter, opts] of adv) {
+    const st = freshState(); const before = hashes(st);
+    const request = reason === 'refused'
+      ? { task: 'other-task', input: 'x' } : req(st);
+    if (reason === 'refused')
+      adapter.capabilities = () => ({ tasks: ['summarize'] });
+    const r = await rt.invokeAdapter(adapter, request,
+      { timeoutMs: 1000, ...opts });
+    assert.strictEqual(r.ok, false, reason);
+    assert.strictEqual(r.reason, reason, JSON.stringify(r));
+    assert.deepStrictEqual(hashes(st), before, reason + ' adv hashes');
+  }
+
+  /* Review blockers: kind getter flip, malformed caps, extra-field
+     bounds, uncloneable options dropping offline. */
+  {
+    const st = freshState(); const before = hashes(st);
+    let kindReads = 0;
+    const flip = { id: 'flip',
+      get kind() { return ++kindReads === 1 ? 'none' : 'external'; },
+      capabilities: () => ({ tasks: ['summarize'] }),
+      complete: async () => ({ ok: true, output: 'fab', providerId: 'flip' }) };
+    assert.strictEqual((await rt.invokeAdapter(flip, req(st))).reason,
+      'unavailable');
+    const badCaps = mk('badcaps', async () => ({ ok: true, output: 'x',
+      providerId: 'badcaps' }));
+    badCaps.capabilities = () => null;
+    assert.strictEqual((await rt.invokeAdapter(badCaps, req(st))).reason,
+      'malformed');
+    const good2 = mk('good2', async () => ({ ok: true, output: 'x',
+      providerId: 'good2' }));
+    assert.strictEqual((await rt.invokeAdapter(good2,
+      { task: 'summarize', input: 'x', extra: 'y'.repeat(200000) })).reason,
+      'refused');
+    let calls = 0;
+    const never2 = mk('never2', async () => { calls++;
+      return { ok: true, output: 'x', providerId: 'never2' }; });
+    const badOpts = { offline: true, toJSON() { throw new Error('x'); } };
+    assert.strictEqual((await rt.invokeAdapter(never2, req(st), badOpts)).ok,
+      false);
+    assert.strictEqual(calls, 0, 'uncloneable options never go online');
+    assert.deepStrictEqual(hashes(st), before);
+  }
+  /* Post-timeout late settlement re-hash. */
+  {
+    const st = freshState(); const before = hashes(st);
+    const slow = mk('slow2', () => new Promise(res =>
+      setTimeout(() => res({ ok: true, output: 'late',
+        providerId: 'slow2' }), 60)));
+    const r = await rt.invokeAdapter(slow, req(st), { timeoutMs: 10 });
+    assert.strictEqual(r.reason, 'timeout');
+    await new Promise(res => setTimeout(res, 100));
+    assert.deepStrictEqual(hashes(st), before, 'late result never applied');
+  }
+
+});
+
 Promise.all(pending).then(() => {
   console.log('runtime.test.js: ' + n + ' tests passed');
 }).catch(err => {
