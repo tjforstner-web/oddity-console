@@ -26,9 +26,28 @@
     try { localStorage.setItem(key, JSON.stringify(value)); return true; }
     catch (error) { return false; }
   }
+  var VAULT_EVENTS = null;
+  function eventStore() {
+    if (VAULT_EVENTS) return VAULT_EVENTS;
+    var api = typeof window !== "undefined" ? window.ApexVaultEventStore
+      : (typeof globalThis !== "undefined" ? globalThis.ApexVaultEventStore : null);
+    if (!api || typeof api.createStore !== "function")
+      throw new Error("Production Vault event store is unavailable.");
+    VAULT_EVENTS = api.createStore(localStorage);
+    return VAULT_EVENTS;
+  }
   function vault() {
-    var v = read(VAULT_KEY, []);
-    return Array.isArray(v) ? v : [];
+    try { return eventStore().query(); }
+    catch (error) {
+      /* A corrupted event log keeps the prior projection visible, but
+         every mutation fails closed until the journal is restored. */
+      var legacy = read(VAULT_KEY, []);
+      return Array.isArray(legacy) ? legacy : [];
+    }
+  }
+  function commitVaultEvents(events, extraWrites) {
+    try { return eventStore().commitBatch(events, extraWrites || []); }
+    catch (error) { return { ok: false, reason: String(error.message || error) }; }
   }
   function state() {
     var s = read(LEARN_KEY, null);
@@ -106,35 +125,45 @@
     var entry = entries.find(function (e) { return e && e.id === entryId; });
     if (!entry) return null;
     if (outcome !== true && outcome !== false && outcome !== null) return null;
-    /* Grandfathered local records are kept, but an unchecked,
-       learned-check, or otherwise non-grader-shaped record must
-       never be marked: marking is what feeds click calibration
-       and per-check weights, so it requires the same grader-shaped
-       validation as import and calibration recomputation. Refusal
-       happens before any mutation or write. (validateEntry is a
-       hoisted declaration below; its tables are initialized at
-       load, before any call.) */
     if (validateEntry(entry, 0)) return null;
+
     var s = state();
-    function apply(entry, outcome, direction) {
-      var error = (outcome ? 1 : 0) - (entry.originalScore !== undefined ? entry.originalScore : entry.score) / 100;
+    var previousOutcome = entry.outcome === undefined || entry.outcome === null
+      ? null : entry.outcome;
+    var markedAt = new Date().toISOString();
+    function apply(target, targetOutcome, direction) {
+      var error = (targetOutcome ? 1 : 0) -
+        (target.originalScore !== undefined ? target.originalScore : target.score) / 100;
       s.brierSum += direction * error * error;
       s.resolved += direction;
-      (entry.checks || []).forEach(function (check) {
+      (target.checks || []).forEach(function (check) {
         if (!check.key || check.base) return;
-        var w = (s.weights[check.key] || 0) + direction * LR * error;
-        s.weights[check.key] = clamp(Math.round(w * 10) / 10, -CAP, CAP);
+        var weight = (s.weights[check.key] || 0) + direction * LR * error;
+        s.weights[check.key] = clamp(Math.round(weight * 10) / 10, -CAP, CAP);
       });
     }
-    if (entry.originalScore === undefined) entry.originalScore = entry.score;
-    if (entry.outcome === true || entry.outcome === false) apply(entry, entry.outcome, -1);
-    appendHistory(entry, { type: "outcome", from: entry.outcome === undefined ? null : entry.outcome,
-      to: outcome, scoreAtMarking: entry.score, system: "retrospective-vault-click" });
-    entry.outcome = outcome;
-    entry.resolvedAt = new Date().toISOString();
-    if (outcome === true || outcome === false) apply(entry, outcome, 1);
+    if (previousOutcome === true || previousOutcome === false)
+      apply(entry, previousOutcome, -1);
+    if (outcome === true || outcome === false)
+      apply(entry, outcome, 1);
     s.events += 1;
-    if (!write(VAULT_KEY, entries) || !write(LEARN_KEY, s)) return null;
+
+    var committed = commitVaultEvents([{
+      type: "outcome-recorded",
+      recordId: entry.id,
+      at: markedAt,
+      idempotencyKey: "outcome:" + entry.id + ":" + markedAt,
+      payload: {
+        from: previousOutcome, to: outcome,
+        scoreAtMarking: entry.score, resolvedAt: markedAt,
+        system: "retrospective-vault-click"
+      }
+    }], [{ key: LEARN_KEY, value: s }]);
+    if (!committed.ok) return null;
+    entry = committed.records.filter(function (record) {
+      return record.id === entryId;
+    })[0] || null;
+    if (!entry) return null;
     /* Close the claim-learning loop only when this exact record has a
        prior ACI investigation. The scanner's fixed grade remains
        untouched; ACI receives the observed owner-marked outcome only.
@@ -1374,6 +1403,10 @@
 
   var api = {
     vault: vault,
+    eventStore: function () { return eventStore(); },
+    eventStatus: function () { return eventStore().verify(); },
+    eventHistory: function (recordId) { return eventStore().recordHistory(recordId); },
+    replayVault: function () { return eventStore().replay(); },
     adjustmentFor: adjustmentFor,
     recordOutcome: recordOutcome,
     calibration: calibration,
@@ -1394,17 +1427,24 @@
       if (validateEntry(entry, 0)) return null;
       if (revision.band !== undefined && revision.band !== null &&
           revision.band !== bandFor(revision.score)) return null;
-      if (entry.originalScore === undefined) entry.originalScore = entry.score;
-      appendHistory(entry, { type: "regrade", fromScore: entry.score,
-        toScore: revision.score, band: revision.band || null,
-        reason: typeof revision.reason === "string" ? revision.reason.slice(0, 500) : null,
-        system: "claim" });
-      /* Original score stays the scored forecast (no look-ahead);
-         revision is current view only. */
-      entry.currentScore = revision.score;
-      entry.currentBand = revision.band || null;
-      if (!write(VAULT_KEY, entries)) return null;
-      return entry;
+      var currentScore = entry.currentScore !== undefined
+        ? entry.currentScore : entry.score;
+      var regraded = commitVaultEvents([{
+        type: "regrade-recorded",
+        recordId: entry.id, at: new Date().toISOString(),
+        idempotencyKey: "regrade:" + entry.id + ":" + currentScore + ":" +
+          revision.score + ":" + Date.now().toString(36),
+        payload: {
+          fromScore: currentScore, toScore: revision.score,
+          band: revision.band || null,
+          reason: typeof revision.reason === "string" ? revision.reason.slice(0, 500) : null,
+          system: "claim"
+        }
+      }]);
+      if (!regraded.ok) return null;
+      return regraded.records.filter(function (record) {
+        return record.id === entryId;
+      })[0] || null;
     },
     /* Unified cross-device transfer (OIC 2026-12-22): vault +
        learned weights + ACI state in ONE export. ACI rides in its
