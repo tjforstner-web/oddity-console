@@ -11,6 +11,7 @@
   var MAX_BYTES = 20 * 1024 * 1024;
   var MANAGED_BASES = [
     "oddity-intelligence-vault-v1",
+    "apexvoidx-vault-event-log-v1",
     "oddity-learning-v1",
     "apexvoidx.aci.v1",
     "apexvoidx-learning-kernel-v2",
