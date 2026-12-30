@@ -1106,6 +1106,46 @@
       });
     }
 
+    /* Specialist adapters may report only bounded lifecycle metadata.
+       The authoritative record and its content remain in the specialist store. */
+    function handleSpecialistOperation(event) {
+      var d = isObject(event && event.detail) ? event.detail : {};
+      var specialist = boundedText(d.specialist, 40);
+      var operation = boundedText(d.operation, 40);
+      var status = boundedText(d.status, 24);
+      var definitions = {
+        "unknowns-register": ["assess", "resolve", "export"],
+        "prediction-ledger": ["lock", "import", "export"],
+        "intelligence-signals": ["draft-save", "promote", "import", "export"]
+      };
+      if (!definitions[specialist] ||
+          definitions[specialist].indexOf(operation) < 0 ||
+          ["success", "failure", "aborted"].indexOf(status) < 0 ||
+          d.origin !== "native-core")
+        return { ok: false, reason: "invalid specialist operation event" };
+      var recordCount = d.recordCount === undefined ? 0 : boundedCount(d.recordCount);
+      var changedCount = d.changedCount === undefined ? 0 : boundedCount(d.changedCount);
+      if (recordCount === null || changedCount === null ||
+          recordCount > 50000 || changedCount > 50000)
+        return { ok: false, reason: "specialist operation counts exceed bounded metadata limits" };
+      var outcome = status === "success" ? "success"
+        : status === "failure" ? "failure" : "neutral";
+      return capture({
+        id: "specialist-operation:" + specialist + ":" + operation + ":" +
+          Date.now().toString(36) + ":" + Math.random().toString(36).slice(2, 7),
+        category: outcome === "failure" ? "failure" : "operation",
+        title: "Specialist operation recorded: " + specialist,
+        detail: "Specialist " + specialist + "; operation " + operation +
+          "; status " + status + "; record count " + recordCount +
+          "; changed count " + changedCount +
+          ". Claims, evidence, propositions, URLs, record IDs and error text remain in the specialist store.",
+        component: specialist,
+        tags: ["specialist-operation", "specialist:" + specialist,
+          "operation:" + operation, "status:" + status],
+        outcome: outcome
+      });
+    }
+
     /* Owner Recovery emits only bounded operation/result counts.
        Raw packages, record content, IDs and exception text never enter ALK. */
     function handleRecoveryOperation(event) {
@@ -1464,6 +1504,7 @@
       target.addEventListener("apexvoidx-development-task-recorded", handleDevelopmentTask);
       target.addEventListener("apexvoidx-component-failure", handleComponentFailure);
       target.addEventListener("apexvoidx-recovery-operation-recorded", handleRecoveryOperation);
+      target.addEventListener("apexvoidx-specialist-operation-recorded", handleSpecialistOperation);
       target.addEventListener("apexvoidx-native-store-recorded", handleNativeStoreRecord);
       target.addEventListener("apexvoidx-scanner-operation-recorded", handleScannerOperation);
       target.addEventListener("apexvoidx-vault-outcome-recorded", handleVaultOutcome);
@@ -1480,6 +1521,7 @@
       capture: capture, drain: drainQueue, status: status,
       handleDevelopmentTask: handleDevelopmentTask,
       handleRecoveryOperation: handleRecoveryOperation,
+      handleSpecialistOperation: handleSpecialistOperation,
       recordValidatedLessonApplication: recordValidatedLessonApplication,
       lessonInventory: lessonInventory,
       learningGovernance: learningGovernance,
