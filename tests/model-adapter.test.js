@@ -32,3 +32,26 @@ test("ModelAdapter revalidates live grants after asynchronous owner approval",as
  assert.strictEqual(driverCalls,0);
 });
 test("ModelAdapter refuses unregistered providers and invalid task/scope",async()=>{const p=prepared();p.setPermissions(runtime.grant(p.getPermissions(),{kind:"dataEgress"}).state);p.registry.unregister("ext-a");const a=adapters.createModelAdapter({providerId:"ext-a",runtime,registry:p.registry,getPermissions:p.getPermissions,approveRequest:()=>true,driver:{complete:()=>({ok:true,output:"no"})}});assert.equal((await a.complete({task:"summarize",input:"x",scope:"public"})).code,"unavailable");});
+
+
+test("ModelAdapter aborts an active request when provider egress permission is revoked",async()=>{
+ const p=prepared();p.setPermissions(runtime.grant(p.getPermissions(),{kind:"dataEgress"}).state);
+ let signal;const adapter=adapters.createModelAdapter({providerId:"ext-a",runtime,registry:p.registry,getPermissions:p.getPermissions,
+  approveRequest:()=>true,driver:{complete:payload=>{signal=payload.signal;return new Promise(()=>{});}}});
+ const pending=adapter.complete({task:"summarize",input:"A bounded public excerpt",scope:"public",timeoutMs:5000});
+ for(let i=0;i<20&&!signal;i++)await new Promise(resolve=>setTimeout(resolve,5));
+ assert.ok(signal);p.setPermissions(runtime.revoke(p.getPermissions(),{kind:"dataEgress"}).state);
+ const result=await pending;assert.equal(result.ok,false);assert.equal(result.code,"refused");assert.equal(signal.aborted,true);
+ assert.match(result.reason,/revoked during the provider request/i);
+});
+
+test("ModelAdapter captures approved driver method before asynchronous owner approval",async()=>{
+ const p=prepared();p.setPermissions(runtime.grant(p.getPermissions(),{kind:"dataEgress"}).state);
+ let approve,oldCalls=0,newCalls=0;const approval=new Promise(resolve=>{approve=resolve;});
+ const driver={complete:()=>{oldCalls++;return{ok:true,output:"original driver"};}};
+ const adapter=adapters.createModelAdapter({providerId:"ext-a",runtime,registry:p.registry,getPermissions:p.getPermissions,approveRequest:()=>approval,driver});
+ const pending=adapter.complete({task:"summarize",input:"Public excerpt",scope:"public"});
+ await Promise.resolve();await Promise.resolve();driver.complete=()=>{newCalls++;return{ok:true,output:"replacement driver"};};
+ approve(true);const result=await pending;
+ assert.equal(result.output,"original driver");assert.equal(oldCalls,1);assert.equal(newCalls,0);
+});
