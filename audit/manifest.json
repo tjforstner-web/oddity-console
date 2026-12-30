@@ -3,14 +3,14 @@
   "branch": "agent/model-provider-boundary-audit",
   "base_sha": "143182ba2c70dff7b1faca760c494481e72a6136",
   "parent_head_sha": "c97cbc0ba61b3a2dbec71919572f99a715f6c0ef",
-  "parent_tree_sha": "f225e0f5683ae73a871f5e34ea07a425edd2167a",
-  "tree_anchor_note": "Detached anchor: tree of parent commit fd05820 (git rev-parse fd05820^{tree}); manifest self-hash impossible, commit SHA is the integrity anchor.",
+  "parent_tree_sha": "db03bd81ef01241e728e191725fd7bdabd8b62a0",
+  "tree_anchor_note": "Immediate parent tree of parent_head_sha c97cbc0ba61b3a2dbec71919572f99a715f6c0ef; base_sha remains 143182ba2c70dff7b1faca760c494481e72a6136. The current PR head is reported by GitHub; manifest self-hash is intentionally omitted.",
   "head_sha": "SELF-REFERENCE: this manifest is committed in the audit commits; its own SHA cannot be embedded. Final head is reported in the commit/PR description and verifiable via git rev-parse HEAD. Diff range for review: base_sha..HEAD.",
   "generated_at": "2026-12-30T02:07:39.336051Z",
   "environment": {
     "os": "Linux (VM)",
     "node": "v24.22.1",
-    "browser_runtime": "UNVERIFIED \u2014 Chromium WebGL domain-policy startup block"
+    "browser_runtime": "UNVERIFIED — Chromium WebGL domain-policy startup block"
   },
   "headline": "No AI provider dependency; independence by absence, not yet by architecture; adopt contract before connecting a provider.",
   "commands_run": [
@@ -101,7 +101,7 @@
   "artifact_hashes": [
     {
       "path": "audit/REVIEW_CHECKLIST.md",
-      "sha256": "649a9880a2d1d6a36827899b293528410d3577b894f6e89c098f4faa3c237ce9"
+      "sha256": "465a6aebf0027e7fea6de538d6eb86dbe8c3e36e38d7c3d32af9bf3b6e0fd426"
     },
     {
       "path": "audit/egress.json",
@@ -205,15 +205,15 @@
     },
     {
       "path": "audit/risks.json",
-      "sha256": "47939c20a4f97453084aeae539a1ed9a8e077188a6fadfe0399117a3585c6328"
+      "sha256": "489b2439d018cfb39ed6ea721b323d9f7dc1450af56539cec08b288569bc1e23"
     },
     {
       "path": "docs/architecture/model-provider-boundary-audit.md",
-      "sha256": "777b4dbfb1241497306e2c318322d46c84b106d67a91595aa1c24e150b66528e"
+      "sha256": "27a1c1ecd458946b2933bd7a1be1afc1eee4b2dcac8601990ebb24ac95063364"
     },
     {
       "path": "tests/model-provider-boundary.test.js",
-      "sha256": "d80ea8514d0e8a826778131e11229af356719e217fe86f2586e015c273cbd8ff"
+      "sha256": "5c1aaf68a2a7d9239eaf13b6e8b62cf529115373f94d99b9ba1ebb498d9e76a5"
     }
   ],
   "artifact_hash_note": "SHA-256 of every audit artifact except manifest.json itself (self-hash impossible).",
@@ -289,7 +289,7 @@
       "status": "pass",
       "case": "secret scan covers provider key shapes",
       "precondition": "stewardship.js patterns",
-      "expected": "sk-\u2026 and api-key patterns present",
+      "expected": "sk-… and api-key patterns present",
       "observed": "matches",
       "evidence": "site/assets/stewardship.js:21,25",
       "source_pinned": true,
@@ -495,5 +495,16 @@
       "owner": "Tyson"
     }
   ],
-  "schema_rule": "type=demonstrated filters source-pinned evidence only; type=proposed status is todo|blocked, never pass, never counted."
+  "schema_rule": "type=demonstrated filters source-pinned evidence only; type=proposed status is todo|blocked, never pass, never counted.",
+  "review_addendum": {
+    "reviewed_prior_head": "caa7b3e2e10e3142c1eddc3861d921ed705fde41",
+    "corrections": [
+      "Corrected audit base/provenance statements and package.json description.",
+      "Separated six Native Browsing origins from the owner-triggered api.github.com CI summary import.",
+      "Reconciled committed test-run.txt SHA-256 to 80678d49070f7ece0cb31aa80c0d9d84e41da6bfbd1ae94c38b596d0583835ba.",
+      "Added the policy-only local-provider descriptor trust caveat; no connected adapter exists and same-origin isolation is not certified.",
+      "Clarified the independent auditor local Chromium limitation versus product CI browser acceptance."
+    ],
+    "adapter_status": "not implemented; six proposed behaviours remain TODO; no provider activation authorized"
+  }
 }
