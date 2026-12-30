@@ -81,13 +81,33 @@
       options.timeoutMs >= 1000 && options.timeoutMs <= 60000
         ? options.timeoutMs : 15000;
     var busy = false;
+    function recordImportFailure(phase, failureClass) {
+      try {
+        if (!root || typeof root.dispatchEvent !== "function" ||
+            typeof root.CustomEvent !== "function") return;
+        root.dispatchEvent(new root.CustomEvent("apexvoidx-component-failure", {
+          detail: {
+            component: "github-actions-import",
+            phase: phase,
+            failureClass: failureClass
+          }
+        }));
+      } catch (_) { /* Import result remains visible to its caller. */ }
+    }
 
     async function importRecent() {
-      if (busy) return { ok: false, reason: "GitHub Actions import is already running" };
-      if (typeof fetchFn !== "function")
+      if (busy) {
+        recordImportFailure("already-running", "input-validation");
+        return { ok: false, reason: "GitHub Actions import is already running" };
+      }
+      if (typeof fetchFn !== "function") {
+        recordImportFailure("fetch-unavailable", "dependency-unavailable");
         return { ok: false, reason: "browser fetch is unavailable" };
-      if (typeof capture !== "function")
+      }
+      if (typeof capture !== "function") {
+        recordImportFailure("capture-unavailable", "dependency-unavailable");
         return { ok: false, reason: "APEXVOIDX experience capture is unavailable" };
+      }
       busy = true;
       var controller = null;
       var timeout = null;
@@ -155,6 +175,8 @@
               reasons.push(String(error && error.message || error).slice(0, 160));
           }
         }
+        if (failed > 0)
+          recordImportFailure("event-capture", "execution-error");
         return {
           ok: failed === 0,
           repository: REPOSITORY,
@@ -168,6 +190,7 @@
           reason: reasons.length ? reasons.join("; ") : null
         };
       } catch (error) {
+        recordImportFailure("public-api-request", "execution-error");
         return {
           ok: false, scanned: 0, accepted: 0, committed: 0, queued: 0, skipped: 0, failed: 0,
           reason: String(error && error.name === "AbortError"

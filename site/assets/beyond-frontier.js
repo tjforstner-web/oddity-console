@@ -85,7 +85,24 @@
     var records = [];
     var storeKey = key || "apexvoidx.odi.v1";
     function persist() {
-      if (storage) { try { storage.setItem(storeKey, JSON.stringify(records)); } catch (e) {} }
+      var saved = false;
+      if (storage) {
+        try {
+          storage.setItem(storeKey, JSON.stringify(records));
+          saved = true;
+        } catch (e) { saved = false; }
+      }
+      /* Index metadata only; candidate payload/provenance remains in ODI. */
+      try {
+        if (root && typeof root.dispatchEvent === "function" &&
+            typeof root.CustomEvent === "function")
+          root.dispatchEvent(new root.CustomEvent(
+            "apexvoidx-specialist-operation-recorded", { detail: {
+              origin: "native-core", specialist: "beyond-frontier",
+              operation: "save", status: saved ? "success" : "failure",
+              recordCount: records.length, changedCount: 1
+            } }));
+      } catch (ignored) {}
     }
     var mem = {
       records: records,

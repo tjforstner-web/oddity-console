@@ -662,6 +662,23 @@
     function report(message) {
       status.textContent = String(message || "");
     }
+    function recordRecoveryOperation(operation, resultStatus, componentCount, recordCount) {
+      /* ALK receives only a fixed operation/status vocabulary and bounded
+         counts. Never forward package data, record IDs, bytes or errors. */
+      try {
+        if (!root.dispatchEvent || !root.CustomEvent) return;
+        root.dispatchEvent(new root.CustomEvent(
+          "apexvoidx-recovery-operation-recorded", { detail: {
+            origin: "native-core",
+            operation: operation,
+            status: resultStatus,
+            componentCount: Number.isSafeInteger(componentCount) &&
+              componentCount >= 0 ? Math.min(100, componentCount) : 0,
+            recordCount: Number.isSafeInteger(recordCount) &&
+              recordCount >= 0 ? Math.min(50000, recordCount) : 0
+          } }));
+      } catch (_) { /* Recovery remains authoritative if ALK is unavailable. */ }
+    }
     function downloadJson(filename, value) {
       var content = JSON.stringify(value, null, 2);
       if (byteLength(content) > MAX_BYTES)
@@ -754,9 +771,12 @@
         downloadJson("apexvoidx-owner-recovery-v1.json", bundle);
         report("Complete recovery package download requested (" +
           bundle.checksum + "). Check that the file was saved outside this browser. Nothing was uploaded.");
+        recordRecoveryOperation("logical-export", "success",
+          Object.keys(bundle.components || {}).length, 0);
       } catch (error) {
         report("Complete logical recovery export refused: " + errorText(error) +
           ". Use the separate raw preservation package to retain exact bytes without claiming the damaged component is valid.");
+        recordRecoveryOperation("logical-export", "failure", 0, 0);
       }
     });
 
@@ -766,8 +786,11 @@
         downloadJson("apexvoidx-managed-store-preservation-v1.json", rawPackage);
         report("Raw preservation package download requested (" +
           rawPackage.items.length + " named-key entries). This preserves bytes only; it is not an automatic restore or repair file.");
+        recordRecoveryOperation("raw-preservation-export", "success", 0,
+          rawPackage.items.length);
       } catch (error) {
         report("Raw preservation export refused: " + errorText(error));
+        recordRecoveryOperation("raw-preservation-export", "failure", 0, 0);
       }
     });
 
@@ -866,6 +889,10 @@
         }
         if (commitButton) commitButton.disabled = true;
         report("Pre-restore safety-copy download requested. Verify the file exists outside this browser. Only then check the confirmation and commit the merge. No imported records have been written yet.");
+        /* Do not persist a pre-commit ALK/CLR event here: the downloaded
+           safety snapshot includes all managed stores. Any event write would
+           invalidate the very snapshot required for the following commit.
+           The terminal commit/refusal event is captured after the outcome. */
       } catch (error) {
         safetyPrepared = false;
         if (confirmInput) confirmInput.disabled = true;
@@ -890,8 +917,12 @@
         downloadJson("apexvoidx-managed-store-preservation-v1.json",
           selectedRawPreservation);
         report("Exact managed-store preservation download requested. This file does not auto-restore any records.");
+        recordRecoveryOperation("preservation-export", "success", 0,
+          selectedRawPreservation && Array.isArray(selectedRawPreservation.items)
+            ? selectedRawPreservation.items.length : 0);
       } catch (error) {
         report("Managed-store raw preservation download refused: " + errorText(error));
+        recordRecoveryOperation("preservation-export", "failure", 0, 0);
       }
     });
 
@@ -901,8 +932,10 @@
         var preserved = manager.nativeStorePreservation(selectedBundle);
         downloadJson("apexvoidx-native-store-recovery.json", preserved);
         report("Native Store exact-byte preservation subfile download requested. Use the existing Native Store review/attestation controls for any damaged-record repair; this bundle never repairs those records automatically.");
+        recordRecoveryOperation("native-store-preservation", "success", 1, 0);
       } catch (error) {
         report("Native Store preservation export refused: " + errorText(error));
+        recordRecoveryOperation("native-store-preservation", "failure", 1, 0);
       }
     });
 
@@ -920,6 +953,10 @@
             : " ROLLBACK INCOMPLETE: " + JSON.stringify(result.rollbackErrors || []);
           report("Recovery merge refused: " + result.reason + rollbackText +
             " " + String(result.recoveryAdvice || ""));
+          recordRecoveryOperation("restore-refused", result.rolledBack
+            ? "refused" : "failure",
+            result.results && typeof result.results === "object"
+              ? Object.keys(result.results).length : 0, 0);
           if (reloadButton) reloadButton.hidden = !result.rolledBack;
           return;
         }
@@ -928,6 +965,9 @@
           : " Native Store healthy records merged without replacing local records.";
         report("Recovery merge completed. Existing histories were retained; Native Browsing auto-initiate is OFF and the imported session is paused." +
           nativeNote + " Reload the page to refresh all component views.");
+        recordRecoveryOperation("restore-committed", "success",
+          result.results && typeof result.results === "object"
+            ? Object.keys(result.results).length : 0, 0);
         if (reloadButton) reloadButton.hidden = false;
         panel.dataset.restored = "true";
         if (confirmInput) { confirmInput.checked = false; confirmInput.disabled = true; }
@@ -935,6 +975,7 @@
       } catch (error) {
         report("Recovery merge failed: " + errorText(error) +
           ". Check the pre-restore safety package before further writes.");
+        recordRecoveryOperation("restore-committed", "failure", 0, 0);
       }
     });
 
