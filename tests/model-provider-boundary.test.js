@@ -74,7 +74,7 @@ test("grader runs deterministically with zero provider/network", () => {
   assert.ok(a.score >= 2 && a.score <= 98);
 });
 
-test("secret scan covers provider key shapes before any key could be stored", () => {
+test("stewardship blocks credential-like field names but is not an arbitrary secret-value scanner", () => {
   const stewardship = read("site/assets/stewardship.js");
   // New base: secret refusal is name-based (api key/token/etc.), no sk- shape scan.
   assert.match(stewardship, /api\[\\s_-\]\?key/);
