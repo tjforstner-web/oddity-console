@@ -23,6 +23,7 @@
       "competitive-engine-ui.js",
       "prediction-ledger.js",
       "prediction-ledger-ui.js",
+      "native-evaluation.js",
       "native-intelligence.js",
       "native-intelligence-ui.js",
       "native-store-ui.js",

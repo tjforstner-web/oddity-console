@@ -249,3 +249,12 @@ change_boundary:
   frozen_grader_formula_changed: false
   frozen_3_8_benchmark_changed: false
   production_release_authorized: false
+
+learning_evaluation:
+  protocol: "apexvoidx-independent-evaluation-v1"
+  implementation_branch: "hardening/ten-package-completion-2026-12-30"
+  evaluator_verifier_configured: false
+  real_held_out_cohort_n: 0
+  verdict: "NOT_VERIFIED"
+  synthetic_unit_tests_are_independent_evidence: false
+  frozen_product_benchmark_changed: false

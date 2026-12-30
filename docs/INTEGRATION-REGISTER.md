@@ -230,3 +230,8 @@ This register is based on repository metadata, branch comparisons, selected file
 - The Learning Kernel provider read projection always requires egress; descriptor.local is not trusted. A default NullAdapter and permission/owner-approval-checked ModelAdapter wrapper are added; no live provider is connected or activated.
 
 - A credential-free owner-triggered GitHub code-review importer now captures stable review IDs, verdict states, commit references and timestamps for up to 10 recent PRs. It deliberately omits reviewer identities, review bodies, comments and diffs; all review states are stored as neutral observations, not correctness labels. The importer runs only on an explicit click and feeds the same local experience capture path as CI and development events.
+
+
+## Independent learning/efficiency evaluation — 2026-12-30 hardening branch
+
+A preregistered paired-arm evaluator requires candidate, fixed and sham results on identical sealed held-out case IDs (minimum N=20), independently resolved outcomes, resource/time measures and a trusted verifier for the complete canonical packet. Native Intelligence no longer accepts caller-supplied scalar benchmark scores or JSON-shaped `verified` objects; it accepts only an in-memory result capability issued by `native-evaluation.js` after the verifier callback returns exact true. No trusted verifier/key is configured and no real held-out data has been supplied: real evaluation N=0, NOT VERIFIED. Synthetic verifier fixtures test mechanism only, not real-world learning or efficiency gains.

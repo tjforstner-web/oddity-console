@@ -1,7 +1,35 @@
 "use strict";
 const test = require("node:test"), assert = require("node:assert");
+const evalApi = require("../site/assets/native-evaluation.js");
 const ni = require("../site/assets/native-intelligence.js");
 const HASH = "a".repeat(64);
+function packet() {
+  const make = (successes, cost) => Array.from({ length: 20 }, (_, i) => ({
+    caseId: "heldout-case-" + String(i + 1).padStart(3, "0"),
+    outcome: i < successes, evidenceRef: "test-resolution:" + i,
+    resolvedAt: "2026-12-20T12:00:00Z", resourceUnits: cost,
+    durationMs: 10000, probability: 0.7
+  }));
+  return { protocol: evalApi.PROTOCOL,
+    preregistration: { id: "test-prereg-001", hash: HASH, frozen: true,
+      registeredAt: "2026-12-01T12:00:00Z", candidateAuthorId: "owner" },
+    owner: { id: "owner", organization: "ApexVoidX" },
+    evaluator: { id: "test-evaluator", organization: "External Test Lab" },
+    dataset: { heldOut: true, sealed: true, sealedHash: "b".repeat(64),
+      manifestRef: "test-sealed-manifest",
+      collectionStartedAt: "2026-12-10T00:00:00Z",
+      sealedAt: "2026-12-21T00:00:00Z", trainingCaseIds: [] },
+    objective: { requiredQualityDelta: 0.05, requiredResourceSaving: 0.1 },
+    arms: { candidate: make(15, 7), fixed: make(8, 10), sham: make(7, 12) },
+    attestation: { keyId: "TEST-ONLY", signature: "x".repeat(64) } };
+}
+async function testOnlyVerifiedResult() {
+  const evaluated = await evalApi.createEvaluator({
+    verifyAttestation: function () { return true; }
+  }).evaluate(packet());
+  assert.strictEqual(evaluated.ok, true);
+  return evaluated.result;
+}
 function completeInput() {
   const cap = {};
   ni.CAPABILITIES.forEach(n => cap[n] = { evidenceClass: "verified",
@@ -11,28 +39,38 @@ function completeInput() {
       autonomous: { sharedMemoryIds: ["unknowns", "vault"] } },
     aiOptional: true, nativeWorksWithoutAi: true,
     nativeEvidenceRefs: ["test:native-offline"],
-    selfImprovement: { stages: ni.LOOP_STAGES.slice(),
-      benchmark: { id: "bench-1", hash: HASH, frozen: true, preregistered: true,
-        heldOut: true, n: 40, fixed: 20, sham: 18, candidate: 27, requiredMargin: 2 } } };
+    selfImprovement: { stages: ni.LOOP_STAGES.slice() } };
 }
-test("Pillar F complete only when every mandatory criterion passes", () => {
-  const a = ni.assess(completeInput());
+test("Pillar F complete only when every mandatory criterion passes", async () => {
+  const input = completeInput();
+  input.selfImprovement.verifiedEvaluation = await testOnlyVerifiedResult();
+  const a = ni.assess(input);
   assert.strictEqual(a.pillarComplete, true);
   assert.strictEqual(a.ratingAwarded, null);
   const weak = completeInput();
+  weak.selfImprovement.verifiedEvaluation = await testOnlyVerifiedResult();
   weak.capabilities.learning = { evidenceClass: "documented", evidenceRefs: ["doc"], demonstrated: false };
   assert.strictEqual(ni.assess(weak).pillarComplete, false);
 });
-test("shared memory, AI optional, frozen benchmark and no AGI claim are mandatory", () => {
+test("shared memory, AI optional, attested evaluation and no AGI claim are mandatory", async () => {
   const split = completeInput();
   split.modes.autonomous.sharedMemoryIds = ["other"];
   assert.strictEqual(ni.assess(split).pillarComplete, false);
-  const unfrozen = completeInput();
-  unfrozen.selfImprovement.benchmark.frozen = false;
-  assert.strictEqual(ni.assess(unfrozen).selfImprovement.verifiedImprovement, false);
-  const shamWin = completeInput();
-  shamWin.selfImprovement.benchmark.sham = 30;
-  assert.strictEqual(ni.assess(shamWin).pillarComplete, false);
+  const rawScalars = completeInput();
+  rawScalars.selfImprovement.benchmark = { id: "forged", hash: HASH,
+    frozen: true, preregistered: true, heldOut: true, n: 40,
+    fixed: 20, sham: 18, candidate: 27, requiredMargin: 2 };
+  assert.strictEqual(ni.assess(rawScalars).selfImprovement.verifiedImprovement, false,
+    "caller-supplied scalar benchmark fields never count as verification");
+  const forgedObject = completeInput();
+  forgedObject.selfImprovement.verifiedEvaluation = { verified: true,
+    attestationVerified: true, status: "verified-improvement",
+    benchmark: { id: "fake", hash: HASH, frozen: true, preregistered: true,
+      heldOut: true, n: 40, fixed: 20, sham: 18, candidate: 27, requiredMargin: 2 } };
+  assert.strictEqual(ni.assess(forgedObject).selfImprovement.verifiedImprovement, false,
+    "a JSON-shaped lookalike is not a verifier-issued result");
+  const valid = await testOnlyVerifiedResult();
+  assert.strictEqual(evalApi.isVerifiedResult(valid), true);
   const agi = completeInput(); agi.claim = "AGI achieved";
   assert.strictEqual(ni.assess(agi).pillarComplete, false);
 });
