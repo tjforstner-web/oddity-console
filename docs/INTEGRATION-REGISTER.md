@@ -247,3 +247,12 @@ A preregistered paired-arm evaluator requires candidate, fixed and sham results 
 - Follow-up coverage includes Native Store partial-write rollback, exact browser voice identity and revocation, provider-permission revalidation after asynchronous owner approval, paired evaluator evidence identity, and lazy module-loader failure capture.
 - A verified evaluator negative result is preserved as `measured-no-improvement`; missing or invalid independent verification remains `not-verified`. Real held-out cohort remains N=0 because no trusted external verifier is configured.
 - The branch remains isolated in draft PR #41. No merge, gh-pages change, publication, provider activation, grader change or frozen 3.8/5 benchmark change has occurred.
+
+
+## Exact-head hardening verification — 2026-12-30
+
+- Verified code-bearing candidate head: `c33fa2f3f77a8b4a0758f19d4fb53ad1288242bd` (open draft PR #41).
+- GitHub Actions run [52710332165](https://github.com/tjforstner-web/oddity-console/actions/runs/52710332165): Node.js 22, 24 and 26 each report **414 tests, 408 passed, 0 failed, 6 intentional TODOs**; candidate/source hash-manifest verification PASS.
+- Chromium acceptance run [52710332159](https://github.com/tjforstner-web/oddity-console/actions/runs/52710332159), browser-smoke job `163130848440`: PASS. Existing product/browser acceptance and the additional ApexVoice/evaluator privacy smoke both passed. The new smoke explicitly opens the lazily loaded Experimental layer before checking Universal Runtime; it verifies no page errors and no network requests from the smoke.
+- The six TODOs remain proposed real-provider adapter behaviors, not failed tests. No real provider is connected. Real independent evaluation remains N=0 / NOT VERIFIED.
+- `main` and `gh-pages` refs, frozen grader and 3.8/5 benchmark remain unchanged. PR #41 remains draft; production release remains NOT_APPROVED.
