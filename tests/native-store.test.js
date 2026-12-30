@@ -784,11 +784,12 @@ test("Native Store save cannot delete records or rewrite immutable/append-only h
 test("Native Store save restores exact prior value after a partial synthetic quota write", () => {
   const backing = {};
   let failAfterMutation = false;
+  let before = null;
   const storage = {
     getItem(key) { return Object.prototype.hasOwnProperty.call(backing, key) ? backing[key] : null; },
     setItem(key, value) {
       const next = String(value);
-      const isRollback = key === ns.KEY && before !== undefined && next === before;
+      const isRollback = key === ns.KEY && before !== null && next === before;
       backing[key] = next;
       if (failAfterMutation && key === ns.KEY && !isRollback) {
         failAfterMutation = false;
@@ -803,7 +804,7 @@ test("Native Store save restores exact prior value after a partial synthetic quo
     claim: "A failed local storage write must restore its prior exact string."
   }, { now: "2026-12-30T12:10:00.000Z" });
   adapter.save([record]);
-  const before = backing[ns.KEY];
+  before = backing[ns.KEY];
   failAfterMutation = true;
   const newer = ns.createRecord({
     title: "Quota rollback appended record",
