@@ -189,7 +189,7 @@
       var promote = document.createElement("button");
       promote.type = "button";
       promote.className = "button button-secondary signal-promote";
-      promote.textContent = "Promote to Published (owner approval, local only)";
+      promote.textContent = "Promote locally (owner assertion, not authenticated)";
       promote.addEventListener("click", function () { promoteSignal(signal.id); });
       card.appendChild(promote);
     }
