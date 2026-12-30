@@ -323,14 +323,14 @@
         </form>
 
         <form id="clr-lesson-approval-form">
-          <h5>3. Explicit owner approval</h5>
+          <h5>3. Owner assertion (local, not authenticated)</h5>
           <label for="clr-lesson-approval-id">Internally validated lesson</label>
           <select id="clr-lesson-approval-id" name="lessonId" required></select>
           <label class="field-help" for="clr-lesson-owner-confirmation">
             <input id="clr-lesson-owner-confirmation" name="ownerConfirmed" type="checkbox">
-            I have reviewed this lesson and explicitly approve it for operational guidance.
+            I have reviewed this lesson and assert locally that it may be offered as operational guidance. This checkbox does not authenticate identity.
           </label>
-          <button class="button button-secondary" type="submit">Record owner approval</button>
+          <button class="button button-secondary" type="submit">Record owner assertion</button>
         </form>
         <form id="clr-lesson-retraction-form">
           <h5>4. Retract reusable guidance</h5>
@@ -340,7 +340,7 @@
           <textarea id="clr-lesson-retraction-reason" name="reason" rows="2" maxlength="500" required></textarea>
           <label class="field-help" for="clr-lesson-retraction-confirmation">
             <input id="clr-lesson-retraction-confirmation" name="ownerConfirmed" type="checkbox" required>
-            I confirm this lesson must no longer be offered as operational guidance.
+            I assert locally that this lesson must no longer be offered as operational guidance. This checkbox does not authenticate identity.
           </label>
           <button class="button button-secondary" type="submit">Retract lesson</button>
         </form>
@@ -358,7 +358,7 @@
           <textarea id="clr-lesson-application-correction-reason" name="reason" rows="2" maxlength="500" required></textarea>
           <label class="field-help" for="clr-lesson-application-correction-confirmation">
             <input id="clr-lesson-application-correction-confirmation" name="ownerConfirmed" type="checkbox" required>
-            I confirm the previous application outcome was entered incorrectly.
+            I assert locally that the previous application outcome was entered incorrectly. This checkbox does not authenticate identity.
           </label>
           <button class="button button-secondary" type="submit">Record outcome correction</button>
         </form>
