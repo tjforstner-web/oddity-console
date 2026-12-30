@@ -1343,21 +1343,31 @@
         ? boundedCount(d.actionsRun) : boundedCount(taskSummary && taskSummary.actionsRun);
       var evidence = Number.isSafeInteger(d.newEvidence)
         ? boundedCount(d.newEvidence) : boundedCount(taskSummary && taskSummary.newEvidence);
-      var stopReason = boundedText(d.stopReason, 240) ||
-        boundedText(taskSummary && taskSummary.stopReason, 240) || "unrecorded";
+      var rawStopReason = boundedText(d.stopReason, 240) ||
+        boundedText(taskSummary && taskSummary.stopReason, 240) || "";
+      var stopReasons = ["success criteria met", "max actions",
+        "task budget exhausted", "daily budget exhausted", "lease lost",
+        "disabled mid-run", "mode denied mid-run", "retry backoff pending",
+        "owner stopped", "owner pause", "stopped"];
+      var stopReason = stopReasons.indexOf(rawStopReason) >= 0
+        ? rawStopReason : "other";
+      var outcome = status === "succeeded" ? "success"
+        : ["failed", "failure", "error"].indexOf(status) >= 0
+          ? "failure" : "neutral";
       var detail = "Task " + taskId + "; status " + status +
         "; actions " + actions + "; new evidence items " + evidence +
         "; native ledger length " + ledgerLength + "; stop reason " + stopReason +
-        ". Task evidence and source URLs remain in the Native Browsing ledger.";
+        ". Task evidence, source URLs and unrecognized stop text remain in the Native Browsing ledger.";
       return capture({
         id: "native-browsing:" + taskId,
         relatedId: taskId,
-        category: "operation",
+        category: outcome === "failure" ? "failure" : "operation",
         title: "Native Browsing task finalized",
         detail: detail,
         component: "native-browsing",
-        tags: ["native-browsing", "task-finalized", "status:" + status],
-        outcome: "neutral"
+        tags: ["native-browsing", "task-finalized", "status:" + status,
+          "stop-reason:" + stopReason],
+        outcome: outcome
       });
     }
 
