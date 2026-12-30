@@ -4,6 +4,18 @@
   if (!lockBtn || !window.ApexPredictionLedger || !window.ApexCompetitiveEngine) return;
   var KEY = "apexvoidx-prediction-ledger-v1";
   var out = document.getElementById("pl-output");
+  function recordPredictionOperation(operation, status, recordCount, changedCount) {
+    try {
+      if (!window.dispatchEvent || !window.CustomEvent) return;
+      window.dispatchEvent(new window.CustomEvent(
+        "apexvoidx-specialist-operation-recorded", { detail: {
+          origin: "native-core", specialist: "prediction-ledger",
+          operation: operation, status: status,
+          recordCount: Number.isSafeInteger(recordCount) ? Math.min(50000, Math.max(0, recordCount)) : 0,
+          changedCount: Number.isSafeInteger(changedCount) ? Math.min(50000, Math.max(0, changedCount)) : 0
+        } }));
+    } catch (_) { /* Prediction ledger remains authoritative. */ }
+  }
   function load() {
     try {
       var parsed = JSON.parse(localStorage.getItem(KEY) || "[]");
@@ -75,17 +87,27 @@
         existingIds: records.map(function (r) { return r.id; })
       });
       records.push(locked); save(records);
+      recordPredictionOperation("lock", "success", records.length, 1);
       render("Locked prediction " + locked.id + " at " + locked.lockedAt + ". Original probability is immutable.");
-    } catch (e) { out.textContent = "Not locked: " + e.message; }
+    } catch (e) {
+      recordPredictionOperation("lock", "failure", 0, 0);
+      out.textContent = "Not locked: " + e.message;
+    }
   });
   var exportBtn = document.getElementById("pl-export");
   if (exportBtn) exportBtn.addEventListener("click", function () {
-    var blob = new Blob([JSON.stringify({ version: window.ApexPredictionLedger.VERSION,
-      exportedAt: new Date().toISOString(), records: load() }, null, 2)], { type: "application/json" });
-    var a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = "apexvoidx-prediction-ledger.json";
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    try {
+      var records = load();
+      var blob = new Blob([JSON.stringify({ version: window.ApexPredictionLedger.VERSION,
+        exportedAt: new Date().toISOString(), records: records }, null, 2)], { type: "application/json" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = "apexvoidx-prediction-ledger.json";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      recordPredictionOperation("export", "success", records.length, 0);
+    } catch (_) {
+      recordPredictionOperation("export", "failure", 0, 0);
+    }
   });
   var importEl = document.getElementById("pl-import");
   if (importEl) importEl.addEventListener("change", function () {
@@ -101,8 +123,13 @@
       var missing = existing.filter(function (r) { return !importedHashes[r.hash]; });
       if (missing.length) throw new Error("import refused: it would erase " + missing.length +
         " existing locked record(s); imports must contain the full existing chain");
-      save(records); render("Imported and verified " + records.length + " locked record(s).");
-    }).catch(function (e) { out.textContent = "Import refused: " + e.message; });
+      save(records);
+      recordPredictionOperation("import", "success", records.length, records.length - existing.length);
+      render("Imported and verified " + records.length + " locked record(s).");
+    }).catch(function (e) {
+      recordPredictionOperation("import", "failure", 0, 0);
+      out.textContent = "Import refused: " + e.message;
+    });
   });
   render();
 })();
