@@ -1,25 +1,53 @@
-# WP-08 — Evaluation gate semantics decision
-
-# WP-08 — Evaluation semantics
+# WP-08 — Evaluation gate semantics
 
 **Findings:** AVX-08, G-08  
 **Decision:** OWNER DEFAULT APPLIED — subject to reversal on owner override.  
-**Status:** Decision recorded; code/UI relabeling and source-attested holdout implementation pending.  
+**Status:** Runtime labels and metadata, UI copy, documentation, and regression coverage are now on this draft branch. Node 22/24/26 and ACI pass; Chromium rerun is pending after its expected-label update.  
 **Named verification owner:** ApexVoidX remediation agent.
 
 ## Decision record
 
-**Options:** (1) retain “validated” labels for caller-supplied comparisons; (2) describe caller-supplied comparisons as internal gates and reserve stronger validation claims for source-attested cases plus independent holdout evidence.  
-**Chosen path:** Option 2. No independent holdout is built in V1.
+**Options:** (1) retain “validated” user-facing labels for caller-supplied comparisons; (2) describe caller-supplied comparisons as internal gates and reserve stronger validation claims for source-attested cases plus independent holdout evidence.  
+**Chosen path:** Option 2. No independent holdout is built into V1.
 
-**Tradeoff:** Internal tests can still gate changes, but they cannot establish independent predictive validity or external generalization.
+**Tradeoff:** The internal comparison can still serve as a deterministic workflow gate, but it cannot establish independent predictive validity, causal effect, statistical significance, or external generalization.
 
-**User-facing label required:** “Internal caller-supplied comparison gate passed” (or equivalent exact qualification). Avoid “validated”, “independently validated”, “proven”, and similar claims absent independent source-attested holdout evidence. Preserve negative results and record case provenance.
+**User-facing label:** “Internal caller-supplied comparison gate passed.” Avoid “validated”, “independently validated”, “proven”, and equivalent stronger claims for this caller-supplied gate. Preserve negative results and their case IDs/provenance.
 
-## Remaining implementation
+## Implemented on the PR branch
 
-Relabel code/docs/UI and add tests for labels, caller-supplied case provenance, missing/invalid source attestations, holdout separation, and negative outcomes. This PR records the decision only; no runtime change or test is claimed.
+- Native governance retains the historical action and stage tokens `validated` for append-only ledger compatibility; records are not rewritten.
+- The code header documents that this legacy stage means only “internal caller-supplied comparison gate passed”, not independent validation.
+- Successful validation results explicitly return and persist:
+  - `validationBasis: "internal-caller-supplied-comparison-gate"`
+  - `independentHoldout: false`
+  - `independentValidation: false`
+  - `caseProvenance: "caller-supplied cases"`
+- Native retrieval classification now says `APEXVOIDX-internal-caller-supplied-comparison-gate-passed-guidance`; it also retains the historical stage separately as `legacyStage`.
+- The Intelligence interface and status text use “passed internal caller-supplied gate” and explicitly say cases were not independently sourced and no independent holdout was run.
+- HTML option labels and README/experience-loop documentation qualify what native lessons mean. Legacy CLR status is described separately under its own historical semantics.
+- No source-attestation or independent-holdout facility was invented. Stronger claims remain unavailable in V1 until those evidence mechanisms exist and are independently checked.
+
+## Regression coverage
+
+- Added tests assert that a successful internal comparison returns/persists the internal-gate basis, caller-supplied provenance, and explicit false values for independent holdout and independent validation.
+- The retrieval class is asserted to use the qualified label while retaining the old stage token only as `legacyStage`.
+- Updated browser smoke expectation for the user-visible application confirmation string.
+- Existing negative validation attempts remain in the append-only ledger.
+
+## Verification
+
+- Earlier PR head `3ac43fc03b3ecb0bfcffba7a97c1fbda2f233bae`: Node.js 22/24/26 and ACI passed. Chromium failed because browser-smoke still expected the old “Validated APEXVOIDX-native lesson application saved” wording.
+- Current changes add explicit validation-basis metadata and tests and update that browser expectation. Exact-head CI conclusions are pending.
+- No local npm test or browser test is claimed; this execution environment cannot resolve GitHub for a local checkout. Automated results cited are GitHub Actions only.
+
+## Open limitations
+
+- No independent source-attested holdout exists in V1. Stronger validation claims must remain unavailable.
+- Existing historical ledger events/stage names are not rewritten; the user-facing presentation and new metadata qualify them.
+- Local owner approval is a workflow assertion, not identity authentication (WP-07).
+- No production merge, live policy promotion, or data migration occurred.
 
 ---
 
-**Pull request discipline:** Draft only. No merge to main or gh-pages until WP-01 is independently verified. AI-authored change; requires substantive human owner review.
+**Pull request discipline:** Draft only. No merge to main or gh-pages until WP-01 is independently verified. AI-authored; requires substantive human owner review.
