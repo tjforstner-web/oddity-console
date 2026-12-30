@@ -1,0 +1,16 @@
+{
+  "status": "proposed",
+  "executable": false,
+  "case": "malformed",
+  "expected_failure_as_data": {
+    "ok": false,
+    "reason": "malformed",
+    "output": null,
+    "providerId": null,
+    "reasoningClass": null,
+    "egress_occurred": false,
+    "consent_state": "not-granted",
+    "app_code_changes_under_substitution": "adapter module + CSP line only (proposed)"
+  },
+  "expected_behaviour": "degrade to deterministic path, visible label, no retry loop, failure is data not exception"
+}

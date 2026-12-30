@@ -1,0 +1,6 @@
+$ grep -rnE 'openai|anthropic|claude|gpt-[0-9]|gemini|llama|ollama|huggingface|mistral|cohere' site --include='*.js' --include='*.html'
+exit_code: 0 (grep: 1 = no matches)
+match_count: 1
+note: excerpts capped at 140 chars; minified legacy lines truncated, file:line exact.
+
+site/assets/hode.js:475: .../* ---- Coherent status: only supplied facts, unknown...

@@ -1,0 +1,530 @@
+$ node --test tests/*.test.js
+✔ aci: fixed policy structural categories; routine needs positive structure (3.483334ms)
+✔ aci: lesson transfers across subjects/wording, not across structure (8.493313ms)
+✔ aci: arms vs fixed/sham; verified-only apply; harmful revert (96.002149ms)
+✔ aci fix: lesson support gate, dilution, auto neededAction, prod context (11.249905ms)
+✔ aci fix: import/load poisoning, deadlock, under-escalation harm (69.859365ms)
+✔ aci fix2: counterfactual credit sustains effective strategy; denominator (1.678662ms)
+✔ aci fix2: sham order-invariant; leakage excluded; rejected retests fresh (100.578486ms)
+native browsing API endpoint contract PASS
+✔ tests/api-endpoints.test.js (191.205759ms)
+✔ import merge rejects intra-file duplicate ids (no silent last-wins) (2.756662ms)
+✔ import merge never copies trusted published records into local (1.790621ms)
+✔ import colliding with published id is skipped and counted, forced draft (0.407171ms)
+✔ import merge purges pre-existing local copy of published record (1.520575ms)
+✔ init isolation: gate exposed and init errors recorded, not fatal (1.196809ms)
+✔ permanent architecture charters exist with honest statuses (3.170024ms)
+✔ competitive benchmark: synthetic labelled, empty is null, no superiority claim (103.114256ms)
+✔ learning benchmark protocol requires frozen fixed+sham held-out, no multiplier claim (0.43919ms)
+✔ Bayesian log-odds update matches known likelihood-ratio calculations (1.320955ms)
+✔ Bayesian update rejects invalid priors and unbounded likelihood ratios (0.833422ms)
+✔ Production evidence assessment preserves frozen grade while all unauthenticated evidence stays neutral (23.236496ms)
+✔ Bayesian assessment fails closed on a tampered claim or graph (4.156175ms)
+✔ Bayesian assessment refuses invalid frozen grade inputs (82.286349ms)
+T1 held-out accuracies: parity3=1.000 (PARITY(a,b,c)) xor-and=1.000 (AND(XOR(a,b),c)) and-or=1.000 (AND(OR(a,b),NOT(c))) threshold-and=1.000 (AND(a,x>5.5)) renamed-parity=1.000 (PARITY(p,q,r,s)) noisy-xor-and=1.000
+T2 top-3 hit rate over 40: ODI 39/40, fixed-order 3/40, random 4/40
+T3 held-out: ODI 1.000 vs majority 0.550 vs best-literal 0.487 (invented: PARITY(a,b,c))
+T4 omissions: ODI precision 1.000 recall 1.000 (14 found) vs counter-only baseline recall 0.143
+T5 mean experiments to identify true model over 30: EIG 3.00 vs random 3.63 vs fixed 5.00
+T6 unseen-task held-out accuracy: with memory 1.000 vs no-memory baseline 0.935
+evolution: best fitness -0.009 vs frozen baseline genome -2.440, archive 120
+✔ T1 unfamiliar-world: synthesis recovers hidden rules, predicts unseen (1087.232147ms)
+✔ T2 novel-problem: invented questions find the worthwhile pair (4.816908ms)
+✔ T3 model-invention: synthesized model beats frozen baselines held-out (181.240204ms)
+✔ T4 blind-spot: finds planted omissions beyond the frozen baseline (1.752453ms)
+✔ T5 experimental-efficiency: EIG beats random and fixed order (10.349973ms)
+✔ T6 compounding: memory shape prior transfers to unseen tasks (379.403086ms)
+✔ odi: revise rejects refuted models, retains competitors (108.89304ms)
+✔ odi: evolution improves on frozen baseline; archive retained (4.641275ms)
+✔ odi: promotion gate — no held-out evidence, no promotion (2.670082ms)
+✔ odi: memory chain verifies; tampered import refused fail-closed (1.52396ms)
+✔ odi: advise is read-only advisory; policy-only invariant holds (1.121565ms)
+✔ claim calibration computes Brier and 10-bin ECE only from graph-validated resolved Vault entries (202.884398ms)
+✔ claim calibration returns null metrics when no eligible labels exist (1.431521ms)
+✔ claim calibration is recomputed and never mutates frozen grade, graph, or click-learning weights (14.000718ms)
+✔ generalized decomposition, specificity and missing resolution (3.615253ms)
+✔ contradiction: negation, antonym and numeric conflict (0.846692ms)
+✔ copied evidence collapses; contested and abstention explicit (5.501036ms)
+✔ research plan includes counter and independence checks (1.163529ms)
+✔ benchmark reports engine vs fixed and sham, synthetic labelled (86.974464ms)
+✔ passage provenance validation: exact passage, source, retrievedAt, locator and hash (1.676369ms)
+✔ incomplete provenance is discounted and warned; invalid provenance is quarantined (2.905586ms)
+✔ stance labels are checked against the passage itself (1.463008ms)
+✔ duplicate text, canonical URL and near-duplicates collapse to one root (2.477833ms)
+✔ conflicting stances inside one root contribute to neither side (1.001606ms)
+✔ shared publisher/author/domain lowers independence confidence (2.187367ms)
+✔ duplicate ids, unresolved derivation and cycles are surfaced without mutating input (1.169107ms)
+✔ AVX-M45: uncovered atom and single root abstain; empty benchmark is null not perfect (1.65042ms)
+✔ AVX-M45 auditor: single-atom irrelevant evidence abstains (0.733983ms)
+✔ CSS url() local references resolve to existing files (100.853018ms)
+✔ DS-10 grader normal score unchanged (1.721186ms)
+✔ DS-10 prototype-chain source/subject rejected, no NaN (0.695746ms)
+✔ DS-10 poisoned learning adjustment rejected (0.279981ms)
+✔ DS-09 learning import validation (91.229106ms)
+✔ DS-09 intelligence import can never arrive published (source gate) (1.142166ms)
+✔ DS-11 CSP meta on safe pages (0.945922ms)
+✔ DS-11 CSP meta site-wide: all 21 HTML pages, inline scripts hash-pinned (4.498049ms)
+✔ DS-09 regression: .map(normalizeSignal) must not pass index as imported flag (0.702566ms)
+✔ benchmark: negated/conflicting claims distinguished in record, grader frozen disclosed (7.121822ms)
+✔ benchmark: paraphrase atoms, compound split, unverifiable state (2.505766ms)
+✔ benchmark: syndicated corroboration collapses to one independent root (4.253231ms)
+✔ benchmark: counter-evidence and no-support states distinct from not-investigated (1.209307ms)
+✔ benchmark: ghost parent and duplicate source id warn, never silent independence (0.296997ms)
+✔ prioritization: specific falsifiable outranks vague sensational (F1 simulation) (0.585519ms)
+✔ three performance systems separated, never mixed (4.157888ms)
+✔ integrity: fabricated Brier history never adopted; duplicate ids/keys rejected (65.76979ms)
+✔ integrity: import conflict explicit, existing kept, incoming preserved in history (21.946548ms)
+✔ integrity: append-only outcome + regrade preserve original scored forecast (8.613894ms)
+✔ Vault import rejects Scanner capture provenance tampering even when ef-v1 itself validates (65.003969ms)
+✔ Vault import refuses marked Scanner records when the capture verifier is unavailable (7.125928ms)
+✔ rename sweep: no Brier-eligible label in production site (22.390365ms)
+✔ scoring frozen: console no longer feeds click weights into grader (0.549055ms)
+✔ passage-level: source stance alone, trivial and orphaned passages never support (1.035486ms)
+✔ passage-level: anonymous/social/unknown alone insufficient, but can contest (1.026803ms)
+✔ contested: both sides with independent-root counts (59.803304ms)
+✔ ghost warnings cap supported and contradictory at insufficient (0.849667ms)
+✔ url canonicalization: syndication variants collapse to one root (0.953062ms)
+✔ valid search/resolution records required, invalid ones flagged (1.298982ms)
+✔ validate recomputes atoms/independence/summary/state/priority: tampering fails (3.122602ms)
+✔ priority capped at 100 and resistant to vague padding (0.977358ms)
+✔ fingerprint: same passage syndicated across domains collapses to one root (2.022939ms)
+✔ trivial/orphan contradicting passage blocks supported, surfaces contested (0.85145ms)
+✔ unknown-role source cannot qualify via self-asserted primary quality (1.506154ms)
+✔ resolution date consistency: cannot resolve before expected observation (4.030727ms)
+✔ validate recomputes specificity/nodes/asserted/stance: tampering fails (2.303962ms)
+✔ syndication threshold: containment >=0.70 lightly edited wire copy collapses, distinct separate (1.642498ms)
+✔ experience bridge: native kernel commits first and retains experience while CLR is offline (74.992879ms)
+✔ experience bridge: explicit malformed IDs, tags and outcomes are refused (0.488684ms)
+✔ experience bridge: persisted ACI investigation is indexed by reference only (6.034658ms)
+✔ experience bridge: ACI reference is refused unless native capture is persisted and valid (3.909104ms)
+✔ experience bridge: HODE reference requires verified SHA-256 trace and indexes metadata only (2.889332ms)
+✔ experience bridge: ACI owner-labelled outcomes and corrections remain separate neutral references (9.846626ms)
+✔ experience bridge: ACI outcome projection rejects non-owner and unpersisted labels (0.47904ms)
+✔ experience bridge: HODE trace event rejects invalid hashes and unverified claims (0.416866ms)
+✔ experience bridge: redacted Vault outcome persists in CLR and refreshes panel (3.148632ms)
+✔ experience bridge: Native Browsing task summary stays separate from claim truth (57.249166ms)
+✔ experience bridge: corrupted or forked CLR state is quarantined, never overwritten (3.60673ms)
+✔ experience bridge: refused/no-task Native Browsing event is not misattributed (0.276446ms)
+✔ experience bridge: interrupted two-key write recovers without losing prior event (3.723215ms)
+✔ experience bridge: tampered Native Browsing chain is refused (0.3654ms)
+✔ experience bridge: Scanner operation records only redacted metadata (2.437823ms)
+✔ experience bridge: unsaved or unknown Scanner events are refused (0.397007ms)
+✔ experience bridge: Native Store intake projects metadata, not claim content (2.033756ms)
+✔ experience bridge: Native Store refuses records without native-core provenance (0.203656ms)
+✔ experience bridge: retrieval is persisted before a related operation (2.697423ms)
+✔ experience bridge: Intelligence session is canonical in ALK and does not fork CLR history (5.480185ms)
+✔ experience bridge: fresh independent profiles restore the same-day session prefix without a CLR fork (6.730473ms)
+✔ experience bridge: canonical session is retained when CLR is unavailable (0.669896ms)
+✔ experience bridge: sanitized component failures are retained without raw errors (3.442664ms)
+✔ experience bridge: component failure event rejects unknown components/classes (0.204127ms)
+✔ experience bridge: bounded queue retains events while CLR is unavailable and drains later (1.289267ms)
+✔ experience bridge: queue retry deduplicates an event already committed to CLR (6.886308ms)
+✔ experience bridge: queued events are committed before the same operation retrieves the kernel (64.733823ms)
+✔ experience bridge: prepareOperation retrieves CLR and ACI without mutating ACI (0.866843ms)
+✔ experience bridge: unvalidated lessons are retained as candidates but never surfaced as guidance (0.493712ms)
+✔ experience bridge: prepareOperation isolates CLR failure from ACI and refuses fabricated ACI output (0.455815ms)
+✔ experience bridge: integrated preflight records CLR retrieval and returns ACI plan together (2.464644ms)
+✔ experience bridge: development and bug-audit events are redacted and locally queued (8.594845ms)
+✔ experience bridge: validated lesson application records owner-reported outcome in CLR and ALK once (8.630529ms)
+✔ experience bridge: lesson application refuses unvalidated candidates and reused task IDs with changed outcomes (10.30202ms)
+✔ experience bridge: development handler records a lesson application only after explicit owner confirmation (4.051197ms)
+✔ experience bridge: development event adapter rejects invalid test counts (0.283776ms)
+✔ experience bridge: development references reject URLs and free text identifiers (56.485059ms)
+✔ experience bridge: development event adapter rejects unknown task types (0.184897ms)
+✔ experience bridge: full queue rejects new events visibly without overwriting pending work (2.755851ms)
+✔ experience bridge: native APEXVOIDX lesson follows source failures through validation, approval, retrieval and application (33.844197ms)
+✔ experience bridge: candidate lesson proposal requires retained same-component ALK failure evidence (2.758365ms)
+✔ experience bridge: failed manual lesson validation is persisted and case IDs cannot be replayed (67.937248ms)
+✔ experience bridge: owner approval and validation fail closed on missing explicit inputs (0.450337ms)
+✔ experience bridge: malformed queue is quarantined and not silently reset (0.582526ms)
+✔ experience bridge portable transfer preserves the pinned CLR ledger and bounded queue (3.893781ms)
+✔ experience bridge portable transfer refuses tampered pins and divergent queue IDs (1.121245ms)
+✔ experience loop wiring: homepage loads resilience and bridge before Scanner (2.687579ms)
+✔ experience loop wiring: Intelligence loads verifier before bridge consumers (0.856577ms)
+✔ experience loop wiring: Intelligence uses the shared CLR persistence owner (1.057629ms)
+✔ experience loop wiring: Scanner and Native Store event payloads omit claim bodies (1.892975ms)
+✔ experience loop wiring: APEXVOIDX Learning Kernel owns first-party event indexing (1.27766ms)
+✔ experience loop wiring: kernel integrity depends on preloaded native HODE SHA-256 (1.00458ms)
+✔ experience loop wiring: owner can export and restore the operational index separately (1.034004ms)
+✔ experience loop wiring: persisted ACI and verified HODE records feed only redacted references into ALK (0.775165ms)
+✔ experience loop wiring: ACI outcome corrections and retractions feed ALK as owner-labelled observations (0.829998ms)
+✔ experience loop wiring: manual development and audit capture uses sanitized local metadata (7.293349ms)
+✔ experience loop wiring: owner-reviewed lesson lifecycle is grounded in ALK and gated by CLR (2.285033ms)
+✔ experience loop wiring: owner lesson retraction and application corrections remain durable and visible (1.765663ms)
+✔ experience loop wiring: owner-clicked public GitHub Actions results enter local ALK only (1.548677ms)
+✔ GitHub Actions import is an explicit credential-free GET of public run summaries (61.460695ms)
+✔ importer accepts only completed runs from the pinned repository with valid SHAs (0.775365ms)
+✔ repeated imports retain stable run IDs and cannot create duplicate kernel identities (0.599561ms)
+✔ importer distinguishes public API rate limiting without attempting a write (0.519961ms)
+✔ importer rejects malformed responses and capture failures visibly (0.679341ms)
+✔ importer refuses concurrent requests and clears busy state after completion (0.431508ms)
+✔ importer recovers its busy state when AbortController construction fails (0.707744ms)
+✔ importer enforces a hard request deadline without AbortController and resets busy state (1001.702255ms)
+✔ workflow reruns create distinct immutable observations by attempt number (3.226398ms)
+✔ importer deadline also covers a response body that never resolves (1000.854811ms)
+✔ hode: sha256 known vectors (2.041518ms)
+✔ hode: decision record binds evidence, counter-evidence, policy versions (10.846048ms)
+✔ hode: absent counter-evidence recorded as absence, never as checked (0.346731ms)
+✔ hode: no forced connections below threshold; abstains when weak (1.111ms)
+✔ hode: failure pattern + anticipatory hypothesis with falsification test (11.262423ms)
+✔ hode: strongest hypothesis can be refuted by new counter-evidence (1.298902ms)
+✔ hode: contradiction yields competing abductive hypotheses, retained (0.665981ms)
+✔ hode: status report keeps unknown unknown and failures visible (0.425189ms)
+✔ hode: deterministic; production pages load the module (2.506296ms)
+✔ grader frozen: known outputs unchanged (44.651676ms)
+✔ valid import, then idempotent re-import (no new history) (31.767876ms)
+✔ originalScore must equal score within 2-98 (2.857043ms)
+✔ base check required; exactly one source/corr; sum and band enforced (1.280314ms)
+✔ grader clamp check imports; fake clamp rejected (1.982879ms)
+✔ structural fallback without grader: shape/sum/band still enforced (2.08287ms)
+✔ semantic duplicate fingerprint: different id, normalized claim (9.253856ms)
+✔ divergent semantic duplicate becomes a preserved conflict, not a record (51.267848ms)
+✔ conflict preservation is full and idempotent; checks-only divergence counts (28.713376ms)
+✔ claimRecord validation and bounds (3.461181ms)
+✔ history and record bounds (1.531582ms)
+✔ weights/events never adopted; calibration only as recomputed (4.161423ms)
+✔ atomic-ish rollback: failed save restores every key (5.782839ms)
+✔ corrupt existing vault is quarantined, never silently overwritten (4.892371ms)
+✔ corrupt existing learning state quarantined before calibration adoption (1.414676ms)
+✔ recomputeClickCalibration: bounds, originalScore, dedupe (0.633141ms)
+✔ Scanner-shaped record with claimRecord/decision/evidenceCapture round-trips (51.752957ms)
+✔ conflict history survives export and re-import to a fresh device (5.572133ms)
+✔ corrupt existing ACI quarantined before adoption; non-empty ACI kept (2.29647ms)
+✔ challenger: contested evidence state imports and round-trips (8.839572ms)
+✔ challenger: learned check rejected; extra checks mutually exclusive (1.614627ms)
+✔ challenger: exact priors embedded — no range, no unknown subject (80.388698ms)
+✔ challenger: fingerprint punctuation/quote-insensitive + filedAt day tolerance (12.055085ms)
+✔ challenger: grandfathered unchecked excluded from calibration adoption (3.228201ms)
+✔ challenger: conflict history capped and round-trips (18454.505296ms)
+✔ challenger: published/status/approval stripped on vault import (6.021097ms)
+✔ challenger: priority recomputed/bounded at ranking in intelligence.js (8.721465ms)
+✔ final: recordOutcome/recordRegrade refuse grandfathered unchecked records (20.718544ms)
+✔ final: fingerprint symbol/degree normalization (56.687532ms)
+✔ final: canonical check keys only — corr:0-3 exact, no restylings (10.391195ms)
+✔ native governance: source-linked lesson progresses persistently through proposed, validated, approved and applied (72.133012ms)
+✔ native governance: proposals require retained failure or near-failure evidence from the same component (1.505162ms)
+✔ native governance: failed validation is retained and its case IDs cannot be replayed (3.179168ms)
+✔ native governance: malformed transitions, missing approvals and unvalidated applications are refused (2.14329ms)
+✔ native governance: import preserves matching history prefixes and refuses rollback or divergent forks (2.198613ms)
+✔ native governance: a failure observation recorded after the lesson proposal cannot be backdated as its source (0.750578ms)
+✔ native governance: corrupted records are quarantined without overwriting the original (2.977754ms)
+✔ native governance: imported history cannot claim a validation transition without raw cases (3.173349ms)
+✔ native governance: owner retraction removes guidance but preserves lifecycle and application history (7.57352ms)
+✔ native governance: owner application correction is append-only and survives reload (5.179503ms)
+✔ native governance: v1 browser data remains intact while v2 lifecycle evolves on a new key (4.56521ms)
+✔ native governance: failed v2 quota write leaves v1 history intact and does not report retraction (2.195389ms)
+✔ Learning Kernel: SHA-256 provider is native HODE and known digest is correct (2.410542ms)
+✔ Learning Kernel: fails closed if native SHA-256 is missing without quarantining existing bytes (0.423176ms)
+✔ Learning Kernel: captures and retrieves durable APEXVOIDX-owned experience without AI (4.796988ms)
+✔ Learning Kernel: provider configuration cannot own or alter canonical records (2.206155ms)
+✔ Learning Kernel: duplicate IDs are idempotent and conflicting reuse is refused (0.537188ms)
+✔ Learning Kernel: malformed supplied IDs are refused instead of silently replaced (0.479581ms)
+✔ Learning Kernel: corrupted state is quarantined and original bytes remain untouched (0.440021ms)
+✔ Learning Kernel: export/import preserves history and rejects rollback or divergent prefixes (1.31126ms)
+✔ Learning Kernel: provider gateway requires both AI-call and memory-read permission and never writes (2.908761ms)
+✔ Learning Kernel: explicitly declared local providers need no network egress (2.207066ms)
+✔ Learning Kernel: per-agent memory access is isolated and provider identity is checked (1.934477ms)
+✔ Learning Kernel: provider replacement and removal do not alter canonical native memory (2.83487ms)
+✔ Learning Kernel: specialist claim outcomes remain linked observations, not operational failure labels (0.741935ms)
+✔ live hero preserves exact cover and wordmark assets (50.709559ms)
+✔ live background and casual blink are transform/opacity only (0.461784ms)
+✔ reduced motion disables live background and blinking (0.170396ms)
+✔ live 3D theme: recessed smaller hero, flowing DNA, live spheres (0.362254ms)
+✔ reduced motion stills orbs, DNA flow and depth float (0.322094ms)
+✔ navigation: menus support keyboard access and reduced-motion scrolling (0.209936ms)
+✔ no AI provider endpoint, SDK, or model name in shipped code (27.93699ms)
+✔ network egress is exactly the three known fetch sites, no sockets/beacons (53.682877ms)
+✔ same-origin fetches stay same-origin; external fetch is allowlist-gated (1.297079ms)
+✔ CSP connect-src matches the allowlist; other pages are self-only (0.690758ms)
+✔ grader runs deterministically with zero provider/network (1.906024ms)
+✔ secret scan covers provider key shapes before any key could be stored (0.31953ms)
+✔ adapter unavailable degrades to deterministic path with visible label (0.125318ms) # proposed adapter not built; owner approval required
+✔ malformed model output is rejected as data, never enters evidence (0.08654ms) # proposed adapter not built; owner approval required
+✔ provider timeout is enforced by caller AbortSignal, no retry loop (0.138588ms) # proposed adapter not built; owner approval required
+✔ offline operation: Core Loop identical with NullAdapter (0.256846ms) # proposed adapter not built; owner approval required
+✔ provider switching changes only adapter module + CSP, zero core diff (0.136435ms) # proposed adapter not built; owner approval required
+✔ external output labelled external-model, never native reasoning (0.103335ms) # proposed adapter not built; owner approval required
+ok spec advisory, roles/horizons, no auto anything
+ok ACCEPTANCE: inadequate -> invent -> held-out validate (synthetic)
+ok ACCEPTANCE adversarial: permuted labels do not validate; ACS challenge runs
+ok ACCEPTANCE transfer: unseen renamed XOR + unseen product-sign problem
+ok ACCEPTANCE provenance: full cycle hash-chained in memory
+ok genome lifecycle: mutate/combine/split/compatibility, lineage kept
+ok promotion gate: recomputed evidence + owner approval only
+ok memory forgery/empty-wipe/rollback/fork all fail closed
+ok hypothetical-as-discovery fails closed
+ok uncreated knowledge: experiment specified, correlation recomputed
+ok causal reconstruction: distinguishing obs + elimination + ODI delegation
+ok singularity lab: prototype vs baseline, transfer, inadequacy verdict
+ok observatory: shared assumptions, inexpressible, excluded, absent
+ok breakthrough graph: hypothetical unlocks nothing, validated scored
+ok budget bypass fails closed: 0/invalid/negative/over-cap run nothing
+ok input never mutated (deep-frozen), no score/publication leakage
+ok asserted accuracies in cases ignored; invalid cases dropped
+ok recordPerformance recomputes; asserted result never stamped
+ok VERIFIER regressions: baseline/content/cherry/forgery/rollback/capacity/perf
+19/19 multiplication tests pass
+✔ tests/multiplication.test.js (683.748436ms)
+native-browsing tests PASS
+native-browsing system-status wiring tests PASS
+native-browsing auto-initiate tests PASS
+native-browsing auto-initiate toggle tests PASS
+native-browsing verifier-round2 regression tests PASS
+native-browsing redirect-follow regression tests PASS
+native-browsing nb-v4 hardening tests PASS
+native-browsing nb-v4 probabilistic adversarial tests PASS
+native-browsing nb-v4 autonomous tests PASS, evidence=26
+native-browsing nb-v4 probabilistic tests PASS
+✔ tests/native-browsing.test.js (24040.213562ms)
+✔ AVX-NIC-01 A-L actual functionality (29.847331ms)
+✔ Pillar F complete only when every mandatory criterion passes (2.529341ms)
+✔ shared memory, AI optional, frozen benchmark and no AGI claim are mandatory (0.529525ms)
+✔ AVX-EXEC-01 offline-native: store restart retrieve provenance investigation outcome (6.18884ms)
+✔ damaged native-store records are quarantined and cannot be erased by a later save (1.387655ms)
+✔ native-store recovery requires verified replacement and keeps the quarantined original (2.135939ms)
+✔ native-store preserves damaged source bytes when quota prevents quarantine copy (0.974374ms)
+✔ locked Native Store recovery export preserves original bytes and every quarantine archive (3.012908ms)
+✔ recovery after quarantine quota failure requires exported copy and explicit confirmation (1.915509ms)
+✔ Native Store recovery controls are present and wired to export, confirmation and restore (2.27584ms)
+✔ a preservation package can be used to repair and restore without an earlier healthy backup (4.02611ms)
+✔ Native Store refuses an empty recovery payload, including a valid JSON [] file (1.003408ms)
+✔ start-empty is available only after recovery export download and explicit confirmation (1.448827ms)
+✔ start-empty preserves any existing quarantine archive and refuses healthy stores (1.0179ms)
+✔ Native Store portable merge is append-only and rejects divergent duplicate IDs (1.299092ms)
+✔ grader: check contributions sum to the score (60.456385ms)
+✔ grader: score clamped to 2..98, never certainty (0.414983ms)
+✔ grader: AshCrypto-style claim grades low; bands correct (0.241042ms)
+✔ grader: learned adjustment is cited and summed (0.200782ms)
+✔ learning: outcome updates weights and Brier; flip reverses; reset zeroes (20.166573ms)
+✔ learning: adjustment caps and cites taught checks (0.45253ms)
+✔ learning: vault export/import round-trip merges, validates (17.78832ms)
+✔ schema v2 public data: published only, no drafts shipped (1.651361ms)
+✔ status log: 14 records, sortable newest-first, unique ids (57.730229ms)
+✔ AVX-003 vault: import beyond 500 loses nothing; verified export (1110.1534ms)
+✔ learning: owner-marked vault outcomes close and retract the ACI loop (15.15361ms)
+✔ service-worker fetch interception is same-origin, GET-only and static-route-only (6.776132ms)
+✔ service-worker never stores private or no-store static responses (57.116977ms)
+✔ offline service-worker returns cached static content and a no-store 503 otherwise (1.949059ms)
+✔ resource messages reject external and dynamic URLs and cap the cache at 150 entries (3.501832ms)
+✔ service-worker install precache includes only the root and Intelligence route paths (7.111295ms)
+✔ service-worker install completes when one static asset fetch stalls (10.260439ms)
+✔ service-worker refuses to cache responses redirected outside its app scope (1.322787ms)
+✔ service-worker activation still claims clients when cache cleanup fails (1.187525ms)
+✔ offline shell is versioned, bounded, same-origin and static-only (1.67703ms)
+✔ offline resource messages accept only bounded same-origin static references (0.447802ms)
+✔ root and Intelligence pages register the scoped offline shell (0.800563ms)
+✔ precache contains the core Intelligence route and local engine assets (0.326761ms)
+✔ publication fail-closed: absent/null/string/false never publish (2.141078ms)
+✔ explicit true publishes only from trusted data file or with approval (0.301743ms)
+✔ import always Draft and strips approval (0.2193ms)
+✔ promote requires owner confirmation and writes approval record (source) (0.675344ms)
+✔ public data: only owner-confirmed sig-001..003; drafts removed from public JSON (1.660044ms)
+✔ Scanner ACI adapter consumes evidence while keeping unverified claims non-compensatory (5.402759ms)
+✔ unified production export/import: vault+learning+ACI round-trip (74.094019ms)
+✔ homepage loads only the explicit Core / Scanner JavaScript allowlist (37.747362ms)
+✔ homepage stylesheet list is explicit and local (0.715596ms)
+✔ homepage static critical-path byte budgets remain within limits (1.246894ms)
+✔ homepage remains useful and honest without JavaScript (0.680152ms)
+ok SPEC: advisory, tiers, domains, permanent rule, no auto-promote
+ok limitation identified with owners and delegation dedupe
+ok proposals are hypothetical mathematical possibilities, never discoveries
+ok ACCEPTANCE benchmark: band beats recomputed IME/ODI baseline, unseen demonstrated
+ok no owner approval (or truthy non-true) never promotes
+ok asserted scores/baselines in input are ignored, recomputed instead
+ok relabelled held-out copy refused
+ok duplicated content / cherry-dropped invalid cases refused
+ok small sets and low budget abstain
+ok input never mutated
+ok memory: hash chain, fail-closed import, fork/rollback/empty refused
+ok memory load: rollback/fork in storage not adopted
+ok claim gate: synthetic/hypothetical never verified finding or discovery
+ok fitAlternative families executable; unknown abstains
+ok evolution cycle delegates, budgets, open register
+ok advise: advisory tiers labelled, no score effects
+ok no Barrow references, no AGI/ASI claim in module source
+ok VERIFIER claim gate: asserted records/n never verify
+ok VERIFIER fake engines cannot lowball baseline (stump floor)
+ok VERIFIER budget NaN/Infinity/string abstains, over-cap clamps
+ok VERIFIER duplicates, feature mismatch, >64 features refused
+ok VERIFIER circular input, deep-frozen input
+ok VERIFIER preservation claimed only when append succeeds
+ok VERIFIER memory deep-nest import/load restores prior state
+ok VERIFIER symmetric-band workaround disclosed in limitation
+ok UNIVERSAL spec: capabilities, powers, prime directive, reach
+ok UNIVERSAL domain assimilation: schema + held-out recomputed
+ok UNIVERSAL cross-domain transfer: A validated, B unseen, anti-forgery
+ok UNIVERSAL transfer demonstrated when structure maps across
+ok UNIVERSAL high-consequence gate: prohibited refused, spoof fails
+ok VERIFIER wide input: ODI scope bounded+disclosed, no hang
+31 possibility tests passed
+✔ tests/possibility.test.js (1280.418422ms)
+✔ valid draft locks with hash chain; tamper breaks verification (90.759221ms)
+✔ backdating, already-resolved, missing provenance and hash mismatch are refused (1.600415ms)
+✔ scoring: Brier vs locked comparator, calibration, exclusion discipline (16.733024ms)
+✔ cohort readiness arithmetic and stop rule (0.565389ms)
+✔ labelling agreement kappa with conditional cap (0.400893ms)
+✔ reliability: duplicate ids, bad urls/dates, exclusion without executed check refused (2.401789ms)
+✔ AVX-M45 auditor: rehashed invalid record neither verifies nor scores (2.030251ms)
+✔ AVX-M45 auditor: pre-deadline resolution needs early evidence (1.104159ms)
+✔ auditor: duplicate copies and selective resolution cannot pass gates (75.187512ms)
+✔ fix 1: public signals JSON contains published records only (2.58184ms)
+✔ fix 2: no public JSON anywhere carries a draft marker (29.975133ms)
+✔ fix 3: status log holds public posts only, no draft fields (1.067815ms)
+✔ fix 5: empty tabs show a clear message (0.71866ms)
+✔ fix 4: removed draft topics do not appear in public signals JSON (0.300993ms)
+✔ owner recovery package exports named components with a HODE SHA-256 checksum (9.30328ms)
+✔ owner recovery package refuses modified payloads and wrong formats (5.328186ms)
+✔ restore requires a downloaded safety snapshot and explicit owner confirmation (2.665645ms)
+✔ restore refuses if managed browser memory changes after safety snapshot preparation (2.731314ms)
+✔ failed component import rolls back all managed keys and preserves unrelated keys (43.947057ms)
+✔ preservation-only Native Store is retained and never auto-restored (2.018793ms)
+✔ raw managed-store preservation is checksummed, exact and limited to named ApexVoidX keys (0.988285ms)
+✔ raw preservation v1 packages remain readable without a Vault event journal (0.551409ms)
+✔ raw preservation can be downloaded even when logical validators are unavailable (0.442766ms)
+✔ repository static validation: every site JavaScript file parses (8008.578182ms)
+✔ repository static validation: every site JSON file parses (56.308583ms)
+ok SPEC: advisory, no auto promotion/publication/self-mod
+ok capture: all directive categories persist hash-chained
+ok seeded historical defects with root cause/correction/prevention
+ok retrieval before operation + weakness recognition
+ok governance: validation recomputed, asserted rates refused
+ok approval owner===true only; production change always refused
+ok persistence: export/import round-trip, tamper/rollback/fork refused
+ok imported approved-without-validation demoted, never trusted
+ok fault isolation: module crash contained, core continues, circuit
+ok safe mode suspends non-critical, critical continues
+ok checkpoints, last-known-good, verified backup restore
+ok regression + corruption detection
+ok near-failure warnings: trends, counts, accuracy, bad samples refused
+ok acceptance demo: remember, recognize, apply, beat control, recover
+ok inputs never mutated; frozen input accepted
+ok verifier regressions: imported approval, lesson binding, proto
+ok verifier regressions: validation bar, async, threshold, names
+ok verifier regressions: empty pin, samples, backup cross-check
+ok six additions: learning verification alerts
+ok six additions: anticipation, mistakes, challenge, expiry
+ok six additions: benchmark preserves failure, self-assessment
+ok panel sequence: import+seed idempotent across loads
+ok strategic: causal, health, revise, rebuild, compounding, limits
+23 resilience tests passed
+✔ tests/resilience.test.js (192.938562ms)
+ok SPEC: advisory, dual intelligence, five modes, defaults AI off
+ok ACCEPTANCE disable AI: native core ops still work
+ok contributions distinguishable; untagged/unknown/missing ids rejected
+ok permission spoof refused: truthy strings/1/objects never grant
+ok revoke immediate; provider revoke kills agents; no inheritance
+ok unauthorized memory denied; store grants are granular
+ok mode transitions: autonomous needs aiActions; assisted cannot act
+ok ACCEPTANCE private-offline: no egress, no flush, no cloud recognition
+ok voice capability detection is honest about the environment
+ok ACCEPTANCE offline audio simulated session + interrupt barge-in
+ok voice settings validated/clamped; language switch
+ok transcript retention enforcement + provenance isProof false
+ok spoken conversion: structured draft, never verified fact
+ok ACCEPTANCE disconnect/recover mission; tamper/rollback/fork refused
+ok ACCEPTANCE restart resume: session + mission serialize/restore
+ok sync queue: offline enqueue, online flush only with egress grant
+ok ACCEPTANCE sync conflict: never silently overwrites newer
+ok provider registry: select by permission+mode, swap without state loss
+ok input immutability: deep-frozen inputs never mutated
+ok capacity caps and circular input refused
+ok advise: advisory summary, native on, AI opt-in
+ok ADV forged state: missing agent fields, prototype ids, no version
+ok ADV ai-learning gated; autonomous downgrades on aiActions revoke
+ok ADV private-offline grant-then-leave leak closed; native cloud speech denied
+ok ADV live session revoke: listening stops, transcripts purged, barge-in gated
+ok ADV retention bypass: forged record + forged session restore normalized
+ok ADV mission longer fork + snapshot tamper refused; extension adopted
+ok ADV sync: vv/payload validation, caps, forged restore refused
+ok ADV provider registry: prototype ids, cloud needs grant+egress
+ok ADV seal deep input refused not thrown; unseal metadata checked
+ok ACCEPTANCE encryption roundtrip + wrong passphrase fails closed
+runtime.test.js: 31 tests passed
+✔ tests/runtime.test.js (512.300147ms)
+✔ Scanner source-inspection confirmation is visibly mandatory and required (1.51049ms)
+✔ Scanner capture creates a validated passage-level evidence record (21.0162ms)
+✔ contradictory passage is preserved and produces contested state (3.702674ms)
+✔ missing owner inspection confirmation is rejected (0.747262ms)
+✔ missing or malformed source URL is rejected (0.23991ms)
+✔ source passage is required and bounded by minimum useful length (0.231568ms)
+✔ counter-search requires a query and contradictory source requires an attested search (0.32625ms)
+✔ counter URL and passage must be supplied as a pair (0.212479ms)
+✔ unknown/social sources do not become qualifying support (2.527117ms)
+✔ directly supplied source URL does not fabricate a search query (2.521209ms)
+✔ Evidence Graph is a deterministic, acyclic provenance DAG with verifiable source paths (5.677382ms)
+✔ Evidence Graph keeps contradictions as separate nodes and edges (5.470881ms)
+✔ Evidence Graph rejects source-lineage cycles and tampered derived edges (53.568836ms)
+✔ Evidence Graph represents missing ancestors and shared-origin assertions explicitly (3.481511ms)
+✔ tampering that promotes operator-asserted role or passage quality is rejected (4.531209ms)
+✔ operator role assertion is retained without qualifying support (1.748127ms)
+✔ Scanner history transfer exports only the named validated history key (9.960647ms)
+✔ Scanner history transfer merges exact duplicates and new IDs without overwriting local records (0.582546ms)
+✔ Scanner history transfer refuses divergent duplicate IDs (0.709015ms)
+✔ Scanner history transfer refuses overflow rather than silently truncating records (0.893693ms)
+✔ Scanner history transfer import verifies exact persisted result (0.464148ms)
+✔ Scanner history transfer refuses corrupt current storage without overwriting it (0.236906ms)
+✔ Node local server serves the root, Intelligence route and static engine assets (3102.092381ms)
+✔ Node local server handles HEAD and sends safe cache/security headers (9.697683ms)
+✔ Node local server refuses non-GET/HEAD methods and missing files (7.192698ms)
+✔ Node local server blocks encoded traversal and symlinks leaving the site root (11.585929ms)
+✔ mission006: experience survives restart and retrieves on unseen claim (12.174744ms)
+✔ mission006: improvement arms predefined, fixed vs sham vs ACI (12.693845ms)
+✔ mission006: retract outcome, universal guard, persist honesty (0.876407ms)
+✔ mission006: frozen grader invariant and no AI/network in native core (12.033723ms)
+✔ mission006 challenger: holdout deduped by content, training ids excluded (7.708764ms)
+✔ mission006 challenger: flip/retract re-evaluates applied strategy support (23.974025ms)
+✔ mission006 final: holdout dedupe punctuation/suffix-insensitive, distinct claims separate (5.340034ms)
+✔ mission006 final: training/minting exclusion by content hash, not id (19.856818ms)
+✔ backup verifies and restore is tested in sandbox, live state untouched (2.83513ms)
+✔ corruption detected; corrupted backup restore refused even with owner approval (1.167885ms)
+✔ restore requires owner approval and returns rollback snapshot (1.625282ms)
+✔ secret-like fields refused in backup; empty backup refused (0.316726ms)
+✔ self-criticism downgrades leakage/stale/no-counter-search, never raises (0.529576ms)
+✔ authority: protected scopes never delegable, owner+readiness required, expiry/revoke enforced (1.260855ms)
+✔ incident suspends authority; close needs corrective action, recurrence test, owner (0.604048ms)
+✔ resources: zero verified results and over-budget cost flagged (0.405359ms)
+✔ acceptance gate: missing criteria FAILED, self-review never VERIFIED (0.348323ms)
+✔ inputs not mutated; spec discloses limits, no rating effect (0.449425ms)
+✔ auditor regressions: checkAuthority fails closed (forged/protected/garbage/shadowed) (0.36627ms)
+✔ auditor regressions: multi-incident suspension, fabricated close refused (0.520141ms)
+✔ auditor regressions: corruption empty manifest, secret names, getter TOCTOU, Date store (0.743467ms)
+✔ auditor regressions: self-criticism confidence bounds, future evidence, omissions (0.374222ms)
+ok spec advisory no auto
+ok kernel abstains underspecified
+ok kernel plan owners unique systems
+ok kernel budget truncation named
+ok memory partitions+chain+tamper import refused
+ok factory forge/test candidate
+ok promotion gate blocks overlap/no-owner/weak
+ok adversarial catches single-source+overfit+agreement
+ok agency bounded budget value order
+ok certify superiority only where wins synthetic labelled
+ok runCycle delegates ODI/HODE records failures
+ok input not mutated
+ok verifier attacks blocked
+13/13 superstructure tests pass
+✔ tests/superstructure.test.js (120.035303ms)
+✔ unknown opens with owner/resolution test and cannot close without evidence (2.157772ms)
+✔ assessment unknowns persist, dedupe, export/import round-trip (2.279796ms)
+✔ legacy Vault migration creates one honest baseline event and preserves history exactly (10.172385ms)
+✔ Vault events append, replay and reconstruct claim, outcome and regrade projections (5.179383ms)
+✔ Vault event append is idempotent and duplicate event IDs cannot be introduced (1.603669ms)
+✔ Vault event chain detects payload, sequence and head tampering (0.91858ms)
+✔ Vault event commit rolls back event log and projection on extra-write failure (0.828685ms)
+✔ Vault import events replay added records and changed existing-record snapshots (2.33605ms)
+✔ Vault event log corruption fails closed without rewriting the projection (0.301563ms)
+✔ valid-JSON Vault projection tampering is quarantined byte-for-byte before replay repair (2.074257ms)
+✔ projection quarantine preserves zero-length, BOM, CRLF, and trailing-newline storage strings exactly (1.641547ms)
+✔ malformed and non-array Vault projections are quarantined before repair (1.134384ms)
+✔ Vault projection repair fails closed when exact-byte quarantine cannot be written (0.833712ms)
+✔ projection rebuild failure retains quarantine and journal for a safe retry (0.846112ms)
+✔ Vault query and replay return detached copies (1.134134ms)
+ℹ tests 380
+ℹ suites 0
+ℹ pass 374
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 6
+ℹ duration_ms 28562.940513
+exit_code: 0

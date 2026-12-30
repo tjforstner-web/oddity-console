@@ -1,0 +1,50 @@
+{
+  "risks": [
+    {
+      "id": "R1",
+      "risk": "First ad-hoc provider integration creates hidden dependence (no boundary exists to defend)",
+      "severity": "high",
+      "likelihood": "medium",
+      "detection_signal": "Provider name/SDK/endpoint appears outside an adapter module; D1/D2 invariant tests fail",
+      "mitigation": "Adopt minimum viable boundary (audit/recommendation.md) before connecting any provider; CI forbids provider SDKs outside adapter",
+      "owner": "Tyson (approval) / implementing agent"
+    },
+    {
+      "id": "R2",
+      "risk": "Charter reasoning-class labelling unimplemented in UI",
+      "severity": "medium",
+      "likelihood": "high if provider added first",
+      "detection_signal": "Model output rendered without local-model/external-model label",
+      "mitigation": "Label plumbing precedes any provider; P6 fixture becomes executable test on adoption branch",
+      "owner": "Tyson / implementing agent"
+    },
+    {
+      "id": "R3",
+      "risk": "Browser runtime unverified due to Chromium block (CSP/offline enforcement not runtime-proven)",
+      "severity": "medium",
+      "likelihood": "certain in current environment",
+      "detection_signal": "Chromium exit 13 WebGL domain policy; invariants source_pinned=true, runtime_verified=false",
+      "mitigation": "Physical-device/browser UAT before any deploy decision; keep fields separate in invariants.json",
+      "owner": "Tyson (device UAT)"
+    },
+    {
+      "id": "R4",
+      "risk": "Native Browsing becomes de-facto provider boundary / external dependency creep",
+      "severity": "medium",
+      "likelihood": "low",
+      "detection_signal": "Allowlist grows beyond 6 origins or gains credentials/write access; CSP connect-src diff",
+      "mitigation": "Allowlist+CSP pinned by D3/D4 tests; any change needs owner approval; copy its pattern for adapter",
+      "owner": "Tyson"
+    },
+    {
+      "id": "R5",
+      "risk": "A future model adapter could rely on an untrusted self-declared local-provider classification and bypass external-egress authorization",
+      "severity": "high",
+      "likelihood": "unverified; no adapter currently invokes this policy surface",
+      "detection_signal": "Provider descriptor has local:true without trusted native registration or local-runtime attestation",
+      "mitigation": "Before any adapter is connected, restrict provider registration to trusted host-owned code; never accept local status from provider input; require explicit negative tests proving untrusted local:true cannot bypass egress consent",
+      "owner": "Tyson (approval) / implementing agent",
+      "current_scope": "The existing Learning Kernel provider-access surface is policy-only and not connected to a model adapter; this audit does not certify it as a hardened same-origin boundary."
+    }
+  ]
+}
