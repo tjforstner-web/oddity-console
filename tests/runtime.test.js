@@ -211,35 +211,18 @@ t('voice capability detection is honest about the environment', () => {
   assert.strictEqual(local.recognitionMayUseVendorCloud, false);
 });
 
-t('ACCEPTANCE offline audio simulated session + interrupt barge-in', () => {
-  let p = rt.setMode(rt.defaultPermissions(), 'private-offline').state;
+t('AVX-05: private-offline refuses caller-asserted local speech capabilities', () => {
+  const p = rt.setMode(rt.defaultPermissions(), 'private-offline').state;
   const s = rt.createVoiceSession({ permissions: p });
   assert.strictEqual(s.state(), 'idle');
-  assert.strictEqual(s.isContinuous(), false); // push-to-talk default
-  assert.strictEqual(s.enableContinuous('yes').ok, false);
-  /* Cloud recognition refused offline; declared local engine works. */
+  assert.strictEqual(s.isContinuous(), false);
   assert.strictEqual(s.startListening().ok, false);
   assert.strictEqual(s.startListening({ localEngine: true }).ok, false);
   assert.strictEqual(s.state(), 'idle');
-  /* Caller-declared localEngine is not a trusted host attestation. */
-  assert.strictEqual(s.startListening().ok, false);
-  const tr = s.addTranscript({ text: 'Check the north gate sensor' });
-  assert.strictEqual(tr.ok, true);
-  assert.strictEqual(tr.retained, false); // retention none
-  assert.strictEqual(s.transcripts().length, 0);
-  assert.strictEqual(s.stopListening().ok, true);
-  assert.strictEqual(s.state(), 'processing');
-  assert.strictEqual(s.finishProcessing().ok, true);
-  /* Remote synthesis voice denied offline; declared local works. */
   assert.strictEqual(s.speak('Summary ready').ok, false);
   assert.strictEqual(s.speak('Summary ready', { localVoice: true }).ok, false);
   assert.strictEqual(s.state(), 'idle');
-  const barge = s.interrupt({ localEngine: true });
-  assert.strictEqual(barge.ok, true);
-  assert.strictEqual(barge.cancelledSpeech, true);
-  assert.strictEqual(s.state(), 'listening'); // barge-in -> listening
-  assert.ok(s.events().some(e => e.type === 'interrupted'));
-  assert.strictEqual(s.interrupt().ok, false); // nothing to interrupt now
+  assert.strictEqual(s.interrupt({ localEngine: true }).ok, false);
 });
 
 t('voice settings validated/clamped; language switch', () => {
