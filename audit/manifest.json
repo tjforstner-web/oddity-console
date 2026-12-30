@@ -197,7 +197,7 @@
     },
     {
       "path": "audit/invariants.json",
-      "sha256": "37360c6a014bb8670e0c783ce2123ad722add65199818fd8754b7344c165783e"
+      "sha256": "203675676763f3190cd2c12844bd9b82b69ab23a728b7c83eb08615070672da7"
     },
     {
       "path": "audit/recommendation.md",
@@ -213,7 +213,7 @@
     },
     {
       "path": "tests/model-provider-boundary.test.js",
-      "sha256": "5c1aaf68a2a7d9239eaf13b6e8b62cf529115373f94d99b9ba1ebb498d9e76a5"
+      "sha256": "3946f7557c290cb54e9af359571d6d9ed034f0c993ea1758378fecdf23d555b6"
     }
   ],
   "artifact_hash_note": "SHA-256 of every audit artifact except manifest.json itself (self-hash impossible).",
