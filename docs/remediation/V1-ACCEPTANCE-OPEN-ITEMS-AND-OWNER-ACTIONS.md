@@ -185,3 +185,91 @@ This addendum supersedes earlier WP-03 concurrency wording and records the new e
 | Merge/deploy/publish/migrate/tag | NOT AUTHORIZED |
 
 No Version 1 completion claim is made.
+
+
+## Turn N+4 addendum — 2026-12-30
+
+### F1 resilience clarification
+
+**F1 is a pre-existing resilience/security finding, not a test-suite label and not the WP-03 AVX-02/G-01 concurrency finding.** In the repository's historical remediation track, F1 maps to the **historical-import collision trust-boundary bypass**: imported content colliding with a canonical historical ID could retain untrusted loop/candidate authority unless import sanitization and `seedHistorical()` restore canonical provenance. The isolated F1-only candidate is PR #8 (head `3833e6d38d231ecb9cf8b89001bdf770c33c9aca`); PR #7 is explicitly superseded because it accumulated F2–F4. PRs #9 and #10 are temporary red-on-revert verification branches, not integration candidates.
+
+This is separate from the current WP ordering because it belongs to the earlier Step 2 / resilience-history branch (`step2/lesson-loop-v1-2026-12-28`), whereas WP-03 addresses cross-tab canonical storage concurrency on current `main`. The F1 candidate has not been merged into `main`; its old base and dependency/pin context require a separate reconciliation against current main before it can be accepted. “Production integration remains separate” means precisely that: the historical F1 code/test candidate is not integrated into the current production-bound mainline and must not be treated as deployed or as closing AVX-02/G-01.
+
+**Disposition:** add F1 as a separate track in this appendix and in the finding-to-work-package map, not as a WP-03 subtask. Verification owner: ApexVoidX remediation agent for technical reconciliation; Tyson for acceptance/merge authorization. Current status: candidate exists (PR #8), red-on-revert evidence branches exist (#9/#10), current-main reconciliation and exact-head CI are NOT VERIFIED. F1 is not silently absorbed into the current V1 WP list. It remains an open historical resilience track pending explicit scope/reconciliation decision.
+
+### WP-04 / WP-06 exact-head CI confirmation
+
+- **WP-04 PR #49**, head `fbfd15947f11551f946825064e7fa2353d257516`: all listed check runs completed successfully. Node.js 22/24/26 regression suites, ACI hash and browser-smoke are PASS; Netlify redirect/header checks are PASS; Pages-changed is neutral. **WP-04 COMPLETE pending owner review**, with deployed /intelligence/ header capture still an owner evidence item (OA-02), not proven by source CI.
+- **WP-06 PR #51**, head `cb32cbb319535cc240aaf0f8441eeddb85041d33`: all listed check runs completed successfully. Node.js 22/24/26 regression suites, ACI hash and browser-smoke are PASS; Netlify redirect/header checks are PASS; Pages-changed is neutral. **WP-06 COMPLETE pending owner review**, with heuristic detection limitations retained.
+
+### WP-03 Design A implementation status — exact current evidence
+
+PR #48 current head: `0f3314d3e3f7ffdab7a4c56a89ca38dc493d07a5`. CI is green for the coordinator foundation, but the PR body and source inventory explicitly say no canonical writer or caller is converted. The previous coordinator uses `avx:store:transaction` shared/exclusive transactions and WAL; it is **not** the selected Design A runtime. The Design A decision record is accepted as a design, not as implementation.
+
+| Writer category | Primary caller surfaces recorded | Design A conversion |
+|---|---|---|
+| Native Store | `native-store-ui.js`, `recovery-package.js` | NOT CONVERTED |
+| ALK | learning/experience bridge, import/export and recovery callers | NOT CONVERTED |
+| Learning Governance | governance UI and experience/learning bridge | NOT CONVERTED |
+| Vault event store | `learning.js`, `console.js`, `recovery-package.js` | NOT CONVERTED |
+| CLR / calibration | learning/outcome correction, import and restore callers | NOT CONVERTED |
+| Experience bridge | `console.js`, `intelligence.js` | NOT CONVERTED |
+| ACI | `learning.js`, `console.js`, `intelligence.js` | NOT CONVERTED |
+| Unknowns Register | `unknowns-register-ui.js` | NOT CONVERTED |
+| Recovery package | Native Store, ALK, CLR, ACI, governance, Vault participants | NOT CONVERTED |
+| Native Browsing | Native Browsing task/lease UI and execution callers | NOT CONVERTED |
+| Prediction Ledger | `prediction-ledger-ui.js` and import/update callers | NOT CONVERTED |
+| Research store | same-origin research UI/store callers | NOT CONVERTED |
+| Scanner history | scanner UI and `scanner-history-transfer.js` | NOT CONVERTED |
+| Intelligence signals | Intelligence signal UI and local draft/status callers | NOT CONVERTED |
+| Specialist candidate stores | `possibility.js`, `superstructure.js`, `beyond-frontier.js`, `multiplication.js` and promotion callers | NOT CONVERTED |
+
+This is 15 inventory categories, with four concrete specialist modules inside the final category (18 concrete module/store surfaces total). The list is exhaustive only for direct-write hits from the documented source scan; the transitive caller graph remains UNVERIFIED. Named verification owner for each unconverted row: **ApexVoidX remediation agent** (source/call-graph audit and conversion); **Tyson** (owner acceptance). No partial conversion is accepted.
+
+**WP-03 test status:** Design A-specific deterministic tests: 0 accepted / 6 required not yet implemented against the selected lease model. Persistent-profile Chromium Design A tests: 0 accepted / 3 required not yet implemented against the selected lease model. The prior coordinator test suite and persistent-profile run are foundation-only evidence and do not count. No exact-head lost-write prevention claim is made.
+
+### Integration plan — prepare only; do not execute until WP-03 closes
+
+All candidate heads below are exact PR heads observed on 2026-12-30. These PRs remain isolated drafts; no merge or integration is authorized in this turn.
+
+| Order | Candidate | Exact head | Finding(s) | Dependencies / conflict handling | Required regression after integration |
+|---:|---|---|---|---|---|
+| 1 | WP-05 PR #50 | `8ffd2340970ed91bfca73d64dba1abc77a32bc1c` | AVX-05 | Reconcile with WP-03 writer API first; overlaps WP-07 in `intelligence.js` and WP-09 only indirectly through shared runtime. Apply first among listed candidates to isolate provider-locality changes. | Node 22/24/26, ACI hash, browser-smoke; provider-locality, runtime and learning-kernel suites. |
+| 2 | WP-07 PR #52 | `6a78ff011984c1a509bc7169a86b85857ad7cad2` | AVX-07, G-04 | Overlaps WP-08 in `intelligence.js`, `learning-governance.js`, `site/intelligence/index.html`, browser-smoke and docs. Merge/reconcile WP-07 first so WP-08 can layer gate semantics without reverting assertion disclosures. | Node 22/24/26, ACI hash, browser-smoke; owner-assertion, Native Store, recovery, stewardship and OIC suites. |
+| 3 | WP-08 PR #53 | `bd31739ee7eba7853cf02ec8088024b03a1c1a84` | AVX-08, G-08 | Depends semantically on WP-07's explicit local-owner-assertion boundary; shared-file conflicts with WP-07 require manual three-way reconciliation. | Node 22/24/26, ACI hash, browser-smoke; learning-governance and evaluation-gate semantics suites; verify no independent-validation claim. |
+| 4 | WP-09 PR #54 | `e65816dea2a09a815462d66517c35e34fa9bc553` | AVX-09, G-06 | Depends on WP-02's v2 full-record integrity implementation; its own documentation says it must be reconciled with WP-02. Overlaps WP-02 in `native-store.js` and `tests/native-store.test.js`. Apply after WP-02 is integrated/owner-approved and WP-03 API reconciliation is complete. | Node 22/24/26, ACI hash, browser-smoke; native-store integrity, provenance, correction, malformed-record and migration suites. |
+| 5 | WP-10 PR #55 | `51448f7088e59f4202b9938a73686483e3552686` | AVX-10 | Documentation-only; no runtime dependency. Preserve the public-by-default owner-intent-unconfirmed label; do not change repository visibility. | Documentation/link checks, Node 22/24/26 and ACI hash to detect collateral changes. |
+| 6 | WP-12 PR #57 | `99cb9715f1d8742bc4f1c4fcb1aa6211bb7aa21` | R-01–R-05 | Documentation-only retention decision; no deletion, archival, consolidation or refactor. Can follow WP-10, with WP-11 gap register cross-check. | Documentation/link checks, Node 22/24/26 and ACI hash; assert protected branches/stores/routes remain. |
+
+**Known conflict set:** WP-05/WP-07 both edit `site/assets/intelligence.js`; WP-07/WP-08 overlap four shared files; WP-02/WP-09 overlap Native Store source/tests. Resolve by sequential cherry-pick/rebase and manual semantic reconciliation, never by blindly taking one side. WP-03 must close first and its new asynchronous writer contract must be applied to every candidate's affected writer/caller code before this integration sequence. PR #56 (WP-11) is the cross-cutting acceptance/gap register and should be refreshed after the candidate integration, not used as a substitute for implementation.
+
+### Updated OWNER ACTION LIST
+
+- **OA-01 — Apply WP-01 ruleset (highest leverage).** GitHub repository → Settings → Rules → Rulesets. Apply the prepared JSON from PR #58 only after owner review. Return the applied ruleset JSON plus a screenshot or API response proving enforcement and all five required checks are listed.
+- **OA-02 — Verify Netlify production restrictions and live CSP.** Netlify → Site configuration → Build & deploy; capture deployed `/intelligence/` response headers in browser DevTools → Network. Return redacted screenshots and redacted header capture.
+- **OA-03 — Review WP-02 PR #47.** Substantively review red/green demonstrations, v2 migration behavior and the documented FNV-1a 32-bit limitation. Approve or request changes.
+- **OA-04 — Review WP-03 Design A record and implementation PR.** Implementation is not complete; review only the accepted decision record now, then the full implementation after exact-head tests.
+- **OA-05 — AVX-11.** Retain SUSPECTED S2; no action required.
+- **OA-06 — Review PRs #49 (WP-04), #51 (WP-06), #58 (WP-01 ruleset JSON), and #56 (WP-11 acceptance docs) after their exact-head CI results.** PRs #49/#51 are now green; WP-04/WP-06 are complete pending owner review.
+- **OA-07 — Final release/tag authorization.** Deferred until WP-01 enforcement is verified, candidates are integrated and reviewed, and all release gates are satisfied.
+
+### Updated acceptance checklist
+
+| Requirement | Turn N+4 status |
+|---|---|
+| F1 resilience track clarified and mapped | CLARIFIED; separate historical import-trust track; current-main reconciliation open |
+| WP-01 ruleset | PREPARED only; owner application/evidence outstanding |
+| WP-02 | COMPLETE pending owner review of PR #47 |
+| WP-03 Design A decision | ACCEPTED |
+| WP-03 15-category / 18-module writer conversion | 0 converted; all 15 categories remain open |
+| WP-03 deterministic Design A tests | 0/6 accepted; not yet implemented against Design A |
+| WP-03 persistent-profile Chromium Design A tests | 0/3 accepted; not yet implemented against Design A |
+| WP-04 | COMPLETE pending owner review; PR #49 exact-head CI green |
+| WP-06 | COMPLETE pending owner review; PR #51 exact-head CI green |
+| WP-05/07/08/09/10/12 | Isolated candidates; integration plan prepared only |
+| AVX-11 | SUSPECTED S2; unchanged |
+| WP-04 live CSP header verification | Owner evidence outstanding |
+| WP-06 heuristic detection limitation | Retained and documented |
+| Merge/deploy/publish/record migration/frozen benchmark changes | NOT AUTHORIZED |
+
+No Version 1 completion claim is made.
