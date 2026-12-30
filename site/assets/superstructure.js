@@ -227,6 +227,8 @@
       accuracy: correct / cases.length,
       caseIds: cases.map(function (c) { return String(c.id); }) };
   }
+  /* ownerApproved is a legacy input name for a local workflow assertion;
+     it does not authenticate identity or create a trusted authorization boundary. */
   function promotionGate(inst, evidence, ownerApproved) {
     evidence = isObj(evidence) ? evidence : {};
     var held = Array.isArray(evidence.heldOutCaseIds) ? evidence.heldOutCaseIds.map(String) : [];
