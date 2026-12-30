@@ -16,6 +16,14 @@
   var CAP = 12;        /* max adjustment per check key */
   var TOTAL_CAP = 15;  /* max total learned adjustment per verdict */
 
+  /* Node tests use the exact offline browser implementations as well. */
+  if (typeof module !== "undefined" && typeof require === "function" &&
+      typeof globalThis !== "undefined") {
+    if (!globalThis.ApexHODE) globalThis.ApexHODE = require("./hode.js");
+    if (!globalThis.ApexVaultEventStore)
+      globalThis.ApexVaultEventStore = require("./vault-event-store.js");
+  }
+
   function read(key, fallback) {
     try {
       var raw = localStorage.getItem(key);
@@ -1547,7 +1555,33 @@
         return copy;
       });
 
+      var initialExisting = parseExistingVault();
+      var existingDroppedBeforeImport = initialExisting.dropped;
+      var vaultQuarantineKey = null;
+      var vaultStore = eventStore();
+      var eventReady = vaultStore.ensure();
+      if (!eventReady.ok) {
+        if (initialExisting.corruptRaw === null) {
+          throw new Error("Vault event store refused import: " + eventReady.reason);
+        }
+        vaultQuarantineKey = quarantineRaw(VAULT_KEY, initialExisting.corruptRaw);
+        if (!vaultQuarantineKey) {
+          throw new Error("Corrupt legacy Vault could not be quarantined; import aborted.");
+        }
+        var recoveredBaseline = vaultStore.initializeFrom(initialExisting.entries, {
+          source: "sanitized-quarantined-legacy-vault",
+          originalProjectionQuarantined: true
+        });
+        if (!recoveredBaseline.ok)
+          throw new Error("Vault event-store recovery failed: " + recoveredBaseline.reason);
+      }
       var existing = parseExistingVault();
+      if (existing.corruptRaw !== null)
+        throw new Error("Vault projection remains corrupt after event-store recovery.");
+      var originalRecordsById = new Map();
+      existing.entries.forEach(function (record) {
+        originalRecordsById.set(record.id, cloneJSON(record));
+      });
       var byId = new Map(), byIdentity = new Map();
       function indexEntry(entry) {
         byId.set(entry.id, entry);
@@ -1739,14 +1773,7 @@
          quarantined aborts the import; corrupt learning/ACI state
          only cancels that adoption. */
       var quarantined = [];
-      if (existing.corruptRaw !== null) {
-        var vaultQuarantine = quarantineRaw(VAULT_KEY, existing.corruptRaw);
-        if (!vaultQuarantine) {
-          throw new Error("Existing vault is corrupt and could not be " +
-            "quarantined; import aborted without overwriting it.");
-        }
-        quarantined.push(vaultQuarantine);
-      }
+      if (vaultQuarantineKey) quarantined.push(vaultQuarantineKey);
       if (pendingLearning && learnCorruptRaw !== null) {
         var learnQuarantine = quarantineRaw(LEARN_KEY, learnCorruptRaw);
         if (learnQuarantine) quarantined.push(learnQuarantine);
@@ -1758,26 +1785,42 @@
         else pendingAci = null;
       }
 
-      /* All-or-nothing save with snapshot rollback. */
-      var writes = [{ key: VAULT_KEY, raw: JSON.stringify(merged) }];
-      if (pendingLearning) {
-        writes.push({ key: LEARN_KEY, raw: JSON.stringify(pendingLearning) });
+      /* Append a single immutable import event containing only the
+         added and changed record projections. Learning/ACI adoption and
+         the Vault event/projection commit share the same rollback boundary. */
+      var recordsAdded = merged.filter(function (record) {
+        return !originalRecordsById.has(record.id);
+      }).map(cloneJSON);
+      var recordsUpdated = merged.filter(function (record) {
+        if (!originalRecordsById.has(record.id)) return false;
+        return canonical(originalRecordsById.get(record.id)) !== canonical(record);
+      }).map(cloneJSON);
+      var vaultEvents = [];
+      if (recordsAdded.length || recordsUpdated.length) {
+        var importFingerprint = hashString(canonical({
+          added: recordsAdded, updated: recordsUpdated
+        }));
+        vaultEvents.push({
+          type: "vault.import-committed",
+          recordId: "vault",
+          at: new Date().toISOString(),
+          idempotencyKey: "vault-import:" + importFingerprint,
+          payload: {
+            recordsAdded: recordsAdded,
+            recordsUpdated: recordsUpdated,
+            source: "validated-vault-import",
+            duplicates: duplicates,
+            conflicts: conflicts.length
+          }
+        });
       }
-      if (pendingAci) {
-        writes.push({ key: "apexvoidx.aci.v1",
-                      raw: JSON.stringify(pendingAci) });
-      }
-      var snapshot = snapshotKeys([VAULT_KEY, LEARN_KEY, "apexvoidx.aci.v1"]);
-      var saveFailed = writes.some(function (w) {
-        return !writeRawVerified(w.key, w.raw);
-      });
-      if (saveFailed) {
-        var rollbackFailed = restoreSnapshot(snapshot);
-        throw new Error("Import validated but could not be saved; " +
-          (rollbackFailed.length
-            ? "rollback also failed for " + rollbackFailed.join(", ") +
-              " — restore from a verified export."
-            : "previous state was restored unchanged."));
+      var extraWrites = [];
+      if (pendingLearning) extraWrites.push({ key: LEARN_KEY, value: pendingLearning });
+      if (pendingAci) extraWrites.push({ key: "apexvoidx.aci.v1", value: pendingAci });
+      var savedImport = vaultStore.commitBatch(vaultEvents, extraWrites);
+      if (!savedImport.ok) {
+        throw new Error("Import validated but event/projection commit failed; " +
+          savedImport.reason + " Existing state was not intentionally replaced.");
       }
       return { added: added, total: merged.length, conflicts: conflicts,
                duplicates: duplicates,
@@ -1785,7 +1828,7 @@
                weightsAdopted: false, eventsAdopted: false,
                adoptedAci: !!pendingAci,
                quarantined: quarantined,
-               droppedExistingInvalid: existing.dropped };
+               droppedExistingInvalid: existingDroppedBeforeImport };
     }
   };
   if (typeof window !== "undefined") window.OddityLearning = api;
