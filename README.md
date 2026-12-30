@@ -8,7 +8,7 @@ The static site source is `site/`. The Netlify project `apexvoidx` is connected 
 
 The homepage at `site/index.html` contains the Oddity Scanner drawer. `site/assets/console.js` implements its five modes, local telemetry, status-log lookup, and browser-local history. History can be exported to or imported from JSON and cleared from the drawer.
 
-X modes create public X search links; they do not scrape X or claim access to private data. Copycat checks compare text only with the bundled `site/data/status-log.json` records. Neither feature verifies tokens, contracts, or investment claims. **$STILLCOMP has not launched and no contract exists.**
+X modes create public X search links; they do not scrape X or claim access to private data. Copycat checks compare text only with the bundled `site/data/status-log.json` records. Neither feature verifies tokens, contracts, or investment claims. **The latest recorded project check (December 22, 2026) stated that $STILLCOMP had not launched and no contract existed; this is a project disclosure, not an independent live on-chain check.**
 
 The old `/scanner/` URL redirects to the integrated homepage. Its previous standalone scanner scripts are no longer part of the site.
 
