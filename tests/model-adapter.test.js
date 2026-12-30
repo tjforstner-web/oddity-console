@@ -55,3 +55,21 @@ test("ModelAdapter captures approved driver method before asynchronous owner app
  approve(true);const result=await pending;
  assert.equal(result.output,"original driver");assert.equal(oldCalls,1);assert.equal(newCalls,0);
 });
+
+
+test("ModelAdapter rejects a provider result if egress is revoked immediately before result acceptance",async()=>{
+ const p=prepared();p.setPermissions(runtime.grant(p.getPermissions(),{kind:"dataEgress"}).state);
+ let resolveDriver;
+ const adapter=adapters.createModelAdapter({providerId:"ext-a",runtime,registry:p.registry,getPermissions:p.getPermissions,
+  approveRequest:()=>true,driver:{complete:()=>new Promise(resolve=>{resolveDriver=resolve;})}});
+ const pending=adapter.complete({task:"summarize",input:"A bounded public excerpt",scope:"public",timeoutMs:5000});
+ for(let i=0;i<20&&!resolveDriver;i++)await new Promise(resolve=>setTimeout(resolve,5));
+ assert.equal(typeof resolveDriver,"function");
+ // Revoke and resolve in the same task, before the 50 ms polling timer can run.
+ p.setPermissions(runtime.revoke(p.getPermissions(),{kind:"dataEgress"}).state);
+ resolveDriver({ok:true,output:"This response must be rejected after revocation."});
+ const result=await pending;
+ assert.equal(result.ok,false);
+ assert.equal(result.code,"refused");
+ assert.match(result.reason,/revoked before response acceptance/i);
+});
