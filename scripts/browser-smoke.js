@@ -67,6 +67,20 @@ function kernelEvents(raw) {
   return state.events;
 }
 
+async function openExperimentalModules(page) {
+  await page.locator("#experimental-layer > summary").click();
+  await page.waitForFunction(() => {
+    const loader = window.ApexVoidXIntelligenceModuleLoader;
+    if (!loader || typeof loader.status !== "function") return false;
+    const loaded = loader.status().loadedFiles || [];
+    return loader.status().experimental === true &&
+      loaded.includes("native-store.js") &&
+      loaded.includes("native-store-ui.js") &&
+      window.ApexNativeStore &&
+      typeof window.ApexNativeStore.createRecord === "function";
+  });
+}
+
 async function main() {
   const { server, origin } = await startStaticServer();
   let browser;
@@ -1120,6 +1134,7 @@ async function main() {
         externalRequests.push(request.url());
     });
     await recoveryPage.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    await openExperimentalModules(recoveryPage);
     const damagedNativeStore = await recoveryPage.evaluate(() => {
       const record = window.ApexNativeStore.createRecord({
         title: "Browser recovery source",
@@ -1132,6 +1147,7 @@ async function main() {
       return { key: window.ApexNativeStore.KEY, raw: raw, originalClaim: originalClaim };
     });
     await recoveryPage.reload({ waitUntil: "networkidle" });
+    await openExperimentalModules(recoveryPage);
     await recoveryPage.waitForFunction(() =>
       (document.querySelector("#native-store-output") || {}).textContent
         .includes("Native Store unavailable"));
@@ -1231,6 +1247,7 @@ async function main() {
     await emptyRecoveryPage.setViewportSize({ width: 375, height: 812 });
     emptyRecoveryPage.on("pageerror", error => pageErrors.push(String(error.message || error)));
     await emptyRecoveryPage.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    await openExperimentalModules(emptyRecoveryPage);
     const emptySource = await emptyRecoveryPage.evaluate(() => {
       const record = window.ApexNativeStore.createRecord({
         title: "Empty-start source record",
@@ -1242,6 +1259,7 @@ async function main() {
       return { key: window.ApexNativeStore.KEY, raw: raw };
     });
     await emptyRecoveryPage.reload({ waitUntil: "networkidle" });
+    await openExperimentalModules(emptyRecoveryPage);
     await emptyRecoveryPage.waitForFunction(() =>
       (document.querySelector("#native-store-output") || {}).textContent
         .includes("Native Store unavailable"));
