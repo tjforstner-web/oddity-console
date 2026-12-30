@@ -33,6 +33,7 @@ test("AVX-05: direct localEngine/localVoice booleans are not host attestations",
   assert.equal(rt.authorize(permissions, {
     action: "voice-synthesis", localVoice: true
   }).allowed, false);
+  assert.equal(rt.SPEC.honestLimits.some(x => x.includes("no host-attested local speech adapter")), true);
 
   const session = rt.createVoiceSession({ permissions });
   assert.equal(session.startListening({ localEngine: true }).ok, false);
