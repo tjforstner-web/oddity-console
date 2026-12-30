@@ -38,7 +38,12 @@ function CustomEventMock(type, options) {
   this.detail = options && options.detail;
 }
 function readLedger(storage) {
-  const ledger = resilience.createLedger();
+  const ledger = resilience.createLedger({
+    trustedPinProvider: () => {
+      const pinRaw = storage.getItem("apexvoidx-clr-pin-v1");
+      return pinRaw ? JSON.parse(pinRaw) : null;
+    }
+  });
   const raw = storage.getItem("apexvoidx-clr-ledger-v1");
   assert.ok(raw, "CLR state persisted");
   assert.strictEqual(ledger.importState(JSON.parse(raw)).ok, true);
@@ -1359,6 +1364,7 @@ test("experience bridge portable transfer preserves the pinned CLR ledger and bo
     eventTarget:eventTarget(), resilience, hode});
   const imported = second.importState(exported.export);
   assert.equal(imported.ok, true, imported.reason);
+  assert.deepEqual(imported.importReport.strippedUntrustedHistoricalState, []);
   assert.equal(imported.queued, 1);
   assert.equal(second.status().pending, 1);
   const roundTrip = second.exportState();

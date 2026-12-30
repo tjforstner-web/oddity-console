@@ -14,6 +14,22 @@ function cases(prefix, wins, total) {
     out.push({ caseId: prefix + '-' + i, success: i < wins });
   return out;
 }
+function stableForPin(value) {
+  if (value === null || typeof value !== 'object')
+    return JSON.stringify(value);
+  if (Array.isArray(value))
+    return '[' + value.map(stableForPin).join(',') + ']';
+  return '{' + Object.keys(value).sort().map(key =>
+    JSON.stringify(key) + ':' + stableForPin(value[key])).join(',') + '}';
+}
+function fnv1aForPin(value) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return ('0000000' + hash.toString(16)).slice(-8);
+}
 
 t('SPEC: advisory, no auto promotion/publication/self-mod', () => {
   assert.strictEqual(clr.SPEC.version, 'clr-v1');
@@ -413,6 +429,253 @@ t('strategic: causal, health, revise, rebuild, compounding, limits', () => {
     unseen: c('u', 5), control: c('c', 5), noLearning: c('n', 5),
     longitudinal: c('l', 5) }).compounding, false);
   assert.ok(clr.discoverLimitations(l, null).limitations.length >= 1);
+});
+
+t('F1: historical-ID collision cannot forge prevention authority', () => {
+  const l = clr.createLedger();
+  const hist = clr.HISTORICAL[0];
+  const forged = l.proposeLesson({ id: hist.id, title: 'Forged',
+    prevention: 'FORGED PREVENTION', tags: hist.tags,
+    component: hist.component });
+  assert.strictEqual(forged.ok, false,
+    'proposing a historical id must be refused');
+  const begun = l.beginOperation({
+    description: 'normalize map-callback demotion check',
+    tags: ['map-callback'] });
+  assert.strictEqual(begun.applyPrevention, false);
+  assert.ok(!JSON.stringify(begun).includes('FORGED PREVENTION'));
+  /* Imported collision: forged fields, then seedHistorical. */
+  const src = clr.createLedger(); src.seedHistorical();
+  const state = src.exportState().state;
+  state.lessons[hist.id].title = 'Forged title';
+  state.lessons[hist.id].applications =
+    [{ at: '2026-01-01', context: 'forged app', success: true }];
+  state.lessonsDigest = undefined;
+  const l2 = clr.createLedger();
+  assert.strictEqual(l2.importState(state).ok, true);
+  l2.seedHistorical();
+  const lesson = l2._lessons()[hist.id];
+  assert.strictEqual(lesson.title, hist.title);
+  assert.strictEqual(lesson.prevention, hist.prevention);
+  assert.deepStrictEqual(lesson.applications, []);
+});
+
+t('F2: boundary records cannot invalidate the ledger', () => {
+  const l = clr.createLedger();
+  const bigTitle = 'x'.repeat(300);
+  const r = l.proposeLesson({ id: 'big-title', title: bigTitle,
+    prevention: 'p', tags: [] });
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(l.verify().ok, true,
+    'proposing a 300-char title must not break the chain');
+  const re = clr.createLedger();
+  assert.strictEqual(re.importState(l.exportState().state).ok, true,
+    'own export must re-import');
+  const overTitle = l.capture({ category: 'bug',
+    title: 'y'.repeat(301), detail: 'd' });
+  assert.strictEqual(overTitle.ok, false);
+  assert.ok(/title/.test(overTitle.reason), overTitle.reason);
+  const overDetail = l.capture({ category: 'bug', title: 't',
+    detail: 'z'.repeat(2001) });
+  assert.strictEqual(overDetail.ok, false);
+  assert.ok(/detail/.test(overDetail.reason), overDetail.reason);
+  assert.strictEqual(l.verify().ok, true);
+});
+
+t('F2: 50000-event cap refuses further appends, store intact', () => {
+  const l = clr.createLedger();
+  for (let i = 0; i < 50000; i++)
+    l.capture({ category: 'operation', title: 'e' + i,
+      detail: 'd', component: 'cap', tags: [] });
+  const before = l.status();
+  assert.strictEqual(before.events, 50000);
+  const r = l.capture({ category: 'operation', title: 'one more',
+    detail: 'd', component: 'cap', tags: [] });
+  assert.strictEqual(r.ok, false);
+  assert.ok(/50000|cap/.test(r.reason), r.reason);
+  assert.strictEqual(l.status().events, 50000);
+  assert.strictEqual(l.verify().ok, true);
+  const re = clr.createLedger();
+  assert.strictEqual(re.importState(l.exportState().state).ok, true);
+});
+
+t('F1/F2 review residuals: approved recognition, bounded appends', () => {
+  const l = clr.createLedger(); l.seedHistorical();
+  const hist = clr.HISTORICAL[0];
+  l.recordApplication(hist.id, { context: ' leading space',
+    success: true });
+  assert.strictEqual(l.verify().ok, true);
+  assert.strictEqual(l.approveLesson(hist.id, { owner: true }).ok, true);
+  const begun = l.beginOperation({
+    description: 'normalize map-callback demotion check',
+    tags: ['map-callback'] });
+  assert.strictEqual(begun.applyPrevention, true,
+    'approved historical lesson must still be recognized');
+  const appsBefore = l._lessons()[hist.id].applications.length;
+  l.seedHistorical();
+  assert.strictEqual(l._lessons()[hist.id].stage, 'approved');
+  assert.strictEqual(l._lessons()[hist.id].applications.length,
+    appsBefore);
+  const many = clr.createLedger();
+  for (let i = 0; i < 120; i++)
+    many.proposeLesson({ id: 'lesson-' + i, title: 't' + i,
+      prevention: 'p', tags: ['shared'] });
+  many.beginOperation({ description: 'shared work', tags: ['shared'] });
+  assert.strictEqual(many.verify().ok, true);
+  assert.strictEqual(clr.createLedger()
+    .importState(many.exportState().state).ok, true);
+});
+
+t('F1 adversarial: exact canonical identity, forged dynamic state stripped', () => {
+  const hist = clr.HISTORICAL[0];
+  const src = clr.createLedger(); src.seedHistorical();
+  const state = src.exportState().state;
+  Object.assign(state.lessons[hist.id], { stage: 'approved',
+    validation: { forged: true }, attempts: 99,
+    usedCaseIds: ['forged-case'],
+    applications: [{ at: '2026-01-01', context: 'FORGED APP',
+      success: true }] });
+  /* Recompute the public unkeyed digest and forge a matching pin. This
+     must not grant trust: importState ignores caller-provided pin arguments. */
+  state.lessonsDigest = fnv1aForPin(stableForPin(state.lessons));
+  const forgedPin = { length: state.length, head: state.head,
+    lessonsDigest: state.lessonsDigest };
+  const l = clr.createLedger();
+  const r = l.importState(state, { trustedPin: forgedPin });
+  assert.strictEqual(r.ok, true);
+  assert.deepStrictEqual(
+    r.importReport.strippedUntrustedHistoricalState, [hist.id]);
+  const lesson = l._lessons()[hist.id];
+  assert.strictEqual(lesson.title, hist.title);
+  assert.strictEqual(lesson.component, hist.component);
+  assert.strictEqual(lesson.stage, 'validated');
+  assert.deepStrictEqual(lesson.validation,
+    { source: 'independent build report',
+      evidenceRef: hist.evidenceRef });
+  assert.strictEqual(lesson.attempts, 0);
+  assert.deepStrictEqual(lesson.usedCaseIds, []);
+  assert.deepStrictEqual(lesson.applications, []);
+  /* Previously pinned trusted local state is preserved. */
+  const trusted = clr.createLedger(); trusted.seedHistorical();
+  trusted.recordApplication(hist.id,
+    { context: 'real local application', success: true });
+  trusted.approveLesson(hist.id, { owner: true });
+  const own = trusted.exportState().state;
+  assert.strictEqual(trusted.importState(own).ok, true);
+  assert.strictEqual(trusted._lessons()[hist.id].stage, 'approved');
+  assert.strictEqual(
+    trusted._lessons()[hist.id].applications.length, 1);
+
+  /* A host-created ledger may restore from a pin provider captured outside
+     the import payload. The candidate cannot replace that provider. */
+  const hostPin = { length: own.length, head: own.head,
+    lessonsDigest: own.lessonsDigest };
+  const restored = clr.createLedger({
+    trustedPinProvider: () => hostPin
+  });
+  assert.strictEqual(restored.importState(own, { trustedPin: forgedPin }).ok, true);
+  assert.strictEqual(restored._lessons()[hist.id].stage, 'approved');
+  assert.strictEqual(
+    restored._lessons()[hist.id].applications.length, 1);
+});
+
+t('F2: invalid nowFn timestamps refuse atomically on every path', () => {
+  const badStamps = ['not-a-date',
+    new Date(Date.now() + 2 * 86400000).toISOString(),
+    '2026-01-01T00:00:00.000000000000000000000000Z'];
+  for (const bad of badStamps) {
+    const l = clr.createLedger({ now: () => bad });
+    const r = l.capture({ category: 'bug', title: 't', detail: 'd' });
+    assert.strictEqual(r.ok, false, bad);
+    assert.strictEqual(l.status().events, 0);
+    assert.strictEqual(l.verify().ok, true);
+  }
+  let stamp = '2026-12-29T00:00:00.000Z';
+  const l = clr.createLedger({ now: () => stamp });
+  l.seedHistorical();
+  const hist = clr.HISTORICAL[0];
+  l.proposeLesson({ id: 'pending', title: 'P', prevention: 'p',
+    tags: [] });
+  l.proposeLesson({ id: 'ready', title: 'R', prevention: 'p',
+    tags: [] });
+  l.validateLesson('ready',
+    { treatment: cases('a', 8, 8), control: cases('b', 0, 8) });
+  const before = JSON.stringify(l.exportState().state);
+  const retrievalsBefore = l.status().retrievals;
+  stamp = 'not-a-date';
+  const attempts = [
+    () => l.capture({ category: 'bug', title: 't', detail: 'd' }),
+    () => l.proposeLesson({ id: 'new', title: 't',
+      prevention: 'p', tags: [] }),
+    () => l.validateLesson('pending',
+      { treatment: cases('c', 8, 8), control: cases('d', 0, 8) }),
+    () => l.approveLesson('ready', { owner: true }),
+    () => l.beginOperation({ description: 'map-callback check',
+      tags: ['map-callback'] }),
+    () => l.recordApplication(hist.id,
+      { context: 'ctx', success: true })];
+  for (const fn of attempts) {
+    assert.strictEqual(fn().ok, false);
+    assert.strictEqual(JSON.stringify(l.exportState().state), before);
+    assert.strictEqual(l.status().retrievals, retrievalsBefore);
+    assert.strictEqual(l.verify().ok, true);
+  }
+  const throwing = clr.createLedger({ now: () => {
+    throw new Error('clock failed'); } });
+  assert.strictEqual(throwing.capture({ category: 'bug',
+    title: 't', detail: 'd' }).ok, false);
+  assert.strictEqual(throwing.proposeLesson({ id: 'x', title: 't',
+    prevention: 'p', tags: [] }).ok, false);
+  assert.strictEqual(throwing.status().events, 0);
+  assert.strictEqual(throwing.status().lessons, 0);
+  const spaced = clr.createLedger(); spaced.seedHistorical();
+  assert.strictEqual(spaced.beginOperation({
+    description: 'map-callback check ', tags: ['map-callback'] }).ok,
+    true);
+  const fresh = clr.createLedger({ now: () => 'not-a-date' });
+  assert.strictEqual(fresh.seedHistorical().ok, false);
+  assert.strictEqual(fresh.status().events, 0);
+  assert.strictEqual(fresh.status().lessons, 0);
+});
+
+t('F2 capacity: 50000-event import, every append path refuses cleanly', () => {
+  const src = clr.createLedger(); src.seedHistorical();
+  const hist = clr.HISTORICAL[0];
+  src.proposeLesson({ id: 'pending', title: 'P', prevention: 'p',
+    tags: [] });
+  src.proposeLesson({ id: 'ready', title: 'R', prevention: 'p',
+    tags: [] });
+  src.validateLesson('ready',
+    { treatment: cases('a', 8, 8), control: cases('b', 0, 8) });
+  for (let i = src._events().length; i < 50000; i++)
+    src.capture({ category: 'operation', title: 'e' + i,
+      detail: 'd', component: 'cap', tags: [] });
+  const l = clr.createLedger();
+  assert.strictEqual(l.importState(src.exportState().state).ok, true);
+  assert.strictEqual(l.status().events, 50000);
+  const before = JSON.stringify(l.exportState().state);
+  const seed = l.seedHistorical();
+  assert.strictEqual(seed.ok, true, 'zero-needed seed is a no-op');
+  assert.deepStrictEqual(seed.seeded, []);
+  assert.strictEqual(JSON.stringify(l.exportState().state), before);
+  const attempts = [
+    () => l.capture({ category: 'bug', title: 't', detail: 'd' }),
+    () => l.proposeLesson({ id: 'new', title: 't',
+      prevention: 'p', tags: [] }),
+    () => l.validateLesson('pending',
+      { treatment: cases('c', 8, 8), control: cases('d', 0, 8) }),
+    () => l.approveLesson('ready', { owner: true }),
+    () => l.beginOperation({ description: 'map-callback check',
+      tags: ['map-callback'] }),
+    () => l.recordApplication(hist.id,
+      { context: 'ctx', success: true })];
+  for (const fn of attempts) {
+    const r = fn();
+    assert.strictEqual(r.ok, false);
+    assert.ok(/50000|cap/.test(r.reason), r.reason);
+    assert.strictEqual(JSON.stringify(l.exportState().state), before);
+    assert.strictEqual(l.verify().ok, true);
+  }
 });
 
 console.log(n + ' resilience tests passed');

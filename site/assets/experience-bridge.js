@@ -221,7 +221,14 @@
         return { ok: false, reason: "storage or CLR unavailable" };
       var recovered = recoverPending();
       if (!recovered.ok) return recovered;
-      var ledger = resilience.createLedger();
+      var ledger = resilience.createLedger({
+        trustedPinProvider: function () {
+          try {
+            var storedPin = storage.getItem(PIN);
+            return storedPin ? JSON.parse(storedPin) : null;
+          } catch (e) { return null; }
+        }
+      });
       var raw;
       try { raw = storage.getItem(KEY); }
       catch (e) { return { ok: false, reason: "CLR storage read failed" }; }
@@ -1414,6 +1421,8 @@
       return {ok:true, importedLedgerEvents:Math.max(0,
         input.ledger.length-currentExport.length), queued:queued,
         duplicateQueueEvents:duplicates, totalQueueEvents:mergedQueue.length,
+        importReport: incomingImported.importReport || {
+          strippedUntrustedHistoricalState: [] },
         head:ledgerResult.head};
     }
 
