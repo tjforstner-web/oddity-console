@@ -1,0 +1,134 @@
+# APEXVOIDX V1 — Acceptance checklist, open-items appendix and owner actions
+
+**Status:** REMEDIATION CANDIDATE — NOT TAGGED, NOT MERGED, NOT RELEASED.
+**Snapshot date:** 2026-12-30.
+**Baseline:** main 4c48b184315cb4ec7e65391bbd6368bd4ff16e3a; gh-pages dc01353a5c617ae98ab4ba8ed78247e050fd2539.
+**Frozen rating:** 3.8/5 — unchanged.
+**Production:** no remediation PR merged or deployed.
+
+This is the working appendix intended to travel with a future V1 tag. It is not a declaration that V1 is complete. CI conclusions below refer to the exact tested heads stated, not to every later documentation tip.
+
+## Work-package disposition
+
+| Package | Finding scope | Current disposition | PR |
+|---|---|---|---|
+| WP-01 | AVX-03 | **BLOCKED — RULESET NOT VERIFIED**. main and gh-pages branch metadata unprotected; rulesets endpoint returned []; Netlify production deploy-context settings unavailable. No detector or fake enforcement added. | #58 |
+| WP-02 | AVX-01, G-02 | Implemented on draft branch. Versioned full-record deterministic representation; explicit preview/apply/rollback migration. Guarantee is FNV-1a 32-bit non-cryptographic, precisely limited in docs; not RFC 8785 or adversarially secure. Node 22/24/26, ACI hash and Chromium passed on tested head 26a801219bac8ef18af8c3ea25245237a4ffc156. | #47 |
+| WP-03 | AVX-02, G-01 | **SCOPED DEFERRAL**. Full browser-local writer inventory published; no complete cross-context lock/transaction implementation or no-lost-write claim. | #48 |
+| WP-04 | AVX-04, G-03 | Source CSP policy aligned and cross-policy regression added. Node 22/24/26, ACI and Chromium passed on tested head a7a1456147263240e539bb50fb72141a6407ffe7. Live production response headers and deploy contexts remain UNVERIFIED. | #49 |
+| WP-05 | AVX-05 | Provider-supplied locality no longer bypasses egress; localEngine/localVoice flags cannot attest locality. No actual model adapter connected. Node 22/24/26, ACI and Chromium passed on tested head 4f0eb7ef96269e47924ee572df987d05db57e6a6. | #50 |
+| WP-06 | AVX-06, G-05 | Common credential-shape value scanning added; field-name checks retained; values not echoed. Scanner disclosed as heuristic/incomplete. Node 22/24/26, ACI and Chromium passed on tested head f54dd06043bfaf6d4535531a9131debe34b3bf1e. | #51 |
+| WP-07 | AVX-07, G-04 | **OWNER DEFAULT APPLIED — subject to reversal on owner override.** V1 local owner assertion; UI calls out unauthenticated status. Node 22/24/26 and ACI passed on tested head 4600d50ab06ff8e4c09b216a57100d109845a94d; Chromium still in progress at snapshot. Latest documentation tip requires exact-head rerun. | #52 |
+| WP-08 | AVX-08, G-08 | **OWNER DEFAULT APPLIED — subject to reversal on owner override.** Caller-supplied comparisons are internal gates only; independentHoldout and independentValidation are false; no stronger claim. Node 22/24/26, ACI and Chromium passed on tested head 2b0ff1387e5bf5a2699f984b9f6d89888449ab91. No independent holdout is implemented. | #53 |
+| WP-09 | AVX-09, G-06 | Owner-reported outcome separated from evidence metadata; execution assertion does not imply independent execution. Red-before baseline tests failed four new cases; implementation head 64500dc1f96a070744df738a99d715ddae87a3df passed Node 22/24/26, ACI and Chromium. Latest doc-only head e65816dea2a09a815462d66517c35e34fa9bc553 is rerunning checks. References are not fetched or authenticated. | #54 |
+| WP-10 | AVX-10 | **OWNER DEFAULT APPLIED — subject to reversal on owner override.** Repository remains public; no visibility change made; owner intent remains unconfirmed. | #55 |
+| WP-11 | G-01–G-12 | Gap register, initial source-to-ALK matrix and local-only diagnostics constraints recorded. G-07 source coverage and G-10 health-report implementation remain open. | #56 |
+| WP-12 | R-01–R-05 | **OWNER DEFAULT APPLIED — subject to reversal on owner override.** Retain branches, specialist stores and compatibility routes; no deletion, archival or consolidation. | #57 |
+
+All listed PRs are draft-only and target main at the pinned baseline. PR #58 records the WP-01 blocker. No PR is merged. A human owner must review all code and decision records before merge.
+
+## Version 1 acceptance checklist
+
+| Acceptance condition | Status | Evidence / remaining requirement |
+|---|---|---|
+| Baseline pinned | PASS | main and gh-pages SHAs listed above; baseline CI 5/5 passed. |
+| Benchmark freeze preserved | PASS | Frozen 3.8/5 benchmark untouched. |
+| AVX-01 integrity coverage | PASS ON DRAFT BRANCH | WP-02 full-field coverage and migration tests pass on tested head; FNV-1a limitation must remain explicit. |
+| AVX-02 / no concurrent canonical-record loss | BLOCKED / OPEN | WP-03 cross-store transaction/lock contract and deterministic interleaving suite not implemented. |
+| AVX-03 production release gate | BLOCKED — RULESET NOT VERIFIED | GitHub branches unprotected; repository rulesets []; Netlify production-only deploy rule not independently obtained. |
+| AVX-04 CSP alignment | PASS ON DRAFT BRANCH; LIVE UNVERIFIED | Source policy and tests pass. Need deployed /intelligence/ response CSP headers and live runtime check. |
+| AVX-05 provider locality | PASS ON DRAFT BRANCH | Caller-controlled locality flags no longer bypass egress. No provider adapter exists or is claimed. |
+| AVX-06 secret value scan | PASS ON DRAFT BRANCH | Heuristic scanner and synthetic tests pass; cannot detect all secrets. |
+| AVX-07 owner authorization | OWNER DEFAULT APPLIED | Local owner assertion semantics are documented and surfaced; not authentication, no trusted boundary in V1. Browser acceptance for latest documentation tip pending. |
+| AVX-08 evaluation semantics | OWNER DEFAULT APPLIED | Internal caller-supplied comparison only; independent holdout not built. |
+| AVX-09 outcome provenance | PASS ON TESTED IMPLEMENTATION HEAD; LATEST TIP PENDING | Node/ACI/Chromium pass on implementation head; newest doc-only tip CI rerunning. No evidence source is fetched/authenticated. |
+| AVX-10 visibility intent | OWNER DEFAULT APPLIED | Repository remains public. Owner intent is still unconfirmed; no visibility setting changed. |
+| G-01 through G-12 | PARTIAL / OPEN ITEMS VISIBLE | G-01, G-07, G-10 remain open; G-11 unverified; G-04/G-08/G-12 have explicit defaults; see gap map below. |
+| R-01 through R-05 | OWNER DEFAULT APPLIED | Retained with rationale; no branches/stores/routes deleted or consolidated. |
+| Reproducible full verification procedure | PARTIAL | Commands npm test and npm run test:browser established; CI logs are execution evidence. Not locally rerun in this environment. |
+| Version tag, changelog, release notes | NOT CREATED | Wait until final documentation and current exact-head CI; include this appendix and all still-open items. |
+| Protected production branch passes full CI | BLOCKED | WP-01 has not passed; no main/gh-pages merge is allowed. |
+
+## Gap register status
+
+- **G-01:** OPEN. Cross-context serialization deferred in WP-03; complete writer inventory, async writer contract, two-context red/green tests and persistent-profile Chromium test required.
+- **G-02:** PASS ON WP-02 DRAFT BRANCH. Material-field and nested tamper coverage; integrity primitive remains explicitly non-cryptographic.
+- **G-03:** PASS ON WP-04 DRAFT BRANCH for committed policies; live response headers remain UNVERIFIED with OA-05.
+- **G-04:** OWNER DEFAULT APPLIED. V1 local single-user owner assertions; not authenticated. No trusted identity boundary claimed.
+- **G-05:** PASS ON WP-06 DRAFT BRANCH. Value-pattern heuristics and field-name scanning; false positives and false negatives remain possible.
+- **G-06:** PASS ON WP-09 TESTED IMPLEMENTATION HEAD. Owner assertion separated from source-reference metadata; source verification remains absent.
+- **G-07:** OPEN. Source-to-ALK matrix is initial, not exhaustive. Specialist transitions, external development events, failed/aborted tasks, owner decisions, backup/restore lifecycle and recovery must be traced to canonical ALK events with provenance and outcome coverage tests.
+- **G-08:** OWNER DEFAULT APPLIED. Caller-supplied comparisons are internal gates only. Source-attested cases plus independent holdout evidence are required before stronger claims; neither is built in V1.
+- **G-09:** SCOPED LIMITATION. No claim of reasoning monitorability for disconnected models. Maintain a connected-adapter inventory; verify only actually connected adapter calls and attributed outputs. No provider adapter is currently connected.
+- **G-10:** OPEN. Owner-triggered local health report/diagnostic export is specified but not implemented. It must be local-only, omit secrets/raw user content by default, and never upload automatically.
+- **G-11:** UNVERIFIED. Production /intelligence/ CSP headers and effective Netlify deploy-context configuration unavailable. OA-02/OA-05 below.
+- **G-12:** OWNER DEFAULT APPLIED. V1 remains local/single-user; no hosted multi-tenant architecture or tenant-isolation claim.
+
+## Open-items appendix
+
+1. WP-01 is BLOCKED — RULESET NOT VERIFIED. No GitHub protection rule was changed; no detector has been faked.
+2. WP-03 is deferred; cross-store multi-tab safety is not established.
+3. WP-04 live production headers are not observed; source config and CI are not deployment proof.
+4. WP-07 browser CI remains in progress for the latest tested code head; the later documentation tip requires exact-head CI.
+5. WP-09 latest documentation tip is rerunning tests after a previously passing implementation head.
+6. G-07 ALK source-to-event coverage is partial and requires full source inventory.
+7. G-09 monitorability of disconnected AI reasoning remains outside V1 and is not claimed.
+8. G-10 local health report/diagnostics are not implemented.
+9. G-11 live Netlify production headers and deploy-context settings remain unverified.
+10. Repository visibility intent is unconfirmed; public default is retained without changing settings.
+11. WP-02, WP-04–WP-09 are draft PRs; owner review and WP-01 gate precede any merge. PRs share the same frozen baseline and must be rebased/reconciled in dependency order before merge.
+12. No version tag, changelog/release note or deployment was created. No new data migration was run against owner records.
+
+## OWNER ACTION LIST
+
+### Gate first
+
+**OA-01 — Configure and evidence GitHub release rules.**
+- Imperative: Open GitHub Repository → Settings → Rules → Rulesets and configure rulesets for both main and gh-pages.
+- Closes: AVX-03 / WP-01 / acceptance condition 5.
+- Required rules: require PR; at least one owner approval; require Node 22, Node 24, Node 26, ACI hash and Chromium browser acceptance; require conversation resolution; block force-push and deletion; disable administrator bypass.
+- Return: exported ruleset JSON or screenshots showing all required rules for both branches.
+- Agent next: independently read actual rulesets and branch state, compare every policy element, then add and test a CI detector. If administration read remains unavailable, retain BLOCKED status.
+- Parallel work: WP-02–WP-12 remain draft-only; no production merge.
+
+**OA-02 — Confirm Netlify production publishing is restricted to main.**
+- Imperative: In Netlify, open Project apexvoidx → Site configuration → Build & deploy → Continuous deployment / Branches; confirm production branch main and disable production publishing from unprotected branch/deploy contexts.
+- Closes: AVX-03 / WP-01 and G-11 deploy-context portion.
+- Return: screenshot or redacted authenticated configuration export showing production branch and branch/deploy-context policies.
+- Agent next: verify published policy and relate it to GitHub protected-branch evidence; only then can WP-01 progress.
+- Parallel work: code remediation and tests continue on draft branches.
+
+### Owner decisions
+
+**OA-03 — Confirm repository visibility intent or override the applied default.**
+- Imperative: State whether the current public GitHub repository is intentional, or provide an explicit instruction to change it later.
+- Closes: AVX-10 intent-unknown portion.
+- Evidence: written owner decision in this conversation.
+- Agent next: record the decision; any future visibility change requires a separate authorized operation.
+- Parallel work: repository remains public; no setting is changed.
+
+**OA-04 — Perform substantive human review of the draft remediation PRs before any merge.**
+- Imperative: Review PRs #47–#58, including each code diff, decision record and residual limitation; approve only after WP-01 is enforced and exact-head checks pass.
+- Closes: owner-review requirement and AI-authored change review.
+- Return: substantive GitHub review approvals and requested changes.
+- Agent next: address review findings, reconcile/rebase PRs in dependency order, and rerun checks.
+- Parallel work: no merge, production deploy, rating change or record migration occurs.
+
+### Evidence only
+
+**OA-05 — Provide live production CSP response evidence.**
+- Imperative: Capture the deployed /intelligence/ response headers and CSP behavior using a redacted HAR or response-header capture; alternatively provide authenticated Netlify deployment details showing effective deployed headers.
+- Closes: AVX-04 live verification / G-03 / G-11 header portion.
+- Return: redacted response-header capture or HAR; remove cookies, authorization values and unrelated user data.
+- Agent next: compare all active CSP headers and meta-policy intersection with the importer request origin, then record the live runtime outcome.
+- Parallel work: source-level CSP fix and CI regressions remain on PR #49.
+
+No other item currently requires an owner-only action. WP-03, G-07, G-09 and G-10 are agent engineering/verification tasks and remain open independently of this list.
+
+## Release guard
+
+This appendix does not authorize deployment, publication, production promotion, record migration, provider activation, benchmark change, branch deletion, visibility change, PR merge or tag creation. The V1 tag cannot be created until the appendix is current, exact-head CI is reconciled, and owner gate/review steps are complete. WP-01 remains BLOCKED until independently verified.
+
+---
+
+AI-authored working appendix. Substantive human owner review required before merge or release.
