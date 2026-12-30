@@ -362,14 +362,26 @@
         var latest = readLog();
         if (!latest.log || validateLog(latest.log).head !== beforeHead)
           return { ok: false, reason: "Concurrent Vault writer detected; reload before retrying." };
-        var failed = false;
+        var failed = false, writeFailure = null;
         for (var i = 0; i < writes.length; i++) {
-          if (!writeRawVerified(writes[i].key, writes[i].raw)) { failed = true; break; }
+          try {
+            if (!writeRawVerified(writes[i].key, writes[i].raw)) {
+              failed = true;
+              writeFailure = "write/read-back verification failed for " + writes[i].key;
+              break;
+            }
+          } catch (error) {
+            failed = true;
+            writeFailure = "write threw for " + writes[i].key + ": " + errorText(error);
+            break;
+          }
         }
         if (failed) {
           var rollback = restore(snapshotItems);
           return { ok: false, reason: "Atomic event/projection persistence failed; " +
-            (rollback.length ? "rollback incomplete: " + rollback.join(", ") : "previous state restored") + "." };
+            (writeFailure ? writeFailure + "; " : "") +
+            (rollback.length ? "rollback incomplete: " + rollback.join(", ")
+              : "previous state was restored") + "." };
         }
         var verify = readLog();
         if (!verify.log || validateLog(verify.log).head !== candidate.head)
