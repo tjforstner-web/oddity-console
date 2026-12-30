@@ -8,7 +8,8 @@
     return !!value && typeof value === "object" && !Array.isArray(value);
   }
   function count(value) {
-    return Number.isSafeInteger(value) && value >= 0 ? Math.min(50000, value) : null;
+    return Number.isSafeInteger(value) && value >= 0 && value <= 50000
+      ? value : null;
   }
   function time(value) {
     return typeof value === "string" && value.length <= 40 &&
