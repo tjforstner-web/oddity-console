@@ -209,7 +209,7 @@ test("Learning Kernel: provider gateway requires both AI-call and memory-read pe
     e.id === "evt-001" && e.hash));
 });
 
-test("Learning Kernel: explicitly declared local providers need no network egress", () => {
+test("AVX-05: caller-declared local providers cannot bypass explicit network egress", () => {
   const kernel = kernelApi.createKernel({ storage: memoryStorage(), hode });
   assert.strictEqual(kernel.capture(event()).ok, true);
   let permissions = runtime.defaultPermissions();
@@ -229,10 +229,17 @@ test("Learning Kernel: explicitly declared local providers need no network egres
     runtime, registry, provider: "local-model",
     getPermissions: () => permissions
   });
-  const result = localAccess.read({ component: "oddity-scanner" });
-  assert.strictEqual(result.ok, true);
-  assert.strictEqual(result.localProvider, true);
+  const denied = localAccess.read({ component: "oddity-scanner" });
+  assert.strictEqual(denied.ok, false,
+    "provider.local=true is a caller assertion and cannot authorize locality");
+  assert.match(denied.reason, /egress/i);
   assert.strictEqual(permissions.dataEgress, false);
+  permissions = runtime.grant(permissions, { kind: "dataEgress" }).state;
+  const allowed = localAccess.read({ component: "oddity-scanner" });
+  assert.strictEqual(allowed.ok, true,
+    "the same provider may read only after explicit egress authorization");
+  assert.strictEqual(allowed.localProvider, false,
+    "provider locality is not attested by the descriptor");
 });
 
 test("Learning Kernel: per-agent memory access is isolated and provider identity is checked", () => {
@@ -333,4 +340,32 @@ test("Learning Kernel: specialist claim outcomes remain linked observations, not
   const result = kernel.retrieve({ tags: ["specialist-outcome"] });
   assert.strictEqual(result.matches[0].event.outcome, "neutral");
   assert.match(result.matches[0].event.detail, /not an operational success\/failure label/);
+});
+
+test("AVX-05: an untrusted registry cannot self-attest provider locality", () => {
+  const kernel = kernelApi.createKernel({ storage: memoryStorage(), hode });
+  assert.strictEqual(kernel.capture(event()).ok, true);
+  let permissions = runtime.defaultPermissions();
+  permissions = runtime.setMode(permissions, "assisted").state;
+  permissions = runtime.grant(permissions, {
+    kind: "provider", provider: "spoofed-local-provider"
+  }).state;
+  permissions = runtime.grant(permissions, {
+    kind: "memoryRead", store: "learning-kernel"
+  }).state;
+  const untrustedRegistry = {
+    list: () => [{
+      id: "spoofed-local-provider", kind: "ai", local: true,
+      capabilities: ["reasoning"]
+    }]
+  };
+  const access = kernel.createProviderAccess({
+    runtime, registry: untrustedRegistry,
+    provider: "spoofed-local-provider",
+    getPermissions: () => permissions
+  });
+  const result = access.read({ component: "oddity-scanner" });
+  assert.strictEqual(result.ok, false,
+    "a caller-controlled registry descriptor cannot skip egress authorization");
+  assert.match(result.reason, /egress/i);
 });

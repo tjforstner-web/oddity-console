@@ -97,7 +97,7 @@
       voice: "runtime.js ApexVoice session logic + browser speech APIs where present"
     }),
     honestLimits: Object.freeze([
-      "browser speech recognition and remote synthesis voices may use a vendor cloud; native and private-offline disable both unless a local engine/voice is declared",
+      "browser speech recognition and remote synthesis voices may use a vendor cloud; V1 has no host-attested local speech adapter, so native and private-offline deny speech even when callers assert localEngine/localVoice",
       "text-to-speech is claimed only for voices the environment reports; no voice quality or language coverage claim",
       "sealing is real AES-GCM only where WebCrypto subtle is available; otherwise encrypted:false is reported",
       "sync transport is caller-supplied; this module governs permission and conflicts, it makes no network calls",
@@ -460,16 +460,15 @@
       /* Native and private-offline make no network calls, and
          browser recognition / remote synthesis voices may use a
          vendor cloud: local engine/voice only in those modes. */
-      var local = action === "voice-recognition"
-        ? r.localEngine === true : r.localVoice === true;
+      // Caller-supplied booleans are assertions, not host attestations.
+      // No host-owned local speech adapter is connected in V1.
+      var local = false;
       if ((mode === "private-offline" || mode === "native") && !local)
         return deny(action, mode + ": browser speech may use a vendor " +
           "cloud and no local " +
           (action === "voice-recognition" ? "engine" : "voice") +
           " is declared");
-      return allow(action, local
-        ? "local speech declared"
-        : "speech permitted; vendor-cloud possibility disclosed");
+      return allow(action, "speech permitted; vendor-cloud possibility disclosed");
     }
     if (action === "egress" || action === "online-fallback") {
       if (mode === "private-offline")
@@ -1441,7 +1440,9 @@
     var caps = cleanIdList(raw.capabilities || [], 32);
     if (!caps || caps.length === 0) return null;
     return { id: raw.id, kind: raw.kind, capabilities: caps,
-      local: raw.local === true,
+      // Locality is host-attested only. No local adapter contract exists in V1.
+      // Discard the caller-controlled raw.local field.
+      local: false,
       label: cleanText(raw.label, 100) || raw.id };
   }
   function createRegistry() {

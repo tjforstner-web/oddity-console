@@ -176,7 +176,7 @@ t('ACCEPTANCE private-offline: no egress, no flush, no cloud recognition', () =>
   assert.strictEqual(rt.authorize(priv.state,
     { action: 'voice-recognition' }).allowed, false);
   assert.strictEqual(rt.authorize(priv.state,
-    { action: 'voice-recognition', localEngine: true }).allowed, true);
+    { action: 'voice-recognition', localEngine: true }).allowed, false);
   assert.strictEqual(rt.authorize(priv.state,
     { action: 'voice-recognition', localEngine: 'yes' }).allowed, false);
   const q = rt.createSyncQueue();
@@ -211,33 +211,18 @@ t('voice capability detection is honest about the environment', () => {
   assert.strictEqual(local.recognitionMayUseVendorCloud, false);
 });
 
-t('ACCEPTANCE offline audio simulated session + interrupt barge-in', () => {
-  let p = rt.setMode(rt.defaultPermissions(), 'private-offline').state;
+t('AVX-05: private-offline refuses caller-asserted local speech capabilities', () => {
+  const p = rt.setMode(rt.defaultPermissions(), 'private-offline').state;
   const s = rt.createVoiceSession({ permissions: p });
   assert.strictEqual(s.state(), 'idle');
-  assert.strictEqual(s.isContinuous(), false); // push-to-talk default
-  assert.strictEqual(s.enableContinuous('yes').ok, false);
-  /* Cloud recognition refused offline; declared local engine works. */
+  assert.strictEqual(s.isContinuous(), false);
   assert.strictEqual(s.startListening().ok, false);
-  assert.strictEqual(s.startListening({ localEngine: true }).ok, true);
-  assert.strictEqual(s.state(), 'listening');
-  const tr = s.addTranscript({ text: 'Check the north gate sensor' });
-  assert.strictEqual(tr.ok, true);
-  assert.strictEqual(tr.retained, false); // retention none
-  assert.strictEqual(s.transcripts().length, 0);
-  assert.strictEqual(s.stopListening().ok, true);
-  assert.strictEqual(s.state(), 'processing');
-  assert.strictEqual(s.finishProcessing().ok, true);
-  /* Remote synthesis voice denied offline; declared local works. */
+  assert.strictEqual(s.startListening({ localEngine: true }).ok, false);
+  assert.strictEqual(s.state(), 'idle');
   assert.strictEqual(s.speak('Summary ready').ok, false);
-  assert.strictEqual(s.speak('Summary ready', { localVoice: true }).ok, true);
-  assert.strictEqual(s.state(), 'speaking');
-  const barge = s.interrupt({ localEngine: true });
-  assert.strictEqual(barge.ok, true);
-  assert.strictEqual(barge.cancelledSpeech, true);
-  assert.strictEqual(s.state(), 'listening'); // barge-in -> listening
-  assert.ok(s.events().some(e => e.type === 'interrupted'));
-  assert.strictEqual(s.interrupt().ok, false); // nothing to interrupt now
+  assert.strictEqual(s.speak('Summary ready', { localVoice: true }).ok, false);
+  assert.strictEqual(s.state(), 'idle');
+  assert.strictEqual(s.interrupt({ localEngine: true }).ok, false);
 });
 
 t('voice settings validated/clamped; language switch', () => {
@@ -420,8 +405,9 @@ t('provider registry: select by permission+mode, swap without state loss', () =>
     permissions: p }).ok, false);
   /* Private-offline: local audio provider still selectable. */
   const priv = rt.setMode(p, 'private-offline').state;
+  assert.strictEqual(reg.list().find(p => p.id === 'mic-local').local, false);
   assert.strictEqual(reg.select({ kind: 'audio',
-    capability: 'recognition', permissions: priv }).ok, true);
+    capability: 'recognition', permissions: priv }).ok, false);
   /* Swap provider; attached state untouched. */
   const before = reg.state();
   const swapped = reg.replace('prov-a',
@@ -571,11 +557,11 @@ t('ADV private-offline grant-then-leave leak closed; native cloud speech denied'
   assert.strictEqual(rt.authorize(native,
     { action: 'voice-recognition' }).allowed, false);
   assert.strictEqual(rt.authorize(native,
-    { action: 'voice-recognition', localEngine: true }).allowed, true);
+    { action: 'voice-recognition', localEngine: true }).allowed, false);
   assert.strictEqual(rt.authorize(native,
     { action: 'voice-synthesis' }).allowed, false);
   assert.strictEqual(rt.authorize(native,
-    { action: 'voice-synthesis', localVoice: true }).allowed, true);
+    { action: 'voice-synthesis', localVoice: true }).allowed, false);
 });
 
 t('ADV live session revoke: listening stops, transcripts purged, barge-in gated', () => {
@@ -587,10 +573,12 @@ t('ADV live session revoke: listening stops, transcripts purged, barge-in gated'
   assert.strictEqual(applied.stoppedListening, true);
   assert.strictEqual(s.state(), 'idle');
   /* Barge-in cannot bypass recognition denial. */
-  assert.strictEqual(s.speak('hi', { localVoice: true }).ok, true);
+  assert.strictEqual(s.speak('hi', { localVoice: true }).ok, false,
+    'caller-supplied localVoice is not a host attestation');
   const barge = s.interrupt(); // no local engine declared
   assert.strictEqual(barge.ok, false);
-  assert.strictEqual(barge.cancelledSpeech, true);
+  assert.notStrictEqual(barge.cancelledSpeech, true,
+    'no speech was started because untrusted localVoice was denied');
   assert.strictEqual(s.state(), 'idle');
   /* Retention revoke purges stored transcripts immediately. */
   let p2 = rt.grant(rt.defaultPermissions(),

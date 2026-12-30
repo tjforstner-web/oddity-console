@@ -1356,12 +1356,12 @@
         ? (window.speechSynthesis.getVoices() || [])
           .filter(function (v) { return v.name === settings.voice; })[0]
         : null;
-      /* Locality from the voice the browser itself reports; the
-         browser-default voice is unknown, hence not local. */
+      /* Browser-reported localService is descriptive metadata, not a
+         host-owned locality attestation. V1 has no trusted local voice adapter. */
       var spoken = urSession.speak(summary,
         { localVoice: !!(match && match.localService === true) });
       if (!spoken.ok) { urStatus("Refused: " + spoken.reason +
-        " Pick a local voice or switch to Assisted/Hybrid."); return; }
+        " Local speech is not host-attested in V1; switch to Assisted/Hybrid."); return; }
       var utterance = new window.SpeechSynthesisUtterance(summary);
       utterance.lang = settings.language;
       utterance.rate = settings.rate;
