@@ -34,9 +34,8 @@
     "multiplication": ["save"]
   });
   var RECOVERY_OPS = [
-    "logical-export", "raw-preservation-export", "package-validation",
-    "restore-prepared", "restore-committed", "restore-refused",
-    "preservation-export", "native-store-preservation"
+    "logical-export", "raw-preservation-export", "restore-committed",
+    "restore-refused", "preservation-export", "native-store-preservation"
   ];
   var RECOVERY_STATUS = ["success", "failure", "aborted", "raw-only", "refused"];
   var FAILURE_PHASES = Object.freeze({
