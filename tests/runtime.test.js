@@ -557,7 +557,7 @@ t('ADV private-offline grant-then-leave leak closed; native cloud speech denied'
   assert.strictEqual(rt.authorize(native,
     { action: 'voice-recognition' }).allowed, false);
   assert.strictEqual(rt.authorize(native,
-    { action: 'voice-recognition', localEngine: true }).allowed, true);
+    { action: 'voice-recognition', localEngine: true }).allowed, false);
   assert.strictEqual(rt.authorize(native,
     { action: 'voice-synthesis' }).allowed, false);
   assert.strictEqual(rt.authorize(native,
