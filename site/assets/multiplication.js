@@ -28,7 +28,7 @@
    publicationEffect are always "none". Nothing auto-publishes,
    nothing auto-promotes; genome promotion requires recorded,
    disjoint, recomputed held-out evidence beating a frozen
-   baseline AND explicit owner approval, and even then only
+   baseline AND a local owner assertion (not authenticated), and even then only
    reaches "promotable-pending-owner-action". Hypotheticals are
    labelled hypothetical and can never be emitted as discoveries.
    Baselines are recomputed, never taken from supplied predictions;
