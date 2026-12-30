@@ -1,7 +1,7 @@
 "use strict";
 /* AVX-ASC-01 stewardship panel: runs a real backup + tested-restore
    over local native-store/unknowns records. Read-only toward live
-   state; restore itself requires owner approval and is not done here. */
+   state; restore itself requires a local owner assertion (not authenticated) and is not done here. */
 (function () {
   function run() {
     var out = document.getElementById("stewardship-output");
