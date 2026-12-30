@@ -63,17 +63,29 @@
     });
   });
   document.getElementById("native-search-input").addEventListener("input", function () { render(); });
-  document.getElementById("native-store-export").addEventListener("click", function () {
-    try {
-      var blob = new Blob([adapter.exportJson(adapter.load())], { type: "application/json" });
+  var nativeStoreExportButton = document.getElementById("native-store-export");
+  nativeStoreExportButton.addEventListener("click", function () {
+    nativeStoreExportButton.disabled = true;
+    adapter.writeExclusive(function () {
+      /* load() may quarantine a damaged record, so export's integrity-checking
+         read must participate in the same origin-wide writer lock as writes. */
+      return adapter.exportJson(adapter.load());
+    }).then(function (json) {
+      var blob = new Blob([json], { type: "application/json" });
       var a = document.createElement("a");
-      a.href = URL.createObjectURL(blob); a.download = "apexvoidx-native-store.json";
-      document.body.appendChild(a); a.click(); a.remove();
+      a.href = URL.createObjectURL(blob);
+      a.download = "apexvoidx-native-store.json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
-    } catch (e) {
+      out.textContent = "Native Store export downloaded.";
+    }).catch(function (e) {
       out.textContent = "Export refused: " + e.message +
-        "\nThe underlying store was not changed; recover from the preserved quarantine archive.";
-    }
+        "\nThe stored bytes were not intentionally changed; the original recovery export remains available.";
+    }).finally(function () {
+      nativeStoreExportButton.disabled = false;
+    });
   });
 
   var recoveryExportId = null;
