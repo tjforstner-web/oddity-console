@@ -25,3 +25,13 @@ test("authenticated paired held-out evaluation measures quality, efficiency, dur
 test("evaluation rejects training overlap, nonpaired arms, undersized cohorts and dependent reviewer",async()=>{const e=api.createTestEvaluator({verifyAttestation:()=>true});let p=packet();p.dataset.trainingCaseIds.push("heldout-case-001");assert.equal((await e.evaluate(p)).ok,false);p=packet();p.arms.fixed[0].caseId="different-heldout-case-001";assert.match((await e.evaluate(p)).reason,/identical held-out case IDs/);p=packet();p.arms.candidate=p.arms.candidate.slice(0,19);assert.match((await e.evaluate(p)).reason,/20–5000/);p=packet();p.evaluator.organization=p.owner.organization;assert.match((await e.evaluate(p)).reason,/not separated/);});
 test("evaluation rejects false signature, late preregistration and invalid probabilities",async()=>{let p=packet();assert.equal((await api.createTestEvaluator({verifyAttestation:()=>false}).evaluate(p)).ok,false);p=packet();p.preregistration.registeredAt="2026-12-15T00:00:00Z";assert.match((await api.createTestEvaluator({verifyAttestation:()=>true}).evaluate(p)).reason,/preregistration must predate collection/);p=packet();p.arms.candidate[0].probability=1.2;assert.match((await api.createTestEvaluator({verifyAttestation:()=>true}).evaluate(p)).reason,/probability must be in/);});
 test("authenticated negative results are retained but never reported as improvement",async()=>{const p=packet();p.arms.candidate=arm("c",20,12,11,7000,0.6);const r=await api.createTestEvaluator({verifyAttestation:()=>true}).evaluate(p);assert.equal(r.ok,true);assert.equal(r.result.status,"measured-no-improvement");assert.equal(api.isVerifiedResult(r.result),true);});
+
+test("evaluation requires complete preregistration and paired case evidence",async()=>{
+ const e=api.createTestEvaluator({verifyAttestation:()=>true});
+ let p=packet();delete p.preregistration.resourceUnit;
+ assert.match((await e.evaluate(p)).reason,/preregistration must freeze/i);
+ p=packet();p.arms.candidate[0].evidenceRef="different-resolution-ref";
+ assert.match((await e.evaluate(p)).reason,/same independent resolution evidence/i);
+ p=packet();p.arms.sham[1].resolvedAt="2026-12-20T12:01:00Z";
+ assert.match((await e.evaluate(p)).reason,/same independent resolution evidence/i);
+});

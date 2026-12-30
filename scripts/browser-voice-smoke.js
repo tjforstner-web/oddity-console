@@ -58,6 +58,23 @@ function serve() {
       !!document.getElementById("ur-voice-synthesis-egress"),
       { timeout: 15000 }
     );
+    await page.addScriptTag({ url: "http://127.0.0.1:" + port + "/assets/native-evaluation.js" });
+    const evaluatorBoundary = await page.evaluate(async () => {
+      const api = window.ApexNativeEvaluation;
+      const result = await api.createEvaluator({
+        verifyAttestation: () => true
+      }).evaluate({});
+      return {
+        testFactoryVisible: typeof api.createTestEvaluator !== "undefined",
+        forgedVerifierAccepted: result.ok === true,
+        reason: result.reason
+      };
+    });
+    assert.equal(evaluatorBoundary.testFactoryVisible, false,
+      "the browser global must never expose the synthetic Node test verifier");
+    assert.equal(evaluatorBoundary.forgedVerifierAccepted, false,
+      "page code cannot inject an always-true evaluator verifier");
+    assert.match(evaluatorBoundary.reason, /verifier is not configured/);
 
     const result = await page.evaluate(() => {
       const ids = ["ur-egress", "ur-voice-recognition-egress", "ur-voice-synthesis-egress"];
