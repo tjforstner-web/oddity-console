@@ -66,8 +66,12 @@
            edited or re-hashed. */
         originalAddEventListener = document.addEventListener;
         document.addEventListener = function (type, listener, options) {
-          var active = document.currentScript;
-          if (type === "DOMContentLoaded" && active === script &&
+          /* A dynamically inserted classic script can expose null for
+             document.currentScript in some browser scheduling contexts.
+             This wrapper is active only while native-browsing.js is the one
+             sequential script being evaluated, so capture its first
+             DOMContentLoaded initializer without relying on currentScript. */
+          if (type === "DOMContentLoaded" &&
               typeof listener === "function" && nativeInit === null) {
             nativeInit = listener;
             return;
@@ -87,6 +91,9 @@
       script.onload = function () {
         restoreDocumentListener();
         try {
+          if (file === "native-browsing.js" && document.readyState !== "loading" &&
+              typeof nativeInit !== "function")
+            throw new Error("Native Browsing DOMContentLoaded initializer was not captured.");
           if (nativeInit) nativeInit.call(document);
           loaded[file] = true;
           delete pending[file];
