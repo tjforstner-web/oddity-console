@@ -2,7 +2,7 @@
 
 **Findings:** AVX-07, G-04  
 **Decision:** OWNER DEFAULT APPLIED — subject to reversal on owner override.  
-**Status:** Compatibility-preserving code comments, Intelligence UI copy, and regression tests are now on this draft branch; exact-head CI is pending.  
+**Status:** Compatibility-preserving code comments, Intelligence UI copy, and regression tests are on this draft branch. Node 22/24/26 and ACI hash passed on head 4600d50ab06ff8e4c09b216a57100d109845a94d; Chromium result is still pending.  
 **Named verification owner:** ApexVoidX remediation agent.
 
 ## Decision record
@@ -16,7 +16,7 @@
 
 ## Compatibility decision
 
-The historical `ownerConfirmed` property remains in existing event payloads and call shapes so the append-only governance ledger and existing browser data are not silently rewritten. The function parameter names for approval/retraction now say `ownerAssertion`; comments and refusal messages explicitly describe the boolean as a local assertion, not a trusted authorization boundary. The old serialized key is documented as a compatibility name only.
+The historical `ownerConfirmed` property remains in existing event payloads and call shapes so the append-only governance ledger and existing browser data are not silently rewritten. The existing function parameter and payload name `ownerConfirmed` is retained for call-site and serialized-ledger compatibility. Governance comments and refusal messages explicitly describe that boolean as a local assertion, not a trusted authorization boundary. The old serialized key is documented as a compatibility name only.
 
 No server identity provider, signed session, secret, telemetry, or network dependency is added. The decision explicitly accepts the single-user local boundary for V1.
 
@@ -28,7 +28,7 @@ Added `tests/owner-assertion-semantics.test.js`:
 - checks that governance source documents the local-only assertion and historical key compatibility;
 - rejects new UI copy claiming authenticated owner identity.
 
-The earlier baseline had “Explicit owner approval” and an unqualified “I have reviewed...” checkbox, so the new visibility test is expected to fail before this copy/source change and pass on the completed branch. Exact-head Node/ACI results are pending. No local test run is claimed.
+Fail-before branch `verification/wp-07-owner-assertions-red-before-20261230` at baseline `4c48b184315cb4ec7e65391bbd6368bd4ff16e3a` contains the new regression test without the UI/source changes; its CI result is pending. The implementation head has Node 22/24/26 and ACI hash PASS; Chromium remains pending. No local test run is claimed.
 
 ## Remaining limitations
 
