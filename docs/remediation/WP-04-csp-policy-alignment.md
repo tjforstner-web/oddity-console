@@ -1,31 +1,37 @@
 # WP-04 — CSP policy alignment and live response verification
 
 **Findings:** AVX-04, G-03  
-**Status:** Source policy fix and regression tests submitted; live deployed header verification remains UNVERIFIED.  
-**Named verification owner:** ApexVoidX remediation agent for code/tests; repository owner supplies live Netlify evidence.
+**Status:** Source-level correction and committed regression tests pass on the current PR head; production response-header verification remains UNVERIFIED.  
+**Named verification owner:** ApexVoidX remediation agent for source/tests; repository owner supplies live Netlify evidence.
 
 ## Confirmed source-level defect
 
-The site-wide response-header CSP in `netlify.toml` omitted `https://api.github.com`, while the Intelligence page meta CSP included it. The owner-triggered, credential-free GitHub Actions importer calls the public `https://api.github.com/repos/tjforstner-web/oddity-console/actions/runs?per_page=20` endpoint. A restrictive response-header policy and a more permissive meta policy intersect; the meta policy cannot loosen the response-header policy.
+The wildcard site-wide CSP in netlify.toml omitted https://api.github.com, while the Intelligence page meta CSP included it. The owner-triggered, credential-free GitHub Actions importer calls the GitHub API. A restrictive response-header CSP and a more permissive meta CSP intersect; the meta policy cannot loosen the response-header policy.
 
-## Change submitted on this PR
+## Change submitted
 
-- Added the importer’s already-declared `https://api.github.com` origin to the site-wide `connect-src` list.
-- Added `tests/csp-policy-alignment.test.js` to parse the response-header policy, Intelligence meta policy, and importer endpoint, then assert that both policies allow the concrete importer origin.
-- This does not add a new external destination to the Intelligence page's existing declared policy. It does make the same API origin available to same-origin scripts on other pages covered by the wildcard response header; that scope expansion is a residual least-privilege tradeoff and is called out for human review.
+- Added the importer's already-declared https://api.github.com origin to the site-wide connect-src list.
+- Added tests/csp-policy-alignment.test.js. It parses the Netlify response-header CSP, Intelligence meta CSP, and importer's declared endpoint and asserts that both policies permit that required origin. The two policy checks are conjunctive, so the effective intersection must allow the importer request.
+- Scope tradeoff: the wildcard response header now permits the same API origin to same-origin scripts on other pages covered by that header. This is a residual least-privilege expansion and is explicitly called out for human review.
 
 ## Verification
 
-The new regression test is expected to fail on the pre-fix branch because the site-wide response CSP lacks the importer origin. GitHub Actions for the test-only commit `04d1dff75a1312f00ab62c9f8cf2ff66d11c2b4e` and post-fix commit `0500d66fae72b34a5e215271ce7ff18171779e07` are still running at the time of this record; exact conclusions will be recorded after completion. No local test run is claimed.
+GitHub Actions for PR head 377bf19eebe1fa1dd98318e7ec4ceb476a20214c completed successfully:
+- Node.js 22, 24 and 26 regression suites: PASS.
+- ACI specialist-asset hash verification: PASS.
+- Chromium browser acceptance: PASS.
+- Netlify Header rules and Redirect rules preview checks: success.
+- Pages changed check: neutral (not a required pass/fail test).
+Node 22 log reports 382 tests, 376 pass, 0 fail, 6 TODO. Local npm test and npm run test:browser were not run.
 
-## Live verification — UNVERIFIED
+## Live production verification — UNVERIFIED
 
-The GitHub/Netlify connector exposes Netlify Deploy Preview check results and deploy log URLs but not the effective production response headers or deploy-context publishing settings. Committed `netlify.toml` and a successful header-processing check do not prove the deployed response headers. A redacted HAR or response-header capture from `/intelligence/`, or authenticated Netlify deploy details showing the effective header configuration, is required.
+A successful Netlify preview header-processing check and committed netlify.toml do not prove the active production response headers. The connected tools do not expose authenticated production response headers or all deploy-context settings.
 
-**Minimum evidence:** capture the response headers for the deployed `/intelligence/` document and identify the active Content-Security-Policy value(s); redact cookies, authorization headers, and unrelated user data.  
-**Verification owner:** repository owner supplies the capture; remediation agent compares the live effective CSP with the source and exercises the importer request path.
+**Minimum evidence:** owner supplies a redacted HAR or response-header capture for the deployed /intelligence/ document showing all active Content-Security-Policy values; alternatively provide authenticated Netlify deploy details that show the effective header configuration and deployed commit. Redact cookies, authorization headers, and unrelated user data.  
+**Verification owner:** repository/site owner supplies the capture; remediation agent compares active policies and verifies the importer path against the effective intersection.
 
-No claim is made that the production runtime CSP is verified.
+No production runtime CSP verification is claimed.
 
 ---
 
