@@ -35,3 +35,14 @@ test("evaluation requires complete preregistration and paired case evidence",asy
  p=packet();p.arms.sham[1].resolvedAt="2026-12-20T12:01:00Z";
  assert.match((await e.evaluate(p)).reason,/same independent resolution evidence/i);
 });
+
+
+test("evaluation timestamps reject impossible calendar dates and missing timezone",async()=>{
+ const evaluator=api.createTestEvaluator({verifyAttestation:()=>true});
+ let p=packet();p.dataset.collectionStartedAt="2026-02-30T00:00:00Z";
+ assert.match((await evaluator.evaluate(p)).reason,/preregistration must freeze/i);
+ p=packet();p.dataset.sealedAt="2026-12-21";
+ assert.match((await evaluator.evaluate(p)).reason,/preregistration must freeze/i);
+ p=packet();p.arms.candidate[0].resolvedAt="2026-02-30T12:00:00Z";
+ assert.match((await evaluator.evaluate(p)).reason,/resolved outcome evidence/i);
+});
