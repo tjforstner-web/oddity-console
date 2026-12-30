@@ -56,6 +56,16 @@ test("claim calibration computes Brier and 10-bin ECE only from graph-validated 
   const invalidOutcome = makeEntry("invalid-outcome", "primary", "true");
   const duplicate = { ...high };
 
+  /* Confirm legitimate captures remain accepted by both integrity gates
+     before testing the calibration projection. */
+  for (const valid of [high, low]) {
+    assert.equal(global.ApexVoidXScannerEvidenceCapture.validateRecord(valid.claimRecord).ok, true);
+    assert.equal(global.ApexVoidXEvidenceGraph.validateGraph(
+      valid.claimRecord.evidenceGraph, valid.claimRecord).ok, true);
+  }
+  assert.equal(global.ApexVoidXScannerEvidenceCapture.validateRecord(
+    tampered.claimRecord).ok, false, "the deliberately tampered graph must fail evidence validation");
+
   const entries = [high, low, unresolved, legacy, tampered,
     invalidGrade, invalidOutcome, duplicate];
   const metrics = learning.claimCalibration(entries);
