@@ -1312,11 +1312,12 @@
       }
       var started = urSession.startListening();
       if (!started.ok) { urStatus("Refused: " + started.reason); return; }
-      urRecognition = new Recognition();
-      urRecognition.lang = urSession.settings().language;
-      urRecognition.interimResults = false;
-      urRecognition.continuous = false; /* push-to-talk */
-      urRecognition.onresult = function (event) {
+      try {
+        urRecognition = new Recognition();
+        urRecognition.lang = urSession.settings().language;
+        urRecognition.interimResults = false;
+        urRecognition.continuous = false; /* push-to-talk */
+        urRecognition.onresult = function (event) {
         /* Late result after a mode switch revoked listening: drop it. */
         if (urSession.state() !== "listening") return;
         var text = "";
@@ -1333,20 +1334,36 @@
              : "Transcript ephemeral only (retention none).")
           : "Refused: " + added.reason);
       };
-      urRecognition.onerror = function (event) {
-        urStatus("Recognition error: " + event.error +
-          ". No transcript captured; the browser service may already have processed microphone audio.");
-      };
-      urRecognition.onend = function () {
+        urRecognition.onerror = function (event) {
+          var hadSession = urSession.state() === "listening";
+          if (hadSession) {
+            urSession.stopListening();
+            urSession.finishProcessing();
+          }
+          urRecognition = null;
+          urStatus("Recognition error: " + event.error +
+            ". No transcript captured; the browser service may already have processed microphone audio.");
+        };
+        urRecognition.onend = function () {
+          urRecognition = null;
+          if (urSession.state() === "listening") {
+            urSession.stopListening();
+            urSession.finishProcessing();
+          }
+        };
+        urStatus("Listening (push-to-talk, " +
+          urSession.settings().language + "). Microphone audio may be sent to the browser's speech vendor under the explicit permissions above.");
+        urRecognition.start();
+      } catch (error) {
         urRecognition = null;
         if (urSession.state() === "listening") {
           urSession.stopListening();
           urSession.finishProcessing();
         }
-      };
-      urStatus("Listening (push-to-talk, " +
-        urSession.settings().language + "). Microphone audio may be sent to the browser's speech vendor under the explicit permissions above.");
-      urRecognition.start();
+        urStatus("Recognition could not start: " +
+          String(error && error.message || error).slice(0, 140) +
+          ". No transcript was captured; browser vendor processing cannot be inferred.");
+      }
     });
     document.getElementById("ur-speak").addEventListener("click", function () {
       if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
@@ -1375,8 +1392,21 @@
         if (urSession.state() === "speaking") urSession.finishSpeaking();
         urStatus("Speech finished.");
       };
-      window.speechSynthesis.speak(utterance);
-      urStatus("Speaking summary… Interrupt barges in.");
+      utterance.onerror = function (event) {
+        if (urSession.state() === "speaking") urSession.finishSpeaking();
+        urStatus("Speech synthesis error: " +
+          String(event && event.error || "browser synthesis failed") +
+          ". The active session was closed.");
+      };
+      try {
+        window.speechSynthesis.speak(utterance);
+        urStatus("Speaking summary… Interrupt barges in.");
+      } catch (error) {
+        if (urSession.state() === "speaking") urSession.finishSpeaking();
+        urStatus("Speech could not start: " +
+          String(error && error.message || error).slice(0, 140) +
+          ". The active session was closed.");
+      }
     });
     document.getElementById("ur-interrupt").addEventListener("click", function () {
       if (window.speechSynthesis) window.speechSynthesis.cancel();
