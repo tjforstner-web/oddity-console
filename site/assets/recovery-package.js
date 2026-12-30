@@ -898,9 +898,10 @@
         }
         if (commitButton) commitButton.disabled = true;
         report("Pre-restore safety-copy download requested. Verify the file exists outside this browser. Only then check the confirmation and commit the merge. No imported records have been written yet.");
-        recordRecoveryOperation("restore-prepared", "success",
-          selectedBundle && selectedBundle.components
-            ? Object.keys(selectedBundle.components).length : 0, 0);
+        /* Do not persist a pre-commit ALK/CLR event here: the downloaded
+           safety snapshot includes all managed stores. Any event write would
+           invalidate the very snapshot required for the following commit.
+           The terminal commit/refusal event is captured after the outcome. */
       } catch (error) {
         safetyPrepared = false;
         if (confirmInput) confirmInput.disabled = true;
