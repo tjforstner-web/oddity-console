@@ -644,8 +644,8 @@
         lesson.stage = "approved";
         append({ category: "operation",
           title: "Lesson approved by owner: " + lesson.title,
-          detail: "Owner approval recorded. Approval of a lesson " +
-            "is not a production change; production changes " +
+          detail: "Local owner assertion recorded (not authenticated). " +
+            "This lesson assertion is not a production change; production changes " +
             "still require separate explicit authorization.",
           component: lesson.component, tags: lesson.tags.slice(),
           outcome: "neutral", rootCause: null, correction: null,
