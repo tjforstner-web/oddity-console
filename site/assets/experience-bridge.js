@@ -1081,7 +1081,8 @@
       var allowedComponents = ["oddity-scanner", "oddity-vault",
         "evidence-foundation", "aci", "hode", "native-store",
         "native-browsing", "owner-recovery",
-        "intelligence-advanced-loader", "intelligence-experimental-loader"];
+        "intelligence-advanced-loader", "intelligence-experimental-loader",
+        "github-actions-import"];
       var allowedClasses = ["input-validation", "dependency-unavailable",
         "execution-error", "module-exception", "storage-write", "module-load"];
       if (allowedComponents.indexOf(component) < 0 ||
