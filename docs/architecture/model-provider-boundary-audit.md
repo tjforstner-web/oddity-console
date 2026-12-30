@@ -257,3 +257,8 @@ NullAdapter is the default and a permission/owner-approval-checked ModelAdapter 
 ## Hardening branch verification addendum — 2026-12-30
 
 The isolated hardening branch now contains a real NullAdapter/ModelAdapter contract rather than the original proposed-only design. Universal Runtime exposes the exact NullAdapter as its default. Active provider-boundary tests cover live registration and grants, per-request owner approval, post-approval revocation recheck, malformed output, timeouts/abort, no retry, offline equivalence and untrusted output classification. Learning Kernel memory projections require explicit egress and ignore descriptor-local claims. No concrete provider is connected; real provider substitution is the one outstanding adapter TODO. The current exact-head run is 415 tests, 414 pass, 0 fail, 1 TODO across Node 22/24/26, plus passing candidate hash manifest and Chromium acceptance (PR #41 head `c847230784c192904f83d25ef4a638eef449a408`; Node/hash run 52713808953, browser run 52713808987). This is not certification of a same-origin/XSS security sandbox or a trusted local-model runtime.
+
+
+## Adversarial follow-up — in-flight revocation (2026-12-30)
+
+The wrapper snapshots the configured driver method and polls live provider registration, AI permission and egress permission during an active request. Revocation aborts the provided signal and returns refusal. This is best-effort: a driver may ignore AbortSignal and data already transmitted cannot be recalled. The wrapper is still same-origin code, not a sandbox against compromised first-party JavaScript. A separately reviewed isolated provider boundary is still required; no real provider is connected.
