@@ -607,6 +607,49 @@ async function main() {
     assert.doesNotMatch(JSON.stringify(signalProjection),
       /PRIVATE-INTELLIGENCE-SIGNAL-FIXTURE|private-signal|Synthetic local-only observation/i);
 
+    // Vault and lesson-governance backup actions also leave only bounded transfer observations.
+    const [vaultBackup] = await Promise.all([
+      lazyPage.waitForEvent("download"),
+      lazyPage.locator("#vault-export-button").click()
+    ]);
+    assert.strictEqual(vaultBackup.suggestedFilename(), "oddity-verdict-vault.json");
+    await lazyPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!state && state.events.some(event =>
+        event.component === "vault-store" &&
+        event.tags.includes("operation:export") && event.outcome === "success");
+    }, null, { timeout: 5000 });
+
+    const [lessonBackup] = await Promise.all([
+      lazyPage.waitForEvent("download"),
+      lazyPage.locator("#native-lesson-export").click()
+    ]);
+    assert.strictEqual(lessonBackup.suggestedFilename(),
+      "apexvoidx-native-learning-governance-backup.json");
+    await lazyPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!state && state.events.some(event =>
+        event.component === "learning-governance" &&
+        event.tags.includes("operation:export") && event.outcome === "success");
+    }, null, { timeout: 5000 });
+
+    assert.deepStrictEqual(lazyRequests.filter(file => experimentalFiles.includes(file)), [],
+      "Advanced disclosure does not preload Experimental modules, including Native Browsing");
+    assert.strictEqual(await lazyPage.evaluate(() =>
+      Array.from(document.scripts).some(script => script.src.endsWith("/native-browsing.js"))),
+      false, "Experimental Native Browsing remains unloaded while only Advanced is open");
+    await lazyPage.locator("#experimental-layer > summary").click();
+    await lazyPage.waitForFunction(() =>
+      document.querySelector("#experimental-load-status").textContent.includes("Experimental modules ready"));
+    const experimentalLoaded = await lazyPage.evaluate(files =>
+      files.filter(file => Array.from(document.scripts).some(script =>
+        script.src.endsWith("/" + file))), experimentalFiles);
+    assert.deepStrictEqual(experimentalLoaded.sort(), experimentalFiles.slice().sort());
+    assert.match(await lazyPage.locator("#nb-panel").innerText(), /Autonomous Native Browsing/,
+      "Native Browsing initializes visibly only after its Experimental layer opens");
+    assert.ok(await lazyPage.locator("#vault-results").count() === 1,
+      "Core Vault stays mounted while optional modules load");
+
     // G-07: Advanced specialist operations project only outcome/count metadata
     // into ALK. The private fixture content must remain in the specialist store.
     const privateSpecialistFixture = "PRIVATE-SPECIALIST-FIXTURE-CONTENT";
@@ -659,48 +702,6 @@ async function main() {
     assert.doesNotMatch(JSON.stringify(predictionProjection),
       /Synthetic value exceeds|Official synthetic dataset|example\.test|measurement passage/i);
 
-    // Vault and lesson-governance backup actions also leave only bounded transfer observations.
-    const [vaultBackup] = await Promise.all([
-      lazyPage.waitForEvent("download"),
-      lazyPage.locator("#vault-export-button").click()
-    ]);
-    assert.strictEqual(vaultBackup.suggestedFilename(), "oddity-verdict-vault.json");
-    await lazyPage.waitForFunction(() => {
-      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
-      return !!state && state.events.some(event =>
-        event.component === "vault-store" &&
-        event.tags.includes("operation:export") && event.outcome === "success");
-    }, null, { timeout: 5000 });
-
-    const [lessonBackup] = await Promise.all([
-      lazyPage.waitForEvent("download"),
-      lazyPage.locator("#native-lesson-export").click()
-    ]);
-    assert.strictEqual(lessonBackup.suggestedFilename(),
-      "apexvoidx-native-learning-governance-backup.json");
-    await lazyPage.waitForFunction(() => {
-      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
-      return !!state && state.events.some(event =>
-        event.component === "learning-governance" &&
-        event.tags.includes("operation:export") && event.outcome === "success");
-    }, null, { timeout: 5000 });
-
-    assert.deepStrictEqual(lazyRequests.filter(file => experimentalFiles.includes(file)), [],
-      "Advanced disclosure does not preload Experimental modules, including Native Browsing");
-    assert.strictEqual(await lazyPage.evaluate(() =>
-      Array.from(document.scripts).some(script => script.src.endsWith("/native-browsing.js"))),
-      false, "Experimental Native Browsing remains unloaded while only Advanced is open");
-    await lazyPage.locator("#experimental-layer > summary").click();
-    await lazyPage.waitForFunction(() =>
-      document.querySelector("#experimental-load-status").textContent.includes("Experimental modules ready"));
-    const experimentalLoaded = await lazyPage.evaluate(files =>
-      files.filter(file => Array.from(document.scripts).some(script =>
-        script.src.endsWith("/" + file))), experimentalFiles);
-    assert.deepStrictEqual(experimentalLoaded.sort(), experimentalFiles.slice().sort());
-    assert.match(await lazyPage.locator("#nb-panel").innerText(), /Autonomous Native Browsing/,
-      "Native Browsing initializes visibly only after its Experimental layer opens");
-    assert.ok(await lazyPage.locator("#vault-results").count() === 1,
-      "Core Vault stays mounted while optional modules load");
 
     // Four isolated strategy memories report only persistence outcomes/counts to ALK.
     const strategyCapture = await lazyPage.evaluate(() => {
