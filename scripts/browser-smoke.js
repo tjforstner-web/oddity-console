@@ -1442,6 +1442,82 @@ async function main() {
       assert.strictEqual(browserQuarantineFailure.injectedWrites, 1,
         "the browser failure injection hit the quarantine write exactly once");
 
+      // If quarantine succeeds but the projection rebuild fails, retain the
+      // archive and journal; a later ensure() must reuse that archive on retry.
+      const browserRebuildFailure = await recoverySourcePage.evaluate(() => {
+        const api = window.ApexVaultEventStore;
+        const store = api.createStore(localStorage);
+        const ready = store.ensure();
+        if (!ready.ok) throw new Error("Vault event store unavailable before rebuild failure injection.");
+        const journalBefore = localStorage.getItem(store.EVENT_KEY);
+        const canonicalProjection = localStorage.getItem(store.PROJECTION_KEY);
+        const damagedRecords = JSON.parse(canonicalProjection || "[]");
+        damagedRecords.push({id:"browser-projection-rebuild-failure",claim:"synthetic repair failure"});
+        const damagedRaw = JSON.stringify(damagedRecords);
+        localStorage.setItem(store.PROJECTION_KEY, damagedRaw);
+
+        const originalSetItem = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+          if (key === store.PROJECTION_KEY)
+            throw new Error("Synthetic projection rebuild failure");
+          return originalSetItem.call(this, key, value);
+        };
+        let refused;
+        try {
+          refused = store.ensure();
+        } finally {
+          Storage.prototype.setItem = originalSetItem;
+        }
+
+        const afterRefusal = {
+          ok: refused.ok,
+          reason: refused.reason,
+          journalUnchanged: localStorage.getItem(store.EVENT_KEY) === journalBefore,
+          projectionUnchanged: localStorage.getItem(store.PROJECTION_KEY) === damagedRaw,
+          archives: []
+        };
+        for (let index = 0; index < localStorage.length; index += 1) {
+          const key = localStorage.key(index);
+          if (key && key.startsWith(store.EVENT_KEY + ".projection-quarantine."))
+            afterRefusal.archives.push({key,raw:localStorage.getItem(key)});
+        }
+
+        const retried = store.ensure();
+        const finalArchives = [];
+        for (let index = 0; index < localStorage.length; index += 1) {
+          const key = localStorage.key(index);
+          if (key && key.startsWith(store.EVENT_KEY + ".projection-quarantine."))
+            finalArchives.push({key,raw:localStorage.getItem(key)});
+        }
+        const final = {
+          retryOk:retried.ok,
+          journalUnchanged:localStorage.getItem(store.EVENT_KEY) === journalBefore,
+          projectionRestored:localStorage.getItem(store.PROJECTION_KEY) === JSON.stringify(ready.projection),
+          archiveCount:finalArchives.length,
+          archiveRaw:finalArchives[0] && finalArchives[0].raw,
+          verified:store.verify().ok
+        };
+        return {afterRefusal,final,damagedRaw};
+      });
+      assert.strictEqual(browserRebuildFailure.afterRefusal.ok, false,
+        "a failed projection rebuild is surfaced as a recoverable error");
+      assert.match(browserRebuildFailure.afterRefusal.reason,
+        /projection rebuild could not be verified/i);
+      assert.strictEqual(browserRebuildFailure.afterRefusal.journalUnchanged, true);
+      assert.strictEqual(browserRebuildFailure.afterRefusal.projectionUnchanged, true);
+      assert.strictEqual(browserRebuildFailure.afterRefusal.archives.length, 1,
+        "the successful quarantine archive remains after repair fails");
+      assert.strictEqual(browserRebuildFailure.afterRefusal.archives[0].raw,
+        browserRebuildFailure.damagedRaw);
+      assert.strictEqual(browserRebuildFailure.final.retryOk, true);
+      assert.strictEqual(browserRebuildFailure.final.journalUnchanged, true);
+      assert.strictEqual(browserRebuildFailure.final.projectionRestored, true);
+      assert.strictEqual(browserRebuildFailure.final.archiveCount, 1,
+        "retry reuses the original archive without overwriting it");
+      assert.strictEqual(browserRebuildFailure.final.archiveRaw,
+        browserRebuildFailure.damagedRaw);
+      assert.strictEqual(browserRebuildFailure.final.verified, true);
+
       const preservationSeeds = await recoverySourcePage.evaluate(() => {
         const api = window.ApexVaultEventStore;
         if (!api || typeof api.createStore !== "function")
