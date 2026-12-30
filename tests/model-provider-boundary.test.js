@@ -26,7 +26,7 @@ test("no AI provider endpoint, SDK, or model name in shipped code", () => {
   }
 });
 
-test("network egress is exactly the three known fetch sites, no sockets/beacons", () => {
+test("network egress is exactly three application fetches plus two service-worker fetches; no sockets/beacons", () => {
   const fetchSites = [];
   for (const f of shippedJs) {
     const src = read(f);
