@@ -45,9 +45,14 @@ test("optional ALK adapter records only allowlisted component failure metadata",
   }}).ok, false);
   assert.equal(f.adapter.handleFailure({ detail: {
     component: "native-browsing",
-    phase: "https://secret.example/token",
+    phase: "private-token-123",
     failureClass: "execution-error"
   }}).ok, false);
+  assert.equal(f.adapter.handleFailure({ detail: {
+    component: "intelligence-experimental-loader",
+    phase: "load-possibility.js",
+    failureClass: "module-load"
+  }}).ok, true);
 });
 
 test("optional ALK adapter records recovery success, failure and abort as distinct outcomes", () => {
@@ -109,7 +114,8 @@ test("specialist events allow fixed operations only and redact content, URLs and
     { specialist: "unknowns-register", operation: "arbitrary", status: "success" },
     { specialist: "prediction-ledger", operation: "lock", status: "made-up" },
     { specialist: "prediction-ledger", operation: "lock", status: "success", recordCount: 50001 },
-    { specialist: "intelligence-signals", operation: "promote", status: "success", origin: "untrusted" }
+    { specialist: "intelligence-signals", operation: "promote", status: "success", origin: "untrusted" },
+    { specialist: "__proto__", operation: "toString", status: "success" }
   ]) {
     assert.equal(f.adapter.handleSpecialist({ detail: {
       origin: "native-core", ...invalid
