@@ -37,6 +37,19 @@
     } catch (e) { /* failure reporting must never break the Scanner */ }
   }
 
+  function recordScannerHistoryOperation(operation, status, recordCount, changedCount) {
+    try {
+      if (!window.dispatchEvent || !window.CustomEvent) return;
+      window.dispatchEvent(new window.CustomEvent(
+        "apexvoidx-specialist-operation-recorded", { detail: {
+          origin: "native-core", specialist: "scanner-history",
+          operation: operation, status: status,
+          recordCount: Number.isSafeInteger(recordCount) ? Math.min(50000, Math.max(0, recordCount)) : 0,
+          changedCount: Number.isSafeInteger(changedCount) ? Math.min(50000, Math.max(0, changedCount)) : 0
+        } }));
+    } catch (_) { /* Scanner history remains authoritative. */ }
+  }
+
   function byId(id) {
     return document.getElementById(id);
   }
@@ -833,6 +846,7 @@
     link.click();
     link.remove();
     window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    recordScannerHistoryOperation("export", "success", history.length, 0);
     terminal("Downloaded " + history.length + " history record(s) as JSON.");
   }
 
@@ -868,6 +882,7 @@
     var merged = transfer.merge(history, payload);
     history = merged.history;
     if (!saveHistory()) throw new Error("Import was validated but could not be saved to localStorage.");
+    recordScannerHistoryOperation("import", "success", history.length, merged.added);
     terminal("Imported " + merged.added + " new history record(s); " +
       merged.duplicates + " exact duplicate(s) retained once.", "OK");
   }
@@ -892,6 +907,7 @@
       try {
         await importHistory(file);
       } catch (error) {
+        recordScannerHistoryOperation("import", "failure", history.length, 0);
         terminal(error.message, "ERROR");
       } finally {
         elements.importFile.value = "";
@@ -899,15 +915,21 @@
     });
     elements.clearButton.addEventListener("click", function () {
       if (!history.length) { terminal("History is already empty."); return; }
-      if (!window.confirm("Clear all local scan history? This cannot be undone.")) return;
+      if (!window.confirm("Clear all local scan history? This cannot be undone.")) {
+        recordScannerHistoryOperation("clear", "aborted", history.length, 0);
+        return;
+      }
+      var clearedCount = history.length;
       history = [];
       try {
         localStorage.removeItem(HISTORY_KEY);
         renderHistory();
         updateTelemetry();
         renderResults([], "History cleared.");
+        recordScannerHistoryOperation("clear", "success", 0, clearedCount);
         terminal("Local scan history cleared.");
       } catch (error) {
+        recordScannerHistoryOperation("clear", "failure", history.length, 0);
         terminal("Could not clear local history: " + error.message, "ERROR");
       }
     });
