@@ -577,7 +577,8 @@ t('ADV live session revoke: listening stops, transcripts purged, barge-in gated'
     'caller-supplied localVoice is not a host attestation');
   const barge = s.interrupt(); // no local engine declared
   assert.strictEqual(barge.ok, false);
-  assert.strictEqual(barge.cancelledSpeech, true);
+  assert.notStrictEqual(barge.cancelledSpeech, true,
+    'no speech was started because untrusted localVoice was denied');
   assert.strictEqual(s.state(), 'idle');
   /* Retention revoke purges stored transcripts immediately. */
   let p2 = rt.grant(rt.defaultPermissions(),
