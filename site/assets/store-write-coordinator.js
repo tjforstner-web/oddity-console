@@ -51,7 +51,8 @@
       try { journal = JSON.parse(raw); }
       catch (error) { throw fail("store write journal is unreadable; canonical reads and writes are blocked", error); }
       if (!journal || journal.format !== FORMAT || journal.version !== 1 ||
-          !Array.isArray(journal.operations) || journal.operations.length > 1000)
+          !Array.isArray(journal.storeNames) || !journal.storeNames.length ||
+          journal.storeNames.length > 64 || !Array.isArray(journal.operations) || journal.operations.length > 1000)
         throw fail("store write journal is invalid; canonical reads and writes are blocked");
       journal.operations.forEach(function (operation) {
         if (!operation || typeof operation.storeName !== "string" ||
@@ -135,6 +136,8 @@
         };
         var value = await callback(tx);
         if (!staged.size) return { value: value, committed: true, recoveryPending: false };
+        if (staged.size > 1000)
+          throw fail("transaction exceeds the 1000-key journal limit; no target write was attempted");
         var journal = {
           format: FORMAT,
           version: 1,
