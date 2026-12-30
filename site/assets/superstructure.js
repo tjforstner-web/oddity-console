@@ -72,7 +72,26 @@
   function createMemory(storage, key) {
     var storeKey = key || "apexvoidx-acs-memory-v1";
     var records = [];
-    function persist() { if (storage) try { storage.setItem(storeKey, JSON.stringify(records)); } catch (e) {} }
+    function persist() {
+      var saved = false;
+      if (storage) {
+        try {
+          storage.setItem(storeKey, JSON.stringify(records));
+          saved = true;
+        } catch (e) { saved = false; }
+      }
+      /* ACS lineage/payload remains in its specialist memory authority. */
+      try {
+        if (root && typeof root.dispatchEvent === "function" &&
+            typeof root.CustomEvent === "function")
+          root.dispatchEvent(new root.CustomEvent(
+            "apexvoidx-specialist-operation-recorded", { detail: {
+              origin: "native-core", specialist: "superstructure",
+              operation: "save", status: saved ? "success" : "failure",
+              recordCount: records.length, changedCount: 1
+            } }));
+      } catch (ignored) {}
+    }
     var mem = {
       append: function (partition, kind, payload, lineage) {
         if (SPEC.memoryPartitions.indexOf(partition) < 0)
