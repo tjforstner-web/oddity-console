@@ -142,3 +142,15 @@ test("WP-03 missing Web Locks fails closed rather than falling back to an unsafe
     tx.set("native-store", "native.records", "[]");
   }), /Web Locks API is unavailable/);
 });
+
+test("WP-03 staged reads see transaction writes and a key cannot be assigned to two stores", async () => {
+  const storage = memoryStorage({ "shared.key": "before" });
+  const writer = coordinator(storage, serialLocks());
+  await assert.rejects(writer.transact(["vault", "alk"], tx => {
+    tx.set("vault", "shared.key", "after");
+    assert.equal(tx.get("vault", "shared.key"), "after");
+    tx.set("alk", "shared.key", "conflicting-owner");
+  }), /cannot belong to two declared stores/);
+  assert.equal(storage.getItem("shared.key"), "before", "callback rejection must not write staged data");
+  assert.equal(storage.getItem(api.JOURNAL_KEY), null);
+});
