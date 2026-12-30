@@ -7,11 +7,11 @@
     advanced: [
       "github-ci-import.js",
       "scanner-history-transfer.js",
-      "native-browsing.js",
       "native-store.js",
       "recovery-package.js"
     ],
     experimental: [
+      "native-browsing.js",
       "beyond-frontier.js",
       "superstructure.js",
       "multiplication.js",
