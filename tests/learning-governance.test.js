@@ -511,3 +511,30 @@ test("native governance: failed v2 quota write leaves v1 history intact and does
     legacyRaw, "successful v2 migration also retains the v1 source bytes");
   assert.strictEqual(recovered.verify().ok, true);
 });
+
+
+test("AVX-08/G-08: caller-supplied comparison remains an internal gate, never independent validation", () => {
+  const instance = setup();
+  captureFailures(instance.kernel, "native-store");
+  const proposed = instance.governance.propose(proposal("native-store"));
+  assert.equal(proposed.ok, true);
+  const result = instance.governance.validate(proposed.lesson.id, {
+    treatment: cases("wp08-treatment", 8, 8),
+    control: cases("wp08-control", 4, 8)
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.validated, true,
+    "legacy boolean means only the internal caller-supplied comparison gate passed");
+  assert.equal(result.validationBasis, "internal-caller-supplied-comparison-gate");
+  assert.equal(result.independentHoldout, false);
+  assert.equal(result.independentValidation, false);
+  assert.equal(result.validation.caseProvenance, "caller-supplied cases");
+  assert.equal(result.validation.validationBasis, "internal-caller-supplied-comparison-gate");
+  assert.equal(result.validation.independentHoldout, false);
+  assert.equal(result.validation.independentValidation, false);
+  const retrieved = instance.governance.retrieve({ component: "native-store" });
+  assert.equal(retrieved.ok, true);
+  assert.equal(retrieved.matches[0].classification,
+    "APEXVOIDX-internal-caller-supplied-comparison-gate-passed-guidance");
+  assert.equal(retrieved.matches[0].legacyStage, "validated");
+});

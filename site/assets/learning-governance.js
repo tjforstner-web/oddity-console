@@ -1,9 +1,12 @@
 /* APEXVOIDX Native Learning Governance.
    Owns the lifecycle of operational prevention lessons independently
    of specialist CLR and all external AI providers.
-   Source observations remain ALK-authoritative. Validation cases are
-   caller-supplied operational evidence, recomputed here, not signed or
-   independently sourced ground truth. Owner approval is separate.
+   Source observations remain ALK-authoritative. Comparison inputs are
+   caller-supplied operational cases, recomputed here; they are not signed,
+   source-attested, or independent holdout evidence. The historic "validated"
+   stage/event token means only that this internal comparison gate passed.
+   It does not mean independently validated, statistically conclusive, or
+   externally generalized. Owner approval is a separate local assertion.
    No policy is applied to production and no autonomous promotion exists. */
 (function (root) {
   "use strict";
@@ -197,6 +200,9 @@
             validated: computed.validated,
             attempts: lesson.attempts,
             caseProvenance: "caller-supplied cases",
+            validationBasis: "internal-caller-supplied-comparison-gate",
+            independentHoldout: false,
+            independentValidation: false,
             at: record.at
           };
           if (computed.validated) lesson.stage = "validated";
@@ -466,7 +472,12 @@
         validation: validation,
         reason: computed.validated ? null :
           "internal improvement threshold not met; failure retained and lesson remains proposed",
-        note: "Outcome rates were recomputed from caller-supplied cases. Case provenance is not independently verified."
+        validationBasis: "internal-caller-supplied-comparison-gate",
+        independentHoldout: false,
+        independentValidation: false,
+        note: computed.validated
+          ? "Internal caller-supplied comparison gate passed. Case provenance is not independently verified; no independent holdout was run."
+          : "Internal caller-supplied comparison gate did not pass. Failure was retained. Case provenance is not independently verified; no independent holdout was run."
       });
     }
     function approve(id, ownerConfirmed) {
@@ -477,7 +488,7 @@
       if (!opened.ok) return opened;
       var lesson = opened.lessons[id];
       if (!lesson || lesson.stage !== "validated")
-        return refuse("only a validated APEXVOIDX lesson can be owner-approved");
+        return refuse("only a lesson that passed the internal caller-supplied comparison gate can be owner-approved");
       return commit(opened, "owner-approved", id, {
         ownerConfirmed: true
       });
@@ -512,9 +523,9 @@
       var lesson = opened.lessons[id];
       if (!lesson || (lesson.stage !== "validated" &&
           lesson.stage !== "approved"))
-        return refuse("only a validated/owner-approved APEXVOIDX lesson can be applied");
+        return refuse("only an internal-gate-passed or owner-approved APEXVOIDX lesson can be applied");
       if (lesson.component !== component)
-        return refuse("lesson application component must match the validated lesson component");
+        return refuse("lesson application component must match the lesson component that passed the internal comparison gate");
       var previous = lesson.applications.filter(function (app) {
         return app.taskId === taskId;
       })[0];
@@ -602,7 +613,8 @@
           if (hay.indexOf(term) >= 0) score += 1;
         });
         return score > 0 ? { lesson: clone(lesson), score: score,
-          classification: "APEXVOIDX-validated-operational-guidance" } : null;
+          classification: "APEXVOIDX-internal-caller-supplied-comparison-gate-passed-guidance",
+          legacyStage: lesson.stage } : null;
       }).filter(Boolean).sort(function (a, b) {
         return b.score - a.score;
       });
