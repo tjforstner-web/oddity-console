@@ -13,7 +13,7 @@ Candidate, fixed baseline and sham control must be evaluated on the same minimum
 
 ## Pass rule
 
-The candidate must exceed both fixed and sham success rates by at least the preregistered quality delta, with paired candidate-minus-control 95% normal-approximation lower bounds above zero. Its mean resource use must also be at least the preregistered saving fraction lower than both controls. Duration and Brier are reported but do not replace the primary gates. Both positive and negative results are retained.
+The candidate must exceed both fixed and sham success rates by at least the preregistered quality delta, with paired candidate-minus-control 95% Student-t-approximation lower bounds above zero (using the paired sample degrees of freedom). Its mean resource use must also be at least the preregistered saving fraction lower than both controls. Duration and Brier are reported but do not replace the primary gates. Both positive and negative results are retained.
 
 ## Trust boundary
 
@@ -23,6 +23,6 @@ The trusted verifier must validate evaluator/key independence and revocation, pr
 
 ## Reporting and governance
 
-Missing verifier, invalid signature, malformed/duplicated cases, cohort under 20, case overlap, nonpaired arms or incomplete measurements means **NOT VERIFIED**. A valid signed packet may yield **MEASURED NO IMPROVEMENT**; only a signed packet passing both quality and efficiency gates yields **VERIFIED IMPROVEMENT**. Reports must retain N, exclusions, hashes, evaluator/key ID, quality metrics, resource savings, duration, calibration, uncertainty and failed checks.
+Missing verifier, invalid signature, malformed/duplicated cases, cohort under 20, case overlap, nonpaired arms or incomplete measurements means **NOT VERIFIED**. A valid signed packet that does not clear both preregistered quality and efficiency gates yields **MEASURED NO IMPROVEMENT**; only a signed packet passing both gates yields **VERIFIED IMPROVEMENT**. Native Intelligence retains these as separate states; only verified improvement can satisfy the improvement acceptance gate. Reports must retain N, exclusions, hashes, evaluator/key ID, quality metrics, resource savings, duration, calibration, uncertainty and failed checks.
 
 Nothing in this protocol changes the frozen 3.8/5 product benchmark, production/release state, permissions, memory promotion or publication. No automatic acceptance follows a passing numeric result.

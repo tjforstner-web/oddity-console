@@ -239,3 +239,11 @@ A preregistered paired-arm evaluator requires candidate, fixed and sham results 
 - Automated browser acceptance now includes an additional headless Chromium smoke of the Intelligence-page voice privacy boundary at a mobile viewport: all general/voice egress controls default off, labels exist, caller locality flags are refused, Native-mode voice grants fail closed, no external request is made and no page error is allowed. This does not replace physical microphone, device, screen-reader or quota testing.
 
 - Evaluation trust boundary tightened: the browser-facing evaluator cannot accept an arbitrary page-supplied verifier callback. The synthetic verifier factory is exposed only through the Node/CommonJS test export, not the browser global. Preregistration requires candidate/fixed/sham variants, task, success/resource definitions, sampling, exclusions, stopping, adjudication and analysis metadata; each paired case must share its resolution evidence/timestamp across arms. Confidence intervals use a Student-t critical-value approximation for small paired cohorts.
+
+
+## Exact-head hardening status — 2026-12-30
+
+- Candidate branch head `0b12d45a1838674cb4d8e8fdac9574d9bea52c6b`: Node.js 22, 24 and 26 regression jobs PASS; candidate source hash-manifest job PASS. Chromium browser acceptance was still installing Chromium / IN PROGRESS at the recorded check; no browser acceptance pass is claimed at this point.
+- Follow-up coverage includes Native Store partial-write rollback, exact browser voice identity and revocation, provider-permission revalidation after asynchronous owner approval, paired evaluator evidence identity, and lazy module-loader failure capture.
+- A verified evaluator negative result is preserved as `measured-no-improvement`; missing or invalid independent verification remains `not-verified`. Real held-out cohort remains N=0 because no trusted external verifier is configured.
+- The branch remains isolated in draft PR #41. No merge, gh-pages change, publication, provider activation, grader change or frozen 3.8/5 benchmark change has occurred.

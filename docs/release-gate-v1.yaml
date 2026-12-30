@@ -266,3 +266,37 @@ manual_acceptance:
   real_browser_cross_profile_recovery: "NOT_TESTED_IN_THIS_ENVIRONMENT"
   physical_storage_quota_exhaustion: "NOT_TESTED_IN_THIS_ENVIRONMENT"
   independent_final_reviewer: "REQUIRED"
+
+
+hardening_candidate:
+  branch: "hardening/ten-package-completion-2026-12-30"
+  pull_request: 41
+  state: "OPEN_DRAFT"
+  exact_head: "0b12d45a1838674cb4d8e8fdac9574d9bea52c6b"
+  exact_head_checks:
+    node_22: PASS
+    node_24: PASS
+    node_26: PASS
+    candidate_source_hash_manifest: PASS
+    chromium_browser_acceptance: IN_PROGRESS_AT_STATUS_CAPTURE
+  implemented_candidate_work:
+    - "Native Store malformed-record recovery, full-record SHA-256 integrity v2, export-first legacy upgrade, append-only outcomes and rollback verification"
+    - "Separate ApexVoice recognition/synthesis egress consent, exact voice identity, active permission revocation and browser error cleanup"
+    - "NullAdapter default and bounded ModelAdapter wrapper with live permission/registration revalidation"
+    - "Independent evaluation packet checks, protected browser verifier boundary, paired evidence identity and distinct negative-result reporting"
+    - "Sanitized lazy-module-loader failure capture in canonical experience memory"
+  still_blocked:
+    - "Trusted external evaluator verifier/key and real held-out cohort (N=0)"
+    - "Independent measured real-world quality, time, cost and ROI results"
+    - "Independent same-origin provider-boundary review and real-provider substitution acceptance"
+    - "Manual second-profile recovery, physical mobile/speech, assistive-technology and exhaustive quota/archive testing"
+    - "Full universal specialist lifecycle integration and independent final review"
+  protected_refs:
+    main: "ecbc6ef934981420a669d932a615f73c8cb05bd4"
+    gh_pages: "dc01353a5c617ae98ab4ba8ed78247e050fd2539"
+  frozen_grader_formula_changed: false
+  frozen_internal_benchmark_changed: false
+  deploy: false
+  publish: false
+  provider_activation: false
+  production_release: NOT_APPROVED
