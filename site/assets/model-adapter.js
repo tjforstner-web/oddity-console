@@ -61,7 +61,22 @@ function createModelAdapter(config){
       }
     },50);
     var op;try{op=driverComplete(payload);}catch(e){settle(fail("unavailable","Provider exception contained as data."));return;}
-    Promise.resolve(op).then(function(v){try{if(!v||v.ok!==true||typeof v.output!=="string")return settle(fail("malformed","Provider response shape invalid."));var out=v.output.trim();if(!out||out.length>MAX_OUT)return settle(fail("malformed","Output empty or above safety limit."));settle({ok:true,code:"candidate",providerId:id,output:out,reasoningClass:"external-model",classification:"untrusted-candidate-material",trustedEvidence:false,scoreEffect:"none",publicationEffect:"none",note:"Candidate output is not verified evidence, a grade or publication authority."});}catch(e){settle(fail("malformed","Provider response could not be inspected safely."));}},function(){settle(fail("unavailable","Provider failed; native operation remains available."));});
+    Promise.resolve(op).then(function(v){
+     // Revalidate at the acceptance point as well as on the periodic watcher:
+     // a provider result must not be accepted after a just-revoked grant.
+     var allowedNow=false;
+     try{allowedNow=stillAuthorized();}catch(ignore){}
+     if(!allowedNow){
+      if(controller)try{controller.abort();}catch(ignore){}
+      return settle(fail("refused","Provider or egress permission was revoked before response acceptance."));
+     }
+     try{
+      if(!v||v.ok!==true||typeof v.output!=="string")return settle(fail("malformed","Provider response shape invalid."));
+      var out=v.output.trim();
+      if(!out||out.length>MAX_OUT)return settle(fail("malformed","Output empty or above safety limit."));
+      settle({ok:true,code:"candidate",providerId:id,output:out,reasoningClass:"external-model",classification:"untrusted-candidate-material",trustedEvidence:false,scoreEffect:"none",publicationEffect:"none",note:"Candidate output is not verified evidence, a grade or publication authority."});
+     }catch(e){settle(fail("malformed","Provider response could not be inspected safely."));}
+    },function(){settle(fail("unavailable","Provider failed; native operation remains available."));});
    });
   });
  }).catch(function(){return fail("unavailable","Unexpected adapter-boundary error contained.");});}
