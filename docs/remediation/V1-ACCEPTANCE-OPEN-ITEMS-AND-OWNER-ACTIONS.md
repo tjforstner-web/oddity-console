@@ -47,8 +47,9 @@ All listed PRs are draft-only and target main at the pinned baseline. PR #58 rec
 | G-01 through G-12 | PARTIAL / OPEN ITEMS VISIBLE | G-01 remains open; G-07 and G-10 carry named scoped deferrals and closure plans; G-11 unverified; G-04/G-08/G-12 have explicit defaults; see gap map below. |
 | R-01 through R-05 | OWNER DEFAULT APPLIED | Retained with rationale; no branches/stores/routes deleted or consolidated. |
 | Reproducible full verification procedure | PARTIAL | Commands npm test and npm run test:browser established; CI logs are execution evidence. Not locally rerun in this environment. |
-| Version tag, changelog, release notes | NOT CREATED | Wait until final documentation and current exact-head CI; include this appendix and all still-open items. |
-| AVX-11 wildcard CSP scope | OPEN — SUSPECTED S2 | Site-wide `/*` response CSP permits api.github.com for all covered pages; no exploit observed. Needs least-privilege review and live validation. |
+| Version tag, changelog, release notes | NOT CREATED | Changelog/release-note drafts exist, but no integrated final commit or V1 tag exists; OA-06 identifies the owner tag/release action after WP-01 and PR integration. |
+| Protected production branch passes full CI | BLOCKED | WP-01 has not passed; main and gh-pages remain unprotected. No merge to production is allowed. |
+| AVX-11 wildcard CSP scope | OPEN — SUSPECTED S2 | Site-wide `/*` response CSP permits api.github.com for all covered pages; no exploit observed. Needs least-privilege review and live validation (PR #59). |
 
 ## Gap register status
 
