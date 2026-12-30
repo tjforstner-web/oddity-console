@@ -1199,6 +1199,7 @@
       renderRuntime();
       return false;
     }
+    var enforcementNotice = "";
     if (result.state && result.state.mode) {
       urPermissions = result.state;
       var sessionPermissionResult = urSession
@@ -1212,10 +1213,11 @@
       if (!recognitionDecision.allowed && urRecognition) {
         try { urRecognition.abort(); } catch (e) { /* already ended */ }
         urRecognition = null;
+        enforcementNotice = "Active recognition stopped because browser speech egress is no longer permitted.";
       }
       if (sessionPermissionResult && sessionPermissionResult.stoppedSpeaking) {
         if (window.speechSynthesis) window.speechSynthesis.cancel();
-        urStatus("Active speech stopped because its exact voice no longer has permission.");
+        enforcementNotice = "Active speech stopped because its exact voice no longer has permission.";
       }
       if (urPermissions.audioRetention === "none" && urLastTranscript) {
         urLastTranscript = ""; urLastTranscriptId = null;
@@ -1224,7 +1226,9 @@
         if (shown) shown.textContent = "";
       }
     }
-    if (okMessage) urStatus(okMessage);
+    /* Privacy enforcement notices outrank routine success messages. */
+    if (enforcementNotice) urStatus(enforcementNotice);
+    else if (okMessage) urStatus(okMessage);
     renderRuntime();
     return true;
   }
