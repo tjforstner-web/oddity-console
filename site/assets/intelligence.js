@@ -243,15 +243,14 @@
   function promoteSignal(id) {
     var target = allSignals().find(function (signal) { return signal.id === id; });
     if (!target || target.published) return;
-    /* Owner approval gate: promotion requires an explicit owner
-       confirmation and writes an approval record (actor/at/prior
-       status/scope). It is local-browser only; making it public
+    /* This local confirmation is an owner assertion, not authenticated
+       identity. It records a browser-local promotion only; public publication
        still requires the owner to update the published data file. */
-    if (!window.confirm("Owner approval: promote “" + target.topic +
+    if (!window.confirm("Local owner assertion (not authenticated): promote “" + target.topic +
         "” to Published in THIS browser only? This does not publish "
         + "anything publicly; that still requires you to export JSON "
         + "and update the published data file yourself.")) {
-      storageNote.textContent = "Promotion cancelled — no owner approval given, record stays Draft.";
+      storageNote.textContent = "Promotion cancelled — no local owner assertion given, record stays Draft.";
       return;
     }
     var approval = { actor: "owner-local", action: "promote-local",
