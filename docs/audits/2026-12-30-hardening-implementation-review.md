@@ -62,3 +62,12 @@ A follow-up challenge patched three input-validation gaps on the isolated PR bra
 The browser acceptance suite exercises two Chromium tabs sharing one isolated browser context, competing writers under real Web Locks, and a post-mutation localStorage exception with exact rollback verification.
 
 This is CI acceptance, not access to the owner's installed browser profile. Physical profile/device/accessibility/real quota tests, independent same-origin/XSS isolation review, trusted local runtime and real-provider substitution remain open. Real learning remains **N=0 / NOT VERIFIED**; release remains **NOT_APPROVED**.
+
+
+## Final executable-head regression scan — 2026-12-30
+
+The current source/test head `d1ada93a2a480dac45e6ce42fe44db1d53d72af4` passes Node.js 22/24/26, candidate + released SHA-256 manifest checks (run 52722830152), and full Chromium acceptance (run 52722830358). Node 22 reports 423 tests / 422 passed / 0 failed / 1 intentional TODO; the TODO is real-provider substitution, for which no concrete provider or trusted local runtime is connected. The Node matrix additionally exercises the documented `npm run dev` process start and homepage response.
+
+Final automated browser evidence includes the live Scanner form and local Vault persistence/display, failed-storage NOT SAVED path, outcome/calibration controls, mobile keyboard/navigation, recovery and restore, module-load failure isolation, offline operational capture, Web Locks across two tabs, exact rollback after injected QuotaExceededError, and persistence across a close/reopen of a temporary disk-backed Chromium profile. No unexpected external data egress or uncaught browser page errors were reported.
+
+This is automated candidate acceptance, not an independent penetration test or a manual review of the owner's Windows browser, mobile devices or assistive technology. Real-learning evaluation remains **N=0 / NOT VERIFIED**; trusted provider isolation, actual provider substitution, physical quota exhaustion, production response-header verification and independent final review remain open. Production release remains **NOT_APPROVED**.
