@@ -1125,6 +1125,8 @@
         "scanner-history": ["import", "export", "clear"],
         "vault-store": ["import", "export"],
         "learning-governance": ["import", "export"],
+        "native-store": ["export", "raw-preservation-export", "recovery-confirm",
+          "package-validation", "restore-prepare", "restore-commit", "start-empty"],
         "beyond-frontier": ["save"],
         "possibility": ["save"],
         "superstructure": ["save"],
