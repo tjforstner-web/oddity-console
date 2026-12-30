@@ -157,7 +157,7 @@ test("restore requires a downloaded safety snapshot and explicit owner confirmat
   assert.equal(prepared.ok, true);
   assert.ok(prepared.safetyBundle.checksum);
   assert.equal(target.commitRestore(false).ok, false);
-  assert.match(target.commitRestore(false).reason, /Owner confirmation/);
+  assert.match(target.commitRestore(false).reason, /local owner assertion.*not authenticated/);
   const result = target.commitRestore(true);
   assert.equal(result.ok, true);
   assert.equal(result.refreshRequired, true);
