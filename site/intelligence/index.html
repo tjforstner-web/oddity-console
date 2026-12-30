@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#070705">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://hn.algolia.com https://api.openalex.org https://api.crossref.org https://earthquake.usgs.gov https://en.wikipedia.org https://api.dexscreener.com https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'none'">
   <meta name="robots" content="index,follow">
-  <meta name="description" content="ApexVoidX Oddity Intelligence Engine: grade claims, challenge evidence, collapse copied sources, abstain when insufficient, and keep score.">
+  <meta name="description" content="ApexVoidX Intelligence beta: structured claim assessment, evidence review, uncertainty tracking, and owner-entered outcomes; experimental capabilities remain clearly labelled.">
   <title>Oddity Intelligence (Beta) — Oddity Console</title>
   <link rel="canonical" href="https://tjforstner-web.github.io/oddity-console/intelligence/">
   <meta property="og:type" content="website"><meta property="og:site_name" content="ApexVoidX"><meta property="og:locale" content="en_CA"><meta property="og:title" content="Oddity Intelligence Engine — ApexVoidX"><meta property="og:description" content="Grade claims, challenge evidence, collapse copied sources, abstain when insufficient, and keep score."><meta property="og:url" content="https://tjforstner-web.github.io/oddity-console/intelligence/"><meta property="og:image" content="https://tjforstner-web.github.io/oddity-console/cover-gem.jpg"><meta property="og:image:alt" content="ApexVoidX cover artwork">
@@ -55,8 +55,8 @@
     <section class="intelligence-hero" aria-labelledby="intelligence-title">
       <p class="eyebrow">ApexVoidX · Research notebook · Beta</p>
       <h1 id="intelligence-title">Oddity Intelligence <span>(Beta)</span></h1>
-      <p>Grades live claims before reality answers, shows its arithmetic, and keeps score on itself.</p>
-      <p class="intelligence-disclaimer"><strong>Research notes, not verified claims.</strong> Signal strength is an editorial attention rating; an evidence grade is a 2–98 probability estimate. Neither is an endorsement or investment recommendation. Verify sources independently.</p>
+      <p>Structures claim assessments, preserves evidence and uncertainty, and records owner-entered outcomes for later review.</p>
+      <p class="intelligence-disclaimer"><strong>Research workspace, not a verified-truth service.</strong> Signal strength is an editorial attention rating; an evidence grade is a fixed 2–98 probability-style estimate, not a verified truth label or demonstrated calibration result. Source inspection, source independence and outcomes are owner-reported unless explicitly stated otherwise. These records are not endorsements or investment recommendations; verify sources independently.</p>
     </section>
 
     <section class="core-loop-overview" id="core-loop-overview" aria-labelledby="core-loop-title">
@@ -173,9 +173,10 @@
       <div id="intelligence-status" class="intelligence-status" role="status" aria-live="polite">Loading intelligence data…</div>
       <section class="signal-group" aria-labelledby="published-title">
         <div class="signal-group-heading">
-          <h3 id="published-title">Published Signals</h3><span class="maturity-tag maturity-production">PRODUCTION DATA</span>
+          <h3 id="published-title">Published Signals</h3><span class="maturity-tag maturity-production">PUBLISHED JSON SNAPSHOT</span>
           <span id="published-count" class="signal-group-count"></span>
         </div>
+        <p class="field-help">The current repository file contains three published observations, all dated December 12, 2026. This is a manually maintained snapshot, not a continuously refreshed feed. “Published” means included in the repository data file; it does not mean independently verified, current, or corroborated.</p>
         <div id="published-results" class="intelligence-grid"></div>
       </section>
       <section class="signal-group" aria-labelledby="draft-title">
@@ -228,9 +229,9 @@
 
     <section class="signal-group" aria-labelledby="clr-title">
       <div class="signal-group-heading">
-        <h3 id="clr-title">Continuous Learning &amp; Resilience — compounding reliability</h3><span class="maturity-tag maturity-mechanism">BETA / MECHANISM-ONLY GATE</span>
+        <h3 id="clr-title">Operational Learning &amp; Resilience — current coverage</h3><span class="maturity-tag maturity-mechanism">BETA / MECHANISM-ONLY GATE</span>
       </div>
-      <p class="field-help">Continuous Learning &amp; Self-Preservation (clr-v1): every scan, investigation, development task, bug, failure, correction, audit, audio and offline operation can be captured as a persistent hash-chained learning event; lessons move recorded → proposed → validated (recomputed against a control, never asserted) → approved (owner only). Historical defects — signal demotion, asserted-field promotion bypasses, stale deliverable hashes, memory rollback — are seeded with root cause, correction and prevention, retrieved before related operations, and recognized when the same weakness class reappears. The Resilience Engine isolates module failures so the core continues, monitors near-failure trends, checkpoints state, detects corruption and regressions, and verifies backup restore before trusting it. No automatic promotion, publication or production self-modification; advisory only, never a score or confidence change, and not AGI/ASI.</p>
+      <p class="field-help">Current implementation is partial. Selected Scanner, Vault, Native Store and Native Browsing event summaries, plus checked ACI investigation/outcome and HODE trace references, can be indexed in the browser-local APEXVOIDX Learning Kernel (ALK v2) before optional CLR projection. Coverage is not universal: the development/audit form is manual and owner-reported; code-review discussions and many external development, CI and specialist lifecycle events are not automatically captured. Native lesson proposals can be compared against caller-supplied treatment/control cases and require explicit owner approval, but case provenance is not independently authenticated and the comparison does not establish causality, statistical significance or held-out real-world transfer. The index is browser-profile-local until exported. Hash chains provide tamper evidence, not proof of truth or a digital signature. These mechanisms do not demonstrate autonomous or compounding intelligence, measured efficiency gains, or general reliability improvement. No automatic lesson promotion, publication or production self-modification is enabled.</p>
       <div id="clr-panel"><p class="field-help">Loading learning ledger…</p></div>
       <form id="development-operation-form" class="signal-form">
         <h4>Record a development or audit operation</h4>
@@ -404,15 +405,15 @@
       <div class="signal-group-heading">
         <h3 id="odi-title">Beyond-frontier discovery — questions, blind spots, competing models</h3><span class="maturity-tag maturity-experimental">EXPERIMENTAL</span>
       </div>
-      <p class="field-help">Open-Ended Discovery Intelligence (ODI odi-v1): world-model synthesis, problem-space invention, blind-spot discovery and evolutionary skill candidates over one shared memory. Advisory only — it never changes a score, a confidence, or a publication decision, and no skill is promoted without held-out evidence. Mechanism only, benchmarked on synthetic worlds — not yet demonstrated on real resolved records, and not AGI/ASI.</p>
+      <p class="field-help">Open-Ended Discovery Intelligence (ODI odi-v1) is an experimental research mechanism for exploring alternative problem descriptions, hypotheses and blind spots. The current evidence is from synthetic test worlds only; shared-memory integration, validated skill improvement and performance on real resolved records have not been demonstrated. Outputs are advisory and cannot change grades or publication decisions; this is not AGI/ASI.</p>
       <div id="odi-panel"><p class="field-help">Loading discovery…</p></div>
     </section>
 
     <section class="signal-group" aria-labelledby="acs-title">
       <div class="signal-group-heading">
-        <h3 id="acs-title">Cognitive Superstructure — eight systems, one memory</h3><span class="maturity-tag maturity-mechanism">MECHANISM-ONLY</span>
+        <h3 id="acs-title">Cognitive Superstructure — coordination concept</h3><span class="maturity-tag maturity-experimental">EXPERIMENTAL</span>
       </div>
-      <p class="field-help">Artificial Cognitive Evolution &amp; Discovery Intelligence (ACS acs-v1): Cognitive Kernel, Heterogeneous Reasoning, Open-Ended Discovery, Capability Factory, Multi-Reality World Modelling, Adversarial Laboratory, Evolution Laboratory and Autonomous Research Agency over one shared native memory, kernel + adversarial lab running here, delegating discovery/modelling/evolution to ACI/HODE/ODI. Advisory only — no auto-promotion, no publication, mechanism not yet demonstrated on real records, not AGI/ASI.</p>
+      <p class="field-help">Artificial Cognitive Evolution &amp; Discovery Intelligence (ACS acs-v1) is an experimental coordination concept. The eight named roles are a design taxonomy, not eight independently validated systems. A local kernel/adversarial mechanism exists, but the specialist stores remain distinct; a complete shared-memory architecture, end-to-end orchestration and real-record performance have not been demonstrated. Outputs are advisory only and cannot auto-promote lessons or publish records; this is not AGI/ASI.</p>
       <div id="acs-panel"><p class="field-help">Loading superstructure…</p></div>
     </section>
 
@@ -420,7 +421,7 @@
       <div class="signal-group-heading">
         <h3 id="ime-title">Beyond-model multiplication — representations, genomes, unknown unknowns</h3><span class="maturity-tag maturity-experimental">EXPERIMENTAL</span>
       </div>
-      <p class="field-help">Intelligence Multiplication Engine (ime-v1): Reality Compiler, Uncreated Knowledge, Intelligence Genome, Possibility Archaeology, Causal Reality Reconstruction, Singularity Laboratory and Unknown-Unknown Observatory as seven roles (Genesis, Multiplicity, Evolutionary, Reality, Frontier, Recursive, Continuity) delegating to ACI/HODE/ODI/ACS. Advisory only — hypotheticals stay hypothetical, no auto-promotion, no publication, mechanism benchmarked on synthetic problems only, not yet demonstrated on real resolved records, and not AGI/ASI. Universal/domainless layer: six universal capabilities and seven fundamental powers delegated to single existing owners, prime directive never inherit a permanent ceiling; banking/law/health/industry/government/science are intended reach, not demonstrated competence, behind high-consequence authorization/oversight gates.</p>
+      <p class="field-help">Intelligence Multiplication Engine (ime-v1) is an experimental architecture proposal describing seven possible roles and links to existing ACI/HODE/ODI/ACS mechanisms. The labels do not establish seven deployed agents, complete delegation, or a functioning universal runtime. Its test evidence is synthetic/mechanism-only; performance across banking, law, health, industry, government or science has not been demonstrated. These are intended research domains, not established competencies. Outputs remain hypothetical and advisory, with no automatic promotion or publication; this is not AGI/ASI.</p>
       <div id="ime-panel"><p class="field-help">Loading multiplication engine…</p></div>
     </section>
 
@@ -428,15 +429,15 @@
       <div class="signal-group-heading">
         <h3 id="pel-title">Possibility Engineering — engineering past our own limits</h3><span class="maturity-tag maturity-experimental">EXPERIMENTAL</span>
       </div>
-      <p class="field-help">Possibility Engineering Laboratory (pel-v1): mines actual limitations of ApexVoidX's own grammars, proposes fundamentally different executable alternatives, benchmarks them against the existing implementation on held-out cases, and preserves any winner pending owner promotion — never auto-promoted, production code never self-modified. Mathematical possibility, computational demonstration and experimentally verified finding are kept distinct; mechanism benchmarked on synthetic problems only, not yet demonstrated on real resolved records, and not AGI/ASI.</p>
+      <p class="field-help">Possibility Engineering Laboratory (pel-v1) is an experimental prototype for proposing and comparing alternative implementations. Current comparisons use synthetic benchmark cases; they do not demonstrate improvement on independently held-out real-world tasks or prove that the proposed alternatives are superior in production. Any candidate remains isolated pending owner review; production code is not self-modified. Mathematical possibility, computational demonstration and experimentally verified findings remain distinct; this is not AGI/ASI.</p>
       <div id="pel-panel"><p class="field-help">Loading possibility laboratory…</p></div>
     </section>
 
     <section class="signal-group" aria-labelledby="ur-title">
       <div class="signal-group-heading">
-        <h3 id="ur-title">Universal Runtime + ApexVoice — dual intelligence, owner-governed</h3><span class="maturity-tag maturity-experimental">EXPERIMENTAL</span>
+        <h3 id="ur-title">Universal Runtime &amp; ApexVoice — experimental interfaces</h3><span class="maturity-tag maturity-experimental">EXPERIMENTAL</span>
       </div>
-      <p class="field-help">Universal Runtime (ur-v1): the native core is always on; AI extensions are opt-in per provider/agent grant, tagged ai:&lt;provider&gt; against native work under one evidence standard. Five modes (native, assisted, hybrid, autonomous, private-offline); revocation is immediate and nothing is inherited between agents. ApexVoice is push-to-talk by default. Honest limits: browser speech recognition and remote text-to-speech voices may use a vendor cloud in some browsers, so in Native and Private Offline modes both are disabled unless a local engine/voice is declared; text-to-speech uses only voices this browser reports. Transcripts are drafts with provenance, never proof, retained only as the retention permission allows. Advisory only — never a score, confidence or publication change, and not AGI/ASI.</p>
+      <p class="field-help">Universal Runtime (ur-v1) is a permission-policy prototype for native, assisted, hybrid, autonomous and private-offline modes. No AI/model-provider adapter is currently connected, so the mode labels do not mean that provider-backed reasoning or autonomous execution is available. Provider access remains opt-in by design and the current gateway is read-only, not a hardened process-isolation boundary. ApexVoice is an experimental push-to-talk interface; browser speech recognition and remote text-to-speech may use vendor cloud services. Offline modes must not use cloud recognition or voices unless a genuinely local engine is declared. Transcripts are drafts with provenance, never evidence by themselves. These prototypes do not change scores, confidence or publication decisions, and are not AGI/ASI.</p>
       <div id="ur-panel"><p class="field-help">Loading runtime…</p></div>
       <div class="signal-form" id="ur-controls">
         <label for="ur-mode">Mode</label>
