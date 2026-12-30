@@ -5,8 +5,9 @@
    not simulated or counted as demonstrated. See provider boundary audit. */
 const test = require("node:test"), assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path");
-const runtime = require("../site/assets/runtime.js");
+/* Match Intelligence page script order: adapter registers before lazy Runtime. */
 const adapters = require("../site/assets/model-adapter.js");
+const runtime = require("../site/assets/runtime.js");
 const root = path.join(__dirname, "..");
 const read = p => fs.readFileSync(path.join(root, p), "utf8");
 function walk(dir, ext, out = []) {
