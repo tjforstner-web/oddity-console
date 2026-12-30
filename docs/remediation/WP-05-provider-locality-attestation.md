@@ -1,7 +1,7 @@
 # WP-05 — Host-attested provider locality
 
 **Finding:** AVX-05  
-**Status:** Fail-closed implementation submitted in draft PR #50; automated test conclusions pending on the current head.  
+**Status:** Fail-closed implementation and regression tests pass on draft PR #50 head `da83253bc06cbfc3243ef7f82387c7cd7437f5f6`.  
 **Named verification owner:** ApexVoidX remediation agent.
 
 ## Chosen V1 path
@@ -16,7 +16,7 @@ This is deliberately fail-closed and means local speech recognition/synthesis is
 - Updated `tests/runtime.test.js` so private-offline voice/provider expectations match the fail-closed policy.
 - Fail-before evidence: the test-only commit `69263aec4bc9cc5bce980d16230f6e88e2223d45` failed Node 22/24/26 and Chromium browser acceptance. The Node 22 log shows both AVX-05 tests failed because the forged local assertions were accepted (`actual: true`, `expected: false`).
 - The runtime source SHA-256 manifest was updated for the intentional `site/assets/runtime.js` change. The source manifest check must pass on the current PR head; a manifest mismatch is not to be waived.
-- Node and browser checks on the latest PR head are pending; no local test run is claimed.
+- GitHub Actions on the latest PR head passed Node 22, Node 24, Node 26, source asset-hash verification, and Chromium browser acceptance. No local test run is claimed.
 
 ## Limits and remaining acceptance
 
