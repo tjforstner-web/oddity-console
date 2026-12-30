@@ -221,8 +221,20 @@ test("preservation-only Native Store is retained and never auto-restored", () =>
 });
 
 test("raw managed-store preservation is checksummed, exact and limited to named ApexVoidX keys", () => {
+  const vaultEventLog = JSON.stringify({
+    schema:"apexvoidx-vault-event-log",
+    version:1,
+    length:1,
+    head:"synthetic-event-head",
+    events:[{id:"synthetic-event-1",type:"vault.initialized"}]
+  });
+  const projectionQuarantineKey =
+    "apexvoidx-vault-event-log-v1.projection-quarantine.20261229120000";
+  const projectionQuarantineBytes = "{damaged-vault-projection-bytes";
   const original = {
     "oddity-intelligence-vault-v1":"{damaged-vault-bytes",
+    "apexvoidx-vault-event-log-v1":vaultEventLog,
+    [projectionQuarantineKey]:projectionQuarantineBytes,
     "apexvoidx-learning-kernel-v2":"{damaged-kernel-bytes",
     "unrelated-private-data":"must-not-be-captured"
   };
@@ -230,10 +242,16 @@ test("raw managed-store preservation is checksummed, exact and limited to named 
   const recovery = manager(store);
   const pkg = recovery.exportRawPreservation();
   assert.equal(pkg.format,"apexvoidx-managed-store-preservation-v1");
+  assert.equal(pkg.schemaVersion,2,
+    "new exports use schema v2 because they include the canonical Vault event journal");
   assert.equal(pkg.checksumAlgorithm,"HODE-SHA-256");
   assert.match(pkg.checksum,/^[a-f0-9]{64}$/);
   const byKey = new Map(pkg.items.map(item => [item.key,item.raw]));
   assert.equal(byKey.get("oddity-intelligence-vault-v1"),original["oddity-intelligence-vault-v1"]);
+  assert.equal(byKey.get("apexvoidx-vault-event-log-v1"),vaultEventLog,
+    "the canonical append-only Vault journal must be preserved byte-for-byte");
+  assert.equal(byKey.get(projectionQuarantineKey),projectionQuarantineBytes,
+    "corrupt Vault projections quarantined by the event store must also be preserved exactly");
   assert.equal(byKey.get("apexvoidx-learning-kernel-v2"),original["apexvoidx-learning-kernel-v2"]);
   assert.equal(byKey.has("apexvoidx-native-browsing-v2-lease"),false,
     "portable raw preservation deliberately excludes separate cross-tab session leases");
@@ -242,6 +260,24 @@ test("raw managed-store preservation is checksummed, exact and limited to named 
   const changed = JSON.parse(JSON.stringify(pkg));
   changed.items.find(item => item.key === "oddity-intelligence-vault-v1").raw = "replacement";
   assert.throws(() => recovery.validateRawPreservation(changed),/checksum mismatch/);
+});
+
+test("raw preservation v1 packages remain readable without a Vault event journal", () => {
+  const recovery = manager(memoryStorage());
+  const legacy = recovery.exportRawPreservation();
+  legacy.schemaVersion = 1;
+  legacy.items = legacy.items.filter(item =>
+    item.key !== "apexvoidx-vault-event-log-v1" &&
+    !item.key.startsWith("apexvoidx-vault-event-log-v1.projection-quarantine."));
+  delete legacy.checksum;
+  legacy.checksum = hode.sha256Hex(JSON.stringify(legacy));
+
+  const checked = recovery.validateRawPreservation(legacy);
+  assert.equal(checked.ok,true,
+    "pre-event-store preservation schema remains importable");
+  assert.equal(checked.schemaVersion,1);
+  assert.equal(checked.vaultEventLogPreserved,false,
+    "legacy package is not misrepresented as containing the canonical journal");
 });
 
 test("raw preservation can be downloaded even when logical validators are unavailable", () => {

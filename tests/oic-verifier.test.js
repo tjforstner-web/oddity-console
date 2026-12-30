@@ -74,27 +74,46 @@ test("public data: only owner-confirmed sig-001..003; drafts removed from public
     gate.normalizeSignal(s, false, true).published).length, 3);
 });
 
-test("Scanner ACI context: honest unknowns, no fabricated confirmation", () => {
+test("Scanner ACI adapter consumes evidence while keeping unverified claims non-compensatory", () => {
   const src = fs.readFileSync(path.join(__dirname, "..", "site/assets/console.js"), "utf8");
-  assert.match(src, /rawSources: null/);
+  assert.match(src, /sourceTier: "unknown"/);
+  assert.match(src, /corroboration: null/);
+  assert.match(src, /rawSources: claimRecord\.sources\.length/);
   assert.match(src, /independentSources: null/);
-  assert.match(src, /contested: null/);
+  assert.match(src, /counterSourceStatus: counterStatus/);
+  assert.match(src, /evidenceStances: aciStances/);
+  assert.match(src, /contested: claimRecord\.evidenceState === "contested"/);
+  assert.doesNotMatch(src, /sourceTier: input\.source/);
+  assert.doesNotMatch(src, /corroboration: input\.corroboration/);
+  assert.doesNotMatch(src, /independentSources: claimRecord\.independence/);
   assert.doesNotMatch(src, /rawSources: 1 \+ input\.corroboration/);
-  assert.doesNotMatch(src, /contested: false/);
+
   const aci = require("../site/assets/aci.js");
-  const ctx = { claim: "The report documents the event", subject: "other",
-    sourceTier: "primary", corroboration: 2, extraordinary: "ordinary",
-    flags: ["falsifiable"], rawSources: null, independentSources: null,
-    counterSourceStatus: "absent-unrecorded", evidenceStances: ["unknown"],
-    contested: null };
-  const signature = aci.structuralSignature(ctx);
+  const assertedOnly = { claim: "The report documents the event", subject: "other",
+    sourceTier: "unknown", corroboration: null, extraordinary: "ordinary",
+    flags: ["falsifiable"], rawSources: 1, independentSources: null,
+    counterSourceStatus: "absent-unrecorded", evidenceStances: ["supporting"],
+    contested: false };
+  const signature = aci.structuralSignature(assertedOnly);
   assert.ok(!signature.includes("structure:independently-confirmed"), signature.join(","));
   assert.ok(!signature.includes("structure:contested"));
-  assert.ok(signature.includes("structure:stance-unknown"));
+  assert.ok(!signature.includes("structure:stance-unknown"));
   assert.ok(signature.includes("counter:absent-unrecorded"));
-  assert.strictEqual(aci.fixedPolicy(ctx), "verify-source-independence",
-    "unknown floors at verify, never routine");
-  const plan = aci.plan(ctx, aci.createStore(
+  assert.strictEqual(aci.fixedPolicy(assertedOnly), "verify-source-independence",
+    "operator-asserted source type and corroboration cannot unlock routine handling");
+
+  const contradicted = { ...assertedOnly,
+    evidenceStances: ["supporting", "contradicting"], contested: true,
+    counterSourceStatus: "present" };
+  assert.strictEqual(aci.fixedPolicy(contradicted), "require-counter-evidence",
+    "a recorded contradictory passage escalates the advisory action");
+
+  const attempted = { ...assertedOnly, counterSourceStatus: "absent-acknowledged" };
+  const attemptedSignature = aci.structuralSignature(attempted);
+  assert.ok(attemptedSignature.includes("counter:attempted-absent"));
+  assert.strictEqual(aci.fixedPolicy(attempted), "verify-source-independence");
+
+  const plan = aci.plan(assertedOnly, aci.createStore(
     { getItem: () => null, setItem() {} }).state);
   assert.ok(!("score" in plan) && !("published" in plan) && !("confidence" in plan),
     "ACI advisory-only: no score/confidence/publication");

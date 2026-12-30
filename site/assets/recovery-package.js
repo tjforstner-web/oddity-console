@@ -9,8 +9,10 @@
   var FORMAT = "apexvoidx-owner-recovery-package";
   var VERSION = 1;
   var MAX_BYTES = 20 * 1024 * 1024;
+  var EVENT_LOG_KEY = "apexvoidx-vault-event-log-v1";
   var MANAGED_BASES = [
     "oddity-intelligence-vault-v1",
+    EVENT_LOG_KEY,
     "oddity-learning-v1",
     "apexvoidx.aci.v1",
     "apexvoidx-learning-kernel-v2",
@@ -64,7 +66,8 @@
   function isManagedKey(key) {
     return MANAGED_BASES.some(function (base) {
       return key === base || key.indexOf(base + ".quarantine") === 0 ||
-        key.indexOf(base + "-quarantine") === 0;
+        key.indexOf(base + "-quarantine") === 0 ||
+        key.indexOf(base + ".projection-quarantine.") === 0;
     });
   }
 
@@ -109,7 +112,7 @@
       if (!nativeBrowsing || typeof nativeBrowsing.migrateState !== "function" ||
           typeof nativeBrowsing.chainValid !== "function" ||
           typeof nativeBrowsing.createState !== "function")
-        throw new Error("Native Browsing migration/chain verifier is unavailable.");
+        throw new Error("Native Browsing migration/chain verifier is not loaded. Open the Experimental layer, then retry the complete recovery operation.");
       if (!nativeStoreAdapter || typeof nativeStoreAdapter.exportRecoveryPackage !== "function" ||
           typeof nativeStoreAdapter.importJson !== "function" ||
           typeof nativeStoreAdapter.merge !== "function")
@@ -250,11 +253,11 @@
 
       var rawPreservation = {
         format:"apexvoidx-managed-store-preservation-v1",
-        schemaVersion:1,
+        schemaVersion:2,
         checksumAlgorithm:"HODE-SHA-256",
         exportedAt:new Date().toISOString(),
         items:captureSnapshot(),
-        note:"Exact raw strings for named ApexVoidX browser stores and quarantine keys only. Preservation bytes are not an automatic restore authorization."
+        note:"Schema v2 preserves the canonical Vault event journal and its projection-quarantine archives in addition to the named stores. Exact bytes are preservation-only and are not automatic restore authorization."
       };
       rawPreservation.checksum = checksum(rawPreservation);
 
@@ -292,7 +295,8 @@
 
     function validateRawPreservationPackage(pkg) {
       if (!isObject(pkg) || pkg.format !== "apexvoidx-managed-store-preservation-v1" ||
-          pkg.schemaVersion !== 1 || pkg.checksumAlgorithm !== "HODE-SHA-256" ||
+          [1, 2].indexOf(pkg.schemaVersion) < 0 ||
+          pkg.checksumAlgorithm !== "HODE-SHA-256" ||
           !Array.isArray(pkg.items) || typeof pkg.checksum !== "string")
         throw new Error("Managed-store preservation package has an unsupported format.");
       var expected = checksum(withoutChecksum(pkg));
@@ -307,9 +311,18 @@
           throw new Error("Managed-store preservation package contains an invalid or duplicate key.");
         seen.add(entry.key);
       });
-      if (!MANAGED_BASES.every(function (key) { return seen.has(key); }))
+      /* v1 predates the canonical Vault event journal. Continue accepting
+         those packages because their Vault projection remains importable;
+         v2 requires the new journal key to be explicitly present (null is
+         valid when the browser had not initialized the event store). */
+      var requiredBases = pkg.schemaVersion === 1
+        ? MANAGED_BASES.filter(function (key) { return key !== EVENT_LOG_KEY; })
+        : MANAGED_BASES;
+      if (!requiredBases.every(function (key) { return seen.has(key); }))
         throw new Error("Managed-store preservation package is missing a named base store.");
-      return {ok:true,items:pkg.items.length,checksum:pkg.checksum};
+      return {ok:true,items:pkg.items.length,checksum:pkg.checksum,
+        schemaVersion:pkg.schemaVersion,
+        vaultEventLogPreserved:seen.has(EVENT_LOG_KEY)};
     }
 
     function exportRawPreservation() {
@@ -320,7 +333,7 @@
         throw new Error("HODE SHA-256 verifier unavailable.");
       var pkg = {
         format:"apexvoidx-managed-store-preservation-v1",
-        schemaVersion:1,
+        schemaVersion:2,
         checksumAlgorithm:"HODE-SHA-256",
         exportedAt:new Date().toISOString(),
         items:captureSnapshot(),
@@ -693,6 +706,14 @@
         scannerTransfer:root.ApexVoidXScannerHistoryTransfer
       });
     }
+    /* Module loading is intentionally layered. Recovery UI can be created
+       from Advanced before Native Browsing is loaded by Experimental, so
+       rebuild the manager at full export/import time to bind the currently
+       available, verified module APIs rather than retaining an early null. */
+    function refreshManager() {
+      manager = makeManager();
+      return manager;
+    }
     function packageSummary(bundle) {
       var c = bundle.components;
       return [
@@ -728,6 +749,7 @@
 
     exportButton.addEventListener("click", function () {
       try {
+        refreshManager();
         var bundle = manager.exportBundle();
         downloadJson("apexvoidx-owner-recovery-v1.json", bundle);
         report("Complete recovery package download requested (" +
@@ -752,6 +774,13 @@
     importInput.addEventListener("change", async function () {
       var file = importInput.files && importInput.files[0];
       if (!file) return;
+      try { refreshManager(); }
+      catch (managerError) {
+        report("Portable recovery could not refresh its module dependencies: " +
+          errorText(managerError) + ". No package was read or restored.");
+        importInput.value = "";
+        return;
+      }
       selectedBundle = null;
       selectedRawPreservation = null;
       safetyPrepared = false;
