@@ -1450,6 +1450,21 @@ test("development experience remains in ALK when the secondary CLR projection is
     "the CLR projection remains queued for retry");
   const canonical = kernel.exportState();
   assert.strictEqual(canonical.ok, true);
-  assert.ok(canonical.export.events.some(item =>
-    item.id === "development-task:v1-development-kernel-offline"));
+  const offlineEvent = canonical.export.events.find(item =>
+    item.id === "development-task:v1-development-kernel-offline");
+  assert.ok(offlineEvent);
+  assert.ok(offlineEvent.tags.includes("capture:owner-entered"),
+    "offline development event retains owner-reported provenance");
+
+  const onlineKernel = kernelApi.createKernel({ storage, resilience, hode });
+  const online = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, learningKernel: onlineKernel, requireKernel: true,
+    CustomEvent: CustomEventMock });
+  const retried = online.drain();
+  assert.strictEqual(retried.ok, true);
+  assert.strictEqual(retried.status, "committed");
+  const clr = readLedger(storage).exportState().state;
+  assert.ok(clr.events.some(item =>
+    item.evidenceRef === "experience-bridge:development-task:v1-development-kernel-offline|related-record:PR#42"),
+    "the same development experience is projected to CLR after retry");
 });
