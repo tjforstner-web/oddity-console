@@ -78,7 +78,8 @@
     defaultMode: "native",
     permissionKinds: Object.freeze(["provider", "agent",
       "memoryRead", "memoryWrite", "dataEgress", "aiActions",
-      "aiLearning", "audioRetention", "onlineFallback"]),
+      "aiLearning", "audioRetention", "onlineFallback",
+      "voiceRecognitionEgress", "voiceSynthesisEgress"]),
     authorizeActions: Object.freeze(["native-op", "ai-call",
       "agent-action", "ai-learning", "memory-read", "memory-write",
       "egress", "online-fallback", "audio-retain",
@@ -251,7 +252,8 @@
     return { version: SPEC.version, mode: SPEC.defaultMode,
       providers: [], agents: {}, memoryRead: {}, memoryWrite: {},
       dataEgress: false, aiActions: false, aiLearning: false,
-      audioRetention: "none", onlineFallback: false };
+      audioRetention: "none", onlineFallback: false,
+      voiceRecognitionEgress: false, voiceSynthesisEgress: false };
   }
   /* Strict shape check: a hand-crafted state with truthy
      non-true grants, unknown mode or wrong types is invalid
@@ -289,11 +291,14 @@
     if (s.aiActions !== true && s.aiActions !== false) return false;
     if (s.aiLearning !== true && s.aiLearning !== false) return false;
     if (s.onlineFallback !== true && s.onlineFallback !== false) return false;
+    if (s.voiceRecognitionEgress !== true && s.voiceRecognitionEgress !== false) return false;
+    if (s.voiceSynthesisEgress !== true && s.voiceSynthesisEgress !== false) return false;
     if (SPEC.audioRetentionLevels.indexOf(s.audioRetention) < 0) return false;
     /* Private-offline state can never carry live egress/fallback
        grants, so leaving the mode cannot silently restore them. */
-    if (s.mode === "private-offline" &&
-        (s.dataEgress === true || s.onlineFallback === true)) return false;
+    if ((s.mode === "private-offline" || s.mode === "native") &&
+        (s.dataEgress === true || s.onlineFallback === true ||
+         s.voiceRecognitionEgress === true || s.voiceSynthesisEgress === true)) return false;
     return true;
   }
   function aiModePermits(mode) {
@@ -352,11 +357,15 @@
         return refuse("audioRetention must be none, transcript or audio",
           { state: s });
       s.audioRetention = r.value;
-    } else { /* dataEgress / aiActions / aiLearning / onlineFallback */
-      if (s.mode === "private-offline" &&
-          (r.kind === "dataEgress" || r.kind === "onlineFallback"))
-        return refuse("private-offline: egress/online-fallback grants " +
-          "refused so leaving the mode cannot restore them",
+    } else { /* dataEgress / aiActions / aiLearning / onlineFallback / voice egress */
+      if ((s.mode === "private-offline" || s.mode === "native") &&
+          (r.kind === "dataEgress" || r.kind === "onlineFallback" ||
+           r.kind === "voiceRecognitionEgress" || r.kind === "voiceSynthesisEgress"))
+        return refuse(s.mode + ": network/voice egress grants are refused; leaving this mode does not restore them",
+          { state: s });
+      if ((r.kind === "voiceRecognitionEgress" || r.kind === "voiceSynthesisEgress") &&
+          !aiModePermits(s.mode))
+        return refuse("voice vendor egress requires Assisted, Hybrid or Autonomous mode",
           { state: s });
       s[r.kind] = true;
     }
@@ -414,12 +423,13 @@
       return refuse("autonomous mode requires an explicit aiActions grant",
         { state: s });
     s.mode = mode;
-    if (mode === "private-offline") {
-      /* Forced off in state, not merely denied at authorize
-         time, so leaving the mode cannot silently restore
-         egress or online fallback. */
+    if (mode === "private-offline" || mode === "native") {
+      /* Network and speech-vendor consent are reset on entry into
+         privacy-preserving modes; changing modes never restores them. */
       s.onlineFallback = false;
       s.dataEgress = false;
+      s.voiceRecognitionEgress = false;
+      s.voiceSynthesisEgress = false;
     }
     return advisory({ ok: true, component: "mode", mode: mode, state: s,
       aiEnabled: aiModePermits(mode),
@@ -456,20 +466,39 @@
       return deny(action, "audio retention is " + s.audioRetention +
         "; " + want + " retention not granted");
     }
-    if (action === "voice-recognition" || action === "voice-synthesis") {
-      /* Native and private-offline make no network calls, and
-         browser recognition / remote synthesis voices may use a
-         vendor cloud: local engine/voice only in those modes. */
-      var local = action === "voice-recognition"
-        ? r.localEngine === true : r.localVoice === true;
-      if ((mode === "private-offline" || mode === "native") && !local)
-        return deny(action, mode + ": browser speech may use a vendor " +
-          "cloud and no local " +
-          (action === "voice-recognition" ? "engine" : "voice") +
-          " is declared");
-      return allow(action, local
-        ? "local speech declared"
-        : "speech permitted; vendor-cloud possibility disclosed");
+    if (action === "voice-recognition") {
+      /* No trusted local recognizer is integrated. A caller-supplied
+         localEngine boolean is not an attestation and is ignored. */
+      if (!aiModePermits(mode))
+        return deny(action, mode + ": no trusted local recognizer is available; cloud recognition is disabled");
+      if (s.dataEgress !== true)
+        return deny(action, "general data egress consent is required for browser speech recognition");
+      if (s.voiceRecognitionEgress !== true)
+        return deny(action, "separate voice-recognition consent is required; microphone audio may leave this device for a speech vendor");
+      return allow(action, "browser speech recognition is enabled with explicit general and feature-specific egress consent");
+    }
+    if (action === "voice-synthesis") {
+      /* Locality is accepted only from the browser's own voice inventory;
+         a request field such as localVoice:true cannot grant locality. */
+      var localVoice = null;
+      try {
+        var speech = root && root.speechSynthesis;
+        var voices = speech && typeof speech.getVoices === "function"
+          ? speech.getVoices() : [];
+        if (Array.isArray(voices))
+          localVoice = voices.filter(function (voice) {
+            return voice && voice.name === r.voiceName &&
+              voice.localService === true;
+          })[0] || null;
+      } catch (voiceError) { localVoice = null; }
+      if (localVoice) return allow(action, "selected browser voice reports localService=true");
+      if (!aiModePermits(mode))
+        return deny(action, mode + ": selected/default speech voice is not verified local; remote synthesis is disabled");
+      if (s.dataEgress !== true)
+        return deny(action, "general data egress consent is required for remote speech synthesis");
+      if (s.voiceSynthesisEgress !== true)
+        return deny(action, "separate voice-synthesis consent is required; summary text may leave this device for a speech vendor");
+      return allow(action, "remote speech synthesis is enabled with explicit general and feature-specific egress consent");
     }
     if (action === "egress" || action === "online-fallback") {
       if (mode === "private-offline")
@@ -548,6 +577,8 @@
     return advisory({ ok: true, component: "effective-permissions",
       mode: s.mode, aiEnabled: aiModePermits(s.mode),
       networkPermitted: aiModePermits(s.mode) && s.dataEgress === true,
+      voiceRecognitionEgress: s.voiceRecognitionEgress,
+      voiceSynthesisEgress: s.voiceSynthesisEgress,
       providers: s.providers.slice(),
       agents: Object.keys(s.agents).sort(),
       memoryReadStores: Object.keys(s.memoryRead).sort(),
@@ -566,8 +597,8 @@
         ? e.webkitSpeechRecognition : null);
     var synth = e.speechSynthesis && typeof e.speechSynthesis === "object"
       ? e.speechSynthesis : null;
-    var localDeclared = e.localSpeechRecognition === true ||
-      e.speechRecognitionLocal === true;
+    /* Web Speech exposes no reliable browser API attestation that the
+       recognition engine is local. Caller-supplied flags are ignored. */
     var voices = [];
     if (synth && typeof synth.getVoices === "function") {
       try {
@@ -584,8 +615,8 @@
       speechRecognition: !!recognitionCtor,
       recognitionVendorPrefixed: !!recognitionCtor &&
         typeof e.SpeechRecognition !== "function",
-      recognitionLocalDeclared: localDeclared,
-      recognitionMayUseVendorCloud: !!recognitionCtor && !localDeclared,
+      recognitionLocalDeclared: false,
+      recognitionMayUseVendorCloud: !!recognitionCtor,
       speechSynthesis: !!(synth && typeof synth.speak === "function" &&
         typeof synth.cancel === "function"),
       utteranceConstructor: typeof e.SpeechSynthesisUtterance === "function",
@@ -593,10 +624,8 @@
         typeof e.navigator.mediaDevices.getUserMedia === "function"),
       voices: voices,
       localVoices: voices.filter(function (v) { return v.localService; }),
-      note: "Flags report only what this environment exposes. " +
-        "Browser recognition may use a vendor cloud unless a local " +
-        "engine is declared; synthesis is claimed only for voices " +
-        "the environment itself reports." });
+      note: "Browser speech recognition locality is not attestable here and may use a vendor cloud. " +
+        "Synthesis locality is recognized only from the selected voice's browser-reported localService flag." });
   }
   function validLanguage(v) {
     return typeof v === "string" &&
@@ -760,10 +789,16 @@
            and stored transcripts obey the new retention at once. */
         var stoppedListening = false, purged = 0;
         if (state === "listening" &&
-            !authorize(permissions, { action: "voice-recognition",
-              localEngine: listeningLocal }).allowed) {
+            !authorize(permissions, { action: "voice-recognition" }).allowed) {
           state = "idle"; listeningLocal = false;
           stoppedListening = true; log("listen-revoked");
+        }
+        var stoppedSpeaking = false;
+        if (state === "speaking" &&
+            !authorize(permissions, { action: "voice-synthesis",
+              voiceName: settings.voice || "" }).allowed) {
+          state = "idle"; speakingText = null;
+          stoppedSpeaking = true; log("synthesis-revoked");
         }
         if (s.audioRetention === "none") {
           purged = transcripts.length; transcripts = [];
@@ -771,7 +806,8 @@
           transcripts.forEach(function (tr) { delete tr.audioRef; });
         }
         return result(true, { mode: s.mode,
-          stoppedListening: stoppedListening, purgedTranscripts: purged });
+          stoppedListening: stoppedListening, stoppedSpeaking: stoppedSpeaking,
+          purgedTranscripts: purged });
       },
       setSettings: function (patch) {
         var c = cleanVoiceSettings(clone(patch), settings);
@@ -804,8 +840,7 @@
         var raw = isObj(clone(input)) ? clone(input) : {};
         if (state !== "idle" && state !== "interrupted")
           return result(false, { reason: "cannot start listening from " + state });
-        var auth = authorize(permissions,
-          { action: "voice-recognition", localEngine: raw.localEngine === true });
+        var auth = authorize(permissions, { action: "voice-recognition" });
         if (!auth.allowed) return result(false, { reason: auth.reason });
         state = "listening";
         listeningLocal = raw.localEngine === true;
@@ -834,7 +869,7 @@
           return result(false, { reason: "stop listening before speaking" });
         var rawIn = isObj(clone(input)) ? clone(input) : {};
         var auth = authorize(permissions, { action: "voice-synthesis",
-          localVoice: rawIn.localVoice === true });
+          voiceName: typeof rawIn.voiceName === "string" ? rawIn.voiceName : "" });
         if (!auth.allowed) return result(false, { reason: auth.reason });
         state = "speaking"; speakingText = clean;
         log("speak-start", isObj(input) ? input.at : undefined);
@@ -857,9 +892,7 @@
         state = "interrupted"; log("interrupted", rawIn.at);
         /* Barge-in still needs recognition authorization: in
            native/private-offline a cloud engine stays denied. */
-        var auth = authorize(permissions,
-          { action: "voice-recognition",
-            localEngine: rawIn.localEngine === true });
+        var auth = authorize(permissions, { action: "voice-recognition" });
         if (!auth.allowed) {
           state = "idle"; listeningLocal = false;
           return result(false, { cancelledSpeech: true,
@@ -915,18 +948,25 @@
         catch (e) { return result(false, { reason: "session unreadable; nothing adopted" }); }
         if (!isObj(parsed) || parsed.kind !== "voice-session" ||
             parsed.version !== SPEC.version)
-          return result(false, { reason: "not a ur-v1 voice session; refused" });
+          return result(false, { reason: "not a compatible voice session; refused" });
         var body = clone(parsed); var claimed = body.hash; delete body.hash;
         var bodyStable = safeStable(body);
         if (bodyStable === null || claimed !== hash(bodyStable))
           return result(false, { reason: "session hash mismatch (tamper); refused" });
-        if (!validPermissionState(parsed.permissions))
+        var restoredPermissions = clone(parsed.permissions);
+        /* Old ur-v1 sessions predate dedicated speech-egress controls.
+           Missing grants migrate to false; consent is never inferred. */
+        if (restoredPermissions.voiceRecognitionEgress === undefined)
+          restoredPermissions.voiceRecognitionEgress = false;
+        if (restoredPermissions.voiceSynthesisEgress === undefined)
+          restoredPermissions.voiceSynthesisEgress = false;
+        if (!validPermissionState(restoredPermissions))
           return result(false, { reason: "session permissions invalid; refused" });
         settings = cleanVoiceSettings(parsed.settings).settings;
         /* Continuous listening is never restored: it needs a
            fresh explicit enable, like listening itself. */
         continuous = false;
-        permissions = clone(parsed.permissions);
+        permissions = restoredPermissions;
         /* Transcripts are rebuilt under the restored retention:
            none drops them all, transcript strips audio refs,
            asserted proof flags never survive. */
