@@ -1799,18 +1799,17 @@ async function main() {
         localStorage.setItem("apexvoidx-native-browsing-v2-lease",
           JSON.stringify({tabId:"target-tab",leaseOwnerInstanceId:"target-owner"}));
       });
+      const alkBeforeRecoveryPreflight = await recoveryTargetPage.evaluate(() =>
+        localStorage.getItem("apexvoidx-learning-kernel-v2"));
       await recoveryTargetPage.locator("#owner-recovery-import")
         .setInputFiles(rawRecoveryPath);
       await recoveryTargetPage.waitForFunction(() =>
         (document.querySelector("#owner-recovery-status") || {}).textContent
           .includes("Raw preservation file validated"));
-      await recoveryTargetPage.waitForFunction(() => {
-        const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
-        return !!state && state.events.some(event =>
-          event.category === "recovery" &&
-          event.detail.includes("package-validation") &&
-          event.detail.includes("raw-only"));
-      }, null, { timeout: 5000 });
+      assert.strictEqual(await recoveryTargetPage.evaluate(() =>
+        localStorage.getItem("apexvoidx-learning-kernel-v2")),
+        alkBeforeRecoveryPreflight,
+        "raw-preservation validation is read-only and does not advance ALK");
       assert.strictEqual(await recoveryTargetPage.locator(
         "#owner-recovery-commit").isDisabled(), true,
         "raw preservation-only file can never enable automatic restore");
@@ -1819,13 +1818,10 @@ async function main() {
       await recoveryTargetPage.waitForFunction(() =>
         (document.querySelector("#owner-recovery-status") || {}).textContent
           .includes("Package checksum and component preflight passed"));
-      await recoveryTargetPage.waitForFunction(() => {
-        const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
-        return !!state && state.events.some(event =>
-          event.category === "recovery" &&
-          event.detail.includes("package-validation") &&
-          event.outcome === "success");
-      }, null, { timeout: 5000 });
+      assert.strictEqual(await recoveryTargetPage.evaluate(() =>
+        localStorage.getItem("apexvoidx-learning-kernel-v2")),
+        alkBeforeRecoveryPreflight,
+        "logical package validation is read-only; ALK/CLR are not changed before commit");
       assert.match(await recoveryTargetPage.locator("#owner-recovery-preview").innerText(),
         /Experience Index events/);
       const alkBeforeSafetyCopy = await recoveryTargetPage.evaluate(() =>
