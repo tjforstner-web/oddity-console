@@ -200,7 +200,6 @@
     if (!validTimestamp(provenance.capturedAt))
       throw new Error("provenance capturedAt must be a valid RFC 3339 timestamp with an explicit timezone");
 
-    };
     var record = { id: slug(title) + "-" + hash(title + claim + createdAt),
       title: title, claim: claim, createdAt: createdAt,
       origin: "native-core", aiUsed: false, integrityVersion: 2,
