@@ -1376,6 +1376,72 @@ async function main() {
         !!document.querySelector("#owner-recovery-export-raw") &&
         !!window.ApexVoidXRecoveryPackage &&
         !!window.ApexNativeBrowsing);
+      // Fail-closed browser acceptance: a failed quarantine write must not
+      // overwrite the damaged projection or mutate the canonical event journal.
+      const browserQuarantineFailure = await recoverySourcePage.evaluate(() => {
+        const api = window.ApexVaultEventStore;
+        if (!api || typeof api.createStore !== "function")
+          throw new Error("Vault event store API unavailable for quarantine failure acceptance.");
+        const store = api.createStore(localStorage);
+        const ready = store.ensure();
+        if (!ready.ok)
+          throw new Error("Vault event store could not be verified before failure injection: " + ready.reason);
+        const journalBefore = localStorage.getItem(store.EVENT_KEY);
+        const projectionBefore = localStorage.getItem(store.PROJECTION_KEY);
+        const damagedRecords = JSON.parse(projectionBefore);
+        damagedRecords.push({id:"browser-quarantine-failure",claim:"synthetic valid-JSON mismatch"});
+        const damagedRaw = JSON.stringify(damagedRecords);
+        localStorage.setItem(store.PROJECTION_KEY, damagedRaw);
+
+        const originalSetItem = Storage.prototype.setItem;
+        let injectedWrites = 0;
+        Storage.prototype.setItem = function (key, value) {
+          if (key.startsWith(store.EVENT_KEY + ".projection-quarantine.")) {
+            injectedWrites += 1;
+            throw new DOMException("Synthetic quarantine quota failure", "QuotaExceededError");
+          }
+          return originalSetItem.call(this, key, value);
+        };
+        let refused;
+        try {
+          refused = store.ensure();
+        } finally {
+          Storage.prototype.setItem = originalSetItem;
+        }
+
+        const journalAfter = localStorage.getItem(store.EVENT_KEY);
+        const projectionAfter = localStorage.getItem(store.PROJECTION_KEY);
+        let archiveCount = 0;
+        for (let index = 0; index < localStorage.length; index += 1) {
+          const key = localStorage.key(index);
+          if (key && key.startsWith(store.EVENT_KEY + ".projection-quarantine."))
+            archiveCount += 1;
+        }
+        // Restore the known-good fixture after capturing the refusal state so
+        // subsequent owner-recovery export tests start from a healthy profile.
+        localStorage.setItem(store.PROJECTION_KEY, projectionBefore);
+        return {
+          ok: refused.ok,
+          reason: refused.reason,
+          journalUnchanged: journalAfter === journalBefore,
+          damagedProjectionUnchanged: projectionAfter === damagedRaw,
+          archiveCount,
+          injectedWrites
+        };
+      });
+      assert.strictEqual(browserQuarantineFailure.ok, false,
+        "a browser quarantine quota failure must refuse projection repair");
+      assert.match(browserQuarantineFailure.reason, /could not be preserved/,
+        "the operation returns an explicit recoverable preservation error");
+      assert.strictEqual(browserQuarantineFailure.journalUnchanged, true,
+        "the canonical event journal remains untouched on quarantine failure");
+      assert.strictEqual(browserQuarantineFailure.damagedProjectionUnchanged, true,
+        "the original damaged projection remains available for recovery");
+      assert.strictEqual(browserQuarantineFailure.archiveCount, 0,
+        "no incomplete quarantine archive is reported as successful");
+      assert.strictEqual(browserQuarantineFailure.injectedWrites, 1,
+        "the browser failure injection hit the quarantine write exactly once");
+
       const preservationSeeds = await recoverySourcePage.evaluate(() => {
         const api = window.ApexVaultEventStore;
         if (!api || typeof api.createStore !== "function")
