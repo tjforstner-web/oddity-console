@@ -19,6 +19,21 @@ function createModelAdapter(config){
   var approval;try{approval=approve(Object.freeze({providerId:id,task:r.task,input:r.input,scope:r.scope,inputCharacters:r.input.length,classification:"untrusted-provider-input"}));}catch(e){return fail("refused","Owner approval callback failed.");}
   return Promise.resolve(approval).then(function(ok){
    if(ok!==true)return fail("refused","Owner declined or did not confirm this exact request.");
+   /* Approval may be asynchronous. Re-read live registration and grants
+      immediately before driver invocation so revocation during approval wins. */
+   var latestList,latestPermissions,latestAi,latestEgress;
+   try {
+    latestList=registry.list();
+    latestPermissions=getPermissions();
+    latestAi=rt.authorize(latestPermissions,{action:"ai-call",provider:id});
+    latestEgress=rt.authorize(latestPermissions,{action:"egress"});
+   } catch(e) {
+    return fail("refused","Live permissions could not be revalidated after owner approval; no provider call was made.");
+   }
+   if(!Array.isArray(latestList)||!latestList.some(function(p){return p&&p.id===id&&p.kind==="ai";}))
+    return fail("refused","Provider registration was revoked during owner approval.");
+   if(!latestAi||latestAi.allowed!==true||!latestEgress||latestEgress.allowed!==true)
+    return fail("refused","AI or egress permission was revoked during owner approval; no provider call was made.");
    var ms=typeof r.timeoutMs==="number"&&isFinite(r.timeoutMs)?Math.max(1,Math.min(MAX_MS,Math.floor(r.timeoutMs))):defaultMs;
    var controller=null;try{var C=root&&root.AbortController?root.AbortController:(typeof AbortController==="function"?AbortController:null);if(C)controller=new C();}catch(e){}
    var payload=Object.freeze({task:r.task,input:r.input,timeoutMs:ms,signal:controller?controller.signal:null});

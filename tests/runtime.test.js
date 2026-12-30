@@ -219,8 +219,8 @@ t('voice capability detection is honest about the environment', () => {
 t('ACCEPTANCE offline audio: recognition fails closed; browser-reported local synthesis works', () => {
   const originalSpeechSynthesis = globalThis.speechSynthesis;
   globalThis.speechSynthesis = {
-    getVoices: () => [{ name: 'Local Voice', localService: true },
-      { name: 'Remote Voice', localService: false }]
+    getVoices: () => [{ name: 'Local Voice', voiceURI: 'local://voice-1', localService: true },
+      { name: 'Remote Voice', voiceURI: 'remote://voice-1', localService: false }]
   };
   try {
     let p = rt.setMode(rt.defaultPermissions(), 'private-offline').state;
@@ -236,7 +236,8 @@ t('ACCEPTANCE offline audio: recognition fails closed; browser-reported local sy
     assert.strictEqual(s.speak('Summary ready', { localVoice: true }).ok, false,
       'a caller flag cannot assert local synthesis');
     assert.strictEqual(s.speak('Summary ready', { voiceName: 'Remote Voice' }).ok, false);
-    assert.strictEqual(s.speak('Summary ready', { voiceName: 'Local Voice' }).ok, true);
+    assert.strictEqual(s.speak('Summary ready', {
+      voiceName: 'Local Voice', voiceURI: 'local://voice-1' }).ok, true);
     assert.strictEqual(s.state(), 'speaking');
     assert.strictEqual(s.interrupt({ localEngine: true }).ok, false,
       'interrupt cannot transition into unapproved cloud recognition');
@@ -590,7 +591,7 @@ t('ADV private-offline grant-then-leave leak closed; native cloud speech denied'
 t('ADV live session revoke: listening stops, transcripts purged, barge-in gated', () => {
   const previousSpeechSynthesis = globalThis.speechSynthesis;
   globalThis.speechSynthesis = {
-    getVoices: () => [{ name: 'Test local voice', localService: true }]
+    getVoices: () => [{ name: 'Test local voice', voiceURI: 'local://test-1', localService: true }]
   };
   const p0 = assistedWithProvider();
   const p1 = rt.grant(p0, { kind: 'dataEgress' }).state;
@@ -602,7 +603,8 @@ t('ADV live session revoke: listening stops, transcripts purged, barge-in gated'
   assert.strictEqual(applied.stoppedListening, true);
   assert.strictEqual(s.state(), 'idle');
   /* Browser-reported local synthesis is allowed; barge-in cannot re-enable cloud recognition. */
-  assert.strictEqual(s.speak('hi', { voiceName: 'Test local voice' }).ok, true);
+  assert.strictEqual(s.speak('hi', {
+    voiceName: 'Test local voice', voiceURI: 'local://test-1' }).ok, true);
   const barge = s.interrupt();
   assert.strictEqual(barge.ok, false);
   assert.strictEqual(barge.cancelledSpeech, true);
@@ -756,11 +758,37 @@ Promise.all(pending).then(() => {
 });
 
 
+
+t('ApexVoice local synthesis requires exact unambiguous browser voice identity', () => {
+  const previous = globalThis.speechSynthesis;
+  globalThis.speechSynthesis = { getVoices: () => [
+    { name: 'Shared Voice', voiceURI: 'cloud://shared', localService: false },
+    { name: 'Shared Voice', voiceURI: 'device://shared', localService: true }
+  ] };
+  try {
+    const native = rt.defaultPermissions();
+    assert.strictEqual(rt.authorize(native, {
+      action: 'voice-synthesis', voiceName: 'Shared Voice'
+    }).allowed, false, 'name-only selection is ambiguous with duplicate names');
+    assert.strictEqual(rt.authorize(native, {
+      action: 'voice-synthesis', voiceName: 'Shared Voice',
+      voiceURI: 'cloud://shared'
+    }).allowed, false);
+    assert.strictEqual(rt.authorize(native, {
+      action: 'voice-synthesis', voiceName: 'Shared Voice',
+      voiceURI: 'device://shared'
+    }).allowed, true, 'only the exact selected browser-reported local voice is allowed');
+  } finally {
+    if (previous === undefined) delete globalThis.speechSynthesis;
+    else globalThis.speechSynthesis = previous;
+  }
+});
+
 t('ApexVoice requires separate, explicit general + recognition/synthesis egress consent', () => {
   const originalSpeechSynthesis = globalThis.speechSynthesis;
   globalThis.speechSynthesis = {
-    getVoices: () => [{ name: 'Local Voice', localService: true },
-      { name: 'Remote Voice', localService: false }]
+    getVoices: () => [{ name: 'Local Voice', voiceURI: 'local://local-1', localService: true },
+      { name: 'Remote Voice', voiceURI: 'remote://remote-1', localService: false }]
   };
   try {
     let p = rt.setMode(rt.defaultPermissions(), 'assisted').state;
@@ -781,21 +809,25 @@ t('ApexVoice requires separate, explicit general + recognition/synthesis egress 
 
     const priv = rt.setMode(revoked, 'private-offline').state;
     assert.strictEqual(rt.authorize(priv, {
-      action: 'voice-synthesis', voiceName: 'Local Voice' }).allowed, true);
+      action: 'voice-synthesis', voiceName: 'Local Voice',
+      voiceURI: 'local://local-1' }).allowed, true);
     assert.strictEqual(rt.authorize(priv, {
-      action: 'voice-synthesis', voiceName: 'Remote Voice', localVoice: true }).allowed, false);
+      action: 'voice-synthesis', voiceName: 'Remote Voice',
+      voiceURI: 'remote://remote-1', localVoice: true }).allowed, false);
 
     let assisted = rt.setMode(priv, 'assisted').state;
     assisted = rt.grant(assisted, { kind: 'dataEgress' }).state;
     assert.strictEqual(rt.authorize(assisted, {
-      action: 'voice-synthesis', voiceName: 'Remote Voice' }).allowed, false,
+      action: 'voice-synthesis', voiceName: 'Remote Voice',
+      voiceURI: 'remote://remote-1' }).allowed, false,
       'general egress alone does not grant summary-text transfer');
     assisted = rt.grant(assisted, { kind: 'voiceSynthesisEgress' }).state;
     assert.strictEqual(rt.authorize(assisted, {
-      action: 'voice-synthesis', voiceName: 'Remote Voice' }).allowed, true);
+      action: 'voice-synthesis', voiceName: 'Remote Voice',
+      voiceURI: 'remote://remote-1' }).allowed, true);
     const speaking = rt.createVoiceSession({ permissions: assisted });
     assert.strictEqual(speaking.speak('Private summary', {
-      voiceName: 'Remote Voice' }).ok, true);
+      voiceName: 'Remote Voice', voiceURI: 'remote://remote-1' }).ok, true);
     const noSynthesis = rt.revoke(assisted, {
       kind: 'voiceSynthesisEgress' }).state;
     assert.strictEqual(speaking.setPermissions(noSynthesis).stoppedSpeaking, true);

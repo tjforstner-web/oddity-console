@@ -76,6 +76,47 @@ function serve() {
       "page code cannot inject an always-true evaluator verifier");
     assert.match(evaluatorBoundary.reason, /verifier is not configured/);
 
+    const permissionInteraction = await page.evaluate(async () => {
+      const mode = document.getElementById("ur-mode");
+      const general = document.getElementById("ur-egress");
+      const recognition = document.getElementById("ur-voice-recognition-egress");
+      const synthesis = document.getElementById("ur-voice-synthesis-egress");
+      mode.value = "assisted";
+      mode.dispatchEvent(new Event("change", { bubbles: true }));
+      general.checked = true;
+      general.dispatchEvent(new Event("change", { bubbles: true }));
+      recognition.checked = true;
+      recognition.dispatchEvent(new Event("change", { bubbles: true }));
+      synthesis.checked = true;
+      synthesis.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise(resolve => setTimeout(resolve, 50));
+      const assisted = {
+        recognition: recognition.checked, synthesis: synthesis.checked,
+        summary: document.getElementById("ur-panel").textContent
+      };
+      mode.value = "native";
+      mode.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise(resolve => setTimeout(resolve, 30));
+      return {
+        assistedRecognition: assisted.recognition,
+        assistedSynthesis: assisted.synthesis,
+        assistedSummary: assisted.summary,
+        nativeGeneral: general.checked,
+        nativeRecognition: recognition.checked,
+        nativeSynthesis: synthesis.checked
+      };
+    });
+    assert.equal(permissionInteraction.assistedRecognition, true,
+      "recognition consent control must grant its runtime permission");
+    assert.equal(permissionInteraction.assistedSynthesis, true,
+      "synthesis consent control must grant its runtime permission");
+    assert.match(permissionInteraction.assistedSummary, /Recognition vendor egress granted/);
+    assert.match(permissionInteraction.assistedSummary, /Synthesis vendor egress granted/);
+    assert.equal(permissionInteraction.nativeGeneral, false);
+    assert.equal(permissionInteraction.nativeRecognition, false);
+    assert.equal(permissionInteraction.nativeSynthesis, false,
+      "Native mode must visibly reset all network and voice egress controls");
+
     const result = await page.evaluate(() => {
       const ids = ["ur-egress", "ur-voice-recognition-egress", "ur-voice-synthesis-egress"];
       const controls = ids.map(id => {

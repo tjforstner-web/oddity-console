@@ -6,4 +6,24 @@ test("NullAdapter is default, offline and failure-as-data",async()=>{const a=ada
 test("ModelAdapter requires live registration, AI grant, egress and owner approval",async()=>{const p=prepared();let approvals=0,calls=0;const a=adapters.createModelAdapter({providerId:"ext-a",runtime,registry:p.registry,getPermissions:p.getPermissions,approveRequest:()=>{approvals++;return false;},driver:{complete:()=>{calls++;return{ok:true,output:"candidate"};}}});const q={task:"challenge",input:"Public excerpt",scope:"public"};let r=await a.complete(q);assert.equal(r.code,"refused");assert.equal(approvals,0);assert.equal(calls,0);p.setPermissions(runtime.grant(p.getPermissions(),{kind:"dataEgress"}).state);r=await a.complete(q);assert.equal(r.code,"refused");assert.equal(approvals,1);assert.equal(calls,0);});
 test("approved ModelAdapter sends only bounded task/input and labels output untrusted",async()=>{const p=prepared();p.setPermissions(runtime.grant(p.getPermissions(),{kind:"dataEgress"}).state);let review,payload;const a=adapters.createModelAdapter({providerId:"ext-a",runtime,registry:p.registry,getPermissions:p.getPermissions,approveRequest:r=>(review=r,true),driver:{complete:r=>(payload=r,{ok:true,output:"Candidate explanation"})}});const r=await a.complete({task:"explain",input:"Public passage",scope:"owner-approved",timeoutMs:1000});assert.equal(r.ok,true);assert.equal(r.reasoningClass,"external-model");assert.equal(r.trustedEvidence,false);assert.equal(r.scoreEffect,"none");assert.equal(r.publicationEffect,"none");assert.deepEqual(Object.keys(payload).sort(),["input","signal","task","timeoutMs"].sort());assert.equal(review.input,payload.input);assert.equal(payload.kernel,undefined);assert.equal(payload.memory,undefined);});
 test("ModelAdapter contains malformed output, thrown failures and timeouts with no retry",async()=>{const p=prepared();p.setPermissions(runtime.grant(p.getPermissions(),{kind:"dataEgress"}).state);const b={providerId:"ext-a",runtime,registry:p.registry,getPermissions:p.getPermissions,approveRequest:()=>true};let calls=0;let a=adapters.createModelAdapter({...b,driver:{complete:()=>({ok:true,output:"x".repeat(12001)})}});let r=await a.complete({task:"summarize",input:"x",scope:"public"});assert.equal(r.code,"malformed");a=adapters.createModelAdapter({...b,driver:{complete:()=>{throw Error("vendor");}}});r=await a.complete({task:"summarize",input:"x",scope:"public"});assert.equal(r.code,"unavailable");a=adapters.createModelAdapter({...b,driver:{complete:()=>{calls++;return new Promise(()=>{});}}});r=await a.complete({task:"summarize",input:"x",scope:"public",timeoutMs:5});assert.equal(r.code,"timeout");assert.equal(calls,1);});
+
+test("ModelAdapter revalidates live grants after asynchronous owner approval",async()=>{
+ const p=prepared();
+ p.setPermissions(runtime.grant(p.getPermissions(),{kind:"dataEgress"}).state);
+ let releaseApproval,driverCalls=0;
+ const approval=new Promise(resolve=>{releaseApproval=resolve;});
+ const adapter=adapters.createModelAdapter({
+  providerId:"ext-a",runtime,registry:p.registry,getPermissions:p.getPermissions,
+  approveRequest:()=>approval,
+  driver:{complete:()=>{driverCalls++;return{ok:true,output:"must not run"};}}
+ });
+ const pending=adapter.complete({task:"summarize",input:"A bounded excerpt",scope:"public"});
+ await Promise.resolve();await Promise.resolve();
+ p.setPermissions(runtime.revoke(p.getPermissions(),{kind:"provider",provider:"ext-a"}).state);
+ releaseApproval(true);
+ const result=await pending;
+ assert.strictEqual(result.ok,false);
+ assert.match(result.reason,/revoked during owner approval/i);
+ assert.strictEqual(driverCalls,0);
+});
 test("ModelAdapter refuses unregistered providers and invalid task/scope",async()=>{const p=prepared();p.setPermissions(runtime.grant(p.getPermissions(),{kind:"dataEgress"}).state);p.registry.unregister("ext-a");const a=adapters.createModelAdapter({providerId:"ext-a",runtime,registry:p.registry,getPermissions:p.getPermissions,approveRequest:()=>true,driver:{complete:()=>({ok:true,output:"no"})}});assert.equal((await a.complete({task:"summarize",input:"x",scope:"public"})).code,"unavailable");});
