@@ -258,3 +258,11 @@ learning_evaluation:
   verdict: "NOT_VERIFIED"
   synthetic_unit_tests_are_independent_evidence: false
   frozen_product_benchmark_changed: false
+
+manual_acceptance:
+  physical_mobile_devices: "NOT_TESTED_IN_THIS_ENVIRONMENT"
+  physical_microphone_and_speech_vendors: "NOT_TESTED_IN_THIS_ENVIRONMENT"
+  screen_reader_and_assistive_technology: "NOT_TESTED_IN_THIS_ENVIRONMENT"
+  real_browser_cross_profile_recovery: "NOT_TESTED_IN_THIS_ENVIRONMENT"
+  physical_storage_quota_exhaustion: "NOT_TESTED_IN_THIS_ENVIRONMENT"
+  independent_final_reviewer: "REQUIRED"

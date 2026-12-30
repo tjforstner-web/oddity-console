@@ -8,7 +8,7 @@
   },
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "test:browser": "node scripts/browser-smoke.js",
+    "test:browser": "node scripts/browser-smoke.js && node scripts/browser-voice-smoke.js",
     "dev": "node scripts/serve.js"
   },
   "devDependencies": {
