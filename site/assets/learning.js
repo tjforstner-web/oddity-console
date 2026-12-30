@@ -16,6 +16,14 @@
   var CAP = 12;        /* max adjustment per check key */
   var TOTAL_CAP = 15;  /* max total learned adjustment per verdict */
 
+  /* Node tests use the exact offline browser implementations as well. */
+  if (typeof module !== "undefined" && typeof require === "function" &&
+      typeof globalThis !== "undefined") {
+    if (!globalThis.ApexHODE) globalThis.ApexHODE = require("./hode.js");
+    if (!globalThis.ApexVaultEventStore)
+      globalThis.ApexVaultEventStore = require("./vault-event-store.js");
+  }
+
   function read(key, fallback) {
     try {
       var raw = localStorage.getItem(key);
@@ -26,9 +34,28 @@
     try { localStorage.setItem(key, JSON.stringify(value)); return true; }
     catch (error) { return false; }
   }
+  var VAULT_EVENTS = null;
+  function eventStore() {
+    if (VAULT_EVENTS) return VAULT_EVENTS;
+    var api = typeof window !== "undefined" ? window.ApexVaultEventStore
+      : (typeof globalThis !== "undefined" ? globalThis.ApexVaultEventStore : null);
+    if (!api || typeof api.createStore !== "function")
+      throw new Error("Production Vault event store is unavailable.");
+    VAULT_EVENTS = api.createStore(localStorage);
+    return VAULT_EVENTS;
+  }
   function vault() {
-    var v = read(VAULT_KEY, []);
-    return Array.isArray(v) ? v : [];
+    try { return eventStore().query(); }
+    catch (error) {
+      /* A corrupted event log keeps the prior projection visible, but
+         every mutation fails closed until the journal is restored. */
+      var legacy = read(VAULT_KEY, []);
+      return Array.isArray(legacy) ? legacy : [];
+    }
+  }
+  function commitVaultEvents(events, extraWrites) {
+    try { return eventStore().commitBatch(events, extraWrites || []); }
+    catch (error) { return { ok: false, reason: String(error.message || error) }; }
   }
   function state() {
     var s = read(LEARN_KEY, null);
@@ -106,35 +133,45 @@
     var entry = entries.find(function (e) { return e && e.id === entryId; });
     if (!entry) return null;
     if (outcome !== true && outcome !== false && outcome !== null) return null;
-    /* Grandfathered local records are kept, but an unchecked,
-       learned-check, or otherwise non-grader-shaped record must
-       never be marked: marking is what feeds click calibration
-       and per-check weights, so it requires the same grader-shaped
-       validation as import and calibration recomputation. Refusal
-       happens before any mutation or write. (validateEntry is a
-       hoisted declaration below; its tables are initialized at
-       load, before any call.) */
     if (validateEntry(entry, 0)) return null;
+
     var s = state();
-    function apply(entry, outcome, direction) {
-      var error = (outcome ? 1 : 0) - (entry.originalScore !== undefined ? entry.originalScore : entry.score) / 100;
+    var previousOutcome = entry.outcome === undefined || entry.outcome === null
+      ? null : entry.outcome;
+    var markedAt = new Date().toISOString();
+    function apply(target, targetOutcome, direction) {
+      var error = (targetOutcome ? 1 : 0) -
+        (target.originalScore !== undefined ? target.originalScore : target.score) / 100;
       s.brierSum += direction * error * error;
       s.resolved += direction;
-      (entry.checks || []).forEach(function (check) {
+      (target.checks || []).forEach(function (check) {
         if (!check.key || check.base) return;
-        var w = (s.weights[check.key] || 0) + direction * LR * error;
-        s.weights[check.key] = clamp(Math.round(w * 10) / 10, -CAP, CAP);
+        var weight = (s.weights[check.key] || 0) + direction * LR * error;
+        s.weights[check.key] = clamp(Math.round(weight * 10) / 10, -CAP, CAP);
       });
     }
-    if (entry.originalScore === undefined) entry.originalScore = entry.score;
-    if (entry.outcome === true || entry.outcome === false) apply(entry, entry.outcome, -1);
-    appendHistory(entry, { type: "outcome", from: entry.outcome === undefined ? null : entry.outcome,
-      to: outcome, scoreAtMarking: entry.score, system: "retrospective-vault-click" });
-    entry.outcome = outcome;
-    entry.resolvedAt = new Date().toISOString();
-    if (outcome === true || outcome === false) apply(entry, outcome, 1);
+    if (previousOutcome === true || previousOutcome === false)
+      apply(entry, previousOutcome, -1);
+    if (outcome === true || outcome === false)
+      apply(entry, outcome, 1);
     s.events += 1;
-    if (!write(VAULT_KEY, entries) || !write(LEARN_KEY, s)) return null;
+
+    var committed = commitVaultEvents([{
+      type: "outcome-recorded",
+      recordId: entry.id,
+      at: markedAt,
+      idempotencyKey: "outcome:" + entry.id + ":" + markedAt,
+      payload: {
+        from: previousOutcome, to: outcome,
+        scoreAtMarking: entry.score, resolvedAt: markedAt,
+        system: "retrospective-vault-click"
+      }
+    }], [{ key: LEARN_KEY, value: s }]);
+    if (!committed.ok) return null;
+    entry = committed.records.filter(function (record) {
+      return record.id === entryId;
+    })[0] || null;
+    if (!entry) return null;
     /* Close the claim-learning loop only when this exact record has a
        prior ACI investigation. The scanner's fixed grade remains
        untouched; ACI receives the observed owner-marked outcome only.
@@ -230,6 +267,123 @@
     return entry;
   }
 
+  function claimCalibration(entries) {
+    entries = Array.isArray(entries) ? entries : vault();
+    var captureApi = typeof window !== "undefined"
+      ? window.ApexVoidXScannerEvidenceCapture
+      : (typeof globalThis !== "undefined" ? globalThis.ApexVoidXScannerEvidenceCapture : null);
+    var graphApi = typeof window !== "undefined"
+      ? window.ApexVoidXEvidenceGraph
+      : (typeof globalThis !== "undefined" ? globalThis.ApexVoidXEvidenceGraph : null);
+    var sample = [], seen = Object.create(null);
+    var excluded = {
+      unresolved: 0, legacyWithoutEvidenceGraph: 0,
+      invalidGradeOrOutcome: 0, invalidEvidence: 0, duplicateId: 0
+    };
+    (entries || []).forEach(function (entry) {
+      if (!entry || typeof entry !== "object" || typeof entry.id !== "string" || !entry.id) {
+        excluded.invalidGradeOrOutcome++;
+        return;
+      }
+      if (seen[entry.id]) { excluded.duplicateId++; return; }
+      seen[entry.id] = true;
+      if (entry.outcome === null || entry.outcome === undefined) {
+        excluded.unresolved++;
+        return;
+      }
+      if (entry.outcome !== true && entry.outcome !== false) {
+        excluded.invalidGradeOrOutcome++;
+        return;
+      }
+      var score = entry.originalScore !== undefined ? entry.originalScore : entry.score;
+      if (!Number.isInteger(score) || score < 2 || score > 98 ||
+          score !== entry.score) {
+        excluded.invalidGradeOrOutcome++;
+        return;
+      }
+      var record = entry.claimRecord;
+      if (!record || !record.evidenceGraph) {
+        excluded.legacyWithoutEvidenceGraph++;
+        return;
+      }
+      if (!captureApi || typeof captureApi.validateRecord !== "function" ||
+          !graphApi || typeof graphApi.validateGraph !== "function") {
+        excluded.invalidEvidence++;
+        return;
+      }
+      var captureCheck = captureApi.validateRecord(record);
+      var graphCheck = graphApi.validateGraph(record.evidenceGraph, record);
+      if (!captureCheck || captureCheck.ok !== true ||
+          !graphCheck || graphCheck.ok !== true) {
+        excluded.invalidEvidence++;
+        return;
+      }
+      /* Full Vault validation follows the explicit evidence checks so a
+         tampered graph is counted as invalid evidence, not as a grade error. */
+      if (validateEntry(entry, 0)) {
+        excluded.invalidGradeOrOutcome++;
+        return;
+      }
+      sample.push({
+        id: entry.id,
+        probability: score / 100,
+        outcome: entry.outcome ? 1 : 0,
+        labelSource: "owner-reported-vault-outcome",
+        gradeSource: "frozen-original-grade",
+        evidenceGraphDigest: record.evidenceGraph.integrity.digest
+      });
+    });
+    var brierSum = 0;
+    var binCount = 10;
+    var bins = Array.from({ length: binCount }, function (_, index) {
+      return { index: index, lower: index / binCount,
+        upper: (index + 1) / binCount, n: 0, probabilitySum: 0, outcomeSum: 0 };
+    });
+    sample.forEach(function (item) {
+      var error = item.outcome - item.probability;
+      brierSum += error * error;
+      var index = Math.min(binCount - 1,
+        Math.floor(item.probability * binCount));
+      var bin = bins[index];
+      bin.n++;
+      bin.probabilitySum += item.probability;
+      bin.outcomeSum += item.outcome;
+    });
+    var eceSum = 0;
+    var renderedBins = bins.filter(function (bin) { return bin.n > 0; })
+      .map(function (bin) {
+        var meanProbability = bin.probabilitySum / bin.n;
+        var observedFrequency = bin.outcomeSum / bin.n;
+        var gap = Math.abs(meanProbability - observedFrequency);
+        eceSum += (bin.n / sample.length) * gap;
+        return {
+          index: bin.index, lower: bin.lower, upper: bin.upper, n: bin.n,
+          meanProbability: roundMetric(meanProbability, 6),
+          observedFrequency: roundMetric(observedFrequency, 6),
+          absoluteGap: roundMetric(gap, 6)
+        };
+      });
+    return {
+      kind: "vault-owner-labelled-claim-calibration",
+      maturity: "Production",
+      sampleN: sample.length,
+      brier: sample.length ? roundMetric(brierSum / sample.length, 6) : null,
+      ece: sample.length ? roundMetric(eceSum, 6) : null,
+      eceBins: binCount,
+      bins: renderedBins,
+      excluded: excluded,
+      labelSource: "owner-reported-vault-outcome",
+      outcomeAuthentication: "not-independent-adjudication",
+      gradeSource: "frozen-original-grade",
+      evidenceRequirement: "EF-v1 capture and Evidence Graph must both validate",
+      note: "Brier and 10-bin ECE are computed only from unique, graph-validated, resolved Vault records. Outcomes are owner-entered labels, not independently adjudicated truth. Legacy records are excluded, never backfilled."
+    };
+  }
+  function roundMetric(value, digits) {
+    var factor = Math.pow(10, digits || 6);
+    return Math.round(value * factor) / factor;
+  }
+
   function calibration() {
     var s = state();
     var entries = vault();
@@ -239,6 +393,7 @@
       brier: s.resolved ? Math.round((s.brierSum / s.resolved) * 1000) / 1000 : null,
       kind: "vault-click-outcome-calibration",
       label: "Vault click-outcome calibration (not governed claim Brier)",
+      claimCalibration: claimCalibration(entries),
       governedClaimBrier: { n: 0, status: "separate-governed-ledger-untouched" },
       operationalTaskBrier: "separate-native-browsing-ledger",
       weights: s.weights,
@@ -989,6 +1144,28 @@
           ((verdict && verdict.errors) || []).join(", ") + ")";
       }
     }
+    /* Scanner capture records carry an additional epistemic envelope:
+       operator-entered source roles, stance, passages and searches must
+       remain assertions. Re-run the same verifier on Vault import and
+       outcome marking. Legacy ef-v1 records without this marker remain
+       compatible; marked records fail closed if their verifier is absent. */
+    if (rec.captureAttestations !== undefined &&
+        rec.captureAttestations !== null) {
+      var captureVerifier = null;
+      if (typeof window !== "undefined") {
+        captureVerifier = window.ApexVoidXScannerEvidenceCapture || null;
+      } else if (typeof globalThis !== "undefined") {
+        captureVerifier = globalThis.ApexVoidXScannerEvidenceCapture || null;
+      }
+      if (!captureVerifier || typeof captureVerifier.validateRecord !== "function") {
+        return "claimRecord Scanner capture verifier unavailable; import refused";
+      }
+      var captureVerdict = captureVerifier.validateRecord(rec);
+      if (!captureVerdict || captureVerdict.ok !== true) {
+        return "claimRecord failed Scanner capture validation (" +
+          ((captureVerdict && captureVerdict.errors) || []).join(", ") + ")";
+      }
+    }
     return null;
   }
 
@@ -1238,9 +1415,14 @@
 
   var api = {
     vault: vault,
+    eventStore: function () { return eventStore(); },
+    eventStatus: function () { return eventStore().verify(); },
+    eventHistory: function (recordId) { return eventStore().recordHistory(recordId); },
+    replayVault: function () { return eventStore().replay(); },
     adjustmentFor: adjustmentFor,
     recordOutcome: recordOutcome,
     calibration: calibration,
+    claimCalibration: claimCalibration,
     recomputeClickCalibration: recomputeClickCalibration,
     /* Regrade appends a revision; original score/claim preserved. */
     recordRegrade: function (entryId, revision) {
@@ -1257,17 +1439,24 @@
       if (validateEntry(entry, 0)) return null;
       if (revision.band !== undefined && revision.band !== null &&
           revision.band !== bandFor(revision.score)) return null;
-      if (entry.originalScore === undefined) entry.originalScore = entry.score;
-      appendHistory(entry, { type: "regrade", fromScore: entry.score,
-        toScore: revision.score, band: revision.band || null,
-        reason: typeof revision.reason === "string" ? revision.reason.slice(0, 500) : null,
-        system: "claim" });
-      /* Original score stays the scored forecast (no look-ahead);
-         revision is current view only. */
-      entry.currentScore = revision.score;
-      entry.currentBand = revision.band || null;
-      if (!write(VAULT_KEY, entries)) return null;
-      return entry;
+      var currentScore = entry.currentScore !== undefined
+        ? entry.currentScore : entry.score;
+      var regraded = commitVaultEvents([{
+        type: "regrade-recorded",
+        recordId: entry.id, at: new Date().toISOString(),
+        idempotencyKey: "regrade:" + entry.id + ":" + currentScore + ":" +
+          revision.score + ":" + Date.now().toString(36),
+        payload: {
+          fromScore: currentScore, toScore: revision.score,
+          band: revision.band || null,
+          reason: typeof revision.reason === "string" ? revision.reason.slice(0, 500) : null,
+          system: "claim"
+        }
+      }]);
+      if (!regraded.ok) return null;
+      return regraded.records.filter(function (record) {
+        return record.id === entryId;
+      })[0] || null;
     },
     /* Unified cross-device transfer (OIC 2026-12-22): vault +
        learned weights + ACI state in ONE export. ACI rides in its
@@ -1370,7 +1559,33 @@
         return copy;
       });
 
+      var initialExisting = parseExistingVault();
+      var existingDroppedBeforeImport = initialExisting.dropped;
+      var vaultQuarantineKey = null;
+      var vaultStore = eventStore();
+      var eventReady = vaultStore.ensure();
+      if (!eventReady.ok) {
+        if (initialExisting.corruptRaw === null) {
+          throw new Error("Vault event store refused import: " + eventReady.reason);
+        }
+        vaultQuarantineKey = quarantineRaw(VAULT_KEY, initialExisting.corruptRaw);
+        if (!vaultQuarantineKey) {
+          throw new Error("Corrupt legacy Vault could not be quarantined; import aborted.");
+        }
+        var recoveredBaseline = vaultStore.initializeFrom(initialExisting.entries, {
+          source: "sanitized-quarantined-legacy-vault",
+          originalProjectionQuarantined: true
+        });
+        if (!recoveredBaseline.ok)
+          throw new Error("Vault event-store recovery failed: " + recoveredBaseline.reason);
+      }
       var existing = parseExistingVault();
+      if (existing.corruptRaw !== null)
+        throw new Error("Vault projection remains corrupt after event-store recovery.");
+      var originalRecordsById = new Map();
+      existing.entries.forEach(function (record) {
+        originalRecordsById.set(record.id, cloneJSON(record));
+      });
       var byId = new Map(), byIdentity = new Map();
       function indexEntry(entry) {
         byId.set(entry.id, entry);
@@ -1562,14 +1777,7 @@
          quarantined aborts the import; corrupt learning/ACI state
          only cancels that adoption. */
       var quarantined = [];
-      if (existing.corruptRaw !== null) {
-        var vaultQuarantine = quarantineRaw(VAULT_KEY, existing.corruptRaw);
-        if (!vaultQuarantine) {
-          throw new Error("Existing vault is corrupt and could not be " +
-            "quarantined; import aborted without overwriting it.");
-        }
-        quarantined.push(vaultQuarantine);
-      }
+      if (vaultQuarantineKey) quarantined.push(vaultQuarantineKey);
       if (pendingLearning && learnCorruptRaw !== null) {
         var learnQuarantine = quarantineRaw(LEARN_KEY, learnCorruptRaw);
         if (learnQuarantine) quarantined.push(learnQuarantine);
@@ -1581,26 +1789,42 @@
         else pendingAci = null;
       }
 
-      /* All-or-nothing save with snapshot rollback. */
-      var writes = [{ key: VAULT_KEY, raw: JSON.stringify(merged) }];
-      if (pendingLearning) {
-        writes.push({ key: LEARN_KEY, raw: JSON.stringify(pendingLearning) });
+      /* Append a single immutable import event containing only the
+         added and changed record projections. Learning/ACI adoption and
+         the Vault event/projection commit share the same rollback boundary. */
+      var recordsAdded = merged.filter(function (record) {
+        return !originalRecordsById.has(record.id);
+      }).map(cloneJSON);
+      var recordsUpdated = merged.filter(function (record) {
+        if (!originalRecordsById.has(record.id)) return false;
+        return canonical(originalRecordsById.get(record.id)) !== canonical(record);
+      }).map(cloneJSON);
+      var vaultEvents = [];
+      if (recordsAdded.length || recordsUpdated.length) {
+        var importFingerprint = hashString(canonical({
+          added: recordsAdded, updated: recordsUpdated
+        }));
+        vaultEvents.push({
+          type: "vault.import-committed",
+          recordId: "vault",
+          at: new Date().toISOString(),
+          idempotencyKey: "vault-import:" + importFingerprint,
+          payload: {
+            recordsAdded: recordsAdded,
+            recordsUpdated: recordsUpdated,
+            source: "validated-vault-import",
+            duplicates: duplicates,
+            conflicts: conflicts.length
+          }
+        });
       }
-      if (pendingAci) {
-        writes.push({ key: "apexvoidx.aci.v1",
-                      raw: JSON.stringify(pendingAci) });
-      }
-      var snapshot = snapshotKeys([VAULT_KEY, LEARN_KEY, "apexvoidx.aci.v1"]);
-      var saveFailed = writes.some(function (w) {
-        return !writeRawVerified(w.key, w.raw);
-      });
-      if (saveFailed) {
-        var rollbackFailed = restoreSnapshot(snapshot);
-        throw new Error("Import validated but could not be saved; " +
-          (rollbackFailed.length
-            ? "rollback also failed for " + rollbackFailed.join(", ") +
-              " — restore from a verified export."
-            : "previous state was restored unchanged."));
+      var extraWrites = [];
+      if (pendingLearning) extraWrites.push({ key: LEARN_KEY, value: pendingLearning });
+      if (pendingAci) extraWrites.push({ key: "apexvoidx.aci.v1", value: pendingAci });
+      var savedImport = vaultStore.commitBatch(vaultEvents, extraWrites);
+      if (!savedImport.ok) {
+        throw new Error("Import validated but event/projection commit failed; " +
+          savedImport.reason + " Existing state was not intentionally replaced.");
       }
       return { added: added, total: merged.length, conflicts: conflicts,
                duplicates: duplicates,
@@ -1608,7 +1832,7 @@
                weightsAdopted: false, eventsAdopted: false,
                adoptedAci: !!pendingAci,
                quarantined: quarantined,
-               droppedExistingInvalid: existing.dropped };
+               droppedExistingInvalid: existingDroppedBeforeImport };
     }
   };
   if (typeof window !== "undefined") window.OddityLearning = api;

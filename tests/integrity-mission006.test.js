@@ -33,6 +33,8 @@ const ACI_KEY = "apexvoidx.aci.v1";
 
 function reset() {
   store.clear();
+  /* Test reset removes the append-only journal along with the projections. */
+  store.delete("apexvoidx-vault-event-log-v1");
   failPredicate = null;
   delete global.ApexACI;
   global.OddityGrader = grader;

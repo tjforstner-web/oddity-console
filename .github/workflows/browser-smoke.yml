@@ -2,7 +2,7 @@ name: Browser acceptance smoke
 
 on:
   pull_request:
-    branches: [main]
+    # Run acceptance against every PR base, including dependent feature branches.
     paths:
       - "site/**"
       - "scripts/browser-smoke.js"
@@ -11,7 +11,7 @@ on:
       - "package-lock.json"
       - ".github/workflows/browser-smoke.yml"
   push:
-    branches: [main]
+    branches: [main, feature/scanner-source-evidence-2026-12-29]
     paths:
       - "site/**"
       - "scripts/browser-smoke.js"
@@ -20,6 +20,11 @@ on:
       - "package-lock.json"
       - ".github/workflows/browser-smoke.yml"
   workflow_dispatch:
+
+# Superseded branch runs are cancelled; keep the newest push/PR verification only.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

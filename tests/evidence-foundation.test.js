@@ -14,6 +14,9 @@ global.localStorage = {
 };
 const ef = require("../site/assets/evidence-foundation.js");
 const grader = require("../site/assets/grader.js");
+global.ApexHODE = require("../site/assets/hode.js");
+global.ApexVoidXEvidenceGraph = require("../site/assets/evidence-graph.js");
+const scannerEvidenceCapture = require("../site/assets/scanner-evidence-capture.js");
 const learning = require("../site/assets/learning.js");
 const meta = { subject: "science", source: "reporting", corroboration: 1, extraordinary: "ordinary", flags: [] };
 
@@ -135,6 +138,80 @@ test("integrity: append-only outcome + regrade preserve original scored forecast
   // click calibration recomputes from original score: (1-0.8)^2=0.04
   assert.strictEqual(learning.calibration().brier, 0.04);
 });
+test("Vault import rejects Scanner capture provenance tampering even when ef-v1 itself validates", () => {
+  store.clear();
+  const claim = "The agency confirmed the measured threshold was exceeded in 2026.";
+  const capture = scannerEvidenceCapture.capture({
+    claim,
+    sourceUrl: "https://agency.example/report",
+    sourceRole: "primary",
+    sourceStance: "supporting",
+    sourcePassage: "The agency confirmed the measured threshold was exceeded.",
+    sourceInspected: true,
+    sourceSearchQuery: "",
+    counterSearched: false,
+    counterQuery: "",
+    assertedCorroboration: 0
+  });
+  assert.strictEqual(ef.validateClaimRecord(capture).ok, true);
+  capture.captureAttestations.sourceAuthentication = true;
+  assert.strictEqual(ef.validateClaimRecord(capture).ok, true,
+    "the base EF schema does not own Scanner-specific capture attestation semantics");
+  const grade = grader.grade({
+    claim, subject: "science", source: "primary",
+    corroboration: 0, extraordinary: "ordinary", flags: []
+  }, null);
+  const entry = {
+    id: "scanner-capture-import-tamper",
+    claim, subject: "science",
+    score: grade.score, band: grade.band, checks: grade.checks,
+    filedAt: new Date().toISOString(), outcome: null,
+    originalScore: grade.score, claimRecord: capture
+  };
+  assert.throws(() => learning.importState({
+    schemaVersion: 1, learning: null, vault: [entry]
+  }), /Scanner capture validation/);
+  assert.strictEqual(store.has("oddity-intelligence-vault-v1"), false,
+    "rejected import must not write a partially trusted Vault record");
+});
+
+test("Vault import refuses marked Scanner records when the capture verifier is unavailable", () => {
+  store.clear();
+  const claim = "The agency confirmed the measured threshold was exceeded in 2026.";
+  const capture = scannerEvidenceCapture.capture({
+    claim,
+    sourceUrl: "https://agency.example/report",
+    sourceRole: "primary",
+    sourceStance: "supporting",
+    sourcePassage: "The agency confirmed the measured threshold was exceeded.",
+    sourceInspected: true,
+    counterSearched: false,
+    counterQuery: "",
+    assertedCorroboration: 0
+  });
+  const grade = grader.grade({
+    claim, subject: "science", source: "primary",
+    corroboration: 0, extraordinary: "ordinary", flags: []
+  }, null);
+  const entry = {
+    id: "scanner-capture-verifier-missing",
+    claim, subject: "science", score: grade.score,
+    band: grade.band, checks: grade.checks,
+    filedAt: new Date().toISOString(), outcome: null,
+    originalScore: grade.score, claimRecord: capture
+  };
+  const savedVerifier = global.ApexVoidXScannerEvidenceCapture;
+  try {
+    delete global.ApexVoidXScannerEvidenceCapture;
+    assert.throws(() => learning.importState({
+      schemaVersion: 1, learning: null, vault: [entry]
+    }), /Scanner capture verifier unavailable/);
+  } finally {
+    global.ApexVoidXScannerEvidenceCapture = savedVerifier;
+  }
+  assert.strictEqual(store.has("oddity-intelligence-vault-v1"), false);
+});
+
 test("rename sweep: no Brier-eligible label in production site", () => {
   const site = path.join(__dirname, "..", "site");
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) =>
