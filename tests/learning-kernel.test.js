@@ -209,7 +209,7 @@ test("Learning Kernel: provider gateway requires both AI-call and memory-read pe
     e.id === "evt-001" && e.hash));
 });
 
-test("Learning Kernel: explicitly declared local providers need no network egress", () => {
+test("AVX-05: caller-declared local providers cannot bypass explicit network egress", () => {
   const kernel = kernelApi.createKernel({ storage: memoryStorage(), hode });
   assert.strictEqual(kernel.capture(event()).ok, true);
   let permissions = runtime.defaultPermissions();
@@ -229,10 +229,17 @@ test("Learning Kernel: explicitly declared local providers need no network egres
     runtime, registry, provider: "local-model",
     getPermissions: () => permissions
   });
-  const result = localAccess.read({ component: "oddity-scanner" });
-  assert.strictEqual(result.ok, true);
-  assert.strictEqual(result.localProvider, true);
+  const denied = localAccess.read({ component: "oddity-scanner" });
+  assert.strictEqual(denied.ok, false,
+    "provider.local=true is a caller assertion and cannot authorize locality");
+  assert.match(denied.reason, /egress/i);
   assert.strictEqual(permissions.dataEgress, false);
+  permissions = runtime.grant(permissions, { kind: "dataEgress" }).state;
+  const allowed = localAccess.read({ component: "oddity-scanner" });
+  assert.strictEqual(allowed.ok, true,
+    "the same provider may read only after explicit egress authorization");
+  assert.strictEqual(allowed.localProvider, false,
+    "provider locality is not attested by the descriptor");
 });
 
 test("Learning Kernel: per-agent memory access is isolated and provider identity is checked", () => {
