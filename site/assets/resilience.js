@@ -275,7 +275,15 @@
     function head() {
       return events.length ? events[events.length - 1].hash : "genesis";
     }
+    var EVENT_CAP = 50000;
+    function capRefusal(needed) {
+      return events.length + (needed || 1) > EVENT_CAP
+        ? refuse("ledger event cap: 50000 events; export/archive " +
+          "before recording more (record refused, store intact)")
+        : null;
+    }
     function append(ev) {
+      if (events.length >= EVENT_CAP) return null;
       var rec = clone(ev);
       rec.seq = events.length + 1;
       rec.at = nowFn();
@@ -490,18 +498,35 @@
     }
     var ledger = {
       capture: function (input) {
-        var ev = cleanEvent(clone(input));
+        var cap = capRefusal(); if (cap) return cap;
+        var rawIn = clone(input);
+        if (isObj(rawIn) && typeof rawIn.title === "string" &&
+            rawIn.title.length > 300)
+          return refuse("invalid learning event: title exceeds " +
+            "300 characters (rejected, not clamped)");
+        if (isObj(rawIn) && typeof rawIn.detail === "string" &&
+            rawIn.detail.length > 2000)
+          return refuse("invalid learning event: detail exceeds " +
+            "2000 characters (rejected, not clamped)");
+        var ev = cleanEvent(rawIn);
         if (!ev) return refuse("invalid learning event: category, " +
           "title and detail are required; asserted verified/" +
           "approved/score fields are dropped");
         return advisory({ event: append(ev) });
       },
       seedHistorical: function () {
+        var cap = capRefusal(HISTORICAL.length);
+        if (cap) return cap;
         var added = [];
         HISTORICAL.forEach(function (h) {
-          if (lessons[h.id] &&
-              lessons[h.id].prevention === h.prevention &&
-              lessons[h.id].stage === "validated") return;
+          var cur = lessons[h.id];
+          if (cur && cur.stage === "validated" &&
+              cur.title === h.title &&
+              cur.component === h.component &&
+              cur.rootCause === h.rootCause &&
+              cur.correction === h.correction &&
+              cur.prevention === h.prevention &&
+              cur.evidenceRef === h.evidenceRef) return;
           /* collision or demoted copy: historical truth wins */
           append({ category: h.category, title: h.title,
             detail: "Historical defect recorded from project " +
@@ -528,6 +553,7 @@
             "reports, not re-proven here; no promotion implied." });
       },
       proposeLesson: function (input) {
+        var cap = capRefusal(); if (cap) return cap;
         var raw = clone(input);
         if (!isObj(raw)) return refuse("lesson must be an object");
         var id = str(raw.id, 120), title = str(raw.title, 300);
@@ -538,6 +564,10 @@
             id === "prototype")
           return refuse("lesson requires valid id, title, " +
             "prevention, tags");
+        if (HISTORICAL.some(function (h) { return h.id === id; }))
+          return refuse("lesson id is a reserved historical id; " +
+            "historical lessons are seeded only from canonical " +
+            "records");
         if (lessons[id]) return refuse("lesson id already exists");
         lessons[id] = { id: id, title: title,
           component: str(raw.component, 120) || "unspecified",
@@ -547,7 +577,7 @@
           evidenceRef: str(raw.evidenceRef, 300),
           stage: "proposed", validation: null, applications: [] };
         append({ category: "operation",
-          title: "Lesson proposed: " + title,
+          title: "Lesson proposed: " + id,
           detail: "Proposed lesson recorded; not validated, " +
             "not approved, not applied to production.",
           component: lessons[id].component, tags: tags,
@@ -561,6 +591,7 @@
          treatment/control: arrays of {caseId, success===true}.
          Case ids must be unique and disjoint across arms. */
       validateLesson: function (id, evidence) {
+        var cap = capRefusal(); if (cap) return cap;
         var lesson = lessons[id];
         if (!lesson) return refuse("unknown lesson");
         if (lesson.stage !== "proposed" && lesson.stage !== "recorded")
@@ -613,7 +644,7 @@
         append({ category: "evaluation",
           title: "Lesson validation " +
             (record.validated ? "passed" : "failed") + ": " +
-            lesson.title,
+            lesson.id,
           detail: "Recomputed from raw cases: treatment " +
             t.wins + "/" + t.n + " vs control " + c.wins + "/" +
             c.n + "; improvement " + improvement.toFixed(4) + ".",
@@ -633,6 +664,7 @@
           validation: record });
       },
       approveLesson: function (id, approval) {
+        var cap = capRefusal(); if (cap) return cap;
         var lesson = lessons[id];
         if (!lesson) return refuse("unknown lesson");
         if (lesson.stage !== "validated")
@@ -643,7 +675,7 @@
             "asserted/truthy approvals are refused");
         lesson.stage = "approved";
         append({ category: "operation",
-          title: "Lesson approved by owner: " + lesson.title,
+          title: "Lesson approved by owner: " + lesson.id,
           detail: "Owner approval recorded. Approval of a lesson " +
             "is not a production change; production changes " +
             "still require separate explicit authorization.",
@@ -683,6 +715,7 @@
       /* Retrieval BEFORE a related operation, plus weakness
          recognition against historical failure signatures. */
       beginOperation: function (input) {
+        var cap = capRefusal(); if (cap) return cap;
         var raw = clone(input);
         if (!isObj(raw) || !str(raw.description, 500))
           return refuse("operation requires a description");
@@ -698,7 +731,13 @@
             return re.test(desc) || tags.indexOf(needle) >= 0 ||
               tags.indexOf(needle.trim()) >= 0;
           });
-          if (hit && lessons[sig.lessonId])
+          var sigLesson = lessons[sig.lessonId];
+          var sigHist = HISTORICAL.filter(function (h) {
+            return h.id === sig.lessonId; })[0];
+          if (hit && sigLesson && sigHist &&
+              sigLesson.stage === "validated" &&
+              sigLesson.prevention === sigHist.prevention &&
+              sigLesson.title === sigHist.title)
             recognized.push({ lessonId: sig.lessonId,
               prevention: lessons[sig.lessonId].prevention,
               stage: lessons[sig.lessonId].stage });
@@ -722,6 +761,7 @@
           applyPrevention: recognized.length > 0 });
       },
       recordApplication: function (lessonId, input) {
+        var cap = capRefusal(); if (cap) return cap;
         var lesson = lessons[lessonId];
         if (!lesson) return refuse("unknown lesson");
         if (lesson.stage !== "validated" &&
@@ -739,7 +779,7 @@
           success: raw.success === true };
         lesson.applications.push(rec);
         append({ category: "operation",
-          title: "Lesson applied: " + lesson.title,
+          title: "Lesson applied: " + lesson.id,
           detail: raw.context + " Outcome: " +
             (rec.success ? "success" : "failure") + ".",
           component: lesson.component, tags: lesson.tags.slice(),

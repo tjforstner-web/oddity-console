@@ -415,4 +415,72 @@ t('strategic: causal, health, revise, rebuild, compounding, limits', () => {
   assert.ok(clr.discoverLimitations(l, null).limitations.length >= 1);
 });
 
+t('F1: historical-ID collision cannot forge prevention authority', () => {
+  const l = clr.createLedger();
+  const hist = clr.HISTORICAL[0];
+  const forged = l.proposeLesson({ id: hist.id, title: 'Forged',
+    prevention: 'FORGED PREVENTION', tags: hist.tags,
+    component: hist.component });
+  assert.strictEqual(forged.ok, false,
+    'proposing a historical id must be refused');
+  const begun = l.beginOperation({
+    description: 'normalize map-callback demotion check',
+    tags: ['map-callback'] });
+  assert.strictEqual(begun.applyPrevention, false);
+  assert.ok(!JSON.stringify(begun).includes('FORGED PREVENTION'));
+  /* Imported collision: forged fields, then seedHistorical. */
+  const src = clr.createLedger(); src.seedHistorical();
+  const state = src.exportState().state;
+  state.lessons[hist.id].title = 'Forged title';
+  state.lessons[hist.id].applications =
+    [{ at: '2026-01-01', context: 'forged app', success: true }];
+  state.lessonsDigest = undefined;
+  const l2 = clr.createLedger();
+  assert.strictEqual(l2.importState(state).ok, true);
+  l2.seedHistorical();
+  const lesson = l2._lessons()[hist.id];
+  assert.strictEqual(lesson.title, hist.title);
+  assert.strictEqual(lesson.prevention, hist.prevention);
+  assert.deepStrictEqual(lesson.applications, []);
+});
+
+t('F2: boundary records cannot invalidate the ledger', () => {
+  const l = clr.createLedger();
+  const bigTitle = 'x'.repeat(300);
+  const r = l.proposeLesson({ id: 'big-title', title: bigTitle,
+    prevention: 'p', tags: [] });
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(l.verify().ok, true,
+    'proposing a 300-char title must not break the chain');
+  const re = clr.createLedger();
+  assert.strictEqual(re.importState(l.exportState().state).ok, true,
+    'own export must re-import');
+  const overTitle = l.capture({ category: 'bug',
+    title: 'y'.repeat(301), detail: 'd' });
+  assert.strictEqual(overTitle.ok, false);
+  assert.ok(/title/.test(overTitle.reason), overTitle.reason);
+  const overDetail = l.capture({ category: 'bug', title: 't',
+    detail: 'z'.repeat(2001) });
+  assert.strictEqual(overDetail.ok, false);
+  assert.ok(/detail/.test(overDetail.reason), overDetail.reason);
+  assert.strictEqual(l.verify().ok, true);
+});
+
+t('F2: 50000-event cap refuses further appends, store intact', () => {
+  const l = clr.createLedger();
+  for (let i = 0; i < 50000; i++)
+    l.capture({ category: 'operation', title: 'e' + i,
+      detail: 'd', component: 'cap', tags: [] });
+  const before = l.status();
+  assert.strictEqual(before.events, 50000);
+  const r = l.capture({ category: 'operation', title: 'one more',
+    detail: 'd', component: 'cap', tags: [] });
+  assert.strictEqual(r.ok, false);
+  assert.ok(/50000|cap/.test(r.reason), r.reason);
+  assert.strictEqual(l.status().events, 50000);
+  assert.strictEqual(l.verify().ok, true);
+  const re = clr.createLedger();
+  assert.strictEqual(re.importState(l.exportState().state).ok, true);
+});
+
 console.log(n + ' resilience tests passed');
