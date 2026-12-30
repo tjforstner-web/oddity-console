@@ -86,7 +86,7 @@ ci_evidence:
       - "npm run test:browser"
       - "Vault projection quarantine-write failure injection"
       - "Owner Recovery raw-preservation download byte-string assertions"
-    tests: 366
+    tests: 367
     passed: 367
     failed: 0
     skipped: 0
@@ -111,15 +111,15 @@ ci_evidence:
         job_log_sha256: "84f8a9b4d0c4738f1ccd84f1ac7683fe40329438006f8f55bca5591acde1e127"
       - runtime: "Node.js 24"
         job_id: 162948478081
-        tests: 366
-        passed: 366
+        tests: 367
+        passed: 367
         failed: 0
         skipped: 0
         job_log_sha256: "ccf58d526db4316c1fa3e8f261947d40dc4cf9825673ad925ffd35a39eacd9d0"
       - runtime: "Node.js 26"
         job_id: 162948478599
-        tests: 366
-        passed: 366
+        tests: 367
+        passed: 367
         failed: 0
         skipped: 0
         job_log_sha256: "63d7fd879b4149f0d738bf803db63d06e7d31498d34abecf78c71b934037be07"
