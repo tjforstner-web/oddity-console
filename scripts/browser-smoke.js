@@ -895,6 +895,19 @@ async function main() {
       record.payload.taskId === "browser-native-task-01"),
       "owner-confirmed application is recorded in native governance");
 
+    const developmentExperience = await page.evaluate(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      if (!state || !Array.isArray(state.events)) return null;
+      return state.events.find(event =>
+        event.id === "development-task:browser-native-task-01") || null;
+    });
+    assert.ok(developmentExperience,
+      "the development task itself must be committed to the canonical APEXVOIDX Learning Kernel");
+    assert.equal(developmentExperience.category, "bug-fix");
+    assert.equal(developmentExperience.outcome, "success");
+    assert.ok(developmentExperience.tags.includes("capture:owner-entered"),
+      "development experience must retain its owner-reported provenance");
+
     await page.reload({ waitUntil: "networkidle" });
     await page.locator("#advanced-layer > summary").click();
     await page.locator("#experimental-layer > summary").click();

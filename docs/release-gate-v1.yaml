@@ -6,13 +6,17 @@ release: "APEXVOIDX v1 — stacked governance, CI import, offline shell, recover
 decision: NOT_APPROVED
 decision_scope: production_release
 decision_note: >-
-  The owner has authorized integration of stacked PRs #29 through #33 into
-  main after exact-head regression, hash-manifest and Chromium checks pass.
-  That authorization is for repository code integration only. It does not
-  authorize publication, deployment to gh-pages, or activation of a connected
-  model-provider adapter. Production release remains NOT_APPROVED pending
-  independent provider-boundary review, hands-on profile/recovery acceptance,
-  and separate release approval.
+  The owner authorized v1 engineering completion on 2026-12-30. The v1 code
+  is integrated into main and the current-main Node/hash matrix plus the
+  browser-tested code lineage pass. This authorization does not override the
+  frozen deployment-safety condition. The connected Netlify site's production
+  branch remains external and unverified; because earlier PR merges already
+  reached main, an automatic Netlify deployment may have occurred if main was
+  configured as production. The repository evidence cannot confirm that state.
+  Keep production_release NOT_APPROVED and do not change gh-pages until the
+  Netlify control-plane setting and actual deployment state are independently
+  established. Provider activation and real-learning claims remain outside
+  v1 and are not required to satisfy the frozen v1 feature scope.
 
 integration:
   pull_request_stack:
@@ -220,7 +224,7 @@ gates:
   engineering: PASS
   vault_integrity: PASS_BOUNDED
   recovery_schema: PASS_BOUNDED
-  demo_ux: PARTIAL
+  demo_ux: PASS_AUTOMATED_MANUAL_PROFILE_ACCEPTANCE_PENDING
   provider_boundary_security: PASS_BOUNDED_ABSENCE_ONLY
   owner_stack_merge_authorization: COMPLETE — owner-authorized stack merged into main
   provider_audit_merge: COMPLETE — audit-only PR #34 merged; no provider adapter activated
@@ -249,3 +253,233 @@ change_boundary:
   frozen_grader_formula_changed: false
   frozen_3_8_benchmark_changed: false
   production_release_authorized: false
+
+
+v1_0_closeout_checkpoint:
+  date: "2026-12-30"
+  owner_authorization:
+    scope: "Drive APEXVOIDX v1.0 engineering completion, evidence reconciliation and governed development-experience capture."
+    frozen_contract_overridden: false
+    production_deployment_authorized_by_this_checkpoint: false
+  disposition: "ENGINEERING_ACCEPTANCE_PASS_BOUNDED; PRODUCTION_RELEASE_BLOCKED"
+  current_main:
+    sha: "ecbc6ef934981420a669d932a615f73c8cb05bd4"
+    relationship_to_provider_audit_merge: "Four documentation-only commits after 6809d13749d55d1a20734b429b052b47a18af9b0; no application or test source changes."
+  native_store_v1:
+    version: "native-store-v1-2026-12-26"
+    source_blob_sha: "071cd5e625a76b60d4c11d97c547c2872d7e1777"
+    integrity: "Existing FNV-1a v1 format retained; non-cryptographic and not authenticity."
+    hash_migration: false
+    recovery: "Fail-closed preservation, export confirmation, owner-reviewed repair and separately confirmed Start Empty remain in scope."
+    merged_pr: 6
+    merge_commit: "51f88bb2677237900a4c957c3aa6ddccea1aa507"
+  frozen_scoring:
+    grader_blob_sha: "c73cb5ecac152f032af2a4453da88602fffc4c0f"
+    matches_frozen_contract: true
+    internal_benchmark: "3.8/5 — unchanged"
+  automated_verification:
+    current_main_node_and_asset_workflow:
+      run_id: 52662444133
+      url: "https://github.com/tjforstner-web/oddity-console/actions/runs/52662444133"
+      node_22: "380 total; 374 passed; 0 failed; 6 intentional TODO"
+      node_24: "PASS"
+      node_26: "PASS"
+      candidate_source_manifest: "PASS"
+      released_gh_pages_manifest: "PASS"
+    browser_acceptance:
+      run_id: 52661551361
+      url: "https://github.com/tjforstner-web/oddity-console/actions/runs/52661551361"
+      reviewed_code_head: "25f39cdf60062c664e00222661a4bef3dfa99461"
+      merged_code_lineage: "6809d13749d55d1a20734b429b052b47a18af9b0"
+      current_main_code_delta: "Documentation-only after the browser-tested code lineage."
+      result: "PASS"
+      coverage:
+        - "375px responsive layout and keyboard-only navigation"
+        - "Scanner and claim/evidence workflow"
+        - "Native Store preservation, damaged-record repair and explicit Start Empty"
+        - "Offline shell reopen and local ALK persistence/reload"
+        - "Native lesson proposal, validation, approval, application, correction and retraction"
+        - "Owner-triggered public GitHub CI summary import and repeat deduplication"
+        - "CLR outage isolation and preservation-package recovery"
+  development_learning:
+    status: "WIRED_WITHIN_FROZEN_V1_SCOPE"
+    canonical_owner: "APEXVOIDX Learning Kernel (browser-local ALK v2)"
+    flow: "Owner-entered development/bug/audit/performance task metadata -> ALK canonical experience record -> secondary CLR projection or retry queue."
+    source_fields: "Bounded task ID/type/status, component, test counts and optional commit/PR/issue reference; no source code, raw logs, credentials, personal data or claim passages."
+    evidence_class: "Owner-reported; test counts are not CI-attested."
+    ci_feedback: "Owner-click, tokenless import of public GitHub Actions run summaries; no private CI, raw logs, artifacts, comments or source files."
+    learning_claim: "Operational memory capture and governed lesson workflow demonstrated; independent real-world learning transfer is not established."
+    real_held_out_cohort_n: 0
+    independent_learning_verdict: "NOT_VERIFIED"
+  gates:
+    v1_core_experience: "PASS_AUTOMATED"
+    native_store_recovery: "PASS_BOUNDED"
+    frozen_v1_integrity_format: "PASS"
+    node_matrix: "PASS"
+    chromium_acceptance: "PASS"
+    specialist_asset_hashes: "PASS"
+    development_learning_capture: "PASS_WITH_OWNER_REPORTED_PROVENANCE"
+    independent_learning_transfer: "OUT_OF_SCOPE_NOT_VERIFIED"
+    measured_efficiency_or_roi: "OUT_OF_SCOPE_NOT_MEASURED"
+    netlify_production_branch: "NOT_VERIFIED_EXTERNALLY"
+    production_release: "NOT_APPROVED"
+  historical_procedural_deviation:
+    frozen_contract_instruction: "Keep PR #6 open until Netlify production branch is independently confirmed."
+    repository_fact: "PR #6 is merged into main via 51f88bb2677237900a4c957c3aa6ddccea1aa507."
+    prior_netlify_branch_confirmation: "NOT_PRESENT_IN_REPOSITORY_EVIDENCE"
+    consequence: "Do not represent the historical deployment-safety condition as proven. The merge may have triggered an external Netlify deployment if main was configured as production; that status cannot be established here."
+  production_boundary:
+    gh_pages_sha: "dc01353a5c617ae98ab4ba8ed78247e050fd2539"
+    gh_pages_changed: false
+    deployment_action_taken_by_this_closeout: false
+    netlify_automatic_deployment_status: "UNKNOWN_NOT_ACCESSIBLE"
+    blocker: "The Netlify site's configured production branch is external control-plane state unavailable to this repository connection. The frozen v1 contract forbids a release/deployment-triggering action until that branch is independently confirmed."
+    alternative: "Keep v1's tested source in main, preserve gh-pages, and use a separately verified deployment target only after the owner explicitly approves a contract-compliant release path."
+  scope_exclusions_preserved:
+    - "No Native Store v2 migration in v1."
+    - "No grader or benchmark changes."
+    - "No connected AI provider or provider activation."
+    - "No claim of independently proven learning transfer, intelligence superiority or measured ROI."
+    - "PR #41 remains a separate future hardening candidate and is not part of this v1.0 acceptance."
+    - "PR #44 v1.2 algorithmic/metric scaffold is a separate future-version candidate, intentionally excluded from this v1.0 package. Its feature branch remains preserved; no v1.2 source, tests, or documentation are included in this release candidate."
+
+
+
+development_learning_acceptance_candidate:
+  pull_request: 43
+  branch: "test/v1-development-learning-kernel-acceptance-2026-12-30"
+  exact_head: "5924af4ca3a5f99d515f8064eab534441e693c9c"
+  status: "MERGED_TO_ISOLATED_V1_CANDIDATE_NOT_MAIN"
+  merged_commit: "032bc2b8e5ef1be0cd8b70746c284c24be5fc80f"
+  target_branch: "release/v1.0-closeout-evidence-2026-12-30"
+  changed_files:
+    - "scripts/browser-smoke.js"
+    - "tests/experience-bridge.test.js"
+  scope: "Test-only strengthening of the frozen v1 owner-reported development capture path; no runtime behavior or scoring changes."
+  node_matrix:
+    status: PASS
+    workflow_run: 52734906383
+    node_22: "382 total; 376 passed; 0 failed; 6 intentional provider-adapter TODO"
+    node_24: PASS
+    node_26: PASS
+    candidate_specialist_hash_manifest: PASS
+    released_gh_pages_hash_manifest: PASS
+  chromium:
+    status: PASS
+    workflow_run: 52734906472
+    verifies:
+      - "A browser-entered development task is present in the canonical APEXVOIDX Learning Kernel with owner-entered provenance."
+      - "The same event is projected to CLR after ALK capture."
+      - "If CLR is unavailable, ALK retains the development event and the CLR projection stays queued."
+  evidence_boundary: "Manual task inputs and owner-reported test counts remain un-attested; tests prove persistence, ALK-first retrieval and retry behavior only, not task correctness or real-world learning transfer. The test-only changes are consolidated on the isolated v1 candidate and are not a runtime release."
+
+
+development_learning_acceptance:
+  pull_request: 43
+  exact_head: "5924af4ca3a5f99d515f8064eab534441e693c9c"
+  status: "MERGED_INTO_ISOLATED_RELEASE_CANDIDATE_NOT_MAIN"
+  merge_commit: "032bc2b8e5ef1be0cd8b70746c284c24be5fc80f"
+  node_hash_run: 52734906383
+  chromium_run: 52734906472
+  result: "Node 22/24/26, candidate/released specialist hashes, and Chromium PASS."
+  provenance: "Development task data and test counts remain capture:owner-entered; tests prove ALK-first persistence, CLR projection, CLR-unavailable retention, retry, and retrieval by the next ALK preflight only."
+  latest_candidate_head: "36ae1b74ddbd2a7ce500bbaf2d9c8a80a35bbaab"
+  latest_candidate_node_hash_run: 52745514433
+  latest_candidate_chromium_run: 52745514519
+  latest_candidate_result: "PASS — Node 22 382 total / 376 passed / 0 failed / 6 intentional TODO; Node 24/26 PASS; candidate and released gh-pages specialist manifests PASS; Chromium PASS."
+  process_learning_tests:
+    - "development task is committed to the APEXVOIDX Learning Kernel before CLR projection"
+    - "development experience remains in ALK when the secondary CLR projection is unavailable"
+    - "The first test asserts the next beginOperation preflight retrieves the captured development event."
+    - "The second test restores CLR and asserts the same development event is successfully projected on drain/retry."
+
+
+netlify_gate_verification_request:
+  classification: "EXTERNAL — Netlify project control-plane access not available through repository connection."
+  read_only_checks_completed:
+    - "Inspected netlify.toml; it defines publish directory only and does not identify the connected site's production branch."
+    - "Inspected frozen release contract, ASSUMPTIONS.md, release-gate record, and changelog."
+    - "Searched repository for NETLIFY_SITE_ID, Netlify production-branch settings, deploy hooks, and branch-deploy evidence; no usable site identifier or deployment credential was found."
+    - "No Netlify connector/plugin or dashboard access is available in this execution context."
+  ready_to_send_request: >-
+    Please perform a read-only check in the Netlify dashboard for the site connected to
+    tjforstner-web/oddity-console. In Project configuration > Build & deploy >
+    Continuous deployment, report the exact configured production branch and confirm
+    the connected repository. In Deploys, inspect production deploy history covering
+    the merges of PRs #6 and #29–#34 through 2026-12-30, and inspect any branch deploys
+    associated with release/v1.0-closeout-evidence-2026-12-30 and the separate v1.2 candidate branch. Report whether no
+    production deploy occurred, a production deploy occurred (with deploy URL, timestamp,
+    and deployed commit SHA), or a rollback is required. Distinguish production deploys
+    from branch deploys. Do not change settings, trigger a deploy, publish, or roll back.
+    Return screenshots or copied dashboard fields sufficient to independently verify
+    the branch and deploy outcome.
+  status: "BLOCKED_PENDING_READ_ONLY_DASHBOARD_VERIFICATION"
+  action_taken: "No deploy, rollback, settings change, or publication."
+
+
+
+
+post_merge_candidate_validation:
+  candidate_branch: "release/v1.0-closeout-evidence-2026-12-30"
+  candidate_head: "36ae1b74ddbd2a7ce500bbaf2d9c8a80a35bbaab"
+  integrated_test_prs: [43]
+  integration_commits: ["032bc2b8e5ef1be0cd8b70746c284c24be5fc80f"]
+  v1_2_scope_separation:
+    status: "EXCLUDED_FROM_V1.0"
+    separate_branch: "release/v1.2-honest-metric-backbone-2026-12-30"
+    separate_head: "f6fa5022dad2bedc9774495e153116a85cb253af"
+    source_files_preserved_on_separate_branch: true
+    v1_0_diff_contains_v1_2_files: false
+  node_and_candidate_hash_workflow:
+    run_id: 52745514433
+    result: PASS
+    node_22: "382 total; 376 passed; 0 failed; 6 intentional out-of-scope TODO"
+    node_24: PASS
+    node_26: PASS
+    candidate_specialist_source_manifest: PASS
+    released_gh_pages_manifest: PASS
+  browser_acceptance:
+    exact_candidate_head:
+      run_id: 52745514519
+      result: PASS
+      coverage: "Chromium acceptance including ALK-first development task capture, ALK retrieval by the next preflight, CLR retry after recovery, existing Scanner, recovery, offline, governed learning, responsive and keyboard checks."
+  protected_invariants:
+    main_sha: "ecbc6ef934981420a669d932a615f73c8cb05bd4"
+    gh_pages_sha: "dc01353a5c617ae98ab4ba8ed78247e050fd2539"
+    main_unchanged: true
+    gh_pages_unchanged: true
+    native_store_blob_sha: "071cd5e625a76b60d4c11d97c547c2872d7e1777"
+    grader_blob_sha: "c73cb5ecac152f032af2a4453da88602fffc4c0f"
+    frozen_benchmark: "3.8/5 — unchanged"
+    production_deployment_initiated: false
+  release_state:
+    engineering_candidate: "PASS_BOUNDED"
+    release_pr_ready_for_review: true
+    production_release: "NOT_APPROVED_PENDING_NETLIFY_CONTROL_PLANE_VERIFICATION"
+
+separate_v1_2_candidate:
+  branch: "release/v1.2-honest-metric-backbone-2026-12-30"
+  exact_head: "559fc1b7dbf1608c85d4877cfd45925c0c719d33"
+  origin_pr: 44
+  status: "PRESERVED_SEPARATELY_NOT_IN_V1.0_CANDIDATE"
+  node_hash_run: 52746811018
+  chromium_run: 52746810111
+  evidence: "Node 22 392 total / 386 passed / 0 failed / 6 intentional TODO; Node 24/26 PASS; candidate and released specialist hash manifests PASS; Chromium PASS."
+  backbone:
+    M1: "NOT_COMPUTABLE — no independent observed outcomes."
+    M2: "NOT_COMPUTABLE — no independent observed outcomes."
+    M3: "SCAFFOLDED_ONLY — fixture protocol and leakage falsification."
+    M4: "SCAFFOLDED_ONLY — no eligible temporal dataset or paired estimates."
+    M5: "SCAFFOLDED_ONLY — synthetic graph fixtures; mined rules remain hypotheses."
+    M6: "SCAFFOLDED_ONLY — owner-reviewable contradiction fixture only."
+    M7: "SCAFFOLDED_ONLY — built-in Holt linear trend baseline and anchor-first safeguards; no shared-condition external benchmark."
+
+  M7_detail: "holtLinearForecast is implemented; anchorFirstHarness requires baselineKind: statistical or uses built-in Holt with shared outcomes/metric. Tests prove baseline-first order, reject untyped baselines, verify a linear forecast, and return no_improvement_over_baseline for a worse candidate."
+  tested_source_head: "b6f55d98d81f71cc66943d0b4e5b27cbeb2eb0fd"
+  node22: "395 total; 389 passed; 0 failed; 6 intentional provider-adapter TODO"
+  node24: "PASS"
+  node26: "PASS"
+  chromium: "PASS"
+  independent_learning: "N=0 / NOT VERIFIED"
+  separation_reason: "M1-M7 are v1.2-only additions and are excluded from the frozen v1.0 release candidate; the frozen v1 grader, Native Store format and 3.8/5 benchmark remain unchanged."
+  production_deployment: "NOT INITIATED; external Netlify branch/deploy state remains unknown."

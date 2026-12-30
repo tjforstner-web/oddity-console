@@ -1380,3 +1380,91 @@ test("experience bridge portable transfer refuses tampered pins and divergent qu
   tampered.pin.head = "0".repeat(64);
   assert.match(target.importState(tampered).reason, /schema\/chain\/pin/);
 });
+
+
+test("development task is committed to the APEXVOIDX Learning Kernel before CLR projection", () => {
+  const storage = memoryStorage();
+  const kernel = kernelApi.createKernel({ storage, resilience, hode });
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, learningKernel: kernel, requireKernel: true,
+    CustomEvent: CustomEventMock });
+  const result = bridge.handleDevelopmentTask({ detail: {
+    taskId: "v1-development-kernel-acceptance",
+    taskType: "bug-scan",
+    status: "failure",
+    component: "native-store",
+    testsPassed: 4,
+    testsFailed: 1,
+    sourceRef: "commit:abc123",
+    sourceCode: "private source must not be indexed",
+    rawLog: "secret diagnostic output must not be indexed"
+  } });
+  assert.strictEqual(result.ok, true);
+  assert.strictEqual(result.status, "committed");
+  const canonical = kernel.exportState();
+  assert.strictEqual(canonical.ok, true);
+  const event = canonical.export.events.find(item =>
+    item.id === "development-task:v1-development-kernel-acceptance");
+  assert.ok(event, "development task is durably present in APEXVOIDX-owned ALK");
+  assert.strictEqual(event.category, "bug");
+  assert.strictEqual(event.outcome, "failure");
+  assert.strictEqual(event.relatedId, "commit:abc123");
+  assert.ok(event.tags.includes("capture:owner-entered"));
+  assert.match(event.detail, /tests passed 4; tests failed 1/);
+  assert.doesNotMatch(JSON.stringify(event),
+    /private source must not be indexed|secret diagnostic output/);
+  const nextDecision = bridge.beginOperation({
+    description: "Continue native-store bug scan using prior development experience",
+    component: "native-store",
+    tags: ["development-task", "bug-scan"]
+  });
+  assert.strictEqual(nextDecision.ok, true);
+  assert.ok(nextDecision.kernel.matches.some(item =>
+    item.event.id === "development-task:v1-development-kernel-acceptance"),
+    "the next development preflight can retrieve the captured development task");
+  const clr = readLedger(storage).exportState().state;
+  assert.ok(clr.events.some(item =>
+    item.evidenceRef === "experience-bridge:development-task:v1-development-kernel-acceptance|related-record:commit:abc123"));
+});
+
+test("development experience remains in ALK when the secondary CLR projection is unavailable", () => {
+  const storage = memoryStorage();
+  const kernel = kernelApi.createKernel({ storage, resilience, hode });
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience: {}, hode, learningKernel: kernel, requireKernel: true,
+    CustomEvent: CustomEventMock });
+  const result = bridge.handleDevelopmentTask({ detail: {
+    taskId: "v1-development-kernel-offline",
+    taskType: "bug-fix",
+    status: "near-failure",
+    component: "scanner-runtime",
+    testsPassed: 2,
+    testsFailed: 1,
+    sourceRef: "PR#42"
+  } });
+  assert.strictEqual(result.ok, true);
+  assert.strictEqual(result.status, "queued");
+  assert.strictEqual(kernel.status().events, 1,
+    "the canonical APEXVOIDX experience survives while CLR is offline");
+  assert.strictEqual(bridge.status().pending, 1,
+    "the CLR projection remains queued for retry");
+  const canonical = kernel.exportState();
+  assert.strictEqual(canonical.ok, true);
+  const offlineEvent = canonical.export.events.find(item =>
+    item.id === "development-task:v1-development-kernel-offline");
+  assert.ok(offlineEvent);
+  assert.ok(offlineEvent.tags.includes("capture:owner-entered"),
+    "offline development event retains owner-reported provenance");
+
+  const onlineKernel = kernelApi.createKernel({ storage, resilience, hode });
+  const online = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, learningKernel: onlineKernel, requireKernel: true,
+    CustomEvent: CustomEventMock });
+  const retried = online.drain();
+  assert.strictEqual(retried.ok, true);
+  assert.strictEqual(retried.status, "committed");
+  const clr = readLedger(storage).exportState().state;
+  assert.ok(clr.events.some(item =>
+    item.evidenceRef === "experience-bridge:development-task:v1-development-kernel-offline|related-record:PR#42"),
+    "the same development experience is projected to CLR after retry");
+});
