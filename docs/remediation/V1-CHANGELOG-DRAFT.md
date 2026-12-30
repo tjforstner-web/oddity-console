@@ -46,8 +46,8 @@ The following are GitHub Actions results on exact PR heads, not local runs and n
 | WP-04 | a7a1456147263240e539bb50fb72141a6407ffe7 | PASS | PASS | PASS |
 | WP-05 | 4f0eb7ef96269e47924ee572df987d05db57e6a6 | PASS | PASS | PASS |
 | WP-06 | f54dd06043bfaf6d4535531a9131debe34b3bf1e | PASS | PASS | PASS |
-| WP-07 | 7be76c177c98f771792ae33c57c9e871a0eff5fd | Node PASS; browser in progress at drafting | PASS | pending |
-| WP-08 | bd31739ee7eba7853cf02ec8088024b03a1c1a84 | Node PASS; browser in progress at drafting | PASS | pending |
+| WP-07 | 7be76c177c98f771792ae33c57c9e871a0eff5fd | PASS | PASS | PASS |
+| WP-08 | bd31739ee7eba7853cf02ec8088024b03a1c1a84 | PASS | PASS | PASS |
 | WP-09 | e65816dea2a09a815462d66517c35e34fa9bc553 | PASS | PASS | PASS |
 
 Red-before regression evidence:
