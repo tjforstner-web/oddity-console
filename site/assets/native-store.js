@@ -14,9 +14,94 @@
     for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
     return ("0000000" + h.toString(16)).slice(-8);
   }
-  function canonical(r) {
+  function legacyCanonical(r) {
     return [r.id, r.title, r.claim, r.createdAt, r.origin, r.provenance.source,
       r.provenance.locator, r.provenance.capturedAt].join("|");
+  }
+  // Stable JSON with recursively sorted object keys. This is a deterministic
+  // application representation, not a claim of RFC 8785 conformance.
+  function stableJson(value) {
+    if (value === null || typeof value === "string" || typeof value === "boolean")
+      return JSON.stringify(value);
+    if (typeof value === "number") {
+      if (!isFinite(value)) throw new Error("record contains a non-finite number");
+      return JSON.stringify(value);
+    }
+    if (Array.isArray(value))
+      return "[" + value.map(stableJson).join(",") + "]";
+    if (value && typeof value === "object") {
+      return "{" + Object.keys(value).sort().map(function (key) {
+        return JSON.stringify(key) + ":" + stableJson(value[key]);
+      }).join(",") + "}";
+    }
+    throw new Error("record contains a non-JSON value");
+  }
+  function canonicalV2(r) {
+    var material = {};
+    Object.keys(r || {}).forEach(function (key) {
+      if (key !== "integrity") material[key] = r[key];
+    });
+    return stableJson(material);
+  }
+  function sealRecord(record) {
+    record.integrityVersion = 2;
+    record.integrityAlgorithm = "fnv1a-32-non-cryptographic";
+    record.integrity = hash(canonicalV2(record));
+    return record;
+  }
+  function cloneJson(value) { return JSON.parse(JSON.stringify(value)); }
+  function previewIntegrityMigration(records) {
+    if (!Array.isArray(records)) throw new Error("migration input must be an array");
+    var invalidRecords = [], migratableCount = 0, alreadyCurrentCount = 0;
+    var migratedRecords = records.map(function (record, index) {
+      if (!verifyRecord(record)) {
+        invalidRecords.push({ index: index, id: record && record.id || null });
+        return cloneJson(record);
+      }
+      var copy = cloneJson(record);
+      if (copy.integrityVersion === 2) {
+        alreadyCurrentCount++;
+        return copy;
+      }
+      migratableCount++;
+      return sealRecord(copy);
+    });
+    return {
+      format: "apexvoidx-native-store-integrity-preview-v2",
+      count: records.length,
+      migratableCount: migratableCount,
+      alreadyCurrentCount: alreadyCurrentCount,
+      invalidCount: invalidRecords.length,
+      invalidRecords: invalidRecords,
+      migratedRecords: migratedRecords
+    };
+  }
+  function applyIntegrityMigration(records, opts) {
+    opts = opts || {};
+    if (opts.ownerConfirmed !== true)
+      throw new Error("integrity migration requires explicit owner confirmation");
+    var note = text(opts.reviewNote);
+    if (note.length < 12) throw new Error("integrity migration requires a substantive review note");
+    var preview = previewIntegrityMigration(records);
+    if (preview.invalidCount)
+      throw new Error("integrity migration refused: one or more records are invalid");
+    var appliedAt = opts.now || new Date().toISOString();
+    if (!isFinite(Date.parse(appliedAt))) throw new Error("integrity migration timestamp is invalid");
+    return {
+      format: "apexvoidx-native-store-integrity-migration-v2",
+      migrationId: "native-integrity-v2-" + hash(JSON.stringify(records)) + "-" + Date.parse(appliedAt),
+      appliedAt: appliedAt,
+      reviewNote: note,
+      originalRecords: cloneJson(records),
+      migratedRecords: preview.migratedRecords,
+      migratedCount: preview.migratableCount
+    };
+  }
+  function rollbackIntegrityMigration(pkg) {
+    if (!pkg || pkg.format !== "apexvoidx-native-store-integrity-migration-v2" ||
+        !Array.isArray(pkg.originalRecords) || !Array.isArray(pkg.migratedRecords))
+      throw new Error("invalid Native Store integrity migration package");
+    return cloneJson(pkg.originalRecords);
   }
   function createRecord(input, opts) {
     input = input || {}; opts = opts || {};
@@ -36,12 +121,20 @@
       origin: "native-core", aiUsed: false, provenance: provenance,
       investigation: { status: "open", steps: [] }, outcome: null,
       history: [{ at: createdAt, event: "stored", note: "offline-native store" }] };
-    record.integrity = hash(canonical(record));
+    sealRecord(record);
     return record;
   }
   function verifyRecord(r) {
-    return !!r && r.origin === "native-core" && r.aiUsed === false &&
-      r.integrity === hash(canonical(r));
+    if (!r || r.origin !== "native-core" || r.aiUsed !== false) return false;
+    if (r.integrityVersion === undefined) {
+      // Legacy v1 tag covers only the historical subset. It is retained for
+      // read compatibility and is not cryptographic or authenticity proof.
+      return r.integrity === hash(legacyCanonical(r));
+    }
+    if (r.integrityVersion !== 2 ||
+        r.integrityAlgorithm !== "fnv1a-32-non-cryptographic") return false;
+    try { return r.integrity === hash(canonicalV2(r)); }
+    catch (e) { return false; }
   }
   function addInvestigationStep(record, step, opts) {
     if (!verifyRecord(record)) throw new Error("record integrity check failed");
@@ -51,7 +144,7 @@
     next.investigation.status = "investigating";
     next.investigation.steps.push({ at: at, step: step });
     next.history.push({ at: at, event: "investigation-step", note: step });
-    return next;
+    return sealRecord(next);
   }
   function recordOutcome(record, outcome, opts) {
     if (!verifyRecord(record)) throw new Error("record integrity check failed");
@@ -67,7 +160,7 @@
       executedCheck: outcome.executedCheck === true };
     next.investigation.status = "closed";
     next.history.push({ at: at, event: "outcome", note: result });
-    return next;
+    return sealRecord(next);
   }
   function retrieve(records, query) {
     var q = text(query).toLowerCase();
@@ -247,9 +340,8 @@
               !isFinite(Date.parse(record.provenance.capturedAt))) {
             throw fail("record " + index + " is incomplete and cannot be safely reconstituted; keep it in the recovery package and repair its fields first");
           }
-          // This deliberately retains the v1 FNV-1a format. It is a legacy
-          // integrity re-stamp after owner review, not cryptographic proof.
-          copy.integrity = hash(canonical(copy));
+          // Preserve the legacy source values, then upgrade the reviewed copy
+          // to the v2 full-record integrity representation below.
           repairedCount++;
         }
         // Preserve the owner's attestation for every record included in this
@@ -263,8 +355,9 @@
           reviewNote: reviewNote,
           integrityValidBeforePreparation: wasIntegrityValid
         };
+        sealRecord(copy);
         if (!verifyRecord(copy))
-          throw fail("record " + index + " failed post-repair v1 verification");
+          throw fail("record " + index + " failed post-repair v2 integrity verification");
         return copy;
       });
       validateRecords(prepared, "prepared recovery records");
@@ -273,6 +366,67 @@
     return {
       load: function () {
         return inspectStored();
+      },
+      previewIntegrityMigration: function () {
+        return previewIntegrityMigration(inspectStored());
+      },
+      applyIntegrityMigration: function (opts) {
+        opts = opts || {};
+        var records = inspectStored();
+        var migration = applyIntegrityMigration(records, opts);
+        if (!migration.migratedCount)
+          return { applied: false, alreadyCurrent: true, migratedCount: 0, migrationId: null };
+        var originalRaw;
+        try { originalRaw = storage.getItem(KEY); }
+        catch (e) { throw fail("migration refused: original bytes could not be snapshotted", e); }
+        if (typeof originalRaw !== "string")
+          throw fail("migration refused: original serialized bytes are unavailable");
+        var backupKey = KEY + ".integrity-migration.v2." + migration.migrationId;
+        if (storage.getItem(backupKey) !== null)
+          throw fail("migration refused: migration backup key already exists");
+        var migratedRaw = JSON.stringify(migration.migratedRecords);
+        var backup = JSON.stringify({
+          format: migration.format, migrationId: migration.migrationId,
+          appliedAt: migration.appliedAt, reviewNote: migration.reviewNote,
+          originalRaw: originalRaw, appliedRaw: migratedRaw
+        });
+        try {
+          storage.setItem(backupKey, backup);
+          storage.setItem(KEY, migratedRaw);
+          if (storage.getItem(KEY) !== migratedRaw ||
+              JSON.parse(storage.getItem(KEY)).some(function (r) { return !verifyRecord(r); }))
+            throw new Error("post-migration bytes failed integrity verification");
+        } catch (e) {
+          try {
+            storage.setItem(KEY, originalRaw);
+            if (storage.getItem(KEY) !== originalRaw)
+              throw new Error("original byte restoration mismatch");
+          } catch (restoreError) {
+            throw fail("migration failed and compensating restore failed; preserve backup " + backupKey, restoreError);
+          }
+          throw fail("migration failed; original bytes were restored", e);
+        }
+        return { applied: true, migrationId: migration.migrationId,
+          migratedCount: migration.migratedCount, backupKey: backupKey };
+      },
+      rollbackIntegrityMigration: function (migrationId) {
+        var backupKey = KEY + ".integrity-migration.v2." + text(migrationId);
+        var raw = storage.getItem(backupKey);
+        if (!raw) throw fail("migration rollback refused: migration backup not found");
+        var backup;
+        try { backup = JSON.parse(raw); }
+        catch (e) { throw fail("migration rollback refused: backup is unreadable", e); }
+        if (backup.format !== "apexvoidx-native-store-integrity-migration-v2" ||
+            backup.migrationId !== migrationId ||
+            typeof backup.originalRaw !== "string" ||
+            typeof backup.appliedRaw !== "string")
+          throw fail("migration rollback refused: backup metadata is invalid");
+        if (storage.getItem(KEY) !== backup.appliedRaw)
+          throw fail("migration rollback refused: current store differs from the migration output");
+        storage.setItem(KEY, backup.originalRaw);
+        if (storage.getItem(KEY) !== backup.originalRaw)
+          throw fail("migration rollback failed: original serialized bytes did not verify");
+        return { rolledBack: true, migrationId: migrationId };
       },
       save: function (records) {
         // Never use a caller-supplied subset to overwrite bytes that have not
@@ -456,8 +610,10 @@
     };
   }
   var api = { VERSION: VERSION, KEY: KEY, QUARANTINE_KEY: KEY + ".quarantine.v1", createRecord: createRecord,
-    verifyRecord: verifyRecord, addInvestigationStep: addInvestigationStep,
-    recordOutcome: recordOutcome, retrieve: retrieve, storageAdapter: storageAdapter };
+    verifyRecord: verifyRecord, previewIntegrityMigration: previewIntegrityMigration,
+    applyIntegrityMigration: applyIntegrityMigration, rollbackIntegrityMigration: rollbackIntegrityMigration,
+    addInvestigationStep: addInvestigationStep, recordOutcome: recordOutcome,
+    retrieve: retrieve, storageAdapter: storageAdapter };
   root.ApexNativeStore = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
