@@ -39,14 +39,22 @@
 
   function recordScannerHistoryOperation(operation, status, recordCount, changedCount) {
     try {
-      if (!window.dispatchEvent || !window.CustomEvent) return;
-      window.dispatchEvent(new window.CustomEvent(
-        "apexvoidx-specialist-operation-recorded", { detail: {
-          origin: "native-core", specialist: "scanner-history",
-          operation: operation, status: status,
-          recordCount: Number.isSafeInteger(recordCount) ? Math.min(50000, Math.max(0, recordCount)) : 0,
-          changedCount: Number.isSafeInteger(changedCount) ? Math.min(50000, Math.max(0, changedCount)) : 0
-        } }));
+      if (!scannerExperienceBridge ||
+          typeof scannerExperienceBridge.capture !== "function") return;
+      var outcome = status === "success" ? "success"
+        : status === "failure" ? "failure" : "neutral";
+      scannerExperienceBridge.capture({
+        id: "scanner-history:" + operation + ":" +
+          Date.now().toString(36) + ":" + Math.random().toString(36).slice(2, 7),
+        category: outcome === "failure" ? "failure" : "operation",
+        title: "Scanner history operation recorded",
+        detail: "Operation " + operation + "; status " + status +
+          "; record count " + recordCount + "; changed count " + changedCount +
+          ". History contents remain in Scanner storage.",
+        component: "scanner-history",
+        tags: ["scanner-history", "operation:" + operation, "status:" + status],
+        outcome: outcome
+      });
     } catch (_) { /* Scanner history remains authoritative. */ }
   }
 
