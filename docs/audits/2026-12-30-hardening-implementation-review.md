@@ -48,3 +48,17 @@ Latest verified branch head: `c847230784c192904f83d25ef4a638eef449a408`.
 The engineering hardening candidate is **automated-regression verified within its declared scope**. The whole project is **not independently certified complete or production-ready**. Independent learning evidence (N=0), independent security review, real-provider substitution, real-workflow efficiency measurement and hands-on manual acceptance remain release gates. These cannot be converted into passes by additional synthetic tests or by this self-review.
 
 **Release: NOT_APPROVED.**
+
+
+## Adversarial follow-up — chronological integrity and trust-boundary clarification
+
+A follow-up challenge patched three input-validation gaps on the isolated PR branch:
+
+- New Native Store investigation steps and outcomes/corrections must be RFC-3339 valid and no earlier than the latest recorded history/outcome. Persistence-time append checks enforce the same chronological rule.
+- Owner-reviewed recovery upgrades every output to full-record SHA-256 v2. Records sourced from v1 carry hashed metadata that v1 covered only limited fields and prior tampering status is unknown. Unknown future integrity versions are refused rather than downgraded. Recovery-review timestamps use strict calendar/timezone validation.
+- The independent-evaluation packet validator rejects impossible calendar dates and timezone-less timestamps instead of relying on permissive Date.parse normalization.
+- ModelAdapter snapshots its driver method and polls live provider/AI/egress grants during active requests. Revocation requests AbortController cancellation and returns refusal; cancellation is best-effort and cannot recall bytes already sent.
+
+The browser acceptance suite exercises two Chromium tabs sharing one isolated browser context, competing writers under real Web Locks, and a post-mutation localStorage exception with exact rollback verification.
+
+This is CI acceptance, not access to the owner's installed browser profile. Physical profile/device/accessibility/real quota tests, independent same-origin/XSS isolation review, trusted local runtime and real-provider substitution remain open. Real learning remains **N=0 / NOT VERIFIED**; release remains **NOT_APPROVED**.
