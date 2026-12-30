@@ -588,19 +588,27 @@ t('ADV private-offline grant-then-leave leak closed; native cloud speech denied'
 });
 
 t('ADV live session revoke: listening stops, transcripts purged, barge-in gated', () => {
-  const p = assistedWithProvider();
+  const previousSpeechSynthesis = globalThis.speechSynthesis;
+  globalThis.speechSynthesis = {
+    getVoices: () => [{ name: 'Test local voice', localService: true }]
+  };
+  const p0 = assistedWithProvider();
+  const p1 = rt.grant(p0, { kind: 'dataEgress' }).state;
+  const p = rt.grant(p1, { kind: 'voiceRecognitionEgress' }).state;
   const s = rt.createVoiceSession({ permissions: p });
-  assert.strictEqual(s.startListening().ok, true); // assisted cloud ok
+  assert.strictEqual(s.startListening().ok, true); // explicit microphone vendor egress
   const priv = rt.setMode(p, 'private-offline').state;
   const applied = s.setPermissions(priv);
   assert.strictEqual(applied.stoppedListening, true);
   assert.strictEqual(s.state(), 'idle');
-  /* Barge-in cannot bypass recognition denial. */
-  assert.strictEqual(s.speak('hi', { localVoice: true }).ok, true);
-  const barge = s.interrupt(); // no local engine declared
+  /* Browser-reported local synthesis is allowed; barge-in cannot re-enable cloud recognition. */
+  assert.strictEqual(s.speak('hi', { voiceName: 'Test local voice' }).ok, true);
+  const barge = s.interrupt();
   assert.strictEqual(barge.ok, false);
   assert.strictEqual(barge.cancelledSpeech, true);
   assert.strictEqual(s.state(), 'idle');
+  if (previousSpeechSynthesis === undefined) delete globalThis.speechSynthesis;
+  else globalThis.speechSynthesis = previousSpeechSynthesis;
   /* Retention revoke purges stored transcripts immediately. */
   let p2 = rt.grant(rt.defaultPermissions(),
     { kind: 'audioRetention', value: 'audio' }).state;

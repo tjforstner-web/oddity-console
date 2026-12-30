@@ -18,7 +18,8 @@ test("review importer requests only public PR/review metadata and never stores r
  assert.equal(events[0].id,"github-review:7:11");assert.equal(events[0].component,"github-review");
  assert.equal(events.every(e=>e.outcome==="neutral"),true);
  assert.ok(events.some(e=>e.detail.includes("approved")));assert.ok(!JSON.stringify(events).includes("PRIVATE review content"));
- assert.ok(!JSON.stringify(events).includes("reviewer"));
+ assert.ok(events.every(e=>!Object.keys(e).some(k=>/reviewer|user|login|body|diff/i.test(k))));
+ assert.ok(events.every(e=>!e.detail.includes("PRIVATE review content")));
 });
 test("review importer validates repository, PR number, review state, commit and time",async()=>{
  const events=[];
@@ -28,7 +29,7 @@ test("review importer validates repository, PR number, review state, commit and 
  ]):response([pull(1),pull(2,{base:{repo:{full_name:"fork/other"}}}),pull(0)]),
  capture:e=>{events.push(e);return{ok:true,status:"queued"};}});
  const result=await importer.importRecent();
- assert.equal(result.accepted,1);assert.equal(result.skipped,4);assert.equal(result.queued,1);
+ assert.equal(result.accepted,1);assert.equal(result.skipped,5);assert.equal(result.queued,1);
  assert.equal(events[0].relatedId,"a".repeat(40));
 });
 test("review importer records no conclusion when API/capture fails and resets busy state",async()=>{

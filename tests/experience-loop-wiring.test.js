@@ -76,6 +76,8 @@ test("experience loop wiring: Intelligence loads verifier before bridge consumer
   assert.doesNotMatch(advanced, /native-browsing\.js/,
     "Experimental Native Browsing must not load with Advanced modules");
   assert.ok(advanced.includes('"github-ci-import.js"'));
+  assert.ok(advanced.includes('"github-review-import.js"'),
+    "public code-review importer belongs to Advanced and is not eager-loaded");
   assert.ok(advanced.includes('"scanner-history-transfer.js"'));
   assert.ok(advanced.indexOf('"github-ci-import.js"') <
     advanced.indexOf('"recovery-package.js"'));
@@ -85,7 +87,7 @@ test("experience loop wiring: Intelligence loads verifier before bridge consumer
     experimental.indexOf('"native-store-ui.js"'));
   assert.ok(experimental.includes('"native-store-ui.js"'));
   assert.ok(experimental.includes('"competitive-engine-ui.js"'));
-  assert.doesNotMatch(html, /<script defer src="\.\.\/assets\/(native-browsing|github-ci-import|native-store-ui|recovery-package)\.js"/);
+  assert.doesNotMatch(html, /<script defer src="\.\.\/assets\/(native-browsing|github-ci-import|github-review-import|native-store-ui|recovery-package)\.js"/);
 });
 
 test("experience loop wiring: Intelligence uses the shared CLR persistence owner", () => {
