@@ -1089,6 +1089,10 @@
           allowedClasses.indexOf(failureClass) < 0)
         return { ok: false, reason: "invalid component failure event" };
       var mode = boundedText(d.mode, 40);
+      var allowedModes = ["x_high_profile", "x_trending_phrase",
+        "copycat_check", "log_lookup", "claim_check"];
+      if (mode && allowedModes.indexOf(mode) < 0)
+        return { ok: false, reason: "invalid component failure mode" };
       var outcome = ["execution-error", "module-exception", "storage-write",
         "module-load"].indexOf(failureClass) >= 0 ? "failure" : "neutral";
       return capture({
@@ -1195,18 +1199,22 @@
 
     function handleNativeStoreRecord(event) {
       var d = isObject(event && event.detail) ? event.detail : {};
-      var id = boundedText(d.recordId, 120);
-      var source = boundedText(d.source, 80) || "owner-entry";
+      var id = boundedText(d.recordId, 240);
+      var created = boundedText(d.createdAt, 40);
+      var createdAt = created && Number.isFinite(Date.parse(created))
+        ? new Date(created).toISOString() : "unknown";
       if (!id || d.origin !== "native-core" || d.aiUsed !== false)
         return { ok: false, reason: "invalid Native Store record event" };
+      /* Native Store IDs are slug(title)+digest and source is free text.
+         Neither is copied into ALK; the specialist record remains authoritative. */
       return capture({
-        id: "native-store:" + id,
-        relatedId: id,
+        id: "native-store-created:" + Date.now().toString(36) +
+          ":" + Math.random().toString(36).slice(2, 7),
         category: "investigation",
         title: "Native Store investigation created",
-        detail: "Record " + id + "; source " + source +
-          "; created " + (boundedText(d.createdAt, 40) || "unknown") +
-          "; origin native-core; AI used false. Claim text and evidence content remain in Native Store.",
+        detail: "A native-core owner-entered record was created at " +
+          createdAt + "; AI used false. Record identifiers, title, claim, " +
+          "source, locator and evidence content remain in Native Store.",
         component: "native-store",
         tags: ["native-store", "record-created", "ai-free"],
         outcome: "neutral"
