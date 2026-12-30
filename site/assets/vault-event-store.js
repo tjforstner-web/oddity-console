@@ -258,7 +258,22 @@
         if (current.log) {
           var verified = validateLog(current.log);
           var projectionRaw = readRaw(PROJECTION_KEY);
-          var projection = parseRaw(projectionRaw, PROJECTION_KEY);
+          var projection = null, projectionCorrupt = false;
+          if (projectionRaw !== null && projectionRaw !== undefined) {
+            try { projection = JSON.parse(projectionRaw); }
+            catch (projectionError) { projectionCorrupt = true; }
+          }
+          if (projectionCorrupt) {
+            var quarantineKey = EVENT_KEY + ".projection-quarantine." +
+              new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14);
+            try {
+              if (storage.getItem(quarantineKey) === null) storage.setItem(quarantineKey, projectionRaw);
+              if (storage.getItem(quarantineKey) !== projectionRaw)
+                return { ok: false, reason: "Corrupt Vault projection could not be preserved in quarantine." };
+            } catch (quarantineError) {
+              return { ok: false, reason: "Corrupt Vault projection could not be quarantined; original preserved." };
+            }
+          }
           if (!projection || stable(projection) !== stable(verified.projection)) {
             var expectedProjection = JSON.stringify(verified.projection);
             if (!writeRawVerified(PROJECTION_KEY, expectedProjection))
@@ -376,6 +391,47 @@
     function append(spec, extraWrites) {
       return commitBatch([spec], extraWrites);
     }
+    function initializeFrom(records, options) {
+      options = isObject(options) ? options : {};
+      try {
+        var current = readLog();
+        if (current.log) return ensure();
+        validateRecordList(records);
+        var log = emptyLog();
+        var event = createEvent(log, {
+          type: "vault.legacy-baseline-imported",
+          at: options.at || log.createdAt,
+          idempotencyKey: "recovered-baseline-v1",
+          payload: {
+            records: clone(records),
+            source: options.source || "verified-local-recovery",
+            migration: "one-time-baseline-import",
+            historicalEventsFabricated: false,
+            legacyFiledAtPreserved: true,
+            originalProjectionQuarantined: options.originalProjectionQuarantined === true
+          }
+        });
+        log.events.push(event);
+        log.length = 1;
+        log.head = event.hash;
+        var projection = replayEvents(log.events);
+        var writes = [
+          { key: EVENT_KEY, raw: JSON.stringify(log) },
+          { key: PROJECTION_KEY, raw: JSON.stringify(projection) }
+        ];
+        var before = snapshot(writes.map(function (item) { return item.key; }));
+        for (var i = 0; i < writes.length; i++) {
+          if (!writeRawVerified(writes[i].key, writes[i].raw)) {
+            var failed = restore(before);
+            return { ok: false, reason: "Recovered Vault baseline could not be persisted." +
+              (failed.length ? " Rollback incomplete: " + failed.join(", ") : "") };
+          }
+        }
+        return { ok: true, migrated: true, log: log, projection: projection };
+      } catch (error) {
+        return { ok: false, reason: errorText(error) };
+      }
+    }
     function query() {
       var ready = ensure();
       if (!ready.ok) throw new Error("Vault event projection unavailable: " + ready.reason);
@@ -426,7 +482,8 @@
     return {
       VERSION: VERSION, SCHEMA: SCHEMA, EVENT_KEY: EVENT_KEY,
       PROJECTION_KEY: PROJECTION_KEY, MAX_EVENTS: MAX_EVENTS,
-      ensure: ensure, commitBatch: commitBatch, append: append,
+      ensure: ensure, initializeFrom: initializeFrom,
+      commitBatch: commitBatch, append: append,
       query: query, events: events, recordHistory: recordHistory,
       replay: replay, verify: verify, exportState: exportState,
       stableStringify: stable
