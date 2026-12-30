@@ -425,10 +425,10 @@ t('provider registry: select by permission+mode, swap without state loss', () =>
     permissions: p }).ok, false);
   assert.strictEqual(reg.select({ kind: 'ai', provider: 'prov-b',
     permissions: p }).ok, false);
-  /* Private-offline: local audio provider still selectable. */
+  /* Caller-supplied local:true is not an attestation. */
   const priv = rt.setMode(p, 'private-offline').state;
   assert.strictEqual(reg.select({ kind: 'audio',
-    capability: 'recognition', permissions: priv }).ok, true);
+    capability: 'recognition', permissions: priv }).ok, false);
   /* Swap provider; attached state untouched. */
   const before = reg.state();
   const swapped = reg.replace('prov-a',

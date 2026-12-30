@@ -241,3 +241,8 @@ connected — not a refactor after.
 ## Addendum — ApexVoice privacy and egress hardening (2026-12-30)
 
 - ApexVoice privacy hardening: browser recognition has no trusted local attestation and is denied unless both general data egress and separate voice-recognition egress are explicitly granted in Assisted/Hybrid/Autonomous mode. Remote synthesis needs general egress plus separate synthesis egress. Only an exact selected voice reported by the browser as `localService=true` is allowed without vendor egress. These grants default false, are cleared when entering Native or Private Offline, and revoke live recognition/synthesis.
+
+
+## Addendum — provider boundary implementation on hardening branch (2026-12-30)
+
+NullAdapter is the default and a permission/owner-approval-checked ModelAdapter wrapper is available without connecting a real provider. The Learning Kernel provider projection requires external egress; descriptor.local is not trusted. No local-model exemption is available until trusted host-side runtime attestation exists. The wrapper passes only bounded task/input data to a driver, never the kernel, Vault or canonical memory object. Output is untrusted external-model candidate material and has no grade/publication effect. This remains branch work pending current-head CI and independent review.

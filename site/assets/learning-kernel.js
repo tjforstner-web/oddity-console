@@ -319,7 +319,7 @@
         })[0];
         if (!descriptor)
           return denied("provider is not currently registered as an AI provider");
-        var localProvider = descriptor.local === true;
+        var localProvider = false; /* descriptor.local is not trusted */
         var permissions;
         try { permissions = getPermissions(); }
         catch (e) { return denied("current permissions unavailable; access refused"); }
@@ -340,14 +340,12 @@
         if (!memoryAuth || memoryAuth.allowed !== true)
           return denied("learning-kernel read is not authorized: " +
             (memoryAuth && memoryAuth.reason || "permission refused"));
-        if (!localProvider) {
-          var egressRequest = { action: "egress" };
-          if (agent) egressRequest.agent = agent;
-          var egressAuth = runtimeApi.authorize(permissions, egressRequest);
-          if (!egressAuth || egressAuth.allowed !== true)
-            return denied("external provider memory egress is not authorized: " +
-              (egressAuth && egressAuth.reason || "egress permission refused"));
-        }
+        var egressRequest = { action: "egress" };
+        if (agent) egressRequest.agent = agent;
+        var egressAuth = runtimeApi.authorize(permissions, egressRequest);
+        if (!egressAuth || egressAuth.allowed !== true)
+          return denied("provider memory egress is not authorized: " +
+            (egressAuth && egressAuth.reason || "egress permission refused"));
 
         query = isObject(query) ? query : {};
         var request = {
