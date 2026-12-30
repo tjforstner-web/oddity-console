@@ -4,10 +4,10 @@ function failure(code,reason,id){return{ok:false,code:code,reason:reason,provide
 function createNullAdapter(){return Object.freeze({id:"null",kind:"none",capabilities:Object.freeze({tasks:[],offline:true,network:false,memoryAccess:false}),complete:function(){return Promise.resolve(failure("unavailable","No ModelAdapter configured; native APEXVOIDX operation remains available.","null"));}});}
 function createModelAdapter(config){
  config=config&&typeof config==="object"?config:{};
- var id=typeof config.providerId==="string"?config.providerId.trim():"",rt=config.runtime||(root&&root.ApexRuntime),registry=config.registry,getPermissions=typeof config.getPermissions==="function"?config.getPermissions:null,approve=typeof config.approveRequest==="function"?config.approveRequest:null,driver=config.driver,defaultMs=typeof config.timeoutMs==="number"&&isFinite(config.timeoutMs)?Math.max(1,Math.min(MAX_MS,Math.floor(config.timeoutMs))):8000;
+ var id=typeof config.providerId==="string"?config.providerId.trim():"",rt=config.runtime||(root&&root.ApexRuntime),registry=config.registry,getPermissions=typeof config.getPermissions==="function"?config.getPermissions:null,approve=typeof config.approveRequest==="function"?config.approveRequest:null,driver=config.driver,driverComplete=driver&&typeof driver.complete==="function"?driver.complete.bind(driver):null,defaultMs=typeof config.timeoutMs==="number"&&isFinite(config.timeoutMs)?Math.max(1,Math.min(MAX_MS,Math.floor(config.timeoutMs))):8000;
  function fail(code,reason){return failure(code,reason,id||"unconfigured");}
  function complete(input){return Promise.resolve().then(function(){
-  if(!id||!registry||typeof registry.list!=="function"||!rt||typeof rt.authorize!=="function"||!getPermissions||!driver||typeof driver.complete!=="function")return fail("unavailable","ModelAdapter is not fully configured.");
+  if(!id||!registry||typeof registry.list!=="function"||!rt||typeof rt.authorize!=="function"||!getPermissions||!driverComplete)return fail("unavailable","ModelAdapter is not fully configured.");
   var r=input&&typeof input==="object"?input:{};
   if(TASKS.indexOf(r.task)<0||typeof r.input!=="string"||!r.input.length||r.input.length>MAX_IN||(r.scope!=="public"&&r.scope!=="owner-approved"))return fail("malformed","Task, input length or data scope is invalid.");
   var list,perms;try{list=registry.list();perms=getPermissions();}catch(e){return fail("refused","Registry or live permissions unavailable.");}
@@ -38,9 +38,29 @@ function createModelAdapter(config){
    var controller=null;try{var C=root&&root.AbortController?root.AbortController:(typeof AbortController==="function"?AbortController:null);if(C)controller=new C();}catch(e){}
    var payload=Object.freeze({task:r.task,input:r.input,timeoutMs:ms,signal:controller?controller.signal:null});
    return new Promise(function(resolve){
-    var done=false,timer=(root&&root.setTimeout?root.setTimeout.bind(root):setTimeout)(function(){if(controller)try{controller.abort();}catch(e){}settle(fail("timeout","Hard timeout; no automatic retry."));},ms),clear=root&&root.clearTimeout?root.clearTimeout.bind(root):clearTimeout;
-    function settle(v){if(done)return;done=true;clear(timer);resolve(v);}
-    var op;try{op=driver.complete(payload);}catch(e){settle(fail("unavailable","Provider exception contained as data."));return;}
+    var done=false,watch=null,
+     timer=(root&&root.setTimeout?root.setTimeout.bind(root):setTimeout)(function(){if(controller)try{controller.abort();}catch(e){}settle(fail("timeout","Hard timeout; no automatic retry."));},ms),
+     clear=root&&root.clearTimeout?root.clearTimeout.bind(root):clearTimeout,
+     setIntervalFn=root&&root.setInterval?root.setInterval.bind(root):setInterval,
+     clearIntervalFn=root&&root.clearInterval?root.clearInterval.bind(root):clearInterval;
+    function settle(v){if(done)return;done=true;clear(timer);if(watch!==null)clearIntervalFn(watch);resolve(v);}
+    function stillAuthorized(){
+     var currentList=registry.list(),currentPermissions=getPermissions();
+     var currentAi=rt.authorize(currentPermissions,{action:"ai-call",provider:id});
+     var currentEgress=rt.authorize(currentPermissions,{action:"egress"});
+     return Array.isArray(currentList)&&currentList.some(function(p){return p&&p.id===id&&p.kind==="ai";})&&
+      !!currentAi&&currentAi.allowed===true&&!!currentEgress&&currentEgress.allowed===true;
+    }
+    watch=setIntervalFn(function(){
+     try{if(!stillAuthorized()){
+       if(controller)try{controller.abort();}catch(e){}
+       settle(fail("refused","AI or egress permission was revoked during the provider request; abort was requested."));
+      }}catch(e){
+       if(controller)try{controller.abort();}catch(ignore){}
+       settle(fail("refused","Provider permissions became unavailable during the request; abort was requested."));
+      }
+    },50);
+    var op;try{op=driverComplete(payload);}catch(e){settle(fail("unavailable","Provider exception contained as data."));return;}
     Promise.resolve(op).then(function(v){try{if(!v||v.ok!==true||typeof v.output!=="string")return settle(fail("malformed","Provider response shape invalid."));var out=v.output.trim();if(!out||out.length>MAX_OUT)return settle(fail("malformed","Output empty or above safety limit."));settle({ok:true,code:"candidate",providerId:id,output:out,reasoningClass:"external-model",classification:"untrusted-candidate-material",trustedEvidence:false,scoreEffect:"none",publicationEffect:"none",note:"Candidate output is not verified evidence, a grade or publication authority."});}catch(e){settle(fail("malformed","Provider response could not be inspected safely."));}},function(){settle(fail("unavailable","Provider failed; native operation remains available."));});
    });
   });
