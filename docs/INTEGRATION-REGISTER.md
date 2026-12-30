@@ -26,9 +26,10 @@ The APEXVOIDX v1 product stack has been integrated into repository `main`. This 
 ### Provider independence — bounded result
 
 - The shipped application currently contains no AI-provider SDK dependency, model-inference endpoint, or model call. Independence is demonstrated **by absence**, not by a connected interchangeable adapter architecture.
-- A policy-only, read-only provider context interface exists but no model adapter invokes it. It is not a hardened isolation boundary against compromised same-origin code.
-- The current runtime registry accepts a descriptor with `local: true`; the provider read projection trusts that flag to skip external-egress authorization. A future adapter must not self-assert local status. Registration and local-runtime attestation must be controlled by trusted host code and covered by negative tests.
-- Six proposed adapter behaviours remain TODO because no ModelAdapter or NullAdapter is implemented. This is intentional; they must never be counted as passing tests before implementation.
+- A bounded `NullAdapter` is the exact Universal Runtime default: offline, no network and no memory access. It returns `unavailable` as data; it does not claim reasoning or supply evidence.
+- A bounded `ModelAdapter` wrapper now requires live provider registration, AI permission, explicit egress permission, per-request owner approval, bounded task/input and timeout. It rechecks permissions and registration after asynchronous approval and immediately before calling a driver. Provider output is labelled `external-model`, untrusted and has no grade/publication effect.
+- The Learning Kernel provider read projection always requires egress and ignores caller-supplied `descriptor.local`. This prevents local-flag spoofing but does not establish trusted local-runtime attestation.
+- The wrapper is not a security sandbox against compromised same-origin code. No concrete provider is connected; local/external provider substitution remains unverified.
 - The credential-field refusal is name-based, not a general arbitrary secret-value scanner. The independent audit's own manual Chromium/provider-runtime check was unverified in its environment; separate product CI Chromium acceptance passed.
 
 ### Remaining work before a production-release decision
@@ -39,7 +40,7 @@ The APEXVOIDX v1 product stack has been integrated into repository `main`. This 
 - Exhaustive browser storage quota and quarantine archive-slot exhaustion testing.
 - Explicit owner-reviewed quarantine restore UX and manual cross-profile recovery acceptance.
 - Physical-device mobile widths, accessibility/assistive-technology walkthrough and real-user acceptance.
-- Before any model adapter: approve its contract; implement NullAdapter/default behaviour, trusted provider registration and local attestation, per-scope external-egress consent, output trust labels, failure-as-data/timeouts, provider substitution tests and independent review.
+- Before connecting a real model provider: separately approve the concrete provider and data scopes; establish trusted host-side provider registration and local-runtime attestation; add provider-specific terms/cost/retention controls; complete real substitution tests and independent same-origin boundary review.
 - No raw-preservation v2 downgrade compatibility is promised for old v1 readers.
 
 ### Repository and deployment state

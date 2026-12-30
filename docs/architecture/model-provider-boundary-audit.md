@@ -10,15 +10,7 @@ The frozen grader formula and 3.8/5 benchmark remain untouched.
 
 ## Headline finding (demonstrated)
 
-**The shipped application has no AI provider dependency at all.** No provider
-SDK, no model endpoint, no API key handling for inference, no LLM call exists
-in `site/`. ApexVoidX today is deterministic local computation plus six
-allowlisted public data APIs. Provider independence is therefore currently
-trivially satisfied — and completely untested as a boundary, because there is
-no boundary yet: there is no adapter, no interface, and no code path where a
-model could be inserted without new design. The risk is not present
-dependence; it is that the first provider integration, done ad hoc, creates
-the dependence this audit is meant to prevent.
+**No concrete AI provider, SDK, inference endpoint or inference credential is connected.** The shipped app now has a bounded `NullAdapter` default and a permission/owner-approval-checked `ModelAdapter` wrapper; no model driver is installed or activated. Runtime exposes the exact NullAdapter as its default. This demonstrates a default-off, failure-as-data adapter boundary, but does not yet demonstrate real-provider substitution, trusted local-runtime attestation or isolation from compromised same-origin code. The risk is no longer “no adapter contract”; it is trusting a future provider driver or host integration without independent boundary review.
 
 ## 1. Dependency inventory (evidence)
 
@@ -79,10 +71,11 @@ Demonstrated on this base:
 - Discovery (Native Browsing capture), Investigation (Scanner claim-check),
   grading (`site/assets/grader.js` — deterministic logic, no DOM or network),
   and memory/evidence preservation (local stores) operate without a model
-  provider. On the rebased audit snapshot, the complete Node suite reports
-  374 pass, 0 fail and 6 intentional TODOs (380 total). The six TODOs are
-  proposed adapter behaviours, not successful tests. The demonstrated tests
-  pin the current no-provider/no-inference-egress source invariants.
+  provider. The default NullAdapter returns `unavailable` as data, with no
+  network or memory access, and is exposed by Universal Runtime. The wrapper
+  tests require live provider registration, AI+egress grants, owner approval,
+  bounded payloads, timeout/abort, untrusted output labels and no score or
+  publication effect. These are mechanism/contract tests; no provider is active.
 - Offline: same-origin data fetches fail closed to local state; grading and
   Vault operations are local. This audit agent's own manual browser-runtime
   verification was UNVERIFIED because Chromium startup was blocked. That is
@@ -91,23 +84,22 @@ Demonstrated on this base:
   cross-profile restore or provider-adapter runtime verification.
 
 Unverified / absent:
-- No adapter interface exists, so "replaceable" is **proposed, not
-  demonstrated**. Provider switching, malformed-output handling, timeouts:
-  no code path to test — marked todo in the test file, never fake-passed.
-- Distinct labelling of reasoning classes is charter text; with no model
-  output in the product, there is nothing yet to label in UI.
-- A policy-only provider-access surface already exists in
-  `site/assets/learning-kernel.js:293` (`createProviderAccess`) and
-  `site/assets/runtime.js:1438-1470` (provider registry). It is not connected
-  to a model adapter and this absence audit does not certify it as a hardened
-  security boundary. `cleanProvider` accepts `local: true` from the supplied
-  registry descriptor (`runtime.js:1444`); `createProviderAccess` trusts the
-  registered descriptor's `local` flag (`learning-kernel.js:322`) and skips
-  the external-egress authorization branch when it is true (`:343`). No
-  provider currently calls this path, but a future adapter must never be
-  allowed to self-assert that it is local. Registration and local-runtime
-  attestation must be controlled by trusted host code, with explicit negative
-  tests. That trust owner is not independently established by this audit.
+- A bounded adapter interface exists: NullAdapter is the Runtime default;
+  ModelAdapter requires a registered provider, AI permission, external-egress
+  permission and exact owner approval for each request. Permissions and
+  registration are rechecked immediately after async approval and before
+  invoking the driver. Provider output is untrusted candidate material only.
+- The current wrapper is a same-origin application boundary, not a hardened
+  sandbox against XSS/compromised first-party code. It does not establish
+  trusted local-model identity or a secure provider host. No concrete provider
+  is connected; external/local provider substitution and host attestation
+  remain unverified.
+- The Learning Kernel's provider-access surface
+  (`site/assets/learning-kernel.js` `createProviderAccess`) always requires
+  explicit external egress and does not trust a descriptor `local` flag.
+  This prevents a caller-declared local provider from bypassing the egress
+  gate, but it is not a substitute for trusted host-side local-runtime
+  attestation.
 
 ## 3. Architecture (current, demonstrated)
 
@@ -126,8 +118,10 @@ flowchart LR
   NoAI[AI provider: NONE] -.->|no path exists| Core
 ```
 
-Proposed insertion point (design, not built): a single optional adapter
-behind the core, never inside grading/Vault/evidence paths.
+Implemented contract boundary (no provider connected): a single optional
+adapter behind the native core, never inside grading/Vault/evidence paths.
+The browser-facing Runtime exposes NullAdapter as its offline default; a
+future owner-approved driver must be added only through the bounded wrapper.
 
 ```mermaid
 flowchart LR
@@ -139,7 +133,7 @@ flowchart LR
   Quarantine -->|only via existing evidence gates| Core
 ```
 
-## 4. Proposed adapter contract (proposal — requires owner approval to build)
+## 4. Adapter contract (implemented boundary; real provider integration still requires approval)
 
 ```js
 // ModelAdapter: the ONLY surface a provider may touch.
@@ -180,15 +174,17 @@ Contract rules:
    needs a key, it is owner-entered, session-scoped, excluded from
    export/backup by the existing secret scan, and revocable.
 6. **Substitution test:** swapping `ext:A` → `ext:B` → `local:X` → `null`
-   changes only the adapter module + CSP line; zero core diffs. This is the
-   acceptance criterion, encoded as todo tests until built.
+   must change only the adapter module + required CSP line; zero core diffs.
+   The test remains TODO until a concrete provider and a trusted local runtime
+   are approved and independently reviewed. No fake provider is used to claim
+   substitution.
 
 ## 5. Threat model (for any future provider integration)
 
 | Threat | Current state | Required mitigation before integration |
 |---|---|---|
 | Vault/evidence exfiltration via prompts | Impossible: no egress path except 6 read APIs | Payload allowlist + owner scope approval; Vault/learning data classed non-egress |
-| Provider output treated as evidence/native reasoning | No model output exists | Mandatory reasoning-class label; evidence gates; publication gate invariant |
+| Provider output treated as evidence/native reasoning | Wrapper labels external output untrusted; no provider connected | Retain mandatory reasoning-class label; evidence gates; publication gate invariant |
 | Prompt injection via captured web content | Capture is recorded-only, not fed to a model | Captured text is data, never instructions; adapter input framing + output validation |
 | Credential leakage (key in storage/export) | Secret scan refuses key-like export (`stewardship.js:25`) | Session-scoped key, scan coverage test for the exact key format |
 | Silent dependence / lock-in | None | NullAdapter default; substitution acceptance test; no provider types in core |
@@ -198,12 +194,13 @@ Contract rules:
 
 ## 6. Weaknesses challenged (evidence-backed)
 
-1. **No boundary exists to defend.** Independence today is absence, not
-   architecture. First integration without the contract above creates
-   dependence by default. (Inventory §1.)
-2. **Charter labelling requirement is unimplemented in UI** because no model
-   output exists — correct today, but the label plumbing should precede any
-   provider, not follow it. (Charter:32-36.)
+1. **No real provider substitution or host isolation exists yet.** The default
+   boundary and wrapper are implemented, but no actual provider driver, trusted
+   local-runtime attestation or protection against compromised same-origin code
+   has been independently verified.
+2. **Charter labelling requirement is implemented in the wrapper contract.**
+   Real UI display/integration of concrete model outputs remains future work
+   because no provider is connected. (Charter:32-36.)
 3. **CSP/font inconsistency:** legacy pages reference Google Fonts while CSP
    `font-src 'self'` blocks them — harmless, but shows egress surface is not
    yet machine-audited end-to-end. The audit test pins `connect-src`; font/
@@ -225,17 +222,22 @@ Contract rules:
   CSP `connect-src` matches the Native Browsing allowlist; grader runs
   deterministically with no network/provider; secret scan pattern covers
   provider key shapes.
-- Proposed (todo, reason stated): adapter unavailable/malformed/timeout/
-  offline/switching behaviour — no adapter exists to test; these become
-  real tests only if Tyson approves building the contract.
+- Demonstrated: NullAdapter default/failure-as-data, Runtime wiring, malformed
+  output rejection, timeout/abort/no retry, offline equivalence and untrusted
+  external output labelling are active tests.
+- Proposed (one TODO): real-provider substitution across external/local
+  adapters. No concrete provider has been owner-approved or connected.
 
 ## Verdict
 
-Provider independence: **demonstrated by absence, not yet by architecture.**
-ApexVoidX owns its intelligence, memory, and learning today because nothing
-external participates. The deliverable that protects that property is the
-contract + pinned invariants above, adopted **before** any provider is
-connected — not a refactor after.
+Provider independence: **default/offline adapter boundary implemented; real
+provider substitution not demonstrated.** ApexVoidX retains ownership of
+canonical memory and learning; NullAdapter is the actual Runtime default.
+ModelAdapter is permission- and owner-approval-gated, but it is not a security
+sandbox against compromised same-origin code. No real provider is active.
+The next integration step requires a separately approved provider, trusted
+host-side identity/attestation, independent boundary review and held-out
+substitution acceptance.
 
 
 ## Addendum — ApexVoice privacy and egress hardening (2026-12-30)

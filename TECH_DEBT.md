@@ -21,3 +21,8 @@ These limitations must remain visible in v1.0 documentation and release claims. 
 ## Hardening candidate status — 2026-12-30
 
 The isolated hardening branch has passing exact-code-head regression and browser acceptance evidence: Node 22/24/26 each 408 passed, 0 failed, 6 TODO (414 total); Chromium browser acceptance and candidate source hash-manifest PASS on code head `c33fa2f3f77a8b4a0758f19d4fb53ad1288242bd`. These are regression/mechanism results only. Independent evaluator verifier/key and real held-out cohort remain absent (N=0), real workflow efficiency/ROI is unmeasured, and the documented manual device/profile/accessibility/quota gates remain open. Draft PR #41 is not production release approval.
+
+
+## Provider adapter implementation update — 2026-12-30
+
+The earlier provider-boundary debt entry predates the implementation on the isolated hardening branch. Runtime now exposes the exact NullAdapter as its default; the bounded ModelAdapter wrapper requires registration, AI + egress permissions and per-request owner approval, then rechecks live grants/registration immediately before driver invocation. Provider memory projection always requires egress and ignores `descriptor.local`. No concrete model or local runtime is connected. Open work is trusted host-side local attestation, independent review of the same-origin/XSS boundary, real provider substitution tests and provider terms/cost/retention controls. Production refs and the frozen benchmark remain unchanged.

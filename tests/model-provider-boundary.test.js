@@ -1,11 +1,12 @@
 "use strict";
 /* Model provider boundary acceptance tests.
-   Demonstrated invariants pin the current zero-provider architecture so a
-   future integration cannot silently create dependence. Proposed adapter
-   behaviours are todo: no adapter exists yet, and a fake pass would be
-   fabrication. See docs/architecture/model-provider-boundary-audit.md */
-const test = require("node:test"), assert = require("node:assert");
+   Pin the shipped no-provider/default adapter boundary. No concrete provider
+   is connected; real-provider substitution remains an explicit TODO and is
+   not simulated or counted as demonstrated. See provider boundary audit. */
+const test = require("node:test"), assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path");
+const runtime = require("../site/assets/runtime.js");
+const adapters = require("../site/assets/model-adapter.js");
 const root = path.join(__dirname, "..");
 const read = p => fs.readFileSync(path.join(root, p), "utf8");
 function walk(dir, ext, out = []) {
@@ -81,16 +82,104 @@ test("stewardship blocks credential-like field names but is not an arbitrary sec
   assert.match(stewardship, /Secret-field refusal is name-based/);
 });
 
-/* Proposed adapter contract — no adapter exists; these must not fake-pass.
-   They become real tests only if the owner approves building the contract
-   in docs/architecture/model-provider-boundary-audit.md section 4. */
-for (const name of [
-  "adapter unavailable degrades to deterministic path with visible label",
-  "malformed model output is rejected as data, never enters evidence",
-  "provider timeout is enforced by caller AbortSignal, no retry loop",
-  "offline operation: Core Loop identical with NullAdapter",
-  "provider switching changes only adapter module + CSP, zero core diff",
-  "external output labelled external-model, never native reasoning"
-]) {
-  test(name, { todo: "proposed adapter not built; owner approval required" }, () => {});
+function preparedAdapter(driver, timeoutMs) {
+  let permissions = runtime.setMode(runtime.defaultPermissions(), "assisted").state;
+  permissions = runtime.grant(permissions, {
+    kind: "provider", provider: "boundary-test-provider"
+  }).state;
+  permissions = runtime.grant(permissions, { kind: "dataEgress" }).state;
+  const registry = runtime.createRegistry();
+  registry.register({
+    id: "boundary-test-provider", kind: "ai",
+    capabilities: ["reasoning"]
+  });
+  const adapter = adapters.createModelAdapter({
+    providerId: "boundary-test-provider",
+    runtime: runtime,
+    registry: registry,
+    getPermissions: () => permissions,
+    approveRequest: () => true,
+    driver: driver,
+    timeoutMs: timeoutMs
+  });
+  return adapter;
 }
+
+test("Universal Runtime exposes NullAdapter as its exact offline default", async () => {
+  assert.strictEqual(runtime.modelAdapter, adapters.defaultAdapter);
+  assert.equal(runtime.modelAdapter.id, "null");
+  assert.equal(runtime.modelAdapter.capabilities.network, false);
+  assert.equal(runtime.modelAdapter.capabilities.memoryAccess, false);
+  const result = await runtime.modelAdapter.complete({
+    task: "summarize", input: "A bounded public excerpt", scope: "public"
+  });
+  assert.equal(result.code, "unavailable");
+  assert.equal(result.reasoningClass, "none");
+  assert.equal(result.trustedEvidence, false);
+  assert.equal(result.scoreEffect, "none");
+  assert.equal(result.publicationEffect, "none");
+});
+
+test("malformed provider output is rejected as data and never becomes evidence", async () => {
+  const adapter = preparedAdapter({
+    complete: () => ({ ok: true, output: "x".repeat(12001) })
+  });
+  const result = await adapter.complete({
+    task: "summarize", input: "A bounded public excerpt", scope: "public"
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "malformed");
+  assert.equal(result.trustedEvidence, false);
+  assert.equal(result.scoreEffect, "none");
+  assert.equal(result.publicationEffect, "none");
+});
+
+test("provider timeout aborts once, returns data and never retries", async () => {
+  let calls = 0, signal = null;
+  const adapter = preparedAdapter({
+    complete: request => {
+      calls += 1;
+      signal = request.signal;
+      return new Promise(() => {});
+    }
+  }, 10);
+  const result = await adapter.complete({
+    task: "challenge", input: "A bounded public excerpt",
+    scope: "public", timeoutMs: 10
+  });
+  assert.equal(result.code, "timeout");
+  assert.equal(calls, 1);
+  assert.ok(signal && signal.aborted,
+    "caller timeout must abort the provider operation");
+});
+
+test("offline operation is exactly the Runtime NullAdapter contract", async () => {
+  const request = {
+    task: "explain", input: "A bounded public excerpt", scope: "public"
+  };
+  const runtimeResult = await runtime.modelAdapter.complete(request);
+  const nullResult = await adapters.createNullAdapter().complete(request);
+  assert.deepEqual(runtimeResult, nullResult);
+  assert.equal(runtimeResult.reasoningClass, "none");
+  assert.equal(runtime.modelAdapter.capabilities.network, false);
+});
+
+test("external output is labelled untrusted and has no score or publication effect", async () => {
+  const adapter = preparedAdapter({
+    complete: () => ({ ok: true, output: "Candidate explanation" })
+  });
+  const result = await adapter.complete({
+    task: "explain", input: "A bounded public excerpt",
+    scope: "owner-approved"
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.reasoningClass, "external-model");
+  assert.equal(result.trustedEvidence, false);
+  assert.equal(result.scoreEffect, "none");
+  assert.equal(result.publicationEffect, "none");
+  assert.equal(result.output, "Candidate explanation");
+});
+
+test("real-provider substitution across external/local adapters remains unverified", {
+  todo: "no concrete provider has been approved or connected; do not synthesize a substitution pass"
+}, () => {});
