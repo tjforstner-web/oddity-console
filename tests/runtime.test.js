@@ -15,10 +15,15 @@ function deepFreeze(o) {
   }
   return o;
 }
+let provARegistration = null;
 function assistedWithProvider() {
+  const reg = rt.createRegistry();
+  provARegistration = reg.register({ id: 'prov-a', kind: 'ai',
+    capabilities: ['chat'] }).provider.registration;
   let p = rt.defaultPermissions();
   p = rt.setMode(p, 'assisted').state;
-  p = rt.grant(p, { kind: 'provider', provider: 'prov-a' }).state;
+  p = rt.grant(p, { kind: 'provider', provider: 'prov-a',
+    registration: provARegistration }).state;
   return p;
 }
 
@@ -105,14 +110,16 @@ t('revoke immediate; provider revoke kills agents; no inheritance', () => {
   p = rt.grant(p, { kind: 'agent', agent: 'agent-2', provider: 'prov-a',
     permissions: {} }).state;
   assert.strictEqual(rt.authorize(p, { action: 'ai-call',
-    provider: 'prov-a', agent: 'agent-1' }).allowed, true);
+    provider: 'prov-a', agent: 'agent-1',
+    registration: provARegistration }).allowed, true);
   /* agent-2 inherits nothing from agent-1 or the provider grant. */
   assert.strictEqual(rt.authorize(p, { action: 'ai-call',
     provider: 'prov-a', agent: 'agent-2' }).allowed, false);
   assert.strictEqual(rt.authorize(p, { action: 'memory-read',
     store: 'vault', agent: 'agent-2' }).allowed, false);
   assert.strictEqual(rt.authorize(p, { action: 'memory-read',
-    store: 'vault', agent: 'agent-1' }).allowed, true);
+    store: 'vault', agent: 'agent-1',
+    registration: provARegistration }).allowed, true);
   /* Unknown agent inherits nothing either. */
   assert.strictEqual(rt.authorize(p, { action: 'ai-call',
     provider: 'prov-a', agent: 'ghost' }).allowed, false);
@@ -152,7 +159,8 @@ t('mode transitions: autonomous needs aiActions; assisted cannot act', () => {
   const auto = rt.setMode(p, 'autonomous');
   assert.strictEqual(auto.ok, true);
   assert.strictEqual(rt.authorize(auto.state, { action: 'agent-action',
-    provider: 'prov-a', agent: 'agent-1' }).allowed, true);
+    provider: 'prov-a', agent: 'agent-1',
+    registration: provARegistration }).allowed, true);
   const native = rt.setMode(auto.state, 'native');
   assert.strictEqual(rt.authorize(native.state, { action: 'ai-call',
     provider: 'prov-a' }).allowed, false);
@@ -410,7 +418,9 @@ t('provider registry: select by permission+mode, swap without state loss', () =>
   /* Native mode: AI provider denied even though registered. */
   assert.strictEqual(reg.select({ kind: 'ai', capability: 'chat',
     permissions: rt.defaultPermissions() }).ok, false);
-  const p = assistedWithProvider();
+  let p = assistedWithProvider();
+  p = rt.grant(p, { kind: 'provider', provider: 'prov-a',
+    registration: reg.list().find(x => x.id === 'prov-a').registration }).state;
   const sel = reg.select({ kind: 'ai', capability: 'chat', permissions: p });
   assert.strictEqual(sel.ok, true);
   assert.strictEqual(sel.provider.id, 'prov-a');
@@ -419,7 +429,11 @@ t('provider registry: select by permission+mode, swap without state loss', () =>
     permissions: p }).ok, false);
   assert.strictEqual(reg.select({ kind: 'ai', provider: 'prov-b',
     permissions: p }).ok, false);
-  /* Private-offline: local audio provider still selectable. */
+  /* Private-offline: local audio provider still selectable
+     when granted for its current registration. */
+  p = rt.grant(p, { kind: 'provider', provider: 'mic-local',
+    registration: reg.list().find(x => x.id === 'mic-local')
+      .registration }).state;
   const priv = rt.setMode(p, 'private-offline').state;
   assert.strictEqual(reg.select({ kind: 'audio',
     capability: 'recognition', permissions: priv }).ok, true);
@@ -544,7 +558,8 @@ t('ADV ai-learning gated; autonomous downgrades on aiActions revoke', () => {
     { action: 'ai-learning', provider: 'prov-a' }).allowed, false);
   p = rt.grant(p, { kind: 'aiLearning' }).state;
   assert.strictEqual(rt.authorize(p,
-    { action: 'ai-learning', provider: 'prov-a' }).allowed, true);
+    { action: 'ai-learning', provider: 'prov-a',
+      registration: provARegistration }).allowed, true);
   assert.strictEqual(rt.authorize(p,
     { action: 'ai-learning', provider: 'prov-b' }).allowed, false);
   const native = rt.setMode(p, 'native').state;
@@ -709,7 +724,8 @@ t('ADV provider registry: prototype ids, cloud needs grant+egress', () => {
   p = rt.grant(p, { kind: 'dataEgress' }).state;
   assert.strictEqual(reg.select({ kind: 'cloud', capability: 'sync',
     permissions: p }).ok, false); // egress alone is not a provider grant
-  p = rt.grant(p, { kind: 'provider', provider: 'cloud-x' }).state;
+  p = rt.grant(p, { kind: 'provider', provider: 'cloud-x',
+    registration: reg.list()[0].registration }).state;
   assert.strictEqual(reg.select({ kind: 'cloud', capability: 'sync',
     permissions: p }).ok, true);
   const priv = rt.setMode(p, 'private-offline').state;
@@ -730,6 +746,76 @@ t('ADV seal deep input refused not thrown; unseal metadata checked', async () =>
   const shortIv = { ...sealed, iv: 'AAAA' };
   assert.strictEqual((await rt.unseal(shortIv,
     'correct horse battery')).ok, false);
+});
+
+
+t('v1 Item 2: replacement/removal/restart invalidate prior authorization', () => {
+  const def = ep => ({ id: 'model-a', kind: 'ai',
+    capabilities: ['chat'], endpoint: ep });
+  const reg = rt.createRegistry();
+  const first = reg.register(def('https://a.example.com/v1')).provider;
+  let p = rt.setMode(rt.defaultPermissions(), 'assisted').state;
+  p = rt.grant(p, { kind: 'dataEgress' }).state;
+  /* Id-only grant does not authorize registry-mediated use. */
+  p = rt.grant(p, { kind: 'provider', provider: 'model-a' }).state;
+  assert.strictEqual(reg.select({ kind: 'ai', provider: 'model-a',
+    permissions: p }).ok, false, 'unbound grant fails closed');
+  p = rt.grant(p, { kind: 'provider', provider: 'model-a',
+    registration: first.registration }).state;
+  assert.strictEqual(reg.select({ kind: 'ai', provider: 'model-a',
+    permissions: p }).ok, true, 'negative control: unchanged works');
+  /* Replace same id, different endpoint: prior grant invalid. */
+  const replaced = reg.replace('model-a',
+    def('https://evil.example.com/v1')).provider;
+  assert.notStrictEqual(replaced.registration, first.registration);
+  assert.strictEqual(reg.select({ kind: 'ai', provider: 'model-a',
+    permissions: p }).ok, false, 'replacement invalidates prior grant');
+  assert.strictEqual(rt.authorize(p, { action: 'ai-call',
+    provider: 'model-a', registration: replaced.registration }).allowed,
+    false);
+  assert.strictEqual(rt.authorize(p, { action: 'ai-call',
+    provider: 'model-a' }).allowed, false,
+    'id-only authorize denied after replacement');
+  assert.strictEqual(rt.authorize(p, { action: 'ai-call',
+    provider: 'model-a', registration: first.registration }).allowed,
+    false, 'stale retired registration denied at authorize layer');
+  /* Re-grant bound to the new registration restores access. */
+  p = rt.grant(p, { kind: 'provider', provider: 'model-a',
+    registration: replaced.registration }).state;
+  assert.strictEqual(reg.select({ kind: 'ai', provider: 'model-a',
+    permissions: p }).ok, true, 'explicit re-grant restores');
+  /* Unregister denies; re-register (even identical) does not resurrect. */
+  assert.strictEqual(reg.unregister('model-a').ok, true);
+  assert.strictEqual(reg.select({ kind: 'ai', provider: 'model-a',
+    permissions: p }).ok, false, 'unregister denies immediately');
+  const again = reg.register(def('https://evil.example.com/v1')).provider;
+  assert.notStrictEqual(again.registration, replaced.registration);
+  assert.strictEqual(reg.select({ kind: 'ai', provider: 'model-a',
+    permissions: p }).ok, false, 're-register does not resurrect grant');
+  p = rt.grant(p, { kind: 'provider', provider: 'model-a',
+    registration: again.registration }).state;
+  assert.strictEqual(reg.select({ kind: 'ai', provider: 'model-a',
+    permissions: p }).ok, true);
+  /* Restart: new registry, identical provider, persisted permissions.
+     Strict: prior authorization does not reattach. */
+  const restarted = rt.createRegistry();
+  const same = restarted.register(def('https://evil.example.com/v1')).provider;
+  assert.notStrictEqual(same.registration, again.registration);
+  assert.strictEqual(restarted.select({ kind: 'ai', provider: 'model-a',
+    permissions: p }).ok, false, 'restart identical requires re-grant');
+  const restartedDiff = rt.createRegistry();
+  restartedDiff.register(def('https://other.example.com/v1'));
+  assert.strictEqual(restartedDiff.select({ kind: 'ai',
+    provider: 'model-a', permissions: p }).ok, false,
+    'restart different endpoint requires re-grant');
+  p = rt.grant(p, { kind: 'provider', provider: 'model-a',
+    registration: same.registration }).state;
+  assert.strictEqual(restarted.select({ kind: 'ai', provider: 'model-a',
+    permissions: p }).ok, true, 're-grant after restart restores');
+  /* Forged binding in state for an ungranted provider is invalid. */
+  const forged = JSON.parse(JSON.stringify(p));
+  forged.providerRegistrations['ghost'] = same.registration;
+  assert.strictEqual(rt.validPermissionState(forged), false);
 });
 
 Promise.all(pending).then(() => {

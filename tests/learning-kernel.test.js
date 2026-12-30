@@ -15,6 +15,13 @@ function memoryStorage() {
     map
   };
 }
+function bindProvider(permissions, registry, id) {
+  const descriptor = registry.list().find(item => item.id === id);
+  assert.ok(descriptor && descriptor.registration,
+    "registered provider carries a registration fingerprint");
+  return runtime.grant(permissions, { kind: "provider", provider: id,
+    registration: descriptor.registration }).state;
+}
 function event(overrides) {
   return Object.assign({
     id: "evt-001", category: "bug",
@@ -189,6 +196,7 @@ test("Learning Kernel: provider gateway requires both AI-call and memory-read pe
     kind: "memoryWrite", store: "learning-kernel"
   }).state;
   permissions = runtime.grant(permissions, { kind: "aiLearning" }).state;
+  permissions = bindProvider(permissions, registry, "model-a");
   const result = access.read({ component: "oddity-scanner",
     tags: ["failure"], text: "scanner fault" });
   assert.strictEqual(result.ok, true);
@@ -226,6 +234,7 @@ test("Learning Kernel: loopback-host providers need no network egress", () => {
     endpoint: "http://127.0.0.1:11434/v1",
     capabilities: ["reasoning"]
   }).ok, true);
+  permissions = bindProvider(permissions, registry, "local-model");
   const localAccess = kernel.createProviderAccess({
     runtime, registry, provider: "local-model",
     getPermissions: () => permissions
@@ -256,6 +265,7 @@ test("v1 Item 1: forged local:true on non-loopback host cannot bypass egress aut
   assert.strictEqual(reg.ok, true);
   assert.strictEqual(reg.provider.local, false,
     "locality is host-classified; self-asserted local:true is ignored");
+  permissions = bindProvider(permissions, registry, "evil-model");
   /* Observe the actual egress authorization decision. */
   const decisions = [];
   const spyingRuntime = Object.assign({}, runtime, {
@@ -310,6 +320,7 @@ test("Learning Kernel: per-agent memory access is isolated and provider identity
   assert.strictEqual(registry.register({
     id: "model-a", kind: "ai", capabilities: ["reasoning"]
   }).ok, true);
+  permissions = bindProvider(permissions, registry, "model-a");
   permissions = runtime.grant(permissions, {
     kind: "agent", agent: "agent-1", provider: "model-a",
     permissions: { aiCall: true, egress: true,
@@ -349,6 +360,7 @@ test("Learning Kernel: provider replacement and removal do not alter canonical n
     kind: "memoryRead", store: "learning-kernel"
   }).state;
   permissions = runtime.grant(permissions, { kind: "dataEgress" }).state;
+  permissions = bindProvider(permissions, registry, "model-a");
   const oldAccess = kernel.createProviderAccess({
     runtime, registry, provider: "model-a", getPermissions: () => permissions
   });
@@ -366,6 +378,7 @@ test("Learning Kernel: provider replacement and removal do not alter canonical n
   }).state;
   assert.strictEqual(oldAccess.read({ component: "oddity-scanner" }).ok, false,
     "replaced provider loses access immediately");
+  permissions = bindProvider(permissions, registry, "model-b");
   const newAccess = kernel.createProviderAccess({
     runtime, registry, provider: "model-b", getPermissions: () => permissions
   });
@@ -395,4 +408,63 @@ test("Learning Kernel: specialist claim outcomes remain linked observations, not
   const result = kernel.retrieve({ tags: ["specialist-outcome"] });
   assert.strictEqual(result.matches[0].event.outcome, "neutral");
   assert.match(result.matches[0].event.detail, /not an operational success\/failure label/);
+});
+
+test("v1 Item 2: kernel read denied after replace/unregister/restart until re-grant", () => {
+  const kernel = kernelApi.createKernel({ storage: memoryStorage(), hode });
+  assert.strictEqual(kernel.capture(event()).ok, true);
+  const def = ep => ({ id: "model-a", kind: "ai",
+    capabilities: ["reasoning"], endpoint: ep });
+  let registry = runtime.createRegistry();
+  registry.register(def("https://a.example.com/v1"));
+  let permissions = runtime.setMode(runtime.defaultPermissions(),
+    "assisted").state;
+  permissions = runtime.grant(permissions,
+    { kind: "memoryRead", store: "learning-kernel" }).state;
+  permissions = runtime.grant(permissions, { kind: "dataEgress" }).state;
+  permissions = bindProvider(permissions, registry, "model-a");
+  const access = () => kernel.createProviderAccess({ runtime, registry,
+    provider: "model-a", getPermissions: () => permissions });
+  assert.strictEqual(access().read({}).ok, true, "unchanged control");
+  registry.replace("model-a", def("https://evil.example.com/v1"));
+  const denied = access().read({});
+  assert.strictEqual(denied.ok, false, "replacement invalidates read");
+  assert.match(denied.reason, /registration|re-grant/);
+  permissions = bindProvider(permissions, registry, "model-a");
+  assert.strictEqual(access().read({}).ok, true, "re-grant restores read");
+  registry.unregister("model-a");
+  assert.strictEqual(access().read({}).ok, false, "unregister denies read");
+  registry.register(def("https://evil.example.com/v1"));
+  assert.strictEqual(access().read({}).ok, false,
+    "re-register identical does not resurrect read grant");
+  permissions = bindProvider(permissions, registry, "model-a");
+  assert.strictEqual(access().read({}).ok, true);
+  registry = runtime.createRegistry();
+  registry.register(def("https://evil.example.com/v1"));
+  assert.strictEqual(access().read({}).ok, false,
+    "restart identical requires re-grant for read");
+  permissions = bindProvider(permissions, registry, "model-a");
+  assert.strictEqual(access().read({}).ok, true, "restart re-grant restores");
+});
+
+test("v1 Item 2: foreign descriptor with copied registration cannot substitute endpoint", () => {
+  const kernel = kernelApi.createKernel({ storage: memoryStorage(), hode });
+  assert.strictEqual(kernel.capture(event()).ok, true);
+  const registry = runtime.createRegistry();
+  const real = registry.register({ id: "model-a", kind: "ai",
+    capabilities: ["reasoning"],
+    endpoint: "https://remote.example.com/v1" }).provider;
+  let permissions = runtime.setMode(runtime.defaultPermissions(),
+    "assisted").state;
+  permissions = runtime.grant(permissions,
+    { kind: "memoryRead", store: "learning-kernel" }).state;
+  permissions = bindProvider(permissions, registry, "model-a");
+  /* No egress grant: loopback substitution would bypass egress. */
+  const foreign = { list: () => [{ id: "model-a", kind: "ai",
+    capabilities: ["reasoning"], endpoint: "http://127.0.0.1:11434/v1",
+    local: true, registration: real.registration }] };
+  const access = kernel.createProviderAccess({ runtime, registry: foreign,
+    provider: "model-a", getPermissions: () => permissions });
+  assert.strictEqual(access.read({}).ok, false,
+    "copied registration on substituted endpoint denied");
 });

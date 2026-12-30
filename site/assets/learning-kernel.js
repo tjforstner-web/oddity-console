@@ -332,9 +332,31 @@
         catch (e) { return denied("current permissions unavailable; access refused"); }
         if (!isObject(permissions))
           return denied("invalid current permissions; access refused");
-        var aiRequest = { action: "ai-call", provider: provider };
+        /* Revocation: access binds to the current registration
+           instance; a descriptor without one fails closed. */
+        if (typeof descriptor.registration !== "string" ||
+            !descriptor.registration)
+          return denied("provider registration unbound; re-grant required");
+        /* Registration is bound to descriptor identity: a copied
+           token on a substituted endpoint/kind/capabilities fails. */
+        try {
+          var suffix = descriptor.registration.split("-").pop();
+          var expect = runtimeApi.hash(runtimeApi.stableStringify({
+            id: descriptor.id, kind: descriptor.kind,
+            endpoint: descriptor.endpoint === undefined
+              ? null : descriptor.endpoint,
+            capabilities: descriptor.capabilities }));
+          if (suffix !== expect)
+            return denied("provider descriptor does not match its " +
+              "registration; access refused");
+        } catch (e) {
+          return denied("provider descriptor unverifiable; access refused");
+        }
+        var aiRequest = { action: "ai-call", provider: provider,
+          registration: descriptor.registration };
         var memoryRequest = { action: "memory-read",
-          store: "learning-kernel" };
+          store: "learning-kernel",
+          registration: descriptor.registration };
         if (agent) {
           aiRequest.agent = agent;
           memoryRequest.agent = agent;
@@ -348,7 +370,8 @@
           return denied("learning-kernel read is not authorized: " +
             (memoryAuth && memoryAuth.reason || "permission refused"));
         if (!localProvider) {
-          var egressRequest = { action: "egress" };
+          var egressRequest = { action: "egress",
+            registration: descriptor.registration };
           if (agent) egressRequest.agent = agent;
           var egressAuth = runtimeApi.authorize(permissions, egressRequest);
           if (!egressAuth || egressAuth.allowed !== true)
