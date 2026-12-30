@@ -2,8 +2,13 @@
 (function () {
   "use strict";
   var AVX = window.AVX, h = AVX.h, S = AVX.store, V = AVX.views;
-  var NAV = [["#/", "Overview", "home"], ["#/timeline", "Timeline", "time"], ["#/milestones", "Milestones", "log"], ["#/compare", "Compare", "cmp"], ["#/lists", "Lists", "list"], ["#/checklists", "Checklists", "chk"], ["#/data", "Data", null]];
-  var TAB = [["#/", "Home", "home"], ["#/timeline", "Timeline", "time"], ["#/milestones", "Log", "log"], ["#/compare", "Compare", "cmp"], ["#/lists", "Lists", "list"], ["#/checklists", "Checks", "chk"]];
+  /* The workspace is an isolated Experimental archive. Within it, Core
+     means the shortest safe archive path; Advanced and Experimental tools
+     are progressively disclosed and never feed the public claim grader. */
+  var CORE_NAV = [["#/", "Overview", "home"], ["#/milestones", "Milestones", "log"]];
+  var ADVANCED_NAV = [["#/timeline", "Timeline", "time"], ["#/lists", "Lists", "list"], ["#/checklists", "Checklists", "chk"], ["#/data", "Data", null]];
+  var EXPERIMENTAL_NAV = [["#/compare", "Compare", "cmp"]];
+  var TAB = [["#/", "Overview", "home"], ["#/milestones", "Milestones", "log"]];
   var lastRoute = "";
 
   function route() {
@@ -14,19 +19,46 @@
   function section(name) {
     return { "": "#/", timeline: "#/timeline", milestones: "#/milestones", m: "#/milestones", compare: "#/compare", lists: "#/lists", checklists: "#/checklists", data: "#/data" }[name] || "#/";
   }
+  function makeNavLink(n, closeMenu, mobile) {
+    var attrs = { href: n[0], "data-nav": n[0] };
+    if (mobile) attrs.class = "avx-mobile-nav-link";
+    if (closeMenu) attrs.onclick = function () { toggleMenu(false); };
+    return h("a", attrs, n[1]);
+  }
+  function appendLayer(root, label, maturity, items, closeMenu, mobile) {
+    var links = h("div.avx-nav-group-links", items.map(function (n) {
+      return makeNavLink(n, closeMenu, mobile);
+    }));
+    var tag = h("span.avx-nav-maturity", maturity);
+    var group = h("details.avx-nav-group", {
+      "data-nav-layer": label.toLowerCase()
+    }, [h("summary", [h("span", label), tag]), links]);
+    root.appendChild(group);
+  }
   function buildNav() {
     var d = document.getElementById("nav-desktop"), m = document.getElementById("nav-mobile"), t = document.getElementById("tabbar");
     [d, m, t].forEach(AVX.clear);
     d.classList.add("avx-nav");
-    NAV.forEach(function (n) {
-      d.appendChild(h("a", { href: n[0], "data-nav": n[0] }, n[1]));
-      m.appendChild(h("a", { class: "block rounded-md px-2 py-3 text-fg no-underline", href: n[0], "data-nav": n[0], onclick: function () { toggleMenu(false); } }, n[1]));
+    d.appendChild(h("span.avx-nav-section", "Core"));
+    CORE_NAV.forEach(function (n) {
+      d.appendChild(makeNavLink(n, false, false));
+      m.appendChild(makeNavLink(n, true, true));
     });
+    m.insertBefore(h("span.avx-nav-section", "Core"), m.firstChild);
+    appendLayer(d, "Advanced", "BETA", ADVANCED_NAV, false, false);
+    appendLayer(m, "Advanced", "BETA", ADVANCED_NAV, true, true);
+    appendLayer(d, "Experimental", "EXPERIMENTAL", EXPERIMENTAL_NAV, false, false);
+    appendLayer(m, "Experimental", "EXPERIMENTAL", EXPERIMENTAL_NAV, true, true);
     TAB.forEach(function (n) { t.appendChild(h("a", { href: n[0], "data-nav": n[0] }, [AVX.icon(n[2]), h("span", n[1])])); });
   }
   function markNav(cur) {
     document.querySelectorAll("[data-nav]").forEach(function (a) {
-      if (a.getAttribute("data-nav") === cur) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+      var active = a.getAttribute("data-nav") === cur;
+      if (active) {
+        a.setAttribute("aria-current", "page");
+        var group = a.closest("details[data-nav-layer]");
+        if (group) group.open = true;
+      } else a.removeAttribute("aria-current");
     });
   }
   function toggleMenu(open) {

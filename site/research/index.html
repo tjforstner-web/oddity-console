@@ -48,10 +48,19 @@
     </div>
   </header>
 
-  <p class="avx-draft-note" role="note">Draft — not linked from Oddity Console</p>
+  <div class="avx-lab-status" role="note" aria-label="Research workspace maturity">
+    <span class="avx-lab-maturity">EXPERIMENTAL</span>
+    <span>Isolated research archive · local/offline workspace · not part of the Core Claim → Evidence → Grade → Vault → Lesson path.</span>
+  </div>
 
   <div class="avx-ribbon" id="ribbon"></div>
 
+  <section class="avx-lab-intro" aria-labelledby="lab-workspace-title">
+    <p class="avx-eyebrow">Experimental · isolated from production decisions</p>
+    <h1 id="lab-workspace-title">Research archive</h1>
+    <p>This workspace preserves source-linked research notes, milestones, uncertainty, and local observations. It does not grade public claims, alter the Verdict Vault, publish content, or approve production changes.</p>
+    <p><strong>Within this archive:</strong> Overview and Milestones are the Core navigation; Timeline, Lists, Checklists and Data are Advanced; Compare is Experimental. These are archive maturity tiers, not product production-readiness claims.</p>
+  </section>
   <main id="content" class="avx-main" tabindex="-1"></main>
 
   <footer class="border-t border-line avx-footer">
@@ -69,7 +78,7 @@
   <dialog id="sheet" class="avx-sheet" aria-labelledby="sheet-title"></dialog>
   <div id="toast" class="avx-toast" role="status" aria-live="polite" hidden></div>
 
-  <noscript><p class="avx-noscript">This workspace needs JavaScript.</p></noscript>
+  <noscript><p class="avx-noscript">This Experimental research archive requires JavaScript to render. Its saved entries remain local to this browser. For the Core claim and evidence workflow, open <a href="../">ApexVoidX home</a>.</p></noscript>
   <script src="data/seed.js"></script>
   <script src="js/lib.js"></script>
   <script src="js/store.js"></script>
