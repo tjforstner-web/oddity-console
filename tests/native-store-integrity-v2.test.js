@@ -92,7 +92,7 @@ test("AVX-01: migration requires explicit owner confirmation, is idempotent and 
   assert.throws(() => ns.applyIntegrityMigration([legacy], {
     ownerConfirmed: false, reviewedLegacyFields: true,
     reviewNote: "Review legacy data before migration"
-  }), /explicit owner confirmation/i);
+  }), /local owner assertion.*not authenticated/i);
   assert.throws(() => ns.applyIntegrityMigration([legacy], {
     ownerConfirmed: true, reviewNote: "Review legacy data before migration"
   }), /review of legacy unprotected fields/i);
@@ -103,6 +103,7 @@ test("AVX-01: migration requires explicit owner confirmation, is idempotent and 
   });
   assert.equal(first.migratedRecords.length, 1);
   assert.equal(first.migratedRecords[0].integrityVersion, 2);
+  assert.equal(first.ownerAssertionAttribution, "local-owner-assertion-not-authenticated");
   assert.equal(ns.verifyRecord(first.migratedRecords[0]), true);
   assert.deepEqual(first.originalRecords, [legacy]);
   const second = ns.applyIntegrityMigration(first.migratedRecords, {
@@ -132,7 +133,7 @@ test("AVX-01: storage migration is preview-only until applied and rollback prese
   assert.throws(() => adapter.applyIntegrityMigration({
     ownerConfirmed: false, reviewedLegacyFields: true,
     reviewNote: "No owner confirmation"
-  }), /explicit owner confirmation/i);
+  }), /local owner assertion.*not authenticated/i);
   assert.throws(() => adapter.applyIntegrityMigration({
     ownerConfirmed: true, reviewNote: "Owner approved explicit migration after backup review"
   }), /review of legacy unprotected fields/i);
