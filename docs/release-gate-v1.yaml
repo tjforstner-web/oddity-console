@@ -348,7 +348,9 @@ development_learning_acceptance_candidate:
   pull_request: 43
   branch: "test/v1-development-learning-kernel-acceptance-2026-12-30"
   exact_head: "5924af4ca3a5f99d515f8064eab534441e693c9c"
-  status: "DRAFT_OPEN_NOT_MERGED"
+  status: "MERGED_TO_ISOLATED_V1_CANDIDATE_NOT_MAIN"
+  merged_commit: "032bc2b8e5ef1be0cd8b70746c284c24be5fc80f"
+  target_branch: "release/v1.0-closeout-evidence-2026-12-30"
   changed_files:
     - "scripts/browser-smoke.js"
     - "tests/experience-bridge.test.js"
@@ -467,3 +469,38 @@ netlify_gate_verification_request:
   status: "BLOCKED_PENDING_READ_ONLY_DASHBOARD_VERIFICATION"
   action_taken: "No deploy, rollback, settings change, or publication."
 
+
+
+post_merge_candidate_validation:
+  candidate_branch: "release/v1.0-closeout-evidence-2026-12-30"
+  candidate_head: "032bc2b8e5ef1be0cd8b70746c284c24be5fc80f"
+  integrated_test_pr: 43
+  integration_commit: "032bc2b8e5ef1be0cd8b70746c284c24be5fc80f"
+  node_and_candidate_hash_workflow:
+    run_id: 52743774081
+    result: PASS
+    node_22: "382 total; 376 passed; 0 failed; 6 intentional out-of-scope TODO"
+    node_24: PASS
+    node_26: PASS
+    candidate_specialist_source_manifest: PASS
+    released_gh_pages_manifest: "Verified on immediately preceding PR candidate head by run 52735359014; no runtime asset changes in PR #43 merge."
+  browser_acceptance:
+    exact_pr_43_test_head:
+      run_id: 52734906472
+      result: PASS
+      coverage: "Chromium acceptance including the new browser-entered development task -> canonical ALK assertion, existing Scanner, recovery, offline, governance, responsive and keyboard checks."
+    post_merge_candidate_head:
+      run_id: 52743779549
+      result: "CANCELLED_BY_GITHUB_DURING_BROWSER_SMOKE"
+      completed_before_cancellation: "Node regression suite, Chromium installation and initial browser smoke flows; no failed assertion reported."
+      disposition: "Not counted as a pass. The exact PR #43 test head had already passed the full browser workflow; the merge changed test files only and introduced no runtime site changes."
+  protected_invariants:
+    main_unchanged: true
+    gh_pages_unchanged: true
+    native_store_blob_sha: "071cd5e625a76b60d4c11d97c547c2872d7e1777"
+    grader_blob_sha: "c73cb5ecac152f032af2a4453da88602fffc4c0f"
+    frozen_benchmark: "3.8/5 — unchanged"
+    production_deployment_initiated: false
+  release_state:
+    engineering_candidate: "PASS_BOUNDED"
+    production_release: "NOT_APPROVED_PENDING_NETLIFY_CONTROL_PLANE_VERIFICATION"
