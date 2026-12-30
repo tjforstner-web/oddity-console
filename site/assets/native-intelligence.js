@@ -45,6 +45,10 @@
     var beats = benchmarkValid && evaluation.status === "verified-improvement" &&
       candidate >= fixed + margin && candidate >= sham + margin &&
       candidate > fixed && candidate > sham;
+    var measuredNoImprovement = benchmarkValid &&
+      evaluation.status === "measured-no-improvement";
+    var verdict = beats ? "verified-improvement" :
+      (measuredNoImprovement ? "measured-no-improvement" : "not-verified");
     return { stages: stages, missingStages: missingStages,
       loopComplete: missingStages.length === 0,
       benchmark: { id: benchmarkValid ? b.id : null,
@@ -56,7 +60,8 @@
         independentlyVerified: independentlyVerified,
         evaluationStatus: independentlyVerified ? evaluation.status : "not-verified" },
       benchmarkValid: benchmarkValid, verifiedImprovement: beats,
-      verdict: beats ? "verified-improvement" : "not-verified" };
+      measuredNoImprovement: measuredNoImprovement,
+      verdict: verdict };
   }
   function assess(input) {
     input = input && typeof input === "object" ? input : {};

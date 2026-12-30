@@ -39,6 +39,17 @@ async function testOnlyVerifiedResult() {
   assert.strictEqual(evaluated.ok, true);
   return evaluated.result;
 }
+async function testOnlyMeasuredNoImprovement() {
+  const input = packet();
+  input.arms.candidate = input.arms.candidate.map((item, i) =>
+    Object.assign({}, item, { outcome: i < 10, resourceUnits: 11 }));
+  const evaluated = await evalApi.createTestEvaluator({
+    verifyAttestation: function () { return true; }
+  }).evaluate(input);
+  assert.strictEqual(evaluated.ok, true);
+  assert.strictEqual(evaluated.result.status, "measured-no-improvement");
+  return evaluated.result;
+}
 function completeInput() {
   const cap = {};
   ni.CAPABILITIES.forEach(n => cap[n] = { evidenceClass: "verified",
@@ -82,4 +93,17 @@ test("shared memory, AI optional, attested evaluation and no AGI claim are manda
   assert.strictEqual(evalApi.isVerifiedResult(valid), true);
   const agi = completeInput(); agi.claim = "AGI achieved";
   assert.strictEqual(ni.assess(agi).pillarComplete, false);
+});
+
+test("Native Intelligence preserves authenticated negative evaluation as measured-no-improvement", async () => {
+  const input = completeInput();
+  input.selfImprovement.verifiedEvaluation = await testOnlyMeasuredNoImprovement();
+  const result = ni.assess(input);
+  assert.strictEqual(result.selfImprovement.benchmarkValid, true);
+  assert.strictEqual(result.selfImprovement.verifiedImprovement, false);
+  assert.strictEqual(result.selfImprovement.measuredNoImprovement, true);
+  assert.strictEqual(result.selfImprovement.verdict, "measured-no-improvement");
+  assert.strictEqual(result.acceptanceCriteria.find(c =>
+    c.id === "frozen-benchmark-improvement").pass, false,
+    "a measured negative result is preserved but never counts as improvement");
 });
