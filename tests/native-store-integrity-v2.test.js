@@ -171,3 +171,43 @@ test("AVX-01/G-02: nested recovery-review metadata is covered by v2 integrity", 
   altered.recoveryReview.reviewNote += " tampered";
   assert.equal(ns.verifyRecord(altered), false);
 });
+
+
+function legacyRecordWithUnprotectedOutcome() {
+  const record = legacyRecord();
+  // v1 canonical() was calculated before this material field was appended.
+  // The field therefore models a legacy record whose uncovered content was
+  // changed without changing its historical integrity tag.
+  record.outcome = {
+    result: "unresolved",
+    evidence: "Original outcome evidence retained in the legacy record",
+    recordedAt: "2026-12-30T10:05:00.000Z",
+    executedCheck: false
+  };
+  return record;
+}
+
+test("AVX-01 red-before: v1 accepts tampering in an uncovered outcome.evidence field", () => {
+  const record = legacyRecordWithUnprotectedOutcome();
+  assert.equal(ns.verifyRecord(record), true, "untampered legacy fixture must pass its v1 tag");
+  record.outcome.evidence = "TAMPERED: replacement outcome evidence";
+  assert.equal(ns.verifyRecord(record), true,
+    "v1 canonical() omitted outcome.evidence, so the same tag still verifies");
+});
+
+test("AVX-01 fix-after: v2 rejects tampering in the same migrated outcome.evidence field", () => {
+  const record = legacyRecordWithUnprotectedOutcome();
+  assert.equal(ns.verifyRecord(record), true, "same legacy fixture must pass before migration");
+  const migration = ns.applyIntegrityMigration([record], {
+    ownerConfirmed: true,
+    reviewedLegacyFields: true,
+    reviewNote: "AVX-01 red-green demonstration: inspect legacy uncovered outcome evidence before v2 migration",
+    now: "2026-12-30T14:00:00.000Z"
+  });
+  const migrated = migration.migratedRecords[0];
+  assert.equal(migrated.integrityVersion, 2);
+  assert.equal(ns.verifyRecord(migrated), true, "v2 migration must seal the same material field");
+  migrated.outcome.evidence = "TAMPERED: replacement outcome evidence";
+  assert.equal(ns.verifyRecord(migrated), false,
+    "v2 canonicalV2() includes outcome.evidence and must reject the same tamper");
+});
