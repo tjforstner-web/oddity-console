@@ -195,6 +195,7 @@
       <p class="field-help">Create one checksummed JSON package for the named durable local stores: Verdict Vault (including its existing learning and ACI export), APEXVOIDX Experience Index, native lesson governance, Experience Bridge ledger/queue, Native Browsing evidence ledger, Intelligence local drafts, Scanner history, and Native Store data/preservation bytes. It does not enumerate cookies, passwords, browser-profile credentials, sessionStorage, unrelated localStorage keys, published repository data, or caches.</p>
       <p class="field-help">The exact-byte preservation section can contain user-entered content from named stores and the original Native Browsing storage value, including old task/session flags. Treat the file as sensitive. That raw section is preservation-only and is never auto-restored. The logical Native Browsing component is de-privileged on restore: running/auto-initiate is disabled, leases and pending network intents are removed, and active tasks are paused for owner review.</p>
       <p class="field-help">Restore is merge-only for append-only histories. It refuses rollback, divergent IDs and invalid chains. A damaged Native Store stays in its exact-byte preservation package for the separate owner-reviewed recovery workflow.</p>
+      <p class="field-help">Restore confirmation is a local owner assertion within this browser profile, not authentication or a trusted authorization boundary. Anyone able to operate this browser profile may make the assertion.</p>
       <div class="signal-file-actions">
         <button type="button" class="button button-secondary" id="owner-recovery-export">Download complete recovery package</button>
         <button type="button" class="button button-secondary" id="owner-recovery-export-raw">Download raw preservation package</button>
@@ -211,10 +212,10 @@
         </div>
         <label class="field-help" for="owner-recovery-confirm">
           <input type="checkbox" id="owner-recovery-confirm">
-          I saved the before-restore safety package outside this browser and authorize a merge of the validated records into this profile.
+          I assert locally that I saved the before-restore safety package outside this browser and approve merging the validated records into this profile. This checkbox does not authenticate identity.
         </label>
         <div class="signal-file-actions">
-          <button type="button" class="button button-primary" id="owner-recovery-commit" disabled>Confirm and merge recovery package</button>
+          <button type="button" class="button button-primary" id="owner-recovery-commit" disabled>Record local owner assertion and merge recovery package</button>
           <button type="button" class="button button-secondary" id="owner-recovery-reload" hidden>Reload restored application</button>
         </div>
       </div>
@@ -561,7 +562,7 @@
 <button type="button" class="button button-secondary" id="native-store-export">Export native store</button>
 <button type="button" class="button button-secondary" id="native-store-recovery-export">Download original bytes + quarantine</button></p>
 <p id="native-store-recovery-note" class="signal-storage-note" role="status" aria-live="polite">The recovery package preserves the raw browser-storage value and every available quarantine archive, including while ordinary storage operations are locked.</p>
-<p class="ce-actions"><button type="button" class="button button-secondary" id="native-store-recovery-confirm" disabled>Confirm recovery copy saved</button>
+<p class="ce-actions"><button type="button" class="button button-secondary" id="native-store-recovery-confirm" disabled>Confirm local owner assertion: recovery copy saved</button>
 <button type="button" class="button button-secondary" id="native-store-recovery-pick">Choose recovery package or healthy backup</button>
 <input id="native-store-recovery-import" type="file" accept="application/json,.json" hidden>
 <button type="button" class="button button-secondary" id="native-store-recovery-run" disabled>Recover reviewed records</button>
@@ -571,10 +572,10 @@
   <label for="native-store-recovery-records">Recovery records (review and correct damaged fields before preparing)</label>
   <textarea id="native-store-recovery-records" rows="10" spellcheck="false" autocomplete="off"></textarea>
   <div id="native-store-recovery-attestation" hidden>
-    <label for="native-store-recovery-review-note">Independent verification note for damaged records</label>
-    <textarea id="native-store-recovery-review-note" rows="3" maxlength="1000" placeholder="Describe the trusted source used to verify or correct every damaged record."></textarea>
+    <label for="native-store-recovery-review-note">Source/evidence note for damaged records (owner-entered)</label>
+    <textarea id="native-store-recovery-review-note" rows="3" maxlength="1000" placeholder="Name the source material you consulted; this entry is owner-reported and is not independently authenticated."></textarea>
     <input type="checkbox" id="native-store-recovery-reviewed">
-    <label for="native-store-recovery-reviewed">I have reviewed every damaged record against trusted evidence and confirm the displayed values are correct.</label>
+    <label for="native-store-recovery-reviewed">I assert locally that I reviewed each damaged record against the named evidence and believe the displayed values are correct. This checkbox does not authenticate identity or independently verify the source.</label>
   </div>
   <p class="ce-actions"><button type="button" class="button button-secondary" id="native-store-recovery-prepare">Validate and prepare recovery records</button></p>
 </div>
