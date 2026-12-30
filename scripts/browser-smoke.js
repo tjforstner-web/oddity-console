@@ -576,13 +576,21 @@ async function main() {
     await lazyContext.close();
 
     // A deliberately missing Experimental asset must not break the Core Vault.
-    const moduleFailureContext = await browser.newContext({ reducedMotion: "reduce" });
+    const moduleFailureContext = await browser.newContext({
+      reducedMotion: "reduce", serviceWorkers: "block"
+    });
     const moduleFailurePage = await moduleFailureContext.newPage();
-    await moduleFailurePage.route("**/assets/possibility.js", route => route.abort());
+    let blockedExperimentalAsset = false;
+    await moduleFailurePage.route("**/assets/possibility.js", route => {
+      blockedExperimentalAsset = true;
+      return route.abort();
+    });
     await moduleFailurePage.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
     await moduleFailurePage.locator("#experimental-layer > summary").click();
     await moduleFailurePage.waitForFunction(() =>
       document.querySelector("#experimental-load-status").textContent.includes("unavailable"));
+    assert.strictEqual(blockedExperimentalAsset, true,
+      "fault injection must actually block an Experimental module request");
     assert.ok(await moduleFailurePage.locator("#vault-count").isVisible(),
       "Experimental load failure never hides the Core Vault");
     await moduleFailureContext.close();
