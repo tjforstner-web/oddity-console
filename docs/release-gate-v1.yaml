@@ -369,3 +369,101 @@ development_learning_acceptance_candidate:
       - "The same event is projected to CLR after ALK capture."
       - "If CLR is unavailable, ALK retains the development event and the CLR projection stays queued."
   evidence_boundary: "Manual task inputs and owner-reported test counts remain un-attested; the tests prove persistence and retry behavior only, not task correctness or real-world learning transfer. Keep this PR separate from main until reviewed; it is not a runtime release."
+
+
+v1_2_algorithmic_backbone:
+  pull_request: 44
+  branch: "feature/v1.2-honest-metric-backbone-2026-12-30"
+  exact_head: "c7e30ab33b361a238081cf3d7fc3d1397f8c66a1"
+  status: "READY_FOR_REVIEW_NOT_MERGED"
+  node_and_hash:
+    run_id: 52743361189
+    url: "https://github.com/tjforstner-web/oddity-console/actions/runs/52743361189"
+    node_22: "392 total; 386 passed; 0 failed; 6 intentional provider-adapter TODO"
+    node_24: "PASS"
+    node_26: "PASS"
+    candidate_specialist_hashes: "PASS"
+    released_gh_pages_specialist_hashes: "PASS"
+  chromium:
+    run_id: 52743361162
+    url: "https://github.com/tjforstner-web/oddity-console/actions/runs/52743361162"
+    status: "PASS"
+  backbone:
+    M1:
+      implementation: "lib/algorithmic-backbone-v1.2.js:brierScore"
+      tests: ["M1 Brier perfect, overconfident and underconfident", "M1 refuses owner-entered outcomes"]
+      falsification: "Perfect forecasts score 0; over/underconfidence are penalized; capture:owner-entered is rejected."
+      status: "NOT_COMPUTABLE"
+      reason: "No eligible independent observed outcome set; project cohort N=0."
+    M2:
+      implementation: "lib/algorithmic-backbone-v1.2.js:expectedCalibrationError"
+      tests: ["M2 ECE refuses empty and owner-only data", "M2 ECE computes weighted calibration gap on independent data"]
+      falsification: "Empty and owner-only outcomes return NOT_COMPUTABLE / no_independent_outcomes."
+      status: "NOT_COMPUTABLE"
+      reason: "No eligible independent observed outcome set."
+    M3:
+      implementation: "lib/algorithmic-backbone-v1.2.js:nestedGroupCV"
+      tests: ["M3 nested group folds and confusion matrices", "M3 falsification rejects deliberately leaked group assignment"]
+      falsification: "Deliberately split per-record assignments for one group are rejected as group leakage."
+      status: "SCAFFOLDED_ONLY"
+      reason: "Mechanism and fixture folds only; no eligible cohort or model-selection evaluator run."
+    M4:
+      implementation: "lib/algorithmic-backbone-v1.2.js:temporalValidation"
+      tests: ["M4 refuses generalization without temporality", "M4 reports optimism gap and seven validity dimensions"]
+      falsification: "Unaddressed temporality blocks output; supplied random/expanding losses expose optimism gap."
+      status: "SCAFFOLDED_ONLY"
+      reason: "No eligible temporal dataset or reproducible paired loss estimates."
+    M5:
+      implementation: "lib/algorithmic-backbone-v1.2.js:mineRules"
+      tests: ["M5 mines known positive pattern with confidence", "M5 surfaces negative rule candidate"]
+      falsification: "Known positive pattern gets support/confidence; negative example yields mined negative candidate."
+      status: "SCAFFOLDED_ONLY"
+      reason: "Synthetic graph fixtures only; mined rules remain hypotheses, not verified facts."
+    M6:
+      implementation: "lib/algorithmic-backbone-v1.2.js:negativeRuleCheck"
+      tests: ["M6 contradiction is owner-reviewable, not auto-resolved"]
+      falsification: "Matched negative example is logged owner-review-required, never auto-resolved."
+      status: "SCAFFOLDED_ONLY"
+      reason: "No adjudicated production provenance graph or owner review cohort."
+    M7:
+      implementation: "lib/algorithmic-backbone-v1.2.js:anchorFirstHarness"
+      tests: ["M7 baseline runs first and worse candidate means no improvement"]
+      falsification: "Baseline runs before candidate; worse candidate returns no_improvement_over_baseline."
+      status: "SCAFFOLDED_ONLY"
+      reason: "No eligible shared-condition benchmark with a trusted external evaluator."
+  independent_learning:
+    held_out_cohort_n: 0
+    verdict: "N=0 / NOT VERIFIED"
+    efficiency_or_roi: "NOT MEASURED"
+  evidence_boundary: "All M1-M7 tests are executable mechanism/falsification tests on fixtures. No test establishes real-world learning transfer, external calibration, or product efficiency."
+
+v1_2_development_learning:
+  pull_request: 43
+  exact_head: "5924af4ca3a5f99d515f8064eab534441e693c9c"
+  status: "READY_FOR_REVIEW_NOT_MERGED"
+  node_hash_run: 52734906383
+  chromium_run: 52734906472
+  result: "Node 22/24/26, candidate/released specialist hashes, and Chromium PASS."
+  provenance: "Development task data and test counts remain capture:owner-entered; tests prove ALK-first persistence, CLR projection, and CLR-unavailable retention/queued retry only."
+
+netlify_gate_verification_request:
+  classification: "EXTERNAL — Netlify project control-plane access not available through repository connection."
+  read_only_checks_completed:
+    - "Inspected netlify.toml; it defines publish directory only and does not identify the connected site's production branch."
+    - "Inspected frozen release contract, ASSUMPTIONS.md, release-gate record, and changelog."
+    - "Searched repository for NETLIFY_SITE_ID, Netlify production-branch settings, deploy hooks, and branch-deploy evidence; no usable site identifier or deployment credential was found."
+    - "No Netlify connector/plugin or dashboard access is available in this execution context."
+  ready_to_send_request: >-
+    Please perform a read-only check in the Netlify dashboard for the site connected to
+    tjforstner-web/oddity-console. In Project configuration > Build & deploy >
+    Continuous deployment, report the exact configured production branch and confirm
+    the connected repository. In Deploys, inspect production deploy history covering
+    the merges of PRs #6 and #29–#34 through 2026-12-30. Report whether no production
+    deploy occurred, a production deploy occurred (with deploy URL, timestamp, and
+    deployed commit SHA), or a rollback is required. Distinguish production deploys
+    from branch deploys. Do not change settings, trigger a deploy, publish, or roll back.
+    Return screenshots or copied dashboard fields sufficient to independently verify
+    the branch and deploy outcome.
+  status: "BLOCKED_PENDING_READ_ONLY_DASHBOARD_VERIFICATION"
+  action_taken: "No deploy, rollback, settings change, or publication."
+
