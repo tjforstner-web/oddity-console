@@ -496,22 +496,31 @@
       /* Trace failure never blocks grading; absence is visible in Vault. */
     }
     try {
-      var vault = JSON.parse(localStorage.getItem(VAULT_KEY) || "[]");
-      if (!Array.isArray(vault)) vault = [];
-      /* Set the state before serializing so successful Vault writes carry
-         their own persistence fact. On failure, the in-memory result below
-         is explicitly marked NOT SAVED; it must never claim a completed loop. */
+      var eventApi = window.ApexVaultEventStore;
+      if (!eventApi || typeof eventApi.createStore !== "function")
+        throw new Error("Production Vault event store unavailable.");
+      var vaultEvents = eventApi.createStore(localStorage);
+      var currentVault = vaultEvents.query();
+      /* Set the state before serializing so the immutable event itself
+         carries its persistence fact. A failed journal/projection commit
+         must never claim a completed Core Loop. */
       entry.vaultPersisted = true;
-      vault.unshift(entry);
+      var commit = vaultEvents.append({
+        type: "claim-filed",
+        recordId: entry.id,
+        at: entry.filedAt,
+        idempotencyKey: "claim-filed:" + entry.id,
+        payload: { record: entry }
+      });
+      if (!commit.ok) throw new Error(commit.reason || "Vault event commit failed.");
+      vaultPersisted = true;
       /* AVX-003: never silently truncate the historical record.
          Warn at 450; at/over 500 keep everything and demand export. */
-      if (vault.length >= 500) {
-        terminal("Vault at " + vault.length + " verdicts: export a verified backup from Oddity Intelligence before archiving anything. Nothing was deleted.", "WARN");
-      } else if (vault.length >= 450) {
-        terminal("Vault at " + vault.length + "/500 verdicts: export soon; no verdict will be silently deleted.", "WARN");
+      if (commit.records.length >= 500) {
+        terminal("Vault at " + commit.records.length + " verdicts: export a verified backup from Oddity Intelligence before archiving anything. Nothing was deleted.", "WARN");
+      } else if (commit.records.length >= 450) {
+        terminal("Vault at " + commit.records.length + "/500 verdicts: export soon; no verdict will be silently deleted.", "WARN");
       }
-      localStorage.setItem(VAULT_KEY, JSON.stringify(vault));
-      vaultPersisted = true;
     } catch (error) {
       vaultPersisted = false;
       entry.vaultPersisted = false;
