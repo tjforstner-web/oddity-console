@@ -224,6 +224,40 @@ test("valid-JSON Vault projection tampering is quarantined byte-for-byte before 
   assert.equal(store.verify().ok, true);
 });
 
+test("projection quarantine preserves zero-length, BOM, CRLF, and trailing-newline storage strings exactly", () => {
+  const fixtures = [
+    ["zero-length", ""],
+    ["BOM-prefixed", "\uFEFF[]"],
+    ["CRLF-suffixed", JSON.stringify([record("crlf-projection")]) + "\r\n"],
+    ["LF-suffixed", JSON.stringify([record("lf-projection")]) + "\n"]
+  ];
+
+  fixtures.forEach(([label, damagedRaw]) => {
+    const storage = new MemoryStorage();
+    const store = VaultEventStore.createStore(storage);
+    assert.equal(store.ensure().ok, true);
+
+    const eventKey = "apexvoidx-vault-event-log-v1";
+    const projectionKey = "oddity-intelligence-vault-v1";
+    const journalBefore = storage.getItem(eventKey);
+    storage.setItem(projectionKey, damagedRaw);
+
+    const repaired = store.ensure();
+    assert.equal(repaired.ok, true, label + " fixture must be recoverable");
+    assert.equal(repaired.restoredProjection, true);
+    assert.equal(storage.getItem(eventKey), journalBefore,
+      label + " fixture must not rewrite the canonical event journal");
+
+    const archives = Array.from(storage.map.entries()).filter(([key]) =>
+      key.startsWith(eventKey + ".projection-quarantine."));
+    assert.equal(archives.length, 1, label + " fixture must create one quarantine archive");
+    assert.equal(archives[0][1], damagedRaw,
+      label + " fixture must preserve the exact JavaScript storage string");
+    assert.deepEqual(store.query(), []);
+    assert.equal(store.verify().ok, true);
+  });
+});
+
 test("malformed and non-array Vault projections are quarantined before repair", () => {
   [
     "{malformed-projection-json",
