@@ -189,6 +189,88 @@ test("Vault event log corruption fails closed without rewriting the projection",
   assert.equal(storage.getItem("oddity-intelligence-vault-v1"), before);
 });
 
+test("valid-JSON Vault projection tampering is quarantined byte-for-byte before replay repair", () => {
+  const storage = new MemoryStorage();
+  const store = VaultEventStore.createStore(storage);
+  assert.equal(store.ensure().ok, true);
+  const filed = record("projection-tamper");
+  assert.equal(store.append({
+    type: "claim-filed", recordId: filed.id,
+    payload: { record: filed }
+  }).ok, true);
+
+  const eventKey = "apexvoidx-vault-event-log-v1";
+  const projectionKey = "oddity-intelligence-vault-v1";
+  const eventLogBefore = storage.getItem(eventKey);
+  const canonicalProjection = store.query();
+  const tamperedProjection = clone(canonicalProjection);
+  tamperedProjection[0].claim = "tampered but valid JSON projection";
+  const tamperedRaw = JSON.stringify(tamperedProjection);
+  storage.setItem(projectionKey, tamperedRaw);
+
+  const repaired = store.ensure();
+  assert.equal(repaired.ok, true);
+  assert.equal(repaired.restoredProjection, true);
+  assert.deepEqual(repaired.projection, canonicalProjection);
+  assert.equal(storage.getItem(eventKey), eventLogBefore,
+    "projection repair must never rewrite the canonical event journal");
+
+  const archives = Array.from(storage.map.entries()).filter(([key]) =>
+    key.startsWith(eventKey + ".projection-quarantine."));
+  assert.equal(archives.length, 1);
+  assert.equal(archives[0][1], tamperedRaw,
+    "the exact mismatched projection bytes are retained before repair");
+  assert.equal(storage.getItem(projectionKey), JSON.stringify(canonicalProjection));
+  assert.equal(store.verify().ok, true);
+});
+
+test("malformed and non-array Vault projections are quarantined before repair", () => {
+  [
+    "{malformed-projection-json",
+    JSON.stringify({ not: "a Vault record array" })
+  ].forEach((damagedRaw, index) => {
+    const storage = new MemoryStorage();
+    const store = VaultEventStore.createStore(storage);
+    assert.equal(store.ensure().ok, true);
+    storage.setItem("oddity-intelligence-vault-v1", damagedRaw);
+
+    const repaired = store.ensure();
+    assert.equal(repaired.ok, true);
+    assert.equal(repaired.restoredProjection, true);
+    const archives = Array.from(storage.map.entries()).filter(([key]) =>
+      key.startsWith("apexvoidx-vault-event-log-v1.projection-quarantine."));
+    assert.equal(archives.length, 1, "one damaged projection is archived");
+    assert.equal(archives[0][1], damagedRaw);
+    assert.deepEqual(store.query(), []);
+    assert.equal(store.verify().ok, true);
+  });
+});
+
+test("Vault projection repair fails closed when exact-byte quarantine cannot be written", () => {
+  const storage = new MemoryStorage();
+  const store = VaultEventStore.createStore(storage);
+  assert.equal(store.ensure().ok, true);
+  const damagedRaw = JSON.stringify([record("untrusted-projection")]);
+  storage.setItem("oddity-intelligence-vault-v1", damagedRaw);
+
+  const originalSetItem = storage.setItem.bind(storage);
+  storage.setItem = function (key, value) {
+    if (key.startsWith("apexvoidx-vault-event-log-v1.projection-quarantine."))
+      throw new Error("synthetic quarantine quota failure");
+    originalSetItem(key, value);
+  };
+  const refused = store.ensure();
+  assert.equal(refused.ok, false);
+  assert.match(refused.reason, /could not be preserved/);
+  assert.equal(storage.getItem("oddity-intelligence-vault-v1"), damagedRaw,
+    "the mismatched projection remains untouched when quarantine fails");
+
+  storage.setItem = originalSetItem;
+  assert.equal(store.ensure().ok, true,
+    "repair can proceed once exact-byte quarantine is available");
+  assert.deepEqual(store.query(), []);
+});
+
 test("Vault query and replay return detached copies", () => {
   const storage = new MemoryStorage();
   const store = VaultEventStore.createStore(storage);
