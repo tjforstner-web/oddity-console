@@ -262,3 +262,12 @@ The isolated hardening branch now contains a real NullAdapter/ModelAdapter contr
 ## Adversarial follow-up — in-flight revocation (2026-12-30)
 
 The wrapper snapshots the configured driver method and polls live provider registration, AI permission and egress permission during an active request. Revocation aborts the provided signal and returns refusal. This is best-effort: a driver may ignore AbortSignal and data already transmitted cannot be recalled. The wrapper is still same-origin code, not a sandbox against compromised first-party JavaScript. A separately reviewed isolated provider boundary is still required; no real provider is connected.
+
+
+## Same-origin surface challenge — 2026-12-30
+
+A targeted static scan of the site JavaScript found one direct HTML sink in the legacy story counter (site/js/counter.js). Its current values were derived from fixed labels and numeric date calculations, not user-controlled input; the scan did not establish an exploitable injection path. The sink was nevertheless removed: the renderer now creates paragraph elements and assigns only textContent. A regression test asserts the renderer never writes innerHTML.
+
+The lazy Intelligence module loader inserts scripts only from its fixed, source-controlled module allowlist; the requested file name is not sourced from page input. This is not a sandbox: those modules execute with the page's same-origin authority. The service-worker message handler limits caching to same-origin paths beneath its own scope and rejects query/hash URLs; this constrains cache targets but does not protect against already-compromised page JavaScript.
+
+The Intelligence page's meta CSP blocks inline script/eval and objects, and restricts connection targets. frame-ancestors cannot be enforced from a meta CSP; deployment infrastructure must emit an HTTP CSP header (and preferably X-Content-Type-Options, Referrer-Policy, and Permissions-Policy) to prevent cross-origin framing and set response-wide policy. Current GitHub Pages hosting does not let this repository set arbitrary response headers. The external-provider driver remains same-origin JavaScript, not an isolated security principal. A separately hosted/isolated provider bridge and an independently tested host-header policy remain release blockers.
