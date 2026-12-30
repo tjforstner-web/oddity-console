@@ -73,11 +73,16 @@ test("experience loop wiring: Intelligence loads verifier before bridge consumer
   const advanced = loader.slice(advancedStart, experimentalStart);
   const experimental = loader.slice(experimentalStart,
     loader.indexOf("var loaded", experimentalStart));
-  assert.ok(advanced.includes('"native-browsing.js"'));
+  assert.doesNotMatch(advanced, /native-browsing\.js/,
+    "Experimental Native Browsing must not load with Advanced modules");
   assert.ok(advanced.includes('"github-ci-import.js"'));
   assert.ok(advanced.includes('"scanner-history-transfer.js"'));
-  assert.ok(advanced.indexOf('"native-browsing.js"') <
+  assert.ok(advanced.indexOf('"github-ci-import.js"') <
     advanced.indexOf('"recovery-package.js"'));
+  assert.ok(experimental.includes('"native-browsing.js"'),
+    "Native Browsing must load only after the Experimental disclosure opens");
+  assert.ok(experimental.indexOf('"native-browsing.js"') <
+    experimental.indexOf('"native-store-ui.js"'));
   assert.ok(experimental.includes('"native-store-ui.js"'));
   assert.ok(experimental.includes('"competitive-engine-ui.js"'));
   assert.doesNotMatch(html, /<script defer src="\.\.\/assets\/(native-browsing|github-ci-import|native-store-ui|recovery-package)\.js"/);
