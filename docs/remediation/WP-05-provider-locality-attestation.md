@@ -1,39 +1,26 @@
 # WP-05 — Host-attested provider locality
 
 **Finding:** AVX-05  
-**Status:** Source and regression changes are on this draft branch; exact-head CI verification is pending.  
-**Named verification owner:** ApexVoidX remediation agent.  
-**Baseline:** main 4c48b184315cb4ec7e65391bbd6368bd4ff16e3a.
+**Status:** Fail-closed implementation submitted in draft PR #50; automated test conclusions pending on the current head.  
+**Named verification owner:** ApexVoidX remediation agent.
 
-## Implemented on the PR branch
+## Chosen V1 path
 
-- runtime.js discards caller-provided provider.local and records local: false; no trusted host-attested local provider exists in V1.
-- Runtime authorization no longer treats caller-provided localEngine: true or localVoice: true as trusted proof in native/private-offline modes. Speech that could reach a vendor cloud is denied in those modes.
-- learning-kernel.js no longer reads descriptor.local as a trust signal. Every provider memory read requires explicit egress authorization, and the returned locality label is false.
-- No real model adapter has been connected or added. The default adapter boundary remains no-provider/NullAdapter; provider adapters remain gated on an accepted contract and output audit trail.
+No real model or local speech adapter is connected in V1. Therefore V1 does not accept caller-supplied locality assertions. The runtime now discards `provider.local` during registration and stores `local: false`; provider selection cannot use that field to bypass private-offline restrictions. Direct `localEngine: true` and `localVoice: true` request flags are treated as untrusted assertions and do not authorize native/private-offline speech. The Intelligence UI explains that browser-reported local voice metadata is not a host-owned attestation.
 
-## Regression coverage
+This is deliberately fail-closed and means local speech recognition/synthesis is unavailable in native/private-offline modes until a host-owned adapter contract and audited invocation path exist. Assisted/Hybrid speech remains subject to its existing egress and mode permissions.
 
-- tests/provider-locality-attestation.test.js: forged provider local: true is discarded by the registry; caller-supplied local speech booleans do not bypass private-offline restrictions.
-- tests/learning-kernel.test.js: a declared local provider without data-egress permission is denied; access works only after explicit egress permission; an untrusted registry object returning local: true is still denied.
-- tests/runtime.test.js: offline recognition/synthesis assertions now require caller-declared locality to be denied, including voice-session revocation behavior.
-- SOURCE-SHA256SUMS was updated for the modified runtime.js; ACI manifest verification is part of the exact-head CI check.
+## Regression evidence
 
-## Verification status
+- Added `tests/provider-locality-attestation.test.js` for forged `provider.local: true`, direct `localEngine/localVoice` booleans, and the disclosed V1 limitation.
+- Updated `tests/runtime.test.js` so private-offline voice/provider expectations match the fail-closed policy.
+- Fail-before evidence: the test-only commit `69263aec4bc9cc5bce980d16230f6e88e2223d45` failed Node 22/24/26 and Chromium browser acceptance. The Node 22 log shows both AVX-05 tests failed because the forged local assertions were accepted (`actual: true`, `expected: false`).
+- The runtime source SHA-256 manifest was updated for the intentional `site/assets/runtime.js` change. The source manifest check must pass on the current PR head; a manifest mismatch is not to be waived.
+- Node and browser checks on the latest PR head are pending; no local test run is claimed.
 
-The pre-fix main implementation contains the positive bypass behavior: a descriptor with local: true skips the ALK egress authorization branch, and the pre-fix test explicitly expects successful memory access without dataEgress. The new negative regression tests are designed to fail against that baseline behavior. A separate exact-head test-only red run was not captured; therefore fail-before execution is **UNVERIFIED**, not claimed.
+## Limits and remaining acceptance
 
-An earlier CI attempt on this PR failed for two concrete reasons: a stale runtime test still expected localVoice: true to succeed after switching offline, and the runtime asset manifest did not match the modified runtime file. Both conditions were corrected on the current branch. The latest CI run for head 5ccbac791138430b4a1562685ea7c7fb0da9f2d2 has not yet returned check conclusions at the time this record was updated. Node, asset-manifest, and Chromium pass status therefore remain **UNVERIFIED** pending current results.
-
-No local test run is claimed. This environment cannot resolve GitHub to create a local checkout.
-
-## Remaining acceptance and limits
-
-- Exact-head Node 22/24/26, ACI manifest, and Chromium checks must complete successfully.
-- Confirm no remaining test or UI path relies on caller-provided locality.
-- V1 deliberately has no host-attested local speech/model adapter; offline speech is unavailable until one is implemented and reviewed.
-- No network adapter was added; no provider egress is enabled by this change.
-- Merge remains blocked until WP-01 passes and substantive human owner review occurs.
+This closes only the caller-controlled locality bypass in the V1 runtime path if all regression checks pass. It does not implement a trusted local adapter, model adapter, remote adapter audit trail, or provider contract. Those remain explicitly unimplemented. Do not claim a connected local model or local speech engine.
 
 ---
 
