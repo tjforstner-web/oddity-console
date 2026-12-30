@@ -44,9 +44,9 @@ The following are GitHub Actions results on exact PR heads, not local runs and n
 | Work package | Tested head | Node 22/24/26 | ACI hash | Chromium |
 |---|---|---|---|---|
 | WP-02 | 26a801219bac8ef18af8c3ea25245237a4ffc156 | PASS | PASS | PASS |
-| WP-04 | a7a1456147263240e539bb50fb72141a6407ffe7 | PASS | PASS | PASS |
-| WP-05 | 4f0eb7ef96269e47924ee572df987d05db57e6a6 | PASS | PASS | PASS |
-| WP-06 | f54dd06043bfaf6d4535531a9131debe34b3bf1e | PASS | PASS | PASS |
+| WP-04 | 06395876ede699f01e166b5ae720d4648f8dddd5 | PASS | PASS | PASS |
+| WP-05 | 8ffd2340970ed91bfca73d64dba1abc77a32bc1c | PASS | PASS | PASS |
+| WP-06 | fadaf7be3048b6d12a5faf9bca82c354fb1d5b08 | PASS | PASS | PASS |
 | WP-07 | 6a78ff011984c1a509bc7169a86b85857ad7cad2 | PASS | PASS | PASS |
 | WP-08 | bd31739ee7eba7853cf02ec8088024b03a1c1a84 | PASS | PASS | PASS |
 | WP-09 | e65816dea2a09a815462d66517c35e34fa9bc553 | PASS | PASS | PASS |
