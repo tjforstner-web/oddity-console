@@ -52,7 +52,7 @@
   function cloneJson(value) { return JSON.parse(JSON.stringify(value)); }
   function previewIntegrityMigration(records) {
     if (!Array.isArray(records)) throw new Error("migration input must be an array");
-    var invalidRecords = [], migratableCount = 0, alreadyCurrentCount = 0;
+    var invalidRecords = [], legacyReviewRecords = [], migratableCount = 0, alreadyCurrentCount = 0;
     var migratedRecords = records.map(function (record, index) {
       if (!verifyRecord(record)) {
         invalidRecords.push({ index: index, id: record && record.id || null });
@@ -64,6 +64,8 @@
         return copy;
       }
       migratableCount++;
+      legacyReviewRecords.push({ index: index, id: copy.id,
+        unprotectedFields: ["provenance.evidenceRefs", "investigation", "outcome", "history"] });
       return sealRecord(copy);
     });
     return {
@@ -71,6 +73,8 @@
       count: records.length,
       migratableCount: migratableCount,
       alreadyCurrentCount: alreadyCurrentCount,
+      requiresLegacyOwnerReview: legacyReviewRecords.length > 0,
+      legacyReviewRecords: legacyReviewRecords,
       invalidCount: invalidRecords.length,
       invalidRecords: invalidRecords,
       migratedRecords: migratedRecords
@@ -85,6 +89,8 @@
     var preview = previewIntegrityMigration(records);
     if (preview.invalidCount)
       throw new Error("integrity migration refused: one or more records are invalid");
+    if (preview.requiresLegacyOwnerReview && opts.reviewedLegacyFields !== true)
+      throw new Error("integrity migration requires explicit owner review of legacy unprotected fields");
     var appliedAt = opts.now || new Date().toISOString();
     if (!isFinite(Date.parse(appliedAt))) throw new Error("integrity migration timestamp is invalid");
     return {
@@ -92,6 +98,7 @@
       migrationId: "native-integrity-v2-" + hash(JSON.stringify(records)) + "-" + Date.parse(appliedAt),
       appliedAt: appliedAt,
       reviewNote: note,
+      legacyFieldsReviewedByOwner: preview.requiresLegacyOwnerReview,
       originalRecords: cloneJson(records),
       migratedRecords: preview.migratedRecords,
       migratedCount: preview.migratableCount
