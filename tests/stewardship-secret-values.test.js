@@ -11,6 +11,7 @@ function captureError(operation) {
 }
 
 const token = "ghp_" + "A".repeat(36);
+const fineGrained = "github_pat_" + "Z".repeat(35);
 const aws = "AKIA" + "B".repeat(16);
 const bearer = "Bearer " + "C".repeat(40);
 const pem = "-----BEGIN PRIVATE KEY-----\n" + "D".repeat(48) + "\n-----END PRIVATE KEY-----";
