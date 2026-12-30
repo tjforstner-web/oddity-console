@@ -654,6 +654,64 @@ test("experience bridge: sanitized component failures are retained without raw e
   assert.doesNotMatch(JSON.stringify(events), /private claim text|stack trace/);
 });
 
+test("experience bridge: lazy module-load failures are indexed as failures without raw error text", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, CustomEvent: CustomEventMock });
+  const result = bridge.handleComponentFailure({ detail: {
+    component: "intelligence-experimental-loader",
+    phase: "load-native-browsing.js",
+    failureClass: "module-load",
+    error: "private source and stack trace"
+  } });
+  assert.strictEqual(result.ok, true);
+  const events = JSON.parse(storage.getItem("apexvoidx-learning-kernel-v2")).events;
+  const record = events.find(item => item.component === "intelligence-experimental-loader");
+  assert.ok(record);
+  assert.strictEqual(record.category, "failure");
+  assert.strictEqual(record.outcome, "failure");
+  assert.match(record.detail, /class module-load/);
+  assert.doesNotMatch(JSON.stringify(record), /private source|stack trace/);
+});
+
+test("experience bridge: owner recovery outcomes are bounded, redacted and preserve abort as neutral", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, CustomEvent: CustomEventMock });
+  const success = bridge.handleRecoveryOperation({ detail: {
+    operation: "restore-committed", status: "success",
+    componentCount: 8, recordCount: 23, origin: "native-core",
+    raw: "PRIVATE RECOVERY JSON"
+  } });
+  const failed = bridge.handleRecoveryOperation({ detail: {
+    operation: "restore-refused", status: "failure",
+    componentCount: 8, recordCount: 23, origin: "native-core",
+    error: "private credential and recovery bytes"
+  } });
+  const aborted = bridge.handleRecoveryOperation({ detail: {
+    operation: "restore-prepared", status: "aborted",
+    componentCount: 8, recordCount: 23, origin: "native-core"
+  } });
+  assert.strictEqual(success.ok, true);
+  assert.strictEqual(failed.ok, true);
+  assert.strictEqual(aborted.ok, true);
+  assert.strictEqual(bridge.handleRecoveryOperation({ detail: {
+    operation: "restore-committed", status: "invented",
+    origin: "native-core"
+  } }).ok, false);
+  assert.strictEqual(bridge.handleRecoveryOperation({ detail: {
+    operation: "restore-committed", status: "success",
+    componentCount: 1000, recordCount: 23, origin: "native-core"
+  } }).ok, false);
+  const events = JSON.parse(storage.getItem("apexvoidx-learning-kernel-v2")).events;
+  const recovery = events.filter(item => item.category === "recovery");
+  assert.deepStrictEqual(recovery.map(item => item.outcome).sort(),
+    ["failure", "neutral", "success"]);
+  assert.ok(recovery.every(item => item.component === "owner-recovery"));
+  assert.doesNotMatch(JSON.stringify(recovery),
+    /PRIVATE RECOVERY JSON|private credential|recovery bytes/);
+});
+
 test("experience bridge: component failure event rejects unknown components/classes", () => {
   const storage = memoryStorage();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
