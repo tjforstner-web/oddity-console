@@ -1116,7 +1116,10 @@
       var definitions = {
         "unknowns-register": ["assess", "resolve", "export"],
         "prediction-ledger": ["lock", "import", "export"],
-        "intelligence-signals": ["draft-save", "promote", "import", "export"]
+        "intelligence-signals": ["draft-save", "promote", "import", "export"],
+        "scanner-history": ["import", "export", "clear"],
+        "vault-store": ["import", "export"],
+        "learning-governance": ["import", "export"]
       };
       if (!definitions[specialist] ||
           definitions[specialist].indexOf(operation) < 0 ||
