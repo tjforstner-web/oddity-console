@@ -60,13 +60,17 @@
       var source = text(item.source);
       var capturedAt = text(item.capturedAt);
       var stance = text(item.stance).toLowerCase();
-      if (!reference || reference.length > 500 ||
-          !(/^(?:https?:\\/\\/\\S+|(?:evidence|vault):[A-Za-z0-9._:-]+)$/i).test(reference))
+      var isHttpReference = reference.indexOf("https://") === 0 ||
+        reference.indexOf("http://") === 0;
+      var isLocalReference = /^(?:evidence|vault):[A-Za-z0-9._:-]+$/i.test(reference);
+      var hasWhitespace = /[ \t\r\n]/.test(reference);
+      if (!reference || reference.length > 500 || hasWhitespace ||
+          !(isHttpReference || isLocalReference))
         throw new Error("outcome evidence reference " + index + " has an invalid reference URI or ID");
       if (!source || source.length > 200)
         throw new Error("outcome evidence reference " + index + " requires a source label");
-      if (!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$/.test(capturedAt) ||
-          !isFinite(Date.parse(capturedAt)))
+      var isoTimestamp = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})$/.test(capturedAt);
+      if (!isoTimestamp || !isFinite(Date.parse(capturedAt)))
         throw new Error("outcome evidence reference " + index + " requires an ISO 8601 capturedAt timestamp");
       var capturedTime = Date.parse(capturedAt);
       if (capturedTime > outcomeTime)
