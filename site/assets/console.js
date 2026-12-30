@@ -535,30 +535,12 @@
       });
       if (!commit.ok) throw new Error(commit.reason || "Vault event commit failed.");
       vaultPersisted = true;
-      /* A successfully filed claim is itself an operational event. Index
-         only a stable reference and passage/source counts; never copy claim,
-         evidence, source names or URLs into ALK/CLR. Neutral means filed,
-         not fact-checked or independently established. */
-      if (scannerExperienceBridge &&
-          typeof scannerExperienceBridge.capture === "function") {
-        var claimIndex = scannerExperienceBridge.capture({
-          id: "vault-claim-filed:" + entry.id,
-          relatedId: entry.id,
-          category: "investigation",
-          title: "Vault claim record filed",
-          detail: "One claim record committed to the append-only local Vault; " +
-            "source count " + claimRecord.sources.length +
-            "; passage count " + claimRecord.evidence.length +
-            ". Claim text, evidence passages and source URLs remain in the Vault.",
-          component: "oddity-vault",
-          tags: ["vault", "claim-filed", "append-only"],
-          outcome: "neutral"
-        });
-        if (!claimIndex || claimIndex.ok !== true)
-          terminal("Vault record was filed, but its bounded ALK observation was not accepted: " +
-            String(claimIndex && claimIndex.reason || "experience bridge unavailable") +
-            ". The Vault record remains authoritative.", "WARN");
-      }
+      if (scannerExperienceBridge) scannerExperienceBridge.capture({
+        id: "vault-claim-filed:" + entry.id,
+        category: "investigation", title: "Vault claim filed",
+        detail: "Vault claim committed; content remains in Vault.",
+        component: "oddity-vault", tags: ["claim-filed"], outcome: "neutral"
+      });
       /* AVX-003: never silently truncate the historical record.
          Warn at 450; at/over 500 keep everything and demand export. */
       if (commit.records.length >= 500) {
