@@ -2047,10 +2047,14 @@
           throw new Error(exported && exported.reason || "lesson history verification failed");
         downloadGovernance("apexvoidx-native-learning-governance-backup.json",
           exported.export);
+        recordIntelligenceSpecialistOperation("learning-governance", "export",
+          "success", exported.export.length, 0);
         if (transferNote) transferNote.textContent =
           "Verified native lesson history exported (" +
           exported.export.length + " lifecycle records). Export the matching Experience Index separately too.";
       } catch (error) {
+        recordIntelligenceSpecialistOperation("learning-governance", "export",
+          "failure", 0, 0);
         if (transferNote) transferNote.textContent =
           "Native lesson export refused: " +
           String(error && error.message || error).slice(0, 180);
@@ -2068,11 +2072,15 @@
         var result = experienceBridge.learningGovernance.importState(payload);
         if (!result || result.ok !== true)
           throw new Error(result && result.reason || "native lesson import refused");
+        recordIntelligenceSpecialistOperation("learning-governance", "import",
+          "success", result.imported, result.imported);
         if (transferNote) transferNote.textContent =
           "Imported " + result.imported +
           " chain-verified native lesson lifecycle record(s). Existing history was preserved. Ensure the matching ALK Experience Index backup is also restored.";
         refresh();
       } catch (error) {
+        recordIntelligenceSpecialistOperation("learning-governance", "import",
+          "failure", 0, 0);
         if (transferNote) transferNote.textContent =
           "Native lesson import refused: " +
           String(error && error.message || error).slice(0, 180) +
