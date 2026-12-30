@@ -331,20 +331,21 @@ test("experience bridge: Native Browsing task summary stays separate from claim 
   storage.setItem("apexvoidx-native-browsing-v2", JSON.stringify({
     ledger: [{ kind: "task-summary", integrity: "verified",
       taskId: "task-77",
-      taskSummary: { status: "completed", actionsRun: 4,
-        newEvidence: 3, stopReason: "budget complete" } }]
+      taskSummary: { status: "succeeded", actionsRun: 4,
+        newEvidence: 3, stopReason: "PRIVATE-STOPREASON-https://secret.example/path" } }]
   }));
   target.emit("apexvoidx-native-browsing-finalized", {
-    taskStatus: "completed", ledgerLength: 1
+    taskStatus: "succeeded", ledgerLength: 1
   });
   const state = readLedger(storage).exportState().state;
   const ev = state.events.find(e => e.component === "native-browsing");
   assert.ok(ev);
   assert.strictEqual(ev.category, "operation");
-  assert.strictEqual(ev.outcome, "neutral");
+  assert.strictEqual(ev.outcome, "success");
   assert.match(ev.detail, /task-77/);
   assert.match(ev.detail, /new evidence items 3/);
-  assert.doesNotMatch(JSON.stringify(ev), /https:\/\//);
+  assert.match(ev.detail, /stop reason other/);
+  assert.doesNotMatch(JSON.stringify(ev), /PRIVATE-STOPREASON|secret\.example|https:\/\//);
 });
 
 test("experience bridge: corrupted or forked CLR state is quarantined, never overwritten", () => {
