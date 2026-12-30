@@ -559,7 +559,9 @@
 <p class="ce-actions"><button type="button" class="button" id="native-store-save">Store investigation</button>
 <button type="button" class="button button-secondary" id="native-store-export">Export native store</button>
 <button type="button" class="button button-secondary" id="native-store-recovery-export">Download original bytes + quarantine</button></p>
-<p id="native-store-recovery-note" class="signal-storage-note" role="status" aria-live="polite">The recovery package preserves the raw browser-storage value and every available quarantine archive, including while ordinary storage operations are locked.</p>
+<p id="native-store-recovery-note" class="signal-storage-note" role="status" aria-live="polite">The recovery package preserves the raw browser-storage value and every available quarantine archive, including while ordinary storage operations are locked. Integrity v2 covers the complete record with SHA-256; it is tamper evidence, not an external authenticity signature. Legacy records remain readable until you explicitly migrate them.</p>
+<p class="ce-actions"><button type="button" class="button button-secondary" id="native-store-integrity-v2" disabled>Upgrade records to integrity v2</button></p>
+<p class="signal-storage-note">To upgrade: download the current original-bytes recovery package, save it outside this browser, confirm that copy, then run the upgrade. Migration is explicit and rolls back to the exact previous value if post-write verification fails.</p>
 <p class="ce-actions"><button type="button" class="button button-secondary" id="native-store-recovery-confirm" disabled>Confirm recovery copy saved</button>
 <button type="button" class="button button-secondary" id="native-store-recovery-pick">Choose recovery package or healthy backup</button>
 <input id="native-store-recovery-import" type="file" accept="application/json,.json" hidden>

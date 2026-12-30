@@ -4,7 +4,7 @@
    investigation → outcome, entirely local, AI optional/absent.
    Append-only history; outcomes never rewrite the original record. */
 (function (root) {
-  var VERSION = "native-store-v1-2026-12-26";
+  var VERSION = "native-store-v2-2026-12-30";
   var KEY = "apexvoidx.native-store.v1";
   function text(v) { return String(v == null ? "" : v).trim(); }
   function slug(s) { return text(s).toLowerCase().replace(/[^a-z0-9]+/g, "-")
@@ -13,6 +13,147 @@
     var h = 0x811c9dc5; s = String(s);
     for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
     return ("0000000" + h.toString(16)).slice(-8);
+  }
+  function utf8Bytes(value) {
+    var out = [], s = String(value);
+    for (var i = 0; i < s.length; i++) {
+      var code = s.charCodeAt(i);
+      if (code >= 0xd800 && code <= 0xdbff && i + 1 < s.length) {
+        var low = s.charCodeAt(i + 1);
+        if (low >= 0xdc00 && low <= 0xdfff) {
+          code = 0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00);
+          i++;
+        }
+      }
+      if (code < 0x80) out.push(code);
+      else if (code < 0x800) out.push(0xc0 | (code >> 6), 0x80 | (code & 63));
+      else if (code < 0x10000)
+        out.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 63), 0x80 | (code & 63));
+      else out.push(0xf0 | (code >> 18), 0x80 | ((code >> 12) & 63),
+        0x80 | ((code >> 6) & 63), 0x80 | (code & 63));
+    }
+    return out;
+  }
+  function canonicalValue(value, ancestors, depth) {
+    if (depth > 64) throw new Error("record nesting exceeds integrity limit");
+    if (value === null) return "null";
+    var kind = typeof value;
+    if (kind === "string" || kind === "boolean") return JSON.stringify(value);
+    if (kind === "number") {
+      if (!isFinite(value)) throw new Error("non-finite record number");
+      return JSON.stringify(value);
+    }
+    if (kind !== "object") throw new Error("unsupported value in integrity record");
+    if (ancestors.indexOf(value) >= 0) throw new Error("cyclic integrity record");
+    if (Object.getOwnPropertySymbols && Object.getOwnPropertySymbols(value).length)
+      throw new Error("symbol properties are not supported in integrity records");
+    var nextAncestors = ancestors.concat([value]);
+    if (Array.isArray(value)) {
+      var arrayKeys = Object.keys(value);
+      if (arrayKeys.length !== value.length)
+        throw new Error("sparse or extended array in integrity record");
+      var items = [];
+      for (var i = 0; i < value.length; i++) {
+        var arrayDescriptor = Object.getOwnPropertyDescriptor(value, String(i));
+        if (!arrayDescriptor || !Object.prototype.hasOwnProperty.call(arrayDescriptor, "value"))
+          throw new Error("accessor array item in integrity record");
+        items.push(canonicalValue(arrayDescriptor.value, nextAncestors, depth + 1));
+      }
+      return "[" + items.join(",") + "]";
+    }
+    var prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null)
+      throw new Error("non-plain object in integrity record");
+    var keys = Object.keys(value).sort(), fields = [];
+    keys.forEach(function (key) {
+      var descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, "value"))
+        throw new Error("accessor property in integrity record");
+      fields.push(JSON.stringify(key) + ":" +
+        canonicalValue(descriptor.value, nextAncestors, depth + 1));
+    });
+    return "{" + fields.join(",") + "}";
+  }
+  function canonicalV2(record) {
+    if (!record || typeof record !== "object" || Array.isArray(record))
+      throw new Error("record must be an object");
+    if (Object.getOwnPropertySymbols && Object.getOwnPropertySymbols(record).length)
+      throw new Error("symbol properties are not supported in integrity records");
+    var keys = Object.keys(record).filter(function (key) {
+      return key !== "integrity";
+    }).sort();
+    var fields = [];
+    keys.forEach(function (key) {
+      var descriptor = Object.getOwnPropertyDescriptor(record, key);
+      if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, "value"))
+        throw new Error("accessor property in integrity record");
+      fields.push(JSON.stringify(key) + ":" +
+        canonicalValue(descriptor.value, [record], 1));
+    });
+    return "{" + fields.join(",") + "}";
+  }
+  function sha256(value) {
+    var bytes = utf8Bytes(value);
+    var bitLength = bytes.length * 8;
+    var highBits = Math.floor(bitLength / 0x100000000) >>> 0;
+    var lowBits = bitLength >>> 0;
+    bytes.push(0x80);
+    while (bytes.length % 64 !== 56) bytes.push(0);
+    bytes.push((highBits >>> 24) & 255, (highBits >>> 16) & 255,
+      (highBits >>> 8) & 255, highBits & 255,
+      (lowBits >>> 24) & 255, (lowBits >>> 16) & 255,
+      (lowBits >>> 8) & 255, lowBits & 255);
+    var k = [
+      0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+      0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+      0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+      0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+      0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+      0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+      0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+      0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+    ];
+    var h = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,
+      0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+    function rotateRight(x, n) { return (x >>> n) | (x << (32 - n)); }
+    for (var offset = 0; offset < bytes.length; offset += 64) {
+      var w = new Array(64);
+      for (var t = 0; t < 16; t++) {
+        var j = offset + t * 4;
+        w[t] = ((bytes[j] << 24) | (bytes[j + 1] << 16) |
+          (bytes[j + 2] << 8) | bytes[j + 3]) >>> 0;
+      }
+      for (var n = 16; n < 64; n++) {
+        var x = w[n - 15], y = w[n - 2];
+        var s0 = rotateRight(x, 7) ^ rotateRight(x, 18) ^ (x >>> 3);
+        var s1 = rotateRight(y, 17) ^ rotateRight(y, 19) ^ (y >>> 10);
+        w[n] = (w[n - 16] + s0 + w[n - 7] + s1) >>> 0;
+      }
+      var a=h[0],b=h[1],c=h[2],d=h[3],e=h[4],g=h[6],f=h[5],hh=h[7];
+      for (var round = 0; round < 64; round++) {
+        var big1 = rotateRight(e, 6) ^ rotateRight(e, 11) ^ rotateRight(e, 25);
+        var choose = (e & f) ^ (~e & g);
+        var temp1 = (hh + big1 + choose + k[round] + w[round]) >>> 0;
+        var big0 = rotateRight(a, 2) ^ rotateRight(a, 13) ^ rotateRight(a, 22);
+        var majority = (a & b) ^ (a & c) ^ (b & c);
+        var temp2 = (big0 + majority) >>> 0;
+        hh=g; g=f; f=e; e=(d+temp1)>>>0;
+        d=c; c=b; b=a; a=(temp1+temp2)>>>0;
+      }
+      h[0]=(h[0]+a)>>>0; h[1]=(h[1]+b)>>>0;
+      h[2]=(h[2]+c)>>>0; h[3]=(h[3]+d)>>>0;
+      h[4]=(h[4]+e)>>>0; h[5]=(h[5]+f)>>>0;
+      h[6]=(h[6]+g)>>>0; h[7]=(h[7]+hh)>>>0;
+    }
+    return h.map(function (word) {
+      return ("00000000" + word.toString(16)).slice(-8);
+    }).join("");
+  }
+  function sealRecord(record) {
+    if (record && record.integrityVersion === 2)
+      record.integrity = sha256(canonicalV2(record));
+    else record.integrity = hash(canonical(record));
+    return record;
   }
   function canonical(r) {
     if (!r || typeof r !== "object" || Array.isArray(r))
@@ -38,15 +179,15 @@
     };
     var record = { id: slug(title) + "-" + hash(title + claim + createdAt),
       title: title, claim: claim, createdAt: createdAt,
-      origin: "native-core", aiUsed: false, provenance: provenance,
+      origin: "native-core", aiUsed: false, integrityVersion: 2,
+      provenance: provenance,
       investigation: { status: "open", steps: [] }, outcome: null,
       history: [{ at: createdAt, event: "stored", note: "offline-native store" }] };
-    record.integrity = hash(canonical(record));
+    record.integrity = sha256(canonicalV2(record));
     return record;
   }
   function verifyRecord(r) {
-    /* This is a total predicate: imported and damaged values must be rejected,
-       never allowed to throw while the store is deciding whether to quarantine. */
+    /* Total predicate for both legacy v1 and full-record SHA-256 v2 records. */
     try {
       if (!r || typeof r !== "object" || Array.isArray(r)) return false;
       if (typeof r.id !== "string" || typeof r.title !== "string" ||
@@ -57,12 +198,17 @@
         return false;
       if (typeof provenance.source !== "string" ||
           typeof provenance.locator !== "string" ||
-          typeof provenance.capturedAt !== "string") return false;
-      if (typeof r.integrity !== "string" || !/^[0-9a-f]{8}$/i.test(r.integrity))
+          typeof provenance.capturedAt !== "string" ||
+          typeof r.integrity !== "string") return false;
+      if (r.integrityVersion === 2)
+        return /^[0-9a-f]{64}$/i.test(r.integrity) &&
+          r.integrity === sha256(canonicalV2(r));
+      if (r.integrityVersion !== undefined && r.integrityVersion !== 1)
         return false;
-      return r.integrity === hash(canonical(r));
+      return /^[0-9a-f]{8}$/i.test(r.integrity) &&
+        r.integrity === hash(canonical(r));
     } catch (e) {
-      /* Getters/proxies and malformed nested values are untrusted input too. */
+      /* Malformed nested values, accessors and proxies are untrusted input. */
       return false;
     }
   }
@@ -74,6 +220,7 @@
     next.investigation.status = "investigating";
     next.investigation.steps.push({ at: at, step: step });
     next.history.push({ at: at, event: "investigation-step", note: step });
+    sealRecord(next);
     return next;
   }
   function recordOutcome(record, outcome, opts) {
@@ -90,6 +237,7 @@
       executedCheck: outcome.executedCheck === true };
     next.investigation.status = "closed";
     next.history.push({ at: at, event: "outcome", note: result });
+    sealRecord(next);
     return next;
   }
   function retrieve(records, query) {
@@ -261,6 +409,8 @@
         var wasIntegrityValid = verifyRecord(record);
         var copy = JSON.parse(JSON.stringify(record));
         if (!wasIntegrityValid) {
+          if (record && record.integrityVersion === 2)
+            throw fail("record " + index + " has a failed v2 digest and cannot be downgraded or repaired by the legacy v1 path; restore a verified backup or reconstruct it from trusted evidence");
           if (!record || typeof record !== "object" || record.origin !== "native-core" ||
               record.aiUsed !== false || !text(record.id) || text(record.title).length < 4 ||
               text(record.claim).length < 12 || !record.provenance ||
@@ -286,8 +436,9 @@
           reviewNote: reviewNote,
           integrityValidBeforePreparation: wasIntegrityValid
         };
+        if (copy.integrityVersion === 2) sealRecord(copy);
         if (!verifyRecord(copy))
-          throw fail("record " + index + " failed post-repair v1 verification");
+          throw fail("record " + index + " failed post-repair integrity verification");
         return copy;
       });
       validateRecords(prepared, "prepared recovery records");
@@ -375,6 +526,71 @@
         confirmedRecoveryExports[id] = fingerprint;
         delete pendingRecoveryExports[id];
         return { confirmed: true, id: id };
+      },
+      migrateIntegrityV2: function (opts) {
+        opts = opts || {};
+        var exportId = opts.exportConfirmationId;
+        var confirmedFingerprint = exportId && confirmedRecoveryExports[exportId];
+        if (!confirmedFingerprint)
+          throw fail("v2 migration blocked: download and explicitly confirm a fresh Native Store recovery export first");
+        var state = captureRecoveryState();
+        if (recoveryStateFingerprint(state) !== confirmedFingerprint)
+          throw fail("v2 migration blocked: stored data changed after export confirmation; export and confirm a fresh copy");
+        if (state.lockRaw)
+          throw fail("v2 migration blocked: the Native Store is quarantined; complete recovery before migration");
+        var current = inspectStored();
+        var upgraded = current.map(function (record, index) {
+          if (!verifyRecord(record))
+            throw fail("v2 migration blocked: record " + index + " failed legacy integrity verification");
+          if (record.integrityVersion === 2) return JSON.parse(JSON.stringify(record));
+          if (record.integrityVersion !== undefined && record.integrityVersion !== 1)
+            throw fail("v2 migration blocked: unsupported record integrity version at index " + index);
+          var copy = JSON.parse(JSON.stringify(record));
+          copy.integrityVersion = 2;
+          copy.integrity = sha256(canonicalV2(copy));
+          if (!verifyRecord(copy))
+            throw fail("v2 migration generated an invalid digest at record " + index);
+          return copy;
+        });
+        var migratedCount = upgraded.filter(function (record) {
+          return record.integrityVersion === 2;
+        }).length - current.filter(function (record) {
+          return record.integrityVersion === 2;
+        }).length;
+        if (!migratedCount) {
+          delete confirmedRecoveryExports[exportId];
+          return { migrated: 0, alreadyV2: current.length, total: current.length };
+        }
+        var originalRaw = state.originalRaw;
+        var serialized = JSON.stringify(upgraded);
+        try {
+          storage.setItem(KEY, serialized);
+          if (storage.getItem(KEY) !== serialized)
+            throw new Error("v2 bytes did not verify after write");
+          var written = JSON.parse(storage.getItem(KEY));
+          validateRecords(written, "post-migration records");
+          if (written.some(function (record) { return record.integrityVersion !== 2; }))
+            throw new Error("post-migration store contains a legacy record");
+        } catch (writeError) {
+          var rollbackError = null;
+          try {
+            if (originalRaw === null || originalRaw === undefined) {
+              if (typeof storage.removeItem !== "function")
+                throw new Error("storage adapter cannot remove a newly created value");
+              storage.removeItem(KEY);
+            } else storage.setItem(KEY, originalRaw);
+            if (storage.getItem(KEY) !== (originalRaw == null ? null : originalRaw))
+              throw new Error("pre-migration bytes did not verify after rollback");
+          } catch (restoreError) { rollbackError = restoreError; }
+          throw fail("v2 migration failed; " +
+            (rollbackError
+              ? "rollback incomplete: " + String(rollbackError.message || rollbackError)
+              : "exact pre-migration bytes were restored and verified") +
+            ". The downloaded recovery package remains the external recovery source.", writeError);
+        }
+        delete confirmedRecoveryExports[exportId];
+        return { migrated: migratedCount, alreadyV2: current.length - migratedCount,
+          total: upgraded.length };
       },
       recover: function (records, opts) {
         opts = opts || {};
@@ -479,7 +695,8 @@
     };
   }
   var api = { VERSION: VERSION, KEY: KEY, QUARANTINE_KEY: KEY + ".quarantine.v1", createRecord: createRecord,
-    verifyRecord: verifyRecord, addInvestigationStep: addInvestigationStep,
+    verifyRecord: verifyRecord, hash: hash, sha256: sha256,
+    addInvestigationStep: addInvestigationStep,
     recordOutcome: recordOutcome, retrieve: retrieve, storageAdapter: storageAdapter };
   root.ApexNativeStore = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

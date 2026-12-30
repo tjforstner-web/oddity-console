@@ -3,6 +3,7 @@
   var out = document.getElementById("native-store-output");
   if (!out || !window.ApexNativeStore) return;
   var adapter = window.ApexNativeStore.storageAdapter(localStorage);
+  var integrityUpgradeButton = document.getElementById("native-store-integrity-v2");
   function render(message) {
     var q = document.getElementById("native-search-input").value;
     var records;
@@ -112,6 +113,8 @@
         storeNeedsRecovery = true;
       }
     }
+    if (integrityUpgradeButton)
+      integrityUpgradeButton.disabled = !recoveryConfirmationId;
     if (recoveryStartEmptyButton) {
       recoveryStartEmptyButton.hidden = !storeNeedsRecovery;
       recoveryStartEmptyButton.disabled = !storeNeedsRecovery || !recoveryConfirmationId;
@@ -221,6 +224,29 @@
       recoveryConfirmationId = null;
       updateRecoveryRunAvailability();
       recoveryStatus("Export confirmation refused: " + e.message);
+    }
+  });
+  if (integrityUpgradeButton) integrityUpgradeButton.addEventListener("click", function () {
+    if (!recoveryConfirmationId) {
+      recoveryStatus("Download and confirm the current recovery package before upgrading record integrity.");
+      return;
+    }
+    if (!window.confirm("Upgrade all legacy Native Store records to full-record SHA-256 integrity v2? This operation changes the stored record format. It will proceed only from the exact snapshot in the recovery package you downloaded and confirmed. SHA-256 detects record changes when the digest is not also rewritten; it is not an external authenticity signature. Continue?"))
+      return;
+    try {
+      var result = adapter.migrateIntegrityV2({
+        exportConfirmationId: recoveryConfirmationId
+      });
+      recoveryConfirmationId = null;
+      recoveryExportId = null;
+      if (recoveryConfirmButton) recoveryConfirmButton.disabled = true;
+      updateRecoveryRunAvailability();
+      recoveryStatus("Native Store integrity v2 verified: " + result.migrated +
+        " legacy record(s) upgraded; " + result.alreadyV2 +
+        " record(s) already v2; " + result.total + " total. The exact pre-migration state remains in the downloaded recovery package.");
+      render("Full-record SHA-256 integrity v2 migration verified.");
+    } catch (e) {
+      recoveryStatus("Integrity v2 migration refused or rolled back: " + e.message);
     }
   });
   if (recoveryPickButton && recoveryFileInput)

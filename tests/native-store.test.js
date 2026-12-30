@@ -532,3 +532,141 @@ test("malformed nested provenance is quarantined and recovery inspection reports
   assert.strictEqual(inspected.verifiedCount, 0);
   assert.deepStrictEqual(inspected.invalidRecords.map(item => item.index), [0]);
 });
+ 
+
+test("Native Store SHA-256 implementation matches standard vectors and UTF-8", () => {
+  const crypto = require("node:crypto");
+  assert.strictEqual(ns.sha256("abc"),
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  const unicode = "ApexVoidX — evidence 📦";
+  assert.strictEqual(ns.sha256(unicode),
+    crypto.createHash("sha256").update(unicode, "utf8").digest("hex"));
+});
+
+test("Native Store v2 integrity covers full record and nested history", () => {
+  const record = ns.createRecord({
+    title: "Full record integrity test",
+    claim: "Every mutable record field must be covered by the v2 digest.",
+    evidenceRefs: ["source:alpha"]
+  }, { now: "2026-12-30T00:10:00.000Z" });
+  assert.strictEqual(record.integrityVersion, 2);
+  assert.match(record.integrity, /^[0-9a-f]{64}$/);
+  assert.strictEqual(ns.verifyRecord(record), true);
+
+  const withStep = ns.addInvestigationStep(record,
+    "Independent cross-check of source archive", { now: "2026-12-30T00:11:00.000Z" });
+  assert.strictEqual(ns.verifyRecord(withStep), true);
+  const changes = [
+    value => value.provenance.evidenceRefs.push("source:forged"),
+    value => { value.investigation.steps[0].step = "tampered step"; },
+    value => { value.history[0].note = "tampered history"; },
+    value => { value.outcome = { result: "supported", evidence: "forged evidence" }; },
+    value => { value.title = "rewritten title"; }
+  ];
+  changes.forEach(change => {
+    const copy = JSON.parse(JSON.stringify(withStep));
+    change(copy);
+    assert.strictEqual(ns.verifyRecord(copy), false);
+  });
+});
+
+test("Native Store verifies legacy v1 records without silently migrating them", () => {
+  const v2 = ns.createRecord({
+    title: "Legacy compatibility fixture",
+    claim: "Older v1 records remain verifiable until explicit migration."
+  }, { now: "2026-12-30T00:20:00.000Z" });
+  const legacy = JSON.parse(JSON.stringify(v2));
+  delete legacy.integrityVersion;
+  legacy.integrity = ns.hash([
+    legacy.id, legacy.title, legacy.claim, legacy.createdAt, legacy.origin,
+    legacy.provenance.source, legacy.provenance.locator,
+    legacy.provenance.capturedAt
+  ].join("|"));
+  assert.strictEqual(ns.verifyRecord(legacy), true);
+  const backing = {};
+  const storage = {
+    getItem(key) { return Object.prototype.hasOwnProperty.call(backing, key) ? backing[key] : null; },
+    setItem(key, value) { backing[key] = String(value); }
+  };
+  const adapter = ns.storageAdapter(storage);
+  adapter.save([legacy]);
+  const before = backing[ns.KEY];
+  assert.strictEqual(adapter.load()[0].integrityVersion, undefined);
+  assert.strictEqual(backing[ns.KEY], before,
+    "ordinary load must not silently migrate legacy records");
+});
+
+test("Native Store v2 migration requires an exact confirmed export and verifies every record", () => {
+  const base = ns.createRecord({
+    title: "Explicit v2 migration",
+    claim: "Migration only occurs after the current state is preserved externally."
+  }, { now: "2026-12-30T00:30:00.000Z" });
+  const legacy = JSON.parse(JSON.stringify(base));
+  delete legacy.integrityVersion;
+  legacy.integrity = ns.hash([
+    legacy.id, legacy.title, legacy.claim, legacy.createdAt, legacy.origin,
+    legacy.provenance.source, legacy.provenance.locator,
+    legacy.provenance.capturedAt
+  ].join("|"));
+  const backing = {};
+  const storage = {
+    getItem(key) { return Object.prototype.hasOwnProperty.call(backing, key) ? backing[key] : null; },
+    setItem(key, value) { backing[key] = String(value); },
+    removeItem(key) { delete backing[key]; }
+  };
+  const adapter = ns.storageAdapter(storage);
+  adapter.save([legacy]);
+  const originalRaw = backing[ns.KEY];
+  assert.throws(() => adapter.migrateIntegrityV2({}), /download and explicitly confirm/i);
+  assert.strictEqual(backing[ns.KEY], originalRaw);
+
+  const exported = adapter.exportRecoveryPackage();
+  assert.strictEqual(JSON.parse(exported.json).original.raw, originalRaw);
+  adapter.noteRecoveryExportStarted(exported.id);
+  adapter.confirmRecoveryExport(exported.id);
+  const result = adapter.migrateIntegrityV2({ exportConfirmationId: exported.id });
+  assert.deepStrictEqual(result, { migrated: 1, alreadyV2: 0, total: 1 });
+  const stored = adapter.load();
+  assert.strictEqual(stored.length, 1);
+  assert.strictEqual(stored[0].integrityVersion, 2);
+  assert.match(stored[0].integrity, /^[0-9a-f]{64}$/);
+  assert.strictEqual(ns.verifyRecord(stored[0]), true);
+  assert.strictEqual(JSON.parse(exported.json).original.raw, originalRaw,
+    "the external recovery package retains the exact pre-migration string");
+});
+
+test("Native Store v2 migration rolls back exact legacy bytes after a failed write", () => {
+  const base = ns.createRecord({
+    title: "v2 rollback verification",
+    claim: "A failed upgrade must retain the exact legacy value."
+  }, { now: "2026-12-30T00:40:00.000Z" });
+  const legacy = JSON.parse(JSON.stringify(base));
+  delete legacy.integrityVersion;
+  legacy.integrity = ns.hash([
+    legacy.id, legacy.title, legacy.claim, legacy.createdAt, legacy.origin,
+    legacy.provenance.source, legacy.provenance.locator,
+    legacy.provenance.capturedAt
+  ].join("|"));
+  const backing = {};
+  let rejectV2 = true;
+  const storage = {
+    getItem(key) { return Object.prototype.hasOwnProperty.call(backing, key) ? backing[key] : null; },
+    setItem(key, value) {
+      if (key === ns.KEY && rejectV2 && String(value).includes('"integrityVersion":2'))
+        throw new Error("synthetic write failure");
+      backing[key] = String(value);
+    },
+    removeItem(key) { delete backing[key]; }
+  };
+  const adapter = ns.storageAdapter(storage);
+  adapter.save([legacy]);
+  const originalRaw = backing[ns.KEY];
+  const exported = adapter.exportRecoveryPackage();
+  adapter.noteRecoveryExportStarted(exported.id);
+  adapter.confirmRecoveryExport(exported.id);
+  assert.throws(() => adapter.migrateIntegrityV2({
+    exportConfirmationId: exported.id
+  }), /exact pre-migration bytes were restored and verified/i);
+  assert.strictEqual(backing[ns.KEY], originalRaw);
+  assert.strictEqual(ns.verifyRecord(JSON.parse(backing[ns.KEY])[0]), true);
+});
