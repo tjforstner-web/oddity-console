@@ -1,7 +1,7 @@
 # WP-02 — Native Store canonical integrity
 
 **Findings:** AVX-01, G-02  
-**Status:** Implementation and regression tests are on the draft branch. The AVX-01 red-before/fix-after pair has been added; exact-head CI is pending for that addition.  
+**Status:** WP-02 candidate accepted by owner; AVX-01 red-before/fix-after qualification is closed on exact tested head `ad0825ac21671bcee0e55c82da69615563185d2a`.  
 **Named verification owner:** ApexVoidX remediation agent.  
 **Baseline:** main 4c48b184315cb4ec7e65391bbd6368bd4ff16e3a; original Native Store blob 071cd5e625a76b60d4c11d97c547c2872d7e1777.
 
@@ -26,14 +26,15 @@
 
 ## Verification
 
-- Fail-before evidence: regression-test-only commit 984a354ffee4ca1b52c7d8607a59f9dc6e65436c failed Node 22/24/26 because applyIntegrityMigration did not exist; the log records “ns.applyIntegrityMigration is not a function.”
+- Earlier fail-before evidence: regression-test-only commit `984a354ffee4ca1b52c7d8607a59f9dc6e65436c` failed Node 22/24/26 because `applyIntegrityMigration` did not exist; the log records “ns.applyIntegrityMigration is not a function.”
+- AVX-01 red-before/fix-after pair passed on exact head `ad0825ac21671bcee0e55c82da69615563185d2a` in Node 22/24/26. Node 22: 387 total / 381 passed / 0 failed / 6 intentional TODOs. ACI source hash manifest: PASS. Chromium browser acceptance: PASS (run `52859004217`).
 - Earlier fail-after evidence: implementation head 0000368548aadb1c97debd6f3389fdc90144edea completed Node 22/24/26, ACI asset manifest, and Chromium browser acceptance successfully. Node 22 reported 384 tests, 378 passed, 0 failed, 6 TODO.
 - Latest head 5ab8c7b6971efdc9906182d384ea605d73307408 adds tests for version/algorithm and nested recovery-review metadata; its Node 22/24/26 and ACI check runs were queued when this record was updated.
 - Local npm test and npm run test:browser were not run; the execution environment could not resolve GitHub for a local checkout. Results cited here are GitHub Actions results only.
 
 ## Remaining acceptance
 
-The new AVX-01 red-before/fix-after pair must pass on the latest PR head. The owner-approved FNV-1a limitation is retained verbatim and must appear in the OPEN ITEMS APPENDIX and any future release notes. No production merge or data migration has occurred. Merge remains blocked until WP-01 is independently verified and substantive human owner review occurs.
+The AVX-01 red-before/fix-after pair is PASS on tested head `ad0825ac21671bcee0e55c82da69615563185d2a`. The owner-approved FNV-1a limitation is retained verbatim and must appear in the OPEN ITEMS APPENDIX and any future release notes. No production merge or data migration has occurred. Merge remains blocked until WP-01 is independently verified and substantive human owner review occurs.
 
 ---
 
