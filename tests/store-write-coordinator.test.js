@@ -16,12 +16,15 @@ function serialLocks() {
   let tail = Promise.resolve();
   let active = 0;
   let maximum = 0;
+  const modes = [];
   return {
     maximumActive() { return maximum; },
+    modes() { return modes.slice(); },
     request(name, options, callback) {
       assert.equal(name, api.LOCK_NAME);
       assert.ok(options && (options.mode === "exclusive" || options.mode === "shared"));
       assert.ok(options.signal, "every lock request must carry a timeout signal");
+      modes.push(options.mode);
       const previous = tail;
       let release;
       tail = new Promise(resolve => { release = resolve; });
@@ -153,4 +156,13 @@ test("WP-03 staged reads see transaction writes and a key cannot be assigned to 
   }), /cannot belong to two declared stores/);
   assert.equal(storage.getItem("shared.key"), "before", "callback rejection must not write staged data");
   assert.equal(storage.getItem(api.JOURNAL_KEY), null);
+});
+
+test("WP-03 normal reads use shared mode and writes use exclusive mode", async () => {
+  const locks = serialLocks();
+  const writer = coordinator(memoryStorage({ "read.key": "value" }), locks);
+  assert.equal(await writer.read("test-store", tx => tx.get("read.key")), "value");
+  assert.deepEqual(locks.modes(), ["shared"], "normal reads must not take an exclusive lock");
+  await writer.transact(["test-store"], tx => tx.set("test-store", "read.key", "next"));
+  assert.deepEqual(locks.modes(), ["shared", "exclusive"]);
 });
