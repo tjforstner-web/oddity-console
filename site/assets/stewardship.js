@@ -17,6 +17,7 @@
   // guarantee detection of every credential or secret.
   var SECRET_VALUE_PATTERNS = [
     { name: "GitHub personal access token", re: /\bgh[pousr]_[A-Za-z0-9]{20,}\b/ },
+    { name: "GitHub fine-grained personal access token", re: /\bgithub_pat_[A-Za-z0-9_]{20,}\b/ },
     { name: "AWS access key ID", re: /\bAKIA[0-9A-Z]{16}\b/ },
     { name: "Google API key", re: /\bAIza[0-9A-Za-z_-]{35}\b/ },
     { name: "Slack token", re: /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/ },
