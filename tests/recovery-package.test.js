@@ -221,8 +221,16 @@ test("preservation-only Native Store is retained and never auto-restored", () =>
 });
 
 test("raw managed-store preservation is checksummed, exact and limited to named ApexVoidX keys", () => {
+  const vaultEventLog = JSON.stringify({
+    schema:"apexvoidx-vault-event-log",
+    version:1,
+    length:1,
+    head:"synthetic-event-head",
+    events:[{id:"synthetic-event-1",type:"vault.initialized"}]
+  });
   const original = {
     "oddity-intelligence-vault-v1":"{damaged-vault-bytes",
+    "apexvoidx-vault-event-log-v1":vaultEventLog,
     "apexvoidx-learning-kernel-v2":"{damaged-kernel-bytes",
     "unrelated-private-data":"must-not-be-captured"
   };
@@ -234,6 +242,8 @@ test("raw managed-store preservation is checksummed, exact and limited to named 
   assert.match(pkg.checksum,/^[a-f0-9]{64}$/);
   const byKey = new Map(pkg.items.map(item => [item.key,item.raw]));
   assert.equal(byKey.get("oddity-intelligence-vault-v1"),original["oddity-intelligence-vault-v1"]);
+  assert.equal(byKey.get("apexvoidx-vault-event-log-v1"),vaultEventLog,
+    "the canonical append-only Vault journal must be preserved byte-for-byte");
   assert.equal(byKey.get("apexvoidx-learning-kernel-v2"),original["apexvoidx-learning-kernel-v2"]);
   assert.equal(byKey.has("apexvoidx-native-browsing-v2-lease"),false,
     "portable raw preservation deliberately excludes separate cross-tab session leases");
