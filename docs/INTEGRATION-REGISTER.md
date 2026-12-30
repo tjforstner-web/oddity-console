@@ -48,6 +48,19 @@ The APEXVOIDX v1 product stack has been integrated into repository `main`. This 
 - GitHub Pages still serves `gh-pages`, which remains at `dc01353a5c617ae98ab4ba8ed78247e050fd2539`. None of these merges deployed or published the new stack.
 - The release gate remains `NOT_APPROVED` for production release. No change to `gh-pages`, publication, frozen scoring or owner-authority boundaries is implied.
 
+
+## Netlify hosting verification — 2026-12-30 (supersedes earlier unknown-connection notes)
+
+- Netlify project: `apexvoidx`, connected to `tjforstner-web/oddity-console`.
+- Owner dashboard configuration showed production branch `main`, blank base directory/build command, and publish directory `site`.
+- The first published Netlify production deploy was `main@ecbc6ef` on 2026-12-30 at 12:46 PM ET.
+- Project visibility was shown as **Private**. This is a successful production deploy inside a private Netlify project, not a public launch; no visibility change was made.
+- GitHub Pages remains on `gh-pages` at `dc01353a5c617ae98ab4ba8ed78247e050fd2539`. It is a separate deployment snapshot and has not been updated by the Netlify connection.
+- The Netlify project was created after the earlier PR #6 and #29–#34 merges; those earlier merges therefore did not deploy to this Netlify project.
+- PR #42 (`APEXVOIDX v1.0 — final engineering acceptance and release gate`) remains separate and unmerged. The Netlify baseline `ecbc6ef` is not the v1.0 closeout candidate. The frozen grader, Native Store v1 format and 3.8/5 benchmark remain unchanged.
+
+This hosting verification supersedes earlier statements in this register that Netlify connection/production-branch status was unknown. It does not approve making the project public, merging PR #42, changing `gh-pages`, changing the frozen evaluation baseline, or redesigning the interface.
+
 ## Historical integration snapshots (preserved; superseded by the verified state above)
 
 PR #1 was squash-merged into `main` at `39d5c614a5a0030549c1746f4fc9e4e4b5ae07aa`. A follow-up development branch `integration/learning-kernel-completion-2026-12-28` was created from that main commit. `gh-pages` remains unchanged at `dc01353a5c617ae98ab4ba8ed78247e050fd2539`.
