@@ -164,6 +164,21 @@ function serve() {
       if (firstRecognizer && typeof firstRecognizer.onend === "function") firstRecognizer.onend();
       await pause();
 
+      /* Revoke a second live recognition session before testing error recovery. */
+      document.getElementById("ur-ptt").click();
+      await pause();
+      const activeRecognitionBeforeRevoke = h.recognitionStarts === 2 &&
+        /Listening/.test(status.textContent || "");
+      mode.value = "native"; change(mode);
+      await pause();
+      const revocationAbortedRecognition = activeRecognitionBeforeRevoke &&
+        h.recognitionAborts >= 1 && mode.value === "native";
+
+      mode.value = "assisted"; change(mode);
+      general.checked = true; change(general);
+      recognition.checked = true; change(recognition);
+      synthesis.checked = true; change(synthesis);
+
       h.throwOnNextRecognitionStart = true;
       document.getElementById("ur-ptt").click();
       await pause();
@@ -171,7 +186,7 @@ function serve() {
 
       document.getElementById("ur-ptt").click();
       await pause();
-      const recognitionRecovered = h.recognitionStarts === 3 &&
+      const recognitionRecovered = h.recognitionStarts === 4 &&
         /Listening/.test(status.textContent || "");
       const currentRecognizer = h.recognitionInstance;
       if (currentRecognizer && typeof currentRecognizer.onerror === "function") {
@@ -198,6 +213,7 @@ function serve() {
       return {
         firstStart, transcript,
         recognitionErrorClosed, recognitionRecovered, recognitionRuntimeErrorClosed,
+        revocationAbortedRecognition,
         synthesisErrorClosed, synthesisRecovered, revocationCancelledSpeech,
         recognitionAborts: h.recognitionAborts,
         generalReset: general.checked,
@@ -215,6 +231,8 @@ function serve() {
       "recognition must be restartable after a startup exception");
     assert.equal(voiceHandlers.recognitionRuntimeErrorClosed, true,
       "recognition service errors must close the active session");
+    assert.equal(voiceHandlers.revocationAbortedRecognition, true,
+      "changing to Native must abort an active browser recognition session");
     assert.equal(voiceHandlers.synthesisErrorClosed, true,
       "synthesis startup exceptions must close the active session");
     assert.equal(voiceHandlers.synthesisRecovered, true,
