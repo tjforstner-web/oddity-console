@@ -818,6 +818,58 @@ t('v1 Item 2: replacement/removal/restart invalidate prior authorization', () =>
   assert.strictEqual(rt.validPermissionState(forged), false);
 });
 
+t('v1 item 3: NullAdapter native operation offline, no provider/network/key', async () => {
+  const a = rt.createNullAdapter();
+  assert.strictEqual(rt.isModelAdapter(a), true);
+  assert.strictEqual(a.id, 'null'); assert.strictEqual(a.kind, 'none');
+  const caps = a.capabilities();
+  assert.deepStrictEqual([...caps.tasks], []);
+  assert.strictEqual(caps.offline, true);
+  assert.strictEqual(caps.providerRequired, false);
+  assert.strictEqual(caps.networkRequired, false);
+  assert.strictEqual(caps.keyRequired, false);
+  /* Poison network + keys: any egress attempt would throw/record. */
+  const realFetch = globalThis.fetch; let egress = 0;
+  globalThis.fetch = () => { egress++; throw new Error('offline'); };
+  const savedKeys = {};
+  for (const k of Object.keys(process.env))
+    if (/api[_-]?key|token|secret/i.test(k)) { savedKeys[k]=process.env[k]; delete process.env[k]; }
+  try {
+    const r = await a.complete({ task: 'summarize', input: 'claim text' });
+    assert.strictEqual(r.ok, false); assert.strictEqual(r.reason, 'unavailable');
+    assert.strictEqual(r.providerId, 'null');
+    assert.strictEqual(r.reasoningClass, 'none');
+    assert.ok(!('output' in r), 'no fabricated model output');
+    for (const bad of [null, {}, {task:1,input:'x'}, {task:'t'}]) {
+      const b = await a.complete(bad);
+      assert.strictEqual(b.ok, false); assert.strictEqual(b.reason, 'refused');
+    }
+    /* Native grading unchanged before/after adapter creation, fetch poisoned. */
+    const grader = require('../site/assets/grader.js');
+    const input = { claim: 'Reservoir level rose 12 percent in March 2026',
+      subject: 'science', source: 'primary', flags: ['dated'] };
+    const before = grader.grade(input);
+    rt.createNullAdapter();
+    assert.deepStrictEqual(grader.grade(input), before);
+    assert.strictEqual(rt.authorize(rt.defaultPermissions(),
+      { action: 'native-op' }).allowed, true);
+    assert.strictEqual(egress, 0, 'zero network egress');
+  } finally {
+    globalThis.fetch = realFetch;
+    Object.assign(process.env, savedKeys);
+  }
+  const evil = {}; Object.defineProperty(evil, 'task',
+    { get() { throw new Error('boom'); } });
+  assert.strictEqual((await a.complete(evil)).reason, 'refused');
+  const evilAdapter = {}; Object.defineProperty(evilAdapter, 'id',
+    { get() { throw new Error('boom'); } });
+  assert.strictEqual(rt.isModelAdapter(evilAdapter), false);
+  assert.strictEqual(caps.maxInputChars, 0);
+  assert.strictEqual(rt.isModelAdapter(null), false);
+  assert.strictEqual(rt.isModelAdapter({id:'x',kind:'bogus',
+    capabilities(){},complete(){}}), false);
+});
+
 Promise.all(pending).then(() => {
   console.log('runtime.test.js: ' + n + ' tests passed');
 }).catch(err => {
