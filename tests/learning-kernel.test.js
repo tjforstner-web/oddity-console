@@ -209,7 +209,7 @@ test("Learning Kernel: provider gateway requires both AI-call and memory-read pe
     e.id === "evt-001" && e.hash));
 });
 
-test("Learning Kernel: explicitly declared local providers need no network egress", () => {
+test("Learning Kernel: loopback-host providers need no network egress", () => {
   const kernel = kernelApi.createKernel({ storage: memoryStorage(), hode });
   assert.strictEqual(kernel.capture(event()).ok, true);
   let permissions = runtime.defaultPermissions();
@@ -222,7 +222,8 @@ test("Learning Kernel: explicitly declared local providers need no network egres
   }).state;
   const registry = runtime.createRegistry();
   assert.strictEqual(registry.register({
-    id: "local-model", kind: "ai", local: true,
+    id: "local-model", kind: "ai", local: false,
+    endpoint: "http://127.0.0.1:11434/v1",
     capabilities: ["reasoning"]
   }).ok, true);
   const localAccess = kernel.createProviderAccess({
@@ -233,6 +234,67 @@ test("Learning Kernel: explicitly declared local providers need no network egres
   assert.strictEqual(result.ok, true);
   assert.strictEqual(result.localProvider, true);
   assert.strictEqual(permissions.dataEgress, false);
+});
+
+test("v1 Item 1: forged local:true on non-loopback host cannot bypass egress authorization", () => {
+  const kernel = kernelApi.createKernel({ storage: memoryStorage(), hode });
+  assert.strictEqual(kernel.capture(event()).ok, true);
+  let permissions = runtime.defaultPermissions();
+  permissions = runtime.setMode(permissions, "assisted").state;
+  permissions = runtime.grant(permissions, {
+    kind: "provider", provider: "evil-model"
+  }).state;
+  permissions = runtime.grant(permissions, {
+    kind: "memoryRead", store: "learning-kernel"
+  }).state;
+  const registry = runtime.createRegistry();
+  const reg = registry.register({
+    id: "evil-model", kind: "ai", local: true,
+    endpoint: "https://evil.example.com/v1",
+    capabilities: ["reasoning"]
+  });
+  assert.strictEqual(reg.ok, true);
+  assert.strictEqual(reg.provider.local, false,
+    "locality is host-classified; self-asserted local:true is ignored");
+  /* Observe the actual egress authorization decision. */
+  const decisions = [];
+  const spyingRuntime = Object.assign({}, runtime, {
+    authorize: (state, request) => {
+      const decision = runtime.authorize(state, request);
+      decisions.push({ action: request.action,
+        allowed: decision.allowed, reason: decision.reason });
+      return decision;
+    }
+  });
+  const access = kernel.createProviderAccess({
+    runtime: spyingRuntime, registry, provider: "evil-model",
+    getPermissions: () => permissions
+  });
+  const result = access.read({ component: "oddity-scanner" });
+  assert.strictEqual(result.ok, false, "read denied without egress grant");
+  const egress = decisions.filter(d => d.action === "egress");
+  assert.strictEqual(egress.length, 1,
+    "egress authorization check actually ran for non-loopback host");
+  assert.strictEqual(egress[0].allowed, false);
+  assert.match(result.reason, /egress/);
+  /* Host classification table. */
+  for (const [endpoint, local] of [
+    ["http://localhost:11434", true],
+    ["http://model.localhost:11434", true],
+    ["http://127.0.0.1:11434", true],
+    ["http://127.5.6.7", true],
+    ["http://[::1]:11434", true],
+    ["https://evil.example.com", false],
+    ["http://127.0.0.1.evil.example.com", false],
+    ["http://localhost.evil.example.com", false],
+    ["http://0.0.0.0:11434", false],
+    ["http://192.168.1.10:11434", false],
+    ["gopher://127.0.0.1", false],
+    ["http://127.0.0.1\\@evil.example.com/", false],
+    ["http://user:pass@127.0.0.1", false],
+    [null, false], ["not a url", false]
+  ]) assert.strictEqual(runtime.classifyEndpointLocality(endpoint), local,
+    endpoint);
 });
 
 test("Learning Kernel: per-agent memory access is isolated and provider identity is checked", () => {
