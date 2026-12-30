@@ -1,25 +1,4 @@
-/* ApexVoidX Continuous Learning & Self-Preservation (clr-v1),
-   2026-12-22. Permanent directive: learn from everything,
-   including development, defects, corrections and audits;
-   compounding intelligence AND compounding reliability.
-
-   Ownership (dedupe): ACI owns outcome/policy learning,
-   learning.js owns verdict weights, runtime.js owns modes/
-   permissions/continuity. This module owns ONLY the
-   operational learning ledger (events, lessons, governance
-   stages, retrieval-before-operation, measured application)
-   and the Resilience Engine (fault isolation, health and
-   near-failure monitoring, checkpoints, corruption and
-   regression detection, safe mode, verified backup restore,
-   last-known-good). It delegates; it never duplicates a
-   grader, a memory store or a promotion gate.
-
-   Governance: recorded -> proposed -> validated -> approved.
-   Validation recomputed from raw outcomes; approval owner===true.
-
-   Hash-chained ledger (FNV-1a, tamper-evident). Import refuses
-   tamper/rollback/forks vs pinned head. Asserted fields dropped.
-   Advisory; rating unchanged. Not AGI/ASI. */
+/* ApexVoidX Continuous Learning & Self-Preservation (clr-v1), 2026-12-22. Permanent directiv */
 (function (root) {
   "use strict";
   var CATEGORIES = ["scan", "investigation", "development", "bug",
@@ -125,11 +104,7 @@
     return out;
   }
 
-  /* ---- Historical lessons: real defects from project reports.
-     Recorded with root cause, correction and prevention.
-     Stage "validated": each fix was independently verified
-     in its own build report; approval/promotion of any new
-     change remains the owner's, never this module's. ---- */
+  /* ---- Historical lessons: real defects from project reports. Recorded with root cause, corr */
   var HISTORICAL = [
     { id: "lesson-signal-demotion-2026-12-21",
       category: "bug",
@@ -207,8 +182,7 @@
       occurredAt: "2026-12-22" }
   ];
 
-  /* Weakness signatures: how a subsequent operation is
-     recognized as the same failure class before it runs. */
+  /* Weakness signatures: how a subsequent operation is recognized as the same failure class be */
   var SIGNATURES = [
     { lessonId: "lesson-signal-demotion-2026-12-21",
       any: ["map-callback", ".map(", "foreach", "status-flag",
@@ -270,26 +244,61 @@
       return events.length ? events[events.length - 1].hash : "genesis";
     }
     function capRefusal(needed) {
-      return events.length + (needed || 1) > 50000
+      return events.length + (needed === undefined ? 1 : needed) > 50000
         ? refuse("ledger event cap: 50000 events") : null;
     }
+    function optField(v, max) {
+      return v === null || (typeof v === "string" && v.length > 0 &&
+        v.length <= max && v === v.trim());
+    }
+    /* Per-record invariants verifyChain enforces; append checks the complete candidate before an */
+    function eventFieldsValid(r) {
+      function f(v, max) { return typeof v === "string" &&
+        v.length <= max && !!v.trim() && v === v.trim(); }
+      return isObj(r) && CATEGORIES.indexOf(r.category) >= 0 &&
+        f(r.title, 300) && f(r.detail, 2000) && f(r.component, 120) &&
+        Array.isArray(r.tags) && r.tags.length <= 24 &&
+        r.tags.every(function (x) { return f(x, 120); }) &&
+        typeof r.at === "string" && r.at.length <= 40 &&
+        isFinite(Date.parse(r.at)) &&
+        Date.parse(r.at) <= Date.now() + 86400000 &&
+        ["success","failure","near-failure","neutral"]
+          .indexOf(r.outcome) >= 0 &&
+        optField(r.rootCause, 1000) && optField(r.correction, 1000) &&
+        optField(r.prevention, 1000) && optField(r.evidenceRef, 300);
+    }
+    var appending = false;
     function append(ev) {
-      if (events.length >= 50000) return null;
+      if (appending || events.length >= 50000) return null;
       var rec = clone(ev);
+      if (!isObj(rec)) return null;
+      appending = true;
+      try { rec.at = nowFn(); } catch (e) { appending = false; return null; }
+      appending = false;
       rec.seq = events.length + 1;
-      rec.at = nowFn();
       rec.prev = head();
-      rec.hash = hash(stable([rec.seq, rec.at, rec.prev,
-        rec.category, rec.title, rec.detail, rec.component,
-        rec.tags, rec.outcome, rec.rootCause, rec.correction,
-        rec.prevention, rec.evidenceRef]));
-      events.push(rec);
-      refreshPins();
+      if (!eventFieldsValid(rec)) return null;
+      rec.hash = hash(stable([rec.seq, rec.at, rec.prev, rec.category,
+        rec.title, rec.detail, rec.component, rec.tags, rec.outcome,
+        rec.rootCause, rec.correction, rec.prevention, rec.evidenceRef]));
+      events.push(rec); refreshPins();
       return clone(rec);
     }
-    function optField(v, max) {
-      return v === null || (typeof v === "string" &&
-        v.length > 0 && v.length <= max && v === v.trim());
+    var APPEND_REFUSAL = "invalid ledger event: generated event " +
+      "failed chain invariants; no state was changed";
+    function snapshotState() {
+      return { n: events.length, lessons: clone(lessons),
+        retrievals: clone(retrievals), pinnedHead: clone(pinnedHead),
+        pinnedLessons: clone(pinnedLessons) };
+    }
+    function restoreState(snap) {
+      events.length = snap.n; lessons = snap.lessons;
+      retrievals = snap.retrievals; pinnedHead = snap.pinnedHead;
+      pinnedLessons = snap.pinnedLessons;
+    }
+    function tryAppend(ev, snap) {
+      if (append(ev)) return true;
+      restoreState(snap); return false;
     }
     function verifyChain(list) {
       var prev = "genesis";
@@ -297,31 +306,7 @@
         var r = list[i];
         if (!isObj(r) || r.seq !== i + 1 || r.prev !== prev)
           return { ok: false, at: i + 1, reason: "chain link broken" };
-        if (CATEGORIES.indexOf(r.category) < 0 ||
-            typeof r.title !== "string" ||
-            typeof r.detail !== "string" ||
-            typeof r.component !== "string" ||
-            !Array.isArray(r.tags) ||
-            r.tags.some(function (x) { return typeof x !== "string"; }) ||
-            r.title.length > 300 || r.detail.length > 2000 ||
-            r.component.length > 120 || r.tags.length > 24 ||
-            !r.title.trim() || !r.detail.trim() ||
-            !r.component.trim() ||
-            r.tags.some(function (x) {
-              return !x.trim() || x.length > 120 ||
-                x !== x.trim(); }) ||
-            typeof r.at !== "string" || r.at.length > 40 ||
-            !isFinite(Date.parse(r.at)) ||
-            Date.parse(r.at) > Date.now() + 86400000 ||
-            ["success", "failure", "near-failure", "neutral"]
-              .indexOf(r.outcome) < 0 ||
-            !optField(r.rootCause, 1000) ||
-            !optField(r.correction, 1000) ||
-            !optField(r.prevention, 1000) ||
-            !optField(r.evidenceRef, 300) ||
-            r.title !== r.title.trim() ||
-            r.detail !== r.detail.trim() ||
-            r.component !== r.component.trim())
+        if (!eventFieldsValid(r))
           return { ok: false, at: i + 1,
             reason: "event field types invalid" };
         var expect = hash(stable([r.seq, r.at, r.prev, r.category,
@@ -353,7 +338,7 @@
           (v.treatmentRate - v.controlRate)) < 1e-9 &&
         v.improvement >= 0.15;
     }
-    function importStateInner(input) {
+    function importStateInner(input, opts) {
         if (isObj(input) && Array.isArray(input.events) &&
             input.events.length > 50000)
           return refuse("ledger import cap: 50000 events");
@@ -388,11 +373,15 @@
             raw.events[pinnedHead.length - 1].hash !== pinnedHead.head)
           return refuse("divergent history refused: imported " +
             "chain does not extend the pinned head");
-        /* Lessons rebuilt in known stages. Imported approval is
-           never trusted: approved demotes to validated only
-           with a shape-valid validation record, else proposed.
-           Applications are sanitized, never preserved verbatim. */
+        /* Lessons rebuilt in known stages. Imported approval is never trusted: approved demotes to v */
         var cleanLessons = Object.create(null);
+        var strippedHistorical = [];
+        var pin = isObj(opts) && isObj(opts.trustedPin)
+          ? opts.trustedPin : null;
+        var pinTrusted = !!(pin && pin.length === raw.length &&
+          pin.head === raw.head &&
+          pin.lessonsDigest === raw.lessonsDigest &&
+          raw.lessonsDigest === hash(stable(raw.lessons)));
         Object.keys(raw.lessons).forEach(function (id) {
           if (id === "__proto__" || id === "constructor" ||
               id === "prototype") return;
@@ -406,13 +395,30 @@
             return h.id === id && h.prevention === l.prevention &&
               h.evidenceRef === l.evidenceRef &&
               h.title === l.title && h.rootCause === l.rootCause &&
-              h.correction === l.correction;
+              h.correction === l.correction &&
+              h.component === l.component;
           })[0];
+          /* Canonical identity does not authenticate dynamic state: preserve only pinned trusted local */
+          var trustedHist = hist && lessons[id] && pinnedLessons &&
+            pinnedLessons[id] === hash(stable(lessons[id])) &&
+            canonicalHist(lessons[id], hist) ? lessons[id] : null;
+          if (hist && !pinTrusted) {
+            var expectDyn = trustedHist ? trustedHist
+              : { stage: "validated", attempts: 0, usedCaseIds: [],
+                  applications: [], tags: hist.tags,
+                  occurredAt: hist.occurredAt,
+                  validation: { source: "independent build report",
+                    evidenceRef: hist.evidenceRef } };
+            var dyn = function (x) { return stable([x.stage,
+              x.validation, x.attempts || 0, x.usedCaseIds || [],
+              x.applications || [], x.tags, x.occurredAt]); };
+            if (dyn(l) !== dyn(expectDyn))
+              strippedHistorical.push(id);
+          }
           if (stage === "approved" || stage === "validated")
             stage = "proposed";
           if (hist) { stage = "validated"; validVal = true; }
-          /* Imported validation is caller-asserted; only
-             historical report-backed lessons restore validated. */
+          /* Imported validation is caller-asserted; only historical report-backed lessons restore vali */
           var apps = [];
           if (Array.isArray(l.applications))
             l.applications.slice(0, 1000).forEach(function (a) {
@@ -442,12 +448,27 @@
                   .map(function (x) { return x.trim(); })
                   .slice(-2000) : [],
             applications: apps };
-          if (hist) {
-            cleanLessons[id].tags = hist.tags.slice();
-            cleanLessons[id].component = hist.component;
-            cleanLessons[id].attempts = 0;
-            cleanLessons[id].usedCaseIds = [];
-            cleanLessons[id].occurredAt = hist.occurredAt;
+          if (hist && trustedHist && !pinTrusted) {
+            cleanLessons[id] = clone(trustedHist);
+          } else if (hist) {
+            var c = cleanLessons[id];
+            c.title = hist.title; c.tags = hist.tags.slice();
+            c.component = hist.component; c.rootCause = hist.rootCause;
+            c.correction = hist.correction;
+            c.prevention = hist.prevention;
+            c.evidenceRef = hist.evidenceRef;
+            c.occurredAt = hist.occurredAt;
+            if (!pinTrusted) {
+              c.stage = "validated";
+              c.validation = { source: "independent build report",
+                evidenceRef: hist.evidenceRef };
+              c.attempts = 0; c.usedCaseIds = []; c.applications = [];
+            } else {
+              c.stage = stage === "proposed" &&
+                  (l.stage === "validated" || l.stage === "approved")
+                ? l.stage : stage;
+              c.validation = clone(l.validation);
+            }
           }
         });
         /* Negative evidence cannot be dropped or rewritten
@@ -457,11 +478,13 @@
             function (id) {
               if (!cleanLessons[id]) return true;
               var merged = clone(cleanLessons[id]);
-              merged.attempts = Math.max(merged.attempts || 0,
-                (lessons[id] && lessons[id].attempts) || 0);
-              merged.usedCaseIds = Array.from(new Set(
-                (merged.usedCaseIds || []).concat(
-                  (lessons[id] && lessons[id].usedCaseIds) || [])));
+              if (!histById(id)) {
+                merged.attempts = Math.max(merged.attempts || 0,
+                  (lessons[id] && lessons[id].attempts) || 0);
+                merged.usedCaseIds = Array.from(new Set(
+                  (merged.usedCaseIds || []).concat(
+                    (lessons[id] && lessons[id].usedCaseIds) || [])));
+              }
               cleanLessons[id] = merged;
               return hash(stable(merged)) !== pinnedLessons[id] &&
                 hash(stable(Object.assign({}, merged,
@@ -475,7 +498,8 @@
         }
         /* Events rebuilt clean: unknown/asserted fields stripped. */
         Object.keys(cleanLessons).forEach(function (id) {
-          if (lessons[id] && Number.isInteger(lessons[id].attempts))
+          if (!histById(id) && lessons[id] &&
+              Number.isInteger(lessons[id].attempts))
             cleanLessons[id].attempts = Math.max(
               cleanLessons[id].attempts, lessons[id].attempts);
         });
@@ -492,7 +516,9 @@
         lessons = cleanLessons;
         refreshPins();
         return advisory({ imported: events.length,
-          lessons: Object.keys(lessons).length });
+          lessons: Object.keys(lessons).length,
+          importReport: {
+            strippedUntrustedHistoricalState: strippedHistorical } });
     }
     var ledger = {
       capture: function (input) {
@@ -508,7 +534,9 @@
         if (!ev) return refuse("invalid learning event: category, " +
           "title and detail are required; asserted verified/" +
           "approved/score fields are dropped");
-        return advisory({ event: append(ev) });
+        var appended = append(ev);
+        if (!appended) return refuse(APPEND_REFUSAL);
+        return advisory({ event: appended });
       },
       seedHistorical: function () {
         var needed = HISTORICAL.filter(function (h) {
@@ -518,8 +546,10 @@
         }).length;
         var cap = capRefusal(needed);
         if (cap) return cap;
-        var added = [];
+        var snap = snapshotState();
+        var added = []; var seedFailed = false;
         HISTORICAL.forEach(function (h) {
+          if (seedFailed) return;
           var cur = lessons[h.id];
           if (cur && (cur.stage === "validated" ||
               cur.stage === "approved") &&
@@ -530,7 +560,8 @@
               cur.prevention === h.prevention &&
               cur.evidenceRef === h.evidenceRef) return;
           /* collision or demoted copy: historical truth wins */
-          append({ category: h.category, title: h.title,
+          var seededEv = append({ category: h.category,
+            title: h.title,
             detail: "Historical defect recorded from project " +
               "reports. Root cause, correction and prevention " +
               "preserved so the failure class is recognized " +
@@ -539,6 +570,7 @@
             outcome: "failure", rootCause: h.rootCause,
             correction: h.correction, prevention: h.prevention,
             evidenceRef: h.evidenceRef });
+          if (!seededEv) { seedFailed = true; return; }
           lessons[h.id] = { id: h.id, title: h.title,
             component: h.component, tags: h.tags.slice(),
             rootCause: h.rootCause, correction: h.correction,
@@ -549,6 +581,8 @@
             applications: [] };
           added.push(h.id);
         });
+        if (seedFailed) { restoreState(snap);
+          return refuse(APPEND_REFUSAL); }
         refreshPins();
         return advisory({ seeded: added,
           note: "Seeded lessons are validated by their original " +
@@ -569,6 +603,7 @@
         if (histById(id))
           return refuse("reserved historical lesson id refused");
         if (lessons[id]) return refuse("lesson id already exists");
+        var snap = snapshotState();
         lessons[id] = { id: id, title: title,
           component: str(raw.component, 120) || "unspecified",
           tags: tags, rootCause: str(raw.rootCause, 1000),
@@ -576,7 +611,7 @@
           prevention: prevention,
           evidenceRef: str(raw.evidenceRef, 300),
           stage: "proposed", validation: null, applications: [] };
-        append({ category: "operation",
+        if (!tryAppend({ category: "operation",
           title: "Lesson proposed: " + id,
           detail: "Proposed lesson recorded; not validated, " +
             "not approved, not applied to production.",
@@ -584,12 +619,11 @@
           outcome: "neutral", rootCause: lessons[id].rootCause,
           correction: lessons[id].correction,
           prevention: prevention,
-          evidenceRef: lessons[id].evidenceRef });
+          evidenceRef: lessons[id].evidenceRef }, snap))
+          return refuse(APPEND_REFUSAL);
         return advisory({ lesson: clone(lessons[id]) });
       },
-      /* Validation recomputed from raw outcomes only.
-         treatment/control: arrays of {caseId, success===true}.
-         Case ids must be unique and disjoint across arms. */
+      /* Validation recomputed from raw outcomes only. treatment/control: arrays of {caseId, succes */
       validateLesson: function (id, evidence) {
         var cap=capRefusal();if(cap)return cap;
         var histLesson = histById(id);
@@ -634,6 +668,7 @@
         if (overlap) return refuse("treatment/control case ids " +
           "must be disjoint");
         var improvement = t.rate - c.rate;
+        var snap = snapshotState();
         lesson.attempts = (lesson.attempts || 0) + 1;
         lesson.usedCaseIds = (lesson.usedCaseIds || [])
           .concat(Object.keys(t.ids), Object.keys(c.ids))
@@ -643,8 +678,8 @@
           controlWins: c.wins, controlRate: c.rate,
           improvement: improvement,
           validated: improvement >= 0.15, attempts: lesson.attempts,
-          caseProvenance: "caller-supplied cases", at: nowFn() };
-        append({ category: "evaluation",
+          caseProvenance: "caller-supplied cases", at: null };
+        var vEv = append({ category: "evaluation",
           title: "Lesson validation " +
             (record.validated ? "passed" : "failed") + ": " +
             lesson.id,
@@ -656,6 +691,10 @@
           rootCause: null, correction: null,
           prevention: lesson.prevention,
           evidenceRef: lesson.evidenceRef });
+        if (!vEv) { restoreState(snap);
+          return refuse(APPEND_REFUSAL); }
+        record.at = vEv.at;
+        if (lesson.validation) lesson.validation.at = vEv.at;
         if (!record.validated)
           return refuse("improvement below the 0.15 minimum bar " +
             "over control; " +
@@ -676,8 +715,9 @@
         if (!isObj(approval) || approval.owner !== true)
           return refuse("approval requires owner === true exactly; " +
             "asserted/truthy approvals are refused");
+        var snap = snapshotState();
         lesson.stage = "approved";
-        append({ category: "operation",
+        if (!tryAppend({ category: "operation",
           title: "Lesson approved by owner: " + lesson.id,
           detail: "Owner approval recorded. Approval of a lesson " +
             "is not a production change; production changes " +
@@ -685,11 +725,11 @@
           component: lesson.component, tags: lesson.tags.slice(),
           outcome: "neutral", rootCause: null, correction: null,
           prevention: lesson.prevention,
-          evidenceRef: lesson.evidenceRef });
+          evidenceRef: lesson.evidenceRef }, snap))
+          return refuse(APPEND_REFUSAL);
         return advisory({ lesson: clone(lesson) });
       },
-      /* Production self-modification is never this module's
-         to grant, at any stage, with any asserted approval. */
+      /* Production self-modification is never this module's to grant, at any stage, with any asser */
       requestProductionChange: function () {
         return refuse("requires-owner-authorization: production " +
           "changes are never auto-applied by the learning system",
@@ -709,14 +749,15 @@
           return { lesson: clone(l), score: score };
         }).filter(function (x) { return x.score > 0; })
           .sort(function (a, b) { return b.score - a.score; });
-        retrievals.push({ at: nowFn(), query: clone(q),
+        var rAt = null;
+        try { rAt = nowFn(); } catch (e) { rAt = null; }
+        retrievals.push({ at: rAt, query: clone(q),
           returned: scored.map(function (x) { return x.lesson.id; }) });
         if (retrievals.length > 200) retrievals.shift();
         return advisory({ lessons: scored,
           retrievalLogged: true });
       },
-      /* Retrieval BEFORE a related operation, plus weakness
-         recognition against historical failure signatures. */
+      /* Retrieval BEFORE a related operation, plus weakness recognition against historical failure */
       beginOperation: function (input) {
         var cap=capRefusal();if(cap)return cap;
         var raw = clone(input);
@@ -745,10 +786,11 @@
               prevention: lessons[sig.lessonId].prevention,
               stage: lessons[sig.lessonId].stage });
         });
+        var snap = snapshotState();
         var found = ledger.retrieve({ tags: tags,
           component: raw.component, text: raw.description });
-        append({ category: "operation",
-          title: "Operation begun: " + raw.description.slice(0, 200),
+        if (!tryAppend({ category: "operation",
+          title: "Operation begun: " + raw.description.trim().slice(0, 200).trim(),
           detail: "Lessons retrieved before operation: " +
             found.lessons.length + " lesson(s)" +
             ". Recognized historical weakness classes: " +
@@ -757,7 +799,8 @@
           component: str(raw.component, 120) || "unspecified",
           tags: tags.slice(0, 24), outcome: "neutral",
           rootCause: null, correction: null, prevention: null,
-          evidenceRef: null });
+          evidenceRef: null }, snap))
+          return refuse(APPEND_REFUSAL);
         return advisory({ recognized: recognized,
           lessons: found.lessons,
           applyPrevention: recognized.length > 0 });
@@ -777,10 +820,11 @@
             !str(raw.context, 500))
           return refuse("application requires context and " +
             "boolean success");
-        var rec = { at: nowFn(), context: raw.context.trim(),
+        var rec = { at: null, context: raw.context.trim(),
           success: raw.success === true };
+        var snap = snapshotState();
         lesson.applications.push(rec);
-        append({ category: "operation",
+        var aEv = append({ category: "operation",
           title: "Lesson applied: " + lesson.id,
           detail: rec.context + " Outcome: " +
             (rec.success ? "success" : "failure") + ".",
@@ -789,6 +833,9 @@
           rootCause: null, correction: null,
           prevention: lesson.prevention,
           evidenceRef: lesson.evidenceRef });
+        if (!aEv) { restoreState(snap);
+          return refuse(APPEND_REFUSAL); }
+        rec.at = aEv.at;
         return advisory({ application: rec,
           applications: lesson.applications.length });
       },
@@ -799,8 +846,8 @@
           lessonsDigest: hash(stable(lessons)),
           head: head(), length: events.length } });
       },
-      importState: function (input) {
-        try { return importStateInner(input); }
+      importState: function (input, opts) {
+        try { return importStateInner(input, opts); }
         catch (err) {
           return refuse("malformed ledger state refused: " +
             String(err && err.message || err).slice(0, 200));
@@ -1028,9 +1075,7 @@
         return advisory({ state: clone(lastKnownGood.state),
           hash: lastKnownGood.hash });
       },
-      /* Verified backup: export, then prove restore by
-         re-importing into a throwaway ledger and verifying
-         chain, head and lesson count before trusting it. */
+      /* Verified backup: export, then prove restore by re-importing into a throwaway ledger and ve */
       verifiedBackup: function (ledger) {
         if (!ledger || typeof ledger.exportState !== "function")
           return refuse("verified backup requires a ledger");
@@ -1079,9 +1124,7 @@
         var v = ledger.verify();
         return advisory({ corrupted: !v.ok, chain: v });
       },
-      /* Near-failure monitoring: trend and threshold warnings
-         before breakage. Samples are caller-supplied numbers;
-         non-finite values are refused, never banked. */
+      /* Near-failure monitoring: trend and threshold warnings before breakage. Samples are caller- */
       sample: function (input) {
         var raw = clone(input);
         if (!isObj(raw)) return refuse("sample must be an object");
@@ -1190,13 +1233,7 @@
     return sup;
   }
 
-  /* Acceptance demonstration, recomputed end to end:
-     remember a defect, retrieve it, recognize the same
-     weakness in a subsequent operation, apply the validated
-     prevention, beat a no-lesson control on raw cases, and
-     recover from an intentionally introduced module failure
-     with evidence intact. Synthetic control cases are
-     labelled as such; historical lessons are real records. */
+  /* Acceptance demonstration, recomputed end to end: remember a defect, retrieve it, recognize */
   function acceptanceDemo() {
     var ledger = createLedger();
     ledger.seedHistorical();
@@ -1209,15 +1246,8 @@
       function (r) {
         return r.lessonId === "lesson-asserted-promotion-2026-12-22";
       });
-    /* Control: gate trusts asserted fields -> forged
-       promotions succeed (failure). Treatment: prevention
-       applied, recompute from raw cases -> forgeries refused.
-       Cases are synthetic attack probes, labelled. */
-    /* Actual gates run over the same forged probes:
-       control = the old asserted-field gate (trusts asserted
-       n/rate), treatment = the prevention (recompute from
-       recorded unique case ids). Constructed synthetic
-       contrast, labelled; not a real-record measurement. */
+    /* Control: gate trusts asserted fields -> forged promotions succeed (failure). Treatment: pr */
+    /* Actual gates run over the same forged probes: control = the old asserted-field gate (trust */
     function assertedGate(probe) {
       return probe.assertedN >= 8 && probe.assertedRate > 0.5;
     }
@@ -1277,14 +1307,9 @@
   }
 
 
-  /* ---- Six permanent additions (2026-12-22), same module,
-     no new subsystem: learning verification, failure
-     anticipation, mistake analysis, independent thinking,
-     knowledge expiry, performance against alternatives, and
-     capability self-assessment. ---- */
+  /* ---- Six permanent additions (2026-12-22), same module, no new subsystem: learning verific */
 
-  /* 1. Learning verification: prove stored -> retrieved ->
-     used, and alert on silent stop or inconsistency. */
+  /* 1. Learning verification: prove stored -> retrieved -> used, and alert on silent stop or i */
   function verifyLearningLoop(ledger, options) {
     try { return verifyLearningLoopInner(ledger, options); }
     catch (err) { return refuse("verifyLearningLoop contained: " + String(err && err.message || err).slice(0, 200)); }
@@ -1350,9 +1375,7 @@
       alerts: alerts, healthy: alerts.length === 0 });
   }
 
-  /* 2. Failure anticipation: near-failure warnings plus
-     recurring mistake patterns become predicted risks with
-     the recorded prevention attached. */
+  /* 2. Failure anticipation: near-failure warnings plus recurring mistake patterns become pred */
   function anticipateFailures(ledger, supervisor) {
     try { return anticipateFailuresInner(ledger, supervisor); }
     catch (err) { return refuse("anticipateFailures contained: " + String(err && err.message || err).slice(0, 200)); }
@@ -1408,9 +1431,7 @@
         "claim; each risk carries its prevention." });
   }
 
-  /* 3. Mistake analysis: root-cause grouping, recurring
-     detection, correction on record, recurrence test via
-     weakness recognition on a subsequent operation. */
+  /* 3. Mistake analysis: root-cause grouping, recurring detection, correction on record, recur */
   function analyzeMistakes(ledger) {
     try { return analyzeMistakesInner(ledger); }
     catch (err) { return refuse("analyzeMistakes contained: " + String(err && err.message || err).slice(0, 200)); }
@@ -1450,10 +1471,7 @@
         "against historical signatures before related work." });
   }
 
-  /* 4. Independent thinking: challenge a conclusion.
-     Anti-echo-chamber: sources sharing one origin are one
-     voice, not corroboration. Disagreement is generated,
-     assumptions named, falsification test required. */
+  /* 4. Independent thinking: challenge a conclusion. Anti-echo-chamber: sources sharing one or */
   function challengeConclusion(input) {
     var raw = clone(input);
     if (!isObj(raw) || !str(raw.conclusion, 1000))
@@ -1492,9 +1510,7 @@
           : "challenge recorded; conclusion not endorsed") });
   }
 
-  /* 5. Knowledge expiry: old assumptions are never fact.
-     Lessons/knowledge carry review dates; expired items are
-     queued for reconsideration, never silently trusted. */
+  /* 5. Knowledge expiry: old assumptions are never fact. Lessons/knowledge carry review dates; */
   function staleKnowledge(ledger, options) {
     try { return staleKnowledgeInner(ledger, options); }
     catch (err) { return refuse("staleKnowledge contained: " + String(err && err.message || err).slice(0, 200)); }
@@ -1530,10 +1546,7 @@
         "history, never a fact." });
   }
 
-  /* 6. Performance against alternatives: benchmark across
-     accuracy, reliability, discovery, reasoning, efficiency
-     and improvement. Failed comparisons are preserved in
-     the ledger, not discarded. */
+  /* 6. Performance against alternatives: benchmark across accuracy, reliability, discovery, re */
   function benchmarkAlternatives(ledger, input) {
     var raw = clone(input);
     if (!isObj(raw) || !Array.isArray(raw.alternatives) ||
@@ -1592,10 +1605,7 @@
     return advisory(result);
   }
 
-  /* Capability self-assessment: improved / not improved /
-     regressed / insufficient evidence, detecting declining
-     accuracy, false positives, memory degradation,
-     regressions and overconfidence. Never inflated. */
+  /* Capability self-assessment: improved / not improved / regressed / insufficient evidence, d */
   function assessCapability(input) {
     var raw = clone(input);
     if (!isObj(raw) || !Array.isArray(raw.history) ||
@@ -1677,11 +1687,7 @@
   }
 
 
-  /* Competitor-informed gaps (2026-12-22), existing module:
-     ProjectMem-style file/component precheck before an edit,
-     Hermes-style periodic review/curator nudge, Letta-style
-     read-only lessons. Documented competitor capabilities
-     were not hands-on tested; see COMPETITOR_BENCHMARK. */
+  /* Competitor-informed gaps (2026-12-22), existing module: ProjectMem-style file/component pr */
   function precheck(ledger, input) {
     var raw = clone(input);
     if (!ledger || typeof ledger._events !== "function" ||
@@ -1730,16 +1736,9 @@
         "auto-promoted or auto-deleted." });
   }
 
-  /* Final strategic layer (2026-12-22), existing module:
-     causal memory, intelligence health score, knowledge
-     self-challenge, canonical record with rebuildable
-     derived indexes, compounding test, limitation discovery.
-     Stop building bigger; prove capable/independent/reliable. */
+  /* Final strategic layer (2026-12-22), existing module: causal memory, intelligence health sc */
 
-  /* Causal memory first-class: cause -> effect links over
-     recorded events/lessons, queryable both directions.
-     Correlation is labelled; causation requires a recorded
-     intervention or validated lesson, never asserted. */
+  /* Causal memory first-class: cause -> effect links over recorded events/lessons, queryable b */
   function causalMemory(ledger) {
     if (!ledger || typeof ledger._events !== "function")
       return refuse("causal memory requires a ledger");
@@ -1758,9 +1757,7 @@
         "recorded intervention/correction upgrades the class." });
   }
 
-  /* Intelligence health score: dimensions kept separate,
-     each with sample size and uncertainty; no dimension
-     hides another's failure behind a composite. */
+  /* Intelligence health score: dimensions kept separate, each with sample size and uncertainty */
   function intelligenceHealth(input) {
     var raw = clone(input);
     if (!isObj(raw) || !isObj(raw.dimensions))
@@ -1792,9 +1789,7 @@
         "every score; synthetic stays labelled." });
   }
 
-  /* Knowledge challenges itself: revise a lesson/conclusion
-     only with recorded reason and new evidence; the change
-     of mind and why are preserved, never overwritten. */
+  /* Knowledge challenges itself: revise a lesson/conclusion only with recorded reason and new */
   function reviseKnowledge(ledger, input) {
     var raw = clone(input);
     if (!ledger || typeof ledger.capture !== "function" ||
@@ -1819,9 +1814,7 @@
         "the change and its reason are the evidence." });
   }
 
-  /* Long-lifetime canonical record: events are canonical;
-     every derived index is rebuildable from them alone and
-     rebuild is verified against the live status. */
+  /* Long-lifetime canonical record: events are canonical; every derived index is rebuildable f */
   function rebuildIndexes(ledger) {
     if (!ledger || typeof ledger._events !== "function")
       return refuse("rebuild requires a ledger");
@@ -1847,10 +1840,7 @@
         "are derived and disposable." });
   }
 
-  /* Compounding test: repeated, unseen, control, no-learning
-     and longitudinal restart/update arms, recomputed from
-     raw cases. Synthetic unless real cases are supplied and
-     labelled; improvement must beat BOTH controls. */
+  /* Compounding test: repeated, unseen, control, no-learning and longitudinal restart/update a */
   function compoundingTest(input) {
     var raw = clone(input);
     if (!isObj(raw)) return refuse("compounding test input required");
