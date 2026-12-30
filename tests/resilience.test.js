@@ -573,7 +573,7 @@ t('F1 adversarial: exact canonical identity, forged dynamic state stripped', () 
   const restored = clr.createLedger({
     trustedPinProvider: () => hostPin
   });
-  assert.strictEqual(restored.importState(own).ok, true);
+  assert.strictEqual(restored.importState(own, { trustedPin: forgedPin }).ok, true);
   assert.strictEqual(restored._lessons()[hist.id].stage, 'approved');
   assert.strictEqual(
     restored._lessons()[hist.id].applications.length, 1);
