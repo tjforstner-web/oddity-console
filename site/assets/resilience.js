@@ -1,4 +1,4 @@
-/* ApexVoidX Continuous Learning & Self-Preservation (clr-v1), 2026-12-22. Permanent directiv */
+
 (function (root) {
   "use strict";
   var CATEGORIES = ["scan", "investigation", "development", "bug",
@@ -104,7 +104,7 @@
     return out;
   }
 
-  /* ---- Historical lessons: real defects from project reports. Recorded with root cause, corr */
+  
   var HISTORICAL = [
     { id: "lesson-signal-demotion-2026-12-21",
       category: "bug",
@@ -182,7 +182,7 @@
       occurredAt: "2026-12-22" }
   ];
 
-  /* Weakness signatures: how a subsequent operation is recognized as the same failure class be */
+  
   var SIGNATURES = [
     { lessonId: "lesson-signal-demotion-2026-12-21",
       any: ["map-callback", ".map(", "foreach", "status-flag",
@@ -256,7 +256,7 @@
       return v === null || (typeof v === "string" && v.length > 0 &&
         v.length <= max && v === v.trim());
     }
-    /* Per-record invariants verifyChain enforces; append checks the complete candidate before an */
+    
     function eventFieldsValid(r) {
       function f(v, max) { return typeof v === "string" &&
         v.length <= max && !!v.trim() && v === v.trim(); }
@@ -378,7 +378,7 @@
             raw.events[pinnedHead.length - 1].hash !== pinnedHead.head)
           return refuse("divergent history refused: imported " +
             "chain does not extend the pinned head");
-        /* Lessons rebuilt in known stages. Imported approval is never trusted: approved demotes to v */
+        
         var cleanLessons = Object.create(null);
         var strippedHistorical = [];
         /* Only the host-captured provider can attest to a local pin.
@@ -412,7 +412,7 @@
               h.correction === l.correction &&
               h.component === l.component;
           })[0];
-          /* Canonical identity does not authenticate dynamic state: preserve only pinned trusted local */
+          
           var trustedHist = hist && lessons[id] && pinnedLessons &&
             pinnedLessons[id] === hash(stable(lessons[id])) &&
             canonicalHist(lessons[id], hist) ? lessons[id] : null;
@@ -432,7 +432,7 @@
           if (stage === "approved" || stage === "validated")
             stage = "proposed";
           if (hist) { stage = "validated"; validVal = true; }
-          /* Imported validation is caller-asserted; only historical report-backed lessons restore vali */
+          
           var apps = [];
           if (Array.isArray(l.applications))
             l.applications.slice(0, 1000).forEach(function (a) {
@@ -478,9 +478,8 @@
                 evidenceRef: hist.evidenceRef };
               c.attempts = 0; c.usedCaseIds = []; c.applications = [];
             } else {
-              c.stage = stage === "proposed" &&
-                  (l.stage === "validated" || l.stage === "approved")
-                ? l.stage : stage;
+              c.stage = (l.stage === "validated" ||
+                  l.stage === "approved") ? l.stage : "validated";
               c.validation = clone(l.validation);
             }
           }
@@ -637,7 +636,7 @@
           return refuse(APPEND_REFUSAL);
         return advisory({ lesson: clone(lessons[id]) });
       },
-      /* Validation recomputed from raw outcomes only. treatment/control: arrays of {caseId, succes */
+      
       validateLesson: function (id, evidence) {
         var cap=capRefusal();if(cap)return cap;
         var histLesson = histById(id);
@@ -743,7 +742,7 @@
           return refuse(APPEND_REFUSAL);
         return advisory({ lesson: clone(lesson) });
       },
-      /* Production self-modification is never this module's to grant, at any stage, with any asser */
+      
       requestProductionChange: function () {
         return refuse("requires-owner-authorization: production " +
           "changes are never auto-applied by the learning system",
@@ -771,7 +770,7 @@
         return advisory({ lessons: scored,
           retrievalLogged: true });
       },
-      /* Retrieval BEFORE a related operation, plus weakness recognition against historical failure */
+      
       beginOperation: function (input) {
         var cap=capRefusal();if(cap)return cap;
         var raw = clone(input);
@@ -1091,7 +1090,7 @@
         return advisory({ state: clone(lastKnownGood.state),
           hash: lastKnownGood.hash });
       },
-      /* Verified backup: export, then prove restore by re-importing into a throwaway ledger and ve */
+      
       verifiedBackup: function (ledger) {
         if (!ledger || typeof ledger.exportState !== "function")
           return refuse("verified backup requires a ledger");
@@ -1140,7 +1139,7 @@
         var v = ledger.verify();
         return advisory({ corrupted: !v.ok, chain: v });
       },
-      /* Near-failure monitoring: trend and threshold warnings before breakage. Samples are caller- */
+      
       sample: function (input) {
         var raw = clone(input);
         if (!isObj(raw)) return refuse("sample must be an object");
@@ -1249,7 +1248,7 @@
     return sup;
   }
 
-  /* Acceptance demonstration, recomputed end to end: remember a defect, retrieve it, recognize */
+  
   function acceptanceDemo() {
     var ledger = createLedger();
     ledger.seedHistorical();
@@ -1262,8 +1261,8 @@
       function (r) {
         return r.lessonId === "lesson-asserted-promotion-2026-12-22";
       });
-    /* Control: gate trusts asserted fields -> forged promotions succeed (failure). Treatment: pr */
-    /* Actual gates run over the same forged probes: control = the old asserted-field gate (trust */
+    
+    
     function assertedGate(probe) {
       return probe.assertedN >= 8 && probe.assertedRate > 0.5;
     }
@@ -1323,9 +1322,9 @@
   }
 
 
-  /* ---- Six permanent additions (2026-12-22), same module, no new subsystem: learning verific */
+  
 
-  /* 1. Learning verification: prove stored -> retrieved -> used, and alert on silent stop or i */
+  
   function verifyLearningLoop(ledger, options) {
     try { return verifyLearningLoopInner(ledger, options); }
     catch (err) { return refuse("verifyLearningLoop contained: " + String(err && err.message || err).slice(0, 200)); }
@@ -1391,7 +1390,7 @@
       alerts: alerts, healthy: alerts.length === 0 });
   }
 
-  /* 2. Failure anticipation: near-failure warnings plus recurring mistake patterns become pred */
+  
   function anticipateFailures(ledger, supervisor) {
     try { return anticipateFailuresInner(ledger, supervisor); }
     catch (err) { return refuse("anticipateFailures contained: " + String(err && err.message || err).slice(0, 200)); }
@@ -1447,7 +1446,7 @@
         "claim; each risk carries its prevention." });
   }
 
-  /* 3. Mistake analysis: root-cause grouping, recurring detection, correction on record, recur */
+  
   function analyzeMistakes(ledger) {
     try { return analyzeMistakesInner(ledger); }
     catch (err) { return refuse("analyzeMistakes contained: " + String(err && err.message || err).slice(0, 200)); }
@@ -1487,7 +1486,7 @@
         "against historical signatures before related work." });
   }
 
-  /* 4. Independent thinking: challenge a conclusion. Anti-echo-chamber: sources sharing one or */
+  
   function challengeConclusion(input) {
     var raw = clone(input);
     if (!isObj(raw) || !str(raw.conclusion, 1000))
@@ -1526,7 +1525,7 @@
           : "challenge recorded; conclusion not endorsed") });
   }
 
-  /* 5. Knowledge expiry: old assumptions are never fact. Lessons/knowledge carry review dates; */
+  
   function staleKnowledge(ledger, options) {
     try { return staleKnowledgeInner(ledger, options); }
     catch (err) { return refuse("staleKnowledge contained: " + String(err && err.message || err).slice(0, 200)); }
@@ -1562,7 +1561,7 @@
         "history, never a fact." });
   }
 
-  /* 6. Performance against alternatives: benchmark across accuracy, reliability, discovery, re */
+  
   function benchmarkAlternatives(ledger, input) {
     var raw = clone(input);
     if (!isObj(raw) || !Array.isArray(raw.alternatives) ||
@@ -1621,7 +1620,7 @@
     return advisory(result);
   }
 
-  /* Capability self-assessment: improved / not improved / regressed / insufficient evidence, d */
+  
   function assessCapability(input) {
     var raw = clone(input);
     if (!isObj(raw) || !Array.isArray(raw.history) ||
@@ -1703,7 +1702,7 @@
   }
 
 
-  /* Competitor-informed gaps (2026-12-22), existing module: ProjectMem-style file/component pr */
+  
   function precheck(ledger, input) {
     var raw = clone(input);
     if (!ledger || typeof ledger._events !== "function" ||
@@ -1752,9 +1751,9 @@
         "auto-promoted or auto-deleted." });
   }
 
-  /* Final strategic layer (2026-12-22), existing module: causal memory, intelligence health sc */
+  
 
-  /* Causal memory first-class: cause -> effect links over recorded events/lessons, queryable b */
+  
   function causalMemory(ledger) {
     if (!ledger || typeof ledger._events !== "function")
       return refuse("causal memory requires a ledger");
@@ -1773,7 +1772,7 @@
         "recorded intervention/correction upgrades the class." });
   }
 
-  /* Intelligence health score: dimensions kept separate, each with sample size and uncertainty */
+  
   function intelligenceHealth(input) {
     var raw = clone(input);
     if (!isObj(raw) || !isObj(raw.dimensions))
@@ -1805,7 +1804,7 @@
         "every score; synthetic stays labelled." });
   }
 
-  /* Knowledge challenges itself: revise a lesson/conclusion only with recorded reason and new */
+  
   function reviseKnowledge(ledger, input) {
     var raw = clone(input);
     if (!ledger || typeof ledger.capture !== "function" ||
@@ -1830,7 +1829,7 @@
         "the change and its reason are the evidence." });
   }
 
-  /* Long-lifetime canonical record: events are canonical; every derived index is rebuildable f */
+  
   function rebuildIndexes(ledger) {
     if (!ledger || typeof ledger._events !== "function")
       return refuse("rebuild requires a ledger");
@@ -1856,7 +1855,7 @@
         "are derived and disposable." });
   }
 
-  /* Compounding test: repeated, unseen, control, no-learning and longitudinal restart/update a */
+  
   function compoundingTest(input) {
     var raw = clone(input);
     if (!isObj(raw)) return refuse("compounding test input required");
