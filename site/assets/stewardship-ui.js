@@ -27,7 +27,7 @@
           "Stewardship check (AVX-ASC-01): backup created and restore TESTED in sandbox — " +
           (tested.ok ? "passed" : "FAILED: " + tested.problems.join("; ")) +
           ". Stores: " + tested.restoredStores + ", records: " + tested.totalRecords +
-          ". Live state untouched; actual restore requires owner approval. " +
+          ". Live state untouched; actual restore requires a local owner assertion (not authenticated). " +
           "Protected scopes (deploy/publish/spend/credentials) can never be delegated. " +
           "Hashes are tamper-evidence, not cryptography. Rating remains 3.8/5.";
       } catch (e) {
