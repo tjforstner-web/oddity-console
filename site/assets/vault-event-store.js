@@ -67,6 +67,26 @@
         return false;
       }
     }
+    function preserveProjection(raw) {
+      var stamp = new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14);
+      var base = EVENT_KEY + ".projection-quarantine." + stamp;
+      /* Multiple corruptions can occur in the same second. Never overwrite
+         an earlier archive: reuse an exact match or claim the next free slot. */
+      for (var attempt = 1; attempt <= 64; attempt++) {
+        var key = base + (attempt === 1 ? "" : "." + attempt);
+        var existing;
+        try { existing = storage.getItem(key); }
+        catch (error) {
+          return { ok: false, reason: "Vault projection quarantine read failed: " + errorText(error) };
+        }
+        if (existing === raw) return { ok: true, key: key, reused: true };
+        if (existing !== null && existing !== undefined) continue;
+        if (!writeRawVerified(key, raw))
+          return { ok: false, reason: "Vault projection quarantine write/read-back failed." };
+        return { ok: true, key: key, reused: false };
+      }
+      return { ok: false, reason: "No free Vault projection quarantine slot was available." };
+    }
     function snapshot(keys) {
       return keys.map(function (key) {
         return { key: key, raw: readRaw(key) };
@@ -264,29 +284,36 @@
         if (current.log) {
           var verified = validateLog(current.log);
           var projectionRaw = readRaw(PROJECTION_KEY);
-          var projection = null, projectionCorrupt = false;
+          var projection = null, projectionMatches = false;
           if (projectionRaw !== null && projectionRaw !== undefined) {
-            try { projection = JSON.parse(projectionRaw); }
-            catch (projectionError) { projectionCorrupt = true; }
-          }
-          if (projectionCorrupt) {
-            var quarantineKey = EVENT_KEY + ".projection-quarantine." +
-              new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14);
             try {
-              if (storage.getItem(quarantineKey) === null) storage.setItem(quarantineKey, projectionRaw);
-              if (storage.getItem(quarantineKey) !== projectionRaw)
-                return { ok: false, reason: "Corrupt Vault projection could not be preserved in quarantine." };
-            } catch (quarantineError) {
-              return { ok: false, reason: "Corrupt Vault projection could not be quarantined; original preserved." };
+              projection = JSON.parse(projectionRaw);
+              if (Array.isArray(projection)) {
+                validateRecordList(projection);
+                projectionMatches = stable(projection) === stable(verified.projection);
+              }
+            } catch (projectionError) {
+              projectionMatches = false;
             }
           }
-          if (!projection || stable(projection) !== stable(verified.projection)) {
+          var restoredProjection = !projectionMatches;
+          if (restoredProjection &&
+              projectionRaw !== null && projectionRaw !== undefined) {
+            /* Preserve every mismatched projection before rebuilding from the
+               verified journal, including valid-JSON tampering and invalid
+               shapes. A failed quarantine leaves the old projection intact. */
+            var preservedProjection = preserveProjection(projectionRaw);
+            if (!preservedProjection.ok)
+              return { ok: false, reason: "Vault projection mismatch could not be preserved; " +
+                preservedProjection.reason + " Original projection remains untouched." };
+          }
+          if (restoredProjection) {
             var expectedProjection = JSON.stringify(verified.projection);
             if (!writeRawVerified(PROJECTION_KEY, expectedProjection))
               return { ok: false, reason: "Vault projection rebuild could not be verified." };
           }
           return { ok: true, log: current.log, projection: verified.projection,
-            restoredProjection: !projection || stable(projection) !== stable(verified.projection) };
+            restoredProjection: restoredProjection };
         }
         var legacyRaw = readRaw(PROJECTION_KEY);
         var legacy = parseRaw(legacyRaw, PROJECTION_KEY);
