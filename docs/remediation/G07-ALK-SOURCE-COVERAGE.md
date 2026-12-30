@@ -1,6 +1,6 @@
 # G-07 — ALK source coverage and outcome map
 
-**Status: IMPLEMENTED ON AN ISOLATED CANDIDATE BRANCH — exact-head verification pending. G-07 is not yet closed.**
+**Status: IMPLEMENTED — EXACT-HEAD AUTOMATED ACCEPTANCE PASS (2026-12-30).** The bounded V1 source-to-ALK coverage scope is complete on this isolated candidate. The explicit exclusions below remain intentionally uncovered; this is not a claim of universal event capture or production readiness.
 
 This inventory defines where the ApexVoidX Learning Kernel (ALK) receives operational observations. It is a source-to-event map, not a claim that every browser write, every third-party service, or every item in the separate Research Archive is observed.
 
@@ -47,12 +47,16 @@ The specialist store or authoritative module remains the source of truth. An acc
 6. **Not every internal action is a separate event:** for example, Native Browsing emits a task-level completion/failure summary rather than copying every search/extract action into ALK. A source store's append-only record remains the detailed history.
 7. **No automatic promotion or publication:** these observations do not change grades, confidence, publication, owner approval, strategy promotion or production state.
 
-## Required verification
+## Exact-head verification — PASS
 
-G-07 remains open until the exact candidate head passes:
-- Node 22/24/26 regression matrix, including bridge allowlists, source redaction and specialist-memory persistence tests;
-- candidate source hash-manifest checks for the hash-pinned specialist assets;
-- Chromium browser acceptance for lazy-module failure, Native Store backup/restore, recovery workflow, Scanner/signal/Vault/governance transfers, and each of the four strategy-memory stores;
-- a final source/writer inventory review against this table.
+Verified candidate head: `04b1db27659323e492da7244168de506fd7bcdf7`.
 
-No production branch, deployed site, frozen grading formula or 3.8/5 benchmark is changed by this candidate. Draft-only; no merge or release authorization.
+- Node 22: **387 tests, 381 passed, 0 failed, 6 intentional TODOs**.
+- Node 24: **387 tests, 381 passed, 0 failed, 6 intentional TODOs**.
+- Node 26: **387 tests, 381 passed, 0 failed, 6 intentional TODOs**.
+- Candidate `SOURCE-SHA256SUMS` check: **PASS**.
+- Chromium browser acceptance: **PASS**, including the homepage byte budget, lazy module failure, redacted specialist operations, committed Vault claim indexing, Native Store and Owner Recovery paths, transfers, and all four strategy-memory stores.
+- Responsive before/after screenshot artifact upload: **PASS**.
+- Source/writer reconciliation: reviewed the first-party Core/Advanced/Experimental local-storage owners and canonical operation entrypoints against this map; the Research Archive, ALK/CLR self-transfer, disconnected providers, and Owner Recovery preflight remain explicit exclusions rather than implied coverage.
+
+**Candidate-level G-07 engineering scope is complete within these documented boundaries.** This does not authorize merge, deployment, production release, strategy promotion, provider activation, grader change, or benchmark change. WP-01 remains BLOCKED — RULESET NOT VERIFIED.
