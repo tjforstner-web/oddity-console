@@ -332,11 +332,9 @@ async function main() {
       "Chromium must report at least one measured interaction");
     assert.ok(vitals.inp <= 200,
       "measured interaction latency must remain at or below 200 ms");
-    // The two preceding menu-button activations close then reopen the
-    // mobile navigation. Move keyboard focus from its toggle to the Scan
-    // trigger before exercising the disclosure's ArrowDown roving focus.
+    // Escape above already restored keyboard focus to the Scan trigger.
+    // Keep that focus while reading Web Vitals, then open its mode list.
     assert.strictEqual(await page.locator("#mobile-menu-toggle").getAttribute("aria-expanded"), "true");
-    await page.keyboard.press("Tab");
     assert.strictEqual(await page.evaluate(() => document.activeElement.textContent.trim()), "Scan");
     await page.keyboard.press("ArrowDown");
     for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");
