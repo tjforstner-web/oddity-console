@@ -188,7 +188,7 @@
      Forges analytical instruments (detectors over binary/numeric
      features) in isolation, tests them on supplied cases, and keeps
      them CANDIDATES. Promotion requires disjoint held-out evidence
-     beating a frozen baseline AND explicit owner approval — the
+     beating a frozen baseline AND a local owner assertion (not authenticated) — the
      factory itself can never promote. */
   function evalInstrument(inst, features) {
     features = isObj(features) ? features : {};
