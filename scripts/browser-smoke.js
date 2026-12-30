@@ -1038,7 +1038,7 @@ async function main() {
         labExternalRequests.push(request.url());
     });
     await labPage.goto(origin + "/research/", { waitUntil: "networkidle" });
-    assert.match(await labPage.locator(".avx-lab-status").innerText(), /EXPERIMENTAL.*isolated research archive/i);
+    assert.match(await labPage.locator(".avx-lab-status").innerText(), /EXPERIMENTAL[\\s\\S]*isolated research archive/i);
     assert.match(await labPage.locator("#lab-workspace-title").innerText(), /Research archive/);
     const labLayers = await labPage.evaluate(() => ({
       core: Array.from(document.querySelectorAll("#nav-desktop > a")).map(a => a.textContent.trim()),
