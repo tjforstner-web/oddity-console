@@ -659,6 +659,32 @@ async function main() {
     assert.doesNotMatch(JSON.stringify(predictionProjection),
       /Synthetic value exceeds|Official synthetic dataset|example\.test|measurement passage/i);
 
+    // Vault and lesson-governance backup actions also leave only bounded transfer observations.
+    const [vaultBackup] = await Promise.all([
+      lazyPage.waitForEvent("download"),
+      lazyPage.locator("#vault-export-button").click()
+    ]);
+    assert.strictEqual(vaultBackup.suggestedFilename(), "oddity-verdict-vault.json");
+    await lazyPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!state && state.events.some(event =>
+        event.component === "vault-store" &&
+        event.tags.includes("operation:export") && event.outcome === "success");
+    }, null, { timeout: 5000 });
+
+    const [lessonBackup] = await Promise.all([
+      lazyPage.waitForEvent("download"),
+      lazyPage.locator("#native-lesson-export").click()
+    ]);
+    assert.strictEqual(lessonBackup.suggestedFilename(),
+      "apexvoidx-native-learning-governance-backup.json");
+    await lazyPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!state && state.events.some(event =>
+        event.component === "learning-governance" &&
+        event.tags.includes("operation:export") && event.outcome === "success");
+    }, null, { timeout: 5000 });
+
     assert.deepStrictEqual(lazyRequests.filter(file => experimentalFiles.includes(file)), [],
       "Advanced disclosure does not preload Experimental modules, including Native Browsing");
     assert.strictEqual(await lazyPage.evaluate(() =>
