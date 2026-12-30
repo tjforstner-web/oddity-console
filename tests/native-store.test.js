@@ -670,3 +670,74 @@ test("Native Store v2 migration rolls back exact legacy bytes after a failed wri
   assert.strictEqual(backing[ns.KEY], originalRaw);
   assert.strictEqual(ns.verifyRecord(JSON.parse(backing[ns.KEY])[0]), true);
 });
+
+
+test("Native Store requires strict timezone-qualified timestamps for new events", () => {
+  const input = {
+    title: "Timestamp validation",
+    claim: "Native Store timestamps must be valid calendar dates and include timezone."
+  };
+  const invalid = [
+    "", "not-a-date", "2026-12-30", "2026-02-30T10:00:00Z",
+    "2026-12-30T25:00:00Z", "2026-12-30T10:61:00Z",
+    "2026-12-30T10:00:61Z", "2026-12-30T10:00:00",
+    "2026-12-30T10:00:00+25:00"
+  ];
+  invalid.forEach(value => {
+    assert.throws(() => ns.createRecord(input, { now: value }),
+      /valid RFC 3339 timestamp/i, "invalid createdAt should be rejected: " + value);
+  });
+  const record = ns.createRecord(input, { now: "2026-12-30T10:00:00.000Z" });
+  invalid.forEach(value => {
+    assert.throws(() => ns.addInvestigationStep(record,
+      "A validly substantive investigation step", { now: value }),
+    /timestamp/i, "invalid step time should be rejected: " + value);
+    assert.throws(() => ns.recordOutcome(record, {
+      result: "unresolved",
+      evidence: "A substantive evidence note for this timestamp test"
+    }, { now: value }), /timestamp/i,
+    "invalid outcome time should be rejected: " + value);
+  });
+  assert.doesNotThrow(() => ns.addInvestigationStep(record,
+    "A validly substantive investigation step", { now: "2026-12-30T10:01:00+00:00" }));
+});
+
+test("Native Store outcome corrections preserve prior evidence in append-only history", () => {
+  const record = ns.createRecord({
+    title: "Append-only outcome history",
+    claim: "Corrected conclusions retain the earlier result and its evidence."
+  }, { now: "2026-12-30T11:00:00.000Z" });
+  const first = ns.recordOutcome(record, {
+    result: "supported",
+    evidence: "Initial source excerpt supports the stated conclusion.",
+    executedCheck: true
+  }, { now: "2026-12-30T11:05:00.000Z" });
+  assert.strictEqual(first.outcomes.length, 1);
+  const firstOutcomeSnapshot = JSON.parse(JSON.stringify(first.outcomes[0]));
+  const priorHistory = JSON.parse(JSON.stringify(first.history));
+
+  assert.throws(() => ns.recordOutcome(first, {
+    result: "contradicted",
+    evidence: "A newer independent source contradicts the earlier conclusion."
+  }, { now: "2026-12-30T11:10:00.000Z" }), /correctionReason/i);
+
+  const corrected = ns.recordOutcome(first, {
+    result: "contradicted",
+    evidence: "A newer independent source contradicts the earlier conclusion.",
+    correctionReason: "Newly obtained primary evidence supersedes the initial source."
+  }, { now: "2026-12-30T11:10:00.000Z" });
+  assert.strictEqual(corrected.outcomes.length, 2);
+  assert.deepStrictEqual(corrected.outcomes[0], firstOutcomeSnapshot);
+  assert.strictEqual(corrected.outcome.result, "contradicted");
+  assert.strictEqual(corrected.history.length, priorHistory.length + 1);
+  assert.deepStrictEqual(corrected.history.slice(0, priorHistory.length), priorHistory);
+  const event = corrected.history[corrected.history.length - 1];
+  assert.strictEqual(event.event, "outcome-correction");
+  assert.deepStrictEqual(event.previousOutcome, firstOutcomeSnapshot);
+  assert.match(event.correctionReason, /primary evidence/i);
+  assert.strictEqual(ns.verifyRecord(corrected), true);
+
+  const tampered = JSON.parse(JSON.stringify(corrected));
+  tampered.outcomes[0].evidence = "silently rewritten original evidence";
+  assert.strictEqual(ns.verifyRecord(tampered), false);
+});

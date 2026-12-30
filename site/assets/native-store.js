@@ -2,11 +2,26 @@
 /* AVX-EXEC-01 first offline-native milestone.
    Store → restart (serialize/reload) → retrieve → provenance →
    investigation → outcome, entirely local, AI optional/absent.
-   Append-only history; outcomes never rewrite the original record. */
+   Append-only investigation/outcome history; corrections retain prior evidence. */
 (function (root) {
   var VERSION = "native-store-v2-2026-12-30";
   var KEY = "apexvoidx.native-store.v1";
   function text(v) { return String(v == null ? "" : v).trim(); }
+  function validTimestamp(value) {
+    if (typeof value !== "string") return false;
+    var match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|([+-])(\d{2}):(\d{2}))$/.exec(value);
+    if (!match) return false;
+    var year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+    var hour = Number(match[4]), minute = Number(match[5]), second = Number(match[6]);
+    var leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    var days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    if (year < 1 || month < 1 || month > 12 || day < 1 ||
+        day > days[month - 1] || hour > 23 || minute > 59 || second > 59)
+      return false;
+    if (match[9] && (Number(match[10]) > 23 || Number(match[11]) > 59))
+      return false;
+    return isFinite(Date.parse(value));
+  }
   function slug(s) { return text(s).toLowerCase().replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "").slice(0, 64) || "record"; }
   function hash(s) { // FNV-1a integrity tag (not cryptographic; labelled as such)
@@ -169,19 +184,24 @@
     var title = text(input.title), claim = text(input.claim);
     if (title.length < 4) throw new Error("title must be substantive");
     if (claim.length < 12) throw new Error("claim must be substantive");
-    var createdAt = opts.now || new Date().toISOString();
-    if (isNaN(Date.parse(createdAt))) throw new Error("createdAt must parse");
+    var createdAt = Object.prototype.hasOwnProperty.call(opts, "now")
+      ? opts.now : new Date().toISOString();
+    if (!validTimestamp(createdAt))
+      throw new Error("createdAt must be a valid RFC 3339 timestamp with an explicit timezone");
     var provenance = {
       source: text(input.source) || "owner-entry",
       locator: text(input.locator) || "local",
       capturedAt: text(input.capturedAt) || createdAt,
-      evidenceRefs: Array.isArray(input.evidenceRefs) ? input.evidenceRefs.map(text).filter(Boolean) : []
+      evidenceRefs: Array.isArray(input.evidenceRefs) ? input.evidenceRefs.map(text).filter(Boolean) : [] };
+    if (!validTimestamp(provenance.capturedAt))
+      throw new Error("provenance capturedAt must be a valid RFC 3339 timestamp with an explicit timezone");
+
     };
     var record = { id: slug(title) + "-" + hash(title + claim + createdAt),
       title: title, claim: claim, createdAt: createdAt,
       origin: "native-core", aiUsed: false, integrityVersion: 2,
       provenance: provenance,
-      investigation: { status: "open", steps: [] }, outcome: null,
+      investigation: { status: "open", steps: [] }, outcome: null, outcomes: [],
       history: [{ at: createdAt, event: "stored", note: "offline-native store" }] };
     record.integrity = sha256(canonicalV2(record));
     return record;
@@ -215,7 +235,10 @@
   function addInvestigationStep(record, step, opts) {
     if (!verifyRecord(record)) throw new Error("record integrity check failed");
     step = text(step); if (step.length < 8) throw new Error("investigation step must be substantive");
-    var at = (opts && opts.now) || new Date().toISOString();
+    var at = opts && Object.prototype.hasOwnProperty.call(opts, "now")
+      ? opts.now : new Date().toISOString();
+    if (!validTimestamp(at))
+      throw new Error("investigation step timestamp must be a valid RFC 3339 timestamp with an explicit timezone");
     var next = JSON.parse(JSON.stringify(record));
     next.investigation.status = "investigating";
     next.investigation.steps.push({ at: at, step: step });
@@ -230,13 +253,36 @@
     if (["supported", "contradicted", "unresolved"].indexOf(result) < 0)
       throw new Error("outcome result must be supported, contradicted or unresolved");
     if (evidence.length < 12) throw new Error("outcome requires substantive evidence");
-    var at = (opts && opts.now) || new Date().toISOString();
-    if (Date.parse(at) < Date.parse(record.createdAt)) throw new Error("outcome cannot predate record");
+    var at = opts && Object.prototype.hasOwnProperty.call(opts, "now")
+      ? opts.now : new Date().toISOString();
+    if (!validTimestamp(at))
+      throw new Error("outcome timestamp must be a valid RFC 3339 timestamp with an explicit timezone");
+    if (Date.parse(at) < Date.parse(record.createdAt))
+      throw new Error("outcome cannot predate record");
     var next = JSON.parse(JSON.stringify(record));
-    next.outcome = { result: result, evidence: evidence, recordedAt: at,
+    var previousOutcome = next.outcome
+      ? JSON.parse(JSON.stringify(next.outcome)) : null;
+    if (!Array.isArray(next.outcomes)) next.outcomes = [];
+    if (previousOutcome && (!next.outcomes.length ||
+        JSON.stringify(next.outcomes[next.outcomes.length - 1]) !== JSON.stringify(previousOutcome)))
+      next.outcomes.push(previousOutcome);
+    var correctionReason = text(outcome.correctionReason);
+    if (previousOutcome && correctionReason.length < 12)
+      throw new Error("outcome correction requires a substantive correctionReason");
+    var entry = { result: result, evidence: evidence, recordedAt: at,
       executedCheck: outcome.executedCheck === true };
+    if (previousOutcome) entry.correctionReason = correctionReason;
+    next.outcomes.push(entry);
+    next.outcome = entry;
     next.investigation.status = "closed";
-    next.history.push({ at: at, event: "outcome", note: result });
+    var historyEvent = { at: at,
+      event: previousOutcome ? "outcome-correction" : "outcome",
+      note: result, outcome: JSON.parse(JSON.stringify(entry)) };
+    if (previousOutcome) {
+      historyEvent.previousOutcome = previousOutcome;
+      historyEvent.correctionReason = correctionReason;
+    }
+    next.history.push(historyEvent);
     sealRecord(next);
     return next;
   }
