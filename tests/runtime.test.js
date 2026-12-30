@@ -578,11 +578,13 @@ t('ADV private-offline grant-then-leave leak closed; native cloud speech denied'
   assert.strictEqual(rt.authorize(native,
     { action: 'voice-recognition' }).allowed, false);
   assert.strictEqual(rt.authorize(native,
-    { action: 'voice-recognition', localEngine: true }).allowed, true);
+    { action: 'voice-recognition', localEngine: true }).allowed, false,
+    'caller-supplied localEngine is not an attestation');
   assert.strictEqual(rt.authorize(native,
     { action: 'voice-synthesis' }).allowed, false);
   assert.strictEqual(rt.authorize(native,
-    { action: 'voice-synthesis', localVoice: true }).allowed, true);
+    { action: 'voice-synthesis', localVoice: true }).allowed, false,
+    'caller-supplied localVoice is not an attestation');
 });
 
 t('ADV live session revoke: listening stops, transcripts purged, barge-in gated', () => {
