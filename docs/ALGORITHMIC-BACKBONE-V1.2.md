@@ -6,13 +6,13 @@ The module does not change the frozen grader, Native Store v1 integrity format,
 
 | Item | File/API | Falsification test | Status |
 |---|---|---|---|
-| M1 Brier | lib/algorithmic-backbone-v1.2.js — brierScore | perfect=0; over/underconfidence penalized; owner-entered refused | COMPUTED only with eligible independent outcomes; project cohort N=0 |
-| M2 ECE | expectedCalibrationError | empty and owner-only => NOT_COMPUTABLE | NOT_COMPUTABLE — no independent outcome set |
-| M3 nested group CV | nestedGroupCV | deliberately split group rejected | SCAFFOLDED_ONLY — no eligible cohort/model callbacks |
-| M4 expanding temporal | temporalValidation | unaddressed temporality refused; optimism gap exposed | SCAFFOLDED_ONLY — no eligible temporal evaluation |
-| M5 AMIE-style | mineRules | positive pattern confidence and negative candidate surfaced | SCAFFOLDED_ONLY — fixtures only; rules remain hypotheses |
-| M6 RuDiK-style | negativeRuleCheck | contradiction is logged for owner review | SCAFFOLDED_ONLY — no adjudicated production graph |
-| M7 anchor-first | anchorFirstHarness | baseline first; worse candidate => no improvement | SCAFFOLDED_ONLY — no shared-condition benchmark |
+| M1 Brier | lib/algorithmic-backbone-v1.2.js — brierScore | `M1 Brier perfect, overconfident and underconfident`; `M1 refuses owner-entered outcomes` | NOT_COMPUTABLE — no eligible independent outcome set; project cohort N=0 |
+| M2 ECE | expectedCalibrationError | `M2 ECE refuses empty and owner-only data`; `M2 ECE computes weighted calibration gap on independent data` | NOT_COMPUTABLE — no eligible independent outcome set |
+| M3 nested group CV | nestedGroupCV | `M3 nested group folds and confusion matrices`; `M3 falsification rejects deliberately leaked group assignment` | SCAFFOLDED_ONLY — protocol/fixtures only; no model-selection evaluator or eligible cohort |
+| M4 expanding temporal | temporalValidation | `M4 refuses generalization without temporality`; `M4 reports optimism gap and seven validity dimensions` | SCAFFOLDED_ONLY — no eligible temporal dataset or reproducible paired estimates |
+| M5 AMIE-style | mineRules | `M5 mines known positive pattern with confidence`; `M5 surfaces negative rule candidate` | SCAFFOLDED_ONLY — fixtures only; rules remain hypotheses |
+| M6 RuDiK-style | negativeRuleCheck | `M6 contradiction is owner-reviewable, not auto-resolved` | SCAFFOLDED_ONLY — no adjudicated production graph |
+| M7 anchor-first | anchorFirstHarness | `M7 baseline runs first and worse candidate means no improvement` | SCAFFOLDED_ONLY — no shared-condition benchmark |
 
 M1/M2 do not treat capture:owner-entered as independent observation. M3
 provides group-preserving fold membership and confusion matrices but does not
