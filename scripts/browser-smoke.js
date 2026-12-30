@@ -585,6 +585,28 @@ async function main() {
         script.src.endsWith("/" + file))), advancedFiles);
     assert.deepStrictEqual(advancedLoaded.sort(), advancedFiles.slice().sort());
 
+    // G-07: local signal draft writes are indexed as metadata only.
+    const privateSignalFixture = "PRIVATE-INTELLIGENCE-SIGNAL-FIXTURE";
+    await lazyPage.locator("#signal-topic").fill(privateSignalFixture);
+    await lazyPage.locator("#signal-observation").fill(
+      "Synthetic local-only observation for the ALK capture test.");
+    await lazyPage.locator("#signal-source-url").fill("https://example.test/private-signal");
+    await lazyPage.locator("#signal-strength").fill("50");
+    await lazyPage.locator("#signal-form button[type=submit]").click();
+    await lazyPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!state && state.events.some(event =>
+        event.component === "intelligence-signals" &&
+        event.tags.includes("operation:draft-save") &&
+        event.outcome === "success");
+    }, null, { timeout: 5000 });
+    const signalProjection = await lazyPage.evaluate(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return state.events.filter(event => event.component === "intelligence-signals");
+    });
+    assert.doesNotMatch(JSON.stringify(signalProjection),
+      /PRIVATE-INTELLIGENCE-SIGNAL-FIXTURE|private-signal|Synthetic local-only observation/i);
+
     // G-07: Advanced specialist operations project only outcome/count metadata
     // into ALK. The private fixture content must remain in the specialist store.
     const privateSpecialistFixture = "PRIVATE-SPECIALIST-FIXTURE-CONTENT";
