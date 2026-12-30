@@ -78,6 +78,9 @@ test("AVX-01: legacy records remain readable until explicit migration", () => {
   const preview = ns.previewIntegrityMigration([legacy]);
   assert.equal(preview.migratableCount, 1);
   assert.equal(preview.invalidCount, 0);
+  assert.equal(preview.requiresLegacyOwnerReview, true);
+  assert.deepEqual(preview.legacyReviewRecords[0].unprotectedFields,
+    ["provenance.evidenceRefs", "investigation", "outcome", "history"]);
   assert.equal(ns.verifyRecord(legacy), true, "preview must not mutate legacy input");
   assert.equal(legacy.integrityVersion, undefined);
 });
@@ -85,11 +88,15 @@ test("AVX-01: legacy records remain readable until explicit migration", () => {
 test("AVX-01: migration requires explicit owner confirmation, is idempotent and reversible", () => {
   const legacy = legacyRecord();
   assert.throws(() => ns.applyIntegrityMigration([legacy], {
-    ownerConfirmed: false, reviewNote: "Review legacy data before migration"
+    ownerConfirmed: false, reviewedLegacyFields: true,
+    reviewNote: "Review legacy data before migration"
   }), /explicit owner confirmation/i);
+  assert.throws(() => ns.applyIntegrityMigration([legacy], {
+    ownerConfirmed: true, reviewNote: "Review legacy data before migration"
+  }), /review of legacy unprotected fields/i);
   const first = ns.applyIntegrityMigration([legacy], {
-    ownerConfirmed: true,
-    reviewNote: "Owner approved explicit legacy integrity format migration",
+    ownerConfirmed: true, reviewedLegacyFields: true,
+    reviewNote: "Owner inspected unprotected legacy evidence and approved explicit integrity format migration",
     now: "2026-12-30T11:00:00.000Z"
   });
   assert.equal(first.migratedRecords.length, 1);
@@ -121,11 +128,15 @@ test("AVX-01: storage migration is preview-only until applied and rollback prese
   assert.equal(preview.migratableCount, 1);
   assert.equal(backing[ns.KEY], originalRaw, "preview must not write");
   assert.throws(() => adapter.applyIntegrityMigration({
-    ownerConfirmed: false, reviewNote: "No owner confirmation"
+    ownerConfirmed: false, reviewedLegacyFields: true,
+    reviewNote: "No owner confirmation"
   }), /explicit owner confirmation/i);
+  assert.throws(() => adapter.applyIntegrityMigration({
+    ownerConfirmed: true, reviewNote: "Owner approved explicit migration after backup review"
+  }), /review of legacy unprotected fields/i);
   const applied = adapter.applyIntegrityMigration({
-    ownerConfirmed: true,
-    reviewNote: "Owner approved explicit migration after backup review",
+    ownerConfirmed: true, reviewedLegacyFields: true,
+    reviewNote: "Owner inspected unprotected legacy fields and approved explicit migration after backup review",
     now: "2026-12-30T12:00:00.000Z"
   });
   assert.equal(adapter.load()[0].integrityVersion, 2);
