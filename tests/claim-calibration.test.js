@@ -47,6 +47,8 @@ test("claim calibration computes Brier and 10-bin ECE only from graph-validated 
   const high = makeEntry("high", "primary", true);
   const low = makeEntry("low", "anonymous", false);
   const unresolved = makeEntry("unresolved", "reporting", null);
+  const validReporting = makeEntry("valid-reporting", "reporting", true);
+  const validExpert = makeEntry("valid-expert", "expert", false);
   const legacy = makeEntry("legacy", "expert", true);
   delete legacy.claimRecord.evidenceGraph;
   const tampered = makeEntry("tampered", "social", true);
@@ -58,7 +60,7 @@ test("claim calibration computes Brier and 10-bin ECE only from graph-validated 
 
   /* Confirm legitimate captures remain accepted by both integrity gates
      before testing the calibration projection. */
-  for (const valid of [high, low]) {
+  for (const valid of [high, low, validReporting, validExpert]) {
     assert.equal(global.ApexVoidXScannerEvidenceCapture.validateRecord(valid.claimRecord).ok, true);
     assert.equal(global.ApexVoidXEvidenceGraph.validateGraph(
       valid.claimRecord.evidenceGraph, valid.claimRecord).ok, true);
@@ -66,11 +68,12 @@ test("claim calibration computes Brier and 10-bin ECE only from graph-validated 
   assert.equal(global.ApexVoidXScannerEvidenceCapture.validateRecord(
     tampered.claimRecord).ok, false, "the deliberately tampered graph must fail evidence validation");
 
-  const entries = [high, low, unresolved, legacy, tampered,
-    invalidGrade, invalidOutcome, duplicate];
+  const entries = [high, low, validReporting, validExpert, unresolved, legacy,
+    tampered, invalidGrade, invalidOutcome, duplicate];
   const metrics = learning.claimCalibration(entries);
   assert.equal(metrics.maturity, "Production");
-  assert.equal(metrics.sampleN, 2);
+  assert.equal(metrics.sampleN, 4,
+    "legitimate primary, anonymous, reporting and expert claims remain eligible");
   assert.equal(metrics.labelSource, "owner-reported-vault-outcome");
   assert.equal(metrics.outcomeAuthentication, "not-independent-adjudication");
   assert.equal(metrics.gradeSource, "frozen-original-grade");
@@ -78,15 +81,17 @@ test("claim calibration computes Brier and 10-bin ECE only from graph-validated 
 
   const expectedBrier = [
     (1 - high.originalScore / 100) ** 2,
-    (0 - low.originalScore / 100) ** 2
-  ].reduce((sum, value) => sum + value, 0) / 2;
+    (0 - low.originalScore / 100) ** 2,
+    (1 - validReporting.originalScore / 100) ** 2,
+    (0 - validExpert.originalScore / 100) ** 2
+  ].reduce((sum, value) => sum + value, 0) / 4;
   assert.ok(Math.abs(metrics.brier - expectedBrier) < 1e-9);
 
   const occupiedBins = metrics.bins;
   assert.ok(occupiedBins.length >= 1);
-  assert.equal(occupiedBins.reduce((sum, bin) => sum + bin.n, 0), 2);
+  assert.equal(occupiedBins.reduce((sum, bin) => sum + bin.n, 0), 4);
   const expectedEce = occupiedBins.reduce((sum, bin) =>
-    sum + bin.n / 2 * Math.abs(bin.meanProbability - bin.observedFrequency), 0);
+    sum + bin.n / 4 * Math.abs(bin.meanProbability - bin.observedFrequency), 0);
   assert.ok(Math.abs(metrics.ece - expectedEce) < 1e-9);
 
   assert.equal(metrics.excluded.unresolved, 1);
