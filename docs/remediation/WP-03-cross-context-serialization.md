@@ -89,7 +89,7 @@ Run `npm test` and `npm run test:browser` on the exact implementation head. Test
 
 Cross-tab and cross-context concurrent writes are **UNVERIFIED**. Sequential single-tab behavior is not evidence of multi-tab safety. No store data was changed by this deferral. A lock protecting Native Store alone must not be generalized to every browser-local store.
 
-**Tests in this PR:** deterministic coordinator foundation tests are green on the prior exact implementation head; the latest helper and persistent-profile Chromium changes are awaiting exact-head CI. Canonical writer integration is not complete. AVX-02 and G-01 remain OPEN.  
+**Exact-head foundation verification:** code head `9745fa687b05982e2b353e8547b37621f6fbb5ef` passed Node 22/24/26, ACI hash manifest, and Chromium browser acceptance. Node 22: 388 total / 382 passed / 0 failed / 6 intentional TODOs. Chromium run `52860287268` passed the two-tab persistent-profile interleaving, partial multi-store failure, WAL replay, close/reopen and persistence assertions. Canonical writer integration is not complete. AVX-02 and G-01 remain OPEN.  
 **Verification owner:** ApexVoidX remediation agent.  
 **Verification plan:** convert every canonical writer and caller, add writer-specific deterministic red/green coverage, extend Chromium to two tabs sharing one persistent profile, and verify restart recovery after partial writes.
 
