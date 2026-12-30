@@ -1698,6 +1698,126 @@
     });
   }
 
+
+  /* Failure-as-data guard (v1 item 4): invocation path for
+     an adapter. Every failure mode resolves as data
+     {ok:false, reason} with no output; nothing throws, the
+     adapter receives a frozen clone (never live canonical
+     references), and a late settlement after timeout is
+     discarded. Success output stays untrusted/attributable.
+     In-process adapters are trusted code, not sandboxed:
+     this guard contains failure modes, not hostile code.
+     A synchronously blocking complete() cannot be preempted;
+     its result is still discarded if past the deadline. */
+  function deepFreeze(v) {
+    if (v && typeof v === "object") {
+      Object.keys(v).forEach(function (k) { deepFreeze(v[k]); });
+      Object.freeze(v);
+    }
+    return v;
+  }
+  var ADAPTER_FAILURES = ["unavailable", "offline", "refused"];
+  function adapterFailure(reason, providerId) {
+    return Object.freeze({ ok: false, reason: reason,
+      providerId: providerId || "null", untrusted: true });
+  }
+  function errorReason(e) {
+    try { return e && e.code === "OFFLINE" ? "offline" : "unavailable"; }
+    catch (x) { return "unavailable"; }
+  }
+  function invokeAdapter(adapter, request, options) {
+    if (options !== undefined && !isObj(clone(options)))
+      return Promise.resolve(adapterFailure("refused", "null"));
+    var opts = isObj(clone(options)) ? clone(options) : {};
+    var id, kind, capsFn, completeFn;
+    try {
+      if (!isObj(adapter)) throw new Error("adapter");
+      id = adapter.id; kind = adapter.kind;
+      capsFn = adapter.capabilities; completeFn = adapter.complete;
+    } catch (e) {
+      return Promise.resolve(adapterFailure("unavailable", "null"));
+    }
+    if (!validId(id) ||
+        ["none", "local", "external"].indexOf(kind) < 0 ||
+        typeof capsFn !== "function" ||
+        typeof completeFn !== "function")
+      return Promise.resolve(adapterFailure("unavailable", "null"));
+    if (opts.offline !== undefined && opts.offline !== false)
+      return Promise.resolve(adapterFailure("offline", id));
+    if (kind === "none")
+      return Promise.resolve(adapterFailure("unavailable", id));
+    var timeoutMs = typeof opts.timeoutMs === "number" &&
+      isFinite(opts.timeoutMs) && opts.timeoutMs > 0
+      ? Math.min(opts.timeoutMs, 120000) : 30000;
+    var rawReq = clone(request);
+    if (!isObj(rawReq) || !payloadOk(rawReq) ||
+        typeof rawReq.task !== "string" || !rawReq.task ||
+        rawReq.task.length > 80 ||
+        typeof rawReq.input !== "string" ||
+        rawReq.input.length > MAX_PAYLOAD_CHARS)
+      return Promise.resolve(adapterFailure("refused", id));
+    var caps;
+    try { caps = capsFn.call(adapter); }
+    catch (e) {
+      return Promise.resolve(adapterFailure("unavailable", id));
+    }
+    if (!isObj(caps) || !Array.isArray(caps.tasks) ||
+        !caps.tasks.every(function (t) {
+          return typeof t === "string" && t.length <= 80; }) ||
+        (caps.maxInputChars !== undefined &&
+          (typeof caps.maxInputChars !== "number" ||
+           !isFinite(caps.maxInputChars) || caps.maxInputChars < 0)))
+      return Promise.resolve(adapterFailure("malformed", id));
+    if (caps.tasks.indexOf(rawReq.task) < 0 ||
+        (caps.maxInputChars !== undefined &&
+          rawReq.input.length > caps.maxInputChars))
+      return Promise.resolve(adapterFailure("refused", id));
+    var frozenReq = deepFreeze(rawReq);
+    var settled = false;
+    var deadline = Date.now() + timeoutMs;
+    return new Promise(function (resolve) {
+      var timer = setTimeout(function () {
+        if (!settled) { settled = true;
+          resolve(adapterFailure("timeout", id)); }
+      }, timeoutMs);
+      function done(result) {
+        if (settled) return; settled = true;
+        clearTimeout(timer);
+        resolve(Date.now() > deadline && result.ok
+          ? adapterFailure("timeout", id) : result);
+      }
+      var pending;
+      try { pending = completeFn.call(adapter, frozenReq); }
+      catch (e) { return done(adapterFailure(errorReason(e), id)); }
+      Promise.resolve(pending).then(function (raw) {
+        var ok, output, pid, reason, rclass;
+        try {
+          if (!isObj(raw)) return done(adapterFailure("malformed", id));
+          ok = raw.ok; pid = raw.providerId; reason = raw.reason;
+          if (ok === true) { output = raw.output; rclass = raw.reasoningClass; }
+        } catch (e) { return done(adapterFailure("malformed", id)); }
+        if (typeof ok !== "boolean")
+          return done(adapterFailure("malformed", id));
+        if (pid !== undefined && pid !== id)
+          return done(adapterFailure("malformed", id));
+        if (!ok) {
+          return done(adapterFailure(
+            ADAPTER_FAILURES.indexOf(reason) >= 0
+              ? reason : "malformed", id));
+        }
+        if (typeof output !== "string" || !output ||
+            output.length > MAX_PAYLOAD_CHARS)
+          return done(adapterFailure("malformed", id));
+        done(Object.freeze({ ok: true, output: output,
+          providerId: id, untrusted: true,
+          reasoningClass: typeof rclass === "string" && rclass
+            ? rclass.slice(0, 80) : "provider" }));
+      }, function (e) {
+        done(adapterFailure(errorReason(e), id));
+      });
+    });
+  }
+
   function advise(input) {
     var raw = isObj(clone(input)) ? clone(input) : {};
     var perms = validPermissionState(clone(raw.permissions))
@@ -1732,6 +1852,7 @@
     createRegistry: createRegistry,
     createNullAdapter: createNullAdapter,
     isModelAdapter: isModelAdapter,
+    invokeAdapter: invokeAdapter,
     classifyEndpointLocality: classifyEndpointLocality,
     advise: advise, hash: hash, stableStringify: stable };
   root.ApexRuntime = api;
