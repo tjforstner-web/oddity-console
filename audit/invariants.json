@@ -81,14 +81,14 @@
       "id": "D6",
       "type": "demonstrated",
       "status": "pass",
-      "case": "secret scan covers provider key shapes",
+      "case": "stewardship refuses credential-like field names; it is not an arbitrary secret-value scan",
       "precondition": "stewardship.js patterns",
-      "expected": "sk-\u2026 and api-key patterns present",
-      "observed": "matches",
+      "expected": "field-name patterns for API keys, tokens, bearer values and secrets are rejected by stewardship export/import checks; no claim that arbitrary sk-… values are detected",
+      "observed": "source-pinned name-based field refusal is present; arbitrary credential-value detection is not established",
       "evidence": "site/assets/stewardship.js:21,25",
       "source_pinned": true,
       "runtime_verified": false,
-      "blocker": "Browser runtime UNVERIFIED (Chromium WebGL domain-policy startup block); Node/source-pinned only."
+      "blocker": "Name-based only: an innocently named field containing a secret-like value may not be detected. Do not call this general secret scanning."
     },
     {
       "id": "P1",
