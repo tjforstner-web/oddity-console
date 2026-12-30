@@ -16,13 +16,11 @@ The wildcard site-wide CSP in netlify.toml omitted https://api.github.com, while
 
 ## Verification
 
-GitHub Actions for PR head 377bf19eebe1fa1dd98318e7ec4ceb476a20214c completed successfully:
-- Node.js 22, 24 and 26 regression suites: PASS.
-- ACI specialist-asset hash verification: PASS.
-- Chromium browser acceptance: PASS.
-- Netlify Header rules and Redirect rules preview checks: success.
-- Pages changed check: neutral (not a required pass/fail test).
-Node 22 log reports 382 tests, 376 pass, 0 fail, 6 TODO. Local npm test and npm run test:browser were not run.
+**Fail-before baseline evidence:** test-only branch `verification/wp-04-csp-red-before-20261230`, commit `ef18e8783efc86f4346c287eccd681418d537f1a`, was based directly on frozen main and added only `tests/csp-policy-alignment.test.js`. Node 22/24/26 all FAILED, as expected. Node 22 reported 382 tests, 374 pass, 2 fail, 6 TODO. The two assertions failed because the baseline site-wide response CSP did not permit the GitHub API importer origin.
+
+**Pass-after evidence:** draft implementation head `a7a1456147263240e539bb50fb72141a6407ffe7` passed Node.js 22/24/26, ACI specialist-asset hash verification, and Chromium browser acceptance. Netlify Header/Redirect preview checks succeeded; Pages changed was neutral. Node 22 reported 382 tests, 376 pass, 0 fail, 6 TODO.
+
+Local npm test and npm run test:browser were not run. Live production response headers remain UNVERIFIED; no production runtime CSP verification is claimed.
 
 ## Live production verification — UNVERIFIED
 
