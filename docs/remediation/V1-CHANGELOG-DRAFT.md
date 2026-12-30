@@ -47,12 +47,13 @@ The following are GitHub Actions results on exact PR heads, not local runs and n
 | WP-04 | a7a1456147263240e539bb50fb72141a6407ffe7 | PASS | PASS | PASS |
 | WP-05 | 4f0eb7ef96269e47924ee572df987d05db57e6a6 | PASS | PASS | PASS |
 | WP-06 | f54dd06043bfaf6d4535531a9131debe34b3bf1e | PASS | PASS | PASS |
-| WP-07 | 7be76c177c98f771792ae33c57c9e871a0eff5fd | PASS | PASS | PASS |
+| WP-07 | 6a78ff011984c1a509bc7169a86b85857ad7cad2 | PASS | PASS | PASS |
 | WP-08 | bd31739ee7eba7853cf02ec8088024b03a1c1a84 | PASS | PASS | PASS |
 | WP-09 | e65816dea2a09a815462d66517c35e34fa9bc553 | PASS | PASS | PASS |
 
 Red-before regression evidence:
-- WP-07 baseline-only branch 43be7d04f340bb21a46e994f154df0808c23126: Node 22/24/26 failed the new owner-assertion disclosure test. Node 22: 382 tests / 375 passed / 1 failed / 6 TODO.
+- WP-07 initial baseline-only branch 43be7d04f340bb21a46e994f154df0808c23126: Node 22/24/26 failed the first lesson-owner disclosure test. Node 22: 382 tests / 375 passed / 1 failed / 6 TODO.
+- WP-07 expanded baseline-only branch c78efa9560ffae307db357bee03177744d719f55: Node 22/24/26 failed three added recovery/Native Store/signal-promotion disclosure tests. Node 22: 384 tests / 375 passed / 3 failed / 6 TODO. Expanded implementation head 6a78ff011984c1a509bc7169a86b85857ad7cad2 passed Node22/24/26, ACI and Chromium.
 - WP-08 baseline-only branch 5b65b9703fdf95e00966e7e76652201a11d2b64f: Node 22/24/26 failed the new evaluation qualification test. Node 22: 381 tests / 374 passed / 1 failed / 6 TODO.
 - WP-09 baseline-only branch 5edfe899b7b86d9b77ba753de6552519611fc0e0: Node 22/24/26 failed four new provenance cases. Node 22: 384 tests / 374 passed / 4 failed / 6 TODO.
 
