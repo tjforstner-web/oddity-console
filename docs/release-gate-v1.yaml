@@ -376,19 +376,20 @@ development_learning_acceptance_candidate:
 v1_2_algorithmic_backbone:
   pull_request: 44
   branch: "feature/v1.2-honest-metric-backbone-2026-12-30"
-  exact_head: "f6fa5022dad2bedc9774495e153116a85cb253af"
-  status: "READY_FOR_REVIEW_NOT_MERGED"
+  exact_head: "f99dcbc0bafe0ff71dabbd217a1c8da4769cfe7c"
+  status: "MERGED_INTO_ISOLATED_RELEASE_CANDIDATE_NOT_MAIN"
+  merge_commit: "bf90757957ebfeb83129656ca834290f7f6ecb2d"
   node_and_hash:
-    run_id: 52743770049
-    url: "https://github.com/tjforstner-web/oddity-console/actions/runs/52743770049"
-    node_22: "392 total; 386 passed; 0 failed; 6 intentional provider-adapter TODO"
+    run_id: 52744708357
+    url: "https://github.com/tjforstner-web/oddity-console/actions/runs/52744708357"
+    node_22: "394 total; 388 passed; 0 failed; 6 intentional provider-adapter TODO"
     node_24: "PASS"
     node_26: "PASS"
     candidate_specialist_hashes: "PASS"
     released_gh_pages_specialist_hashes: "PASS"
   chromium:
-    run_id: 52743769922
-    url: "https://github.com/tjforstner-web/oddity-console/actions/runs/52743769922"
+    run_id: 52744708347
+    url: "https://github.com/tjforstner-web/oddity-console/actions/runs/52744708347"
     status: "PASS"
   backbone:
     M1:
@@ -442,11 +443,21 @@ v1_2_algorithmic_backbone:
 v1_2_development_learning:
   pull_request: 43
   exact_head: "5924af4ca3a5f99d515f8064eab534441e693c9c"
-  status: "READY_FOR_REVIEW_NOT_MERGED"
+  status: "MERGED_INTO_ISOLATED_RELEASE_CANDIDATE_NOT_MAIN"
+  merge_commit: "032bc2b8e5ef1be0cd8b70746c284c24be5fc80f"
   node_hash_run: 52734906383
   chromium_run: 52734906472
   result: "Node 22/24/26, candidate/released specialist hashes, and Chromium PASS."
-  provenance: "Development task data and test counts remain capture:owner-entered; tests prove ALK-first persistence, CLR projection, and CLR-unavailable retention/queued retry only."
+  provenance: "Development task data and test counts remain capture:owner-entered; tests prove ALK-first persistence, CLR projection, CLR-unavailable retention, retry, and retrieval by the next ALK preflight only."
+  latest_candidate_head: "f99dcbc0bafe0ff71dabbd217a1c8da4769cfe7c"
+  latest_candidate_node_hash_run: 52744708357
+  latest_candidate_chromium_run: 52744708347
+  process_learning_tests:
+    - "development task is committed to the APEXVOIDX Learning Kernel before CLR projection"
+    - "development experience remains in ALK when the secondary CLR projection is unavailable"
+    - "The first test asserts the next beginOperation preflight retrieves the captured development event."
+    - "The second test restores CLR and asserts the same development event is successfully projected on drain/retry."
+
 
 netlify_gate_verification_request:
   classification: "EXTERNAL — Netlify project control-plane access not available through repository connection."
@@ -460,9 +471,10 @@ netlify_gate_verification_request:
     tjforstner-web/oddity-console. In Project configuration > Build & deploy >
     Continuous deployment, report the exact configured production branch and confirm
     the connected repository. In Deploys, inspect production deploy history covering
-    the merges of PRs #6 and #29–#34 through 2026-12-30. Report whether no production
-    deploy occurred, a production deploy occurred (with deploy URL, timestamp, and
-    deployed commit SHA), or a rollback is required. Distinguish production deploys
+    the merges of PRs #6 and #29–#34 through 2026-12-30, and inspect any branch deploys
+    associated with release/v1.0-closeout-evidence-2026-12-30. Report whether no
+    production deploy occurred, a production deploy occurred (with deploy URL, timestamp,
+    and deployed commit SHA), or a rollback is required. Distinguish production deploys
     from branch deploys. Do not change settings, trigger a deploy, publish, or roll back.
     Return screenshots or copied dashboard fields sufficient to independently verify
     the branch and deploy outcome.
@@ -473,27 +485,27 @@ netlify_gate_verification_request:
 
 post_merge_candidate_validation:
   candidate_branch: "release/v1.0-closeout-evidence-2026-12-30"
-  candidate_head: "032bc2b8e5ef1be0cd8b70746c284c24be5fc80f"
-  integrated_test_pr: 43
-  integration_commit: "032bc2b8e5ef1be0cd8b70746c284c24be5fc80f"
+  candidate_head: "f99dcbc0bafe0ff71dabbd217a1c8da4769cfe7c"
+  integrated_test_prs: [43, 44]
+  integration_commits: ["032bc2b8e5ef1be0cd8b70746c284c24be5fc80f", "bf90757957ebfeb83129656ca834290f7f6ecb2d"]
   node_and_candidate_hash_workflow:
-    run_id: 52743774081
+    run_id: 52744708357
     result: PASS
-    node_22: "382 total; 376 passed; 0 failed; 6 intentional out-of-scope TODO"
+    node_22: "394 total; 388 passed; 0 failed; 6 intentional out-of-scope TODO"
     node_24: PASS
     node_26: PASS
     candidate_specialist_source_manifest: PASS
-    released_gh_pages_manifest: "Verified on immediately preceding PR candidate head by run 52735359014; no runtime asset changes in PR #43 merge."
+    released_gh_pages_manifest: "PASS on exact final candidate head; released gh-pages specialist manifest was verified in run 52744708357."
   browser_acceptance:
     exact_pr_43_test_head:
       run_id: 52734906472
       result: PASS
       coverage: "Chromium acceptance including the new browser-entered development task -> canonical ALK assertion, existing Scanner, recovery, offline, governance, responsive and keyboard checks."
     post_merge_candidate_head:
-      run_id: 52743779549
-      result: "CANCELLED_BY_GITHUB_DURING_BROWSER_SMOKE"
-      completed_before_cancellation: "Node regression suite, Chromium installation and initial browser smoke flows; no failed assertion reported."
-      disposition: "Not counted as a pass. The exact PR #43 test head had already passed the full browser workflow; the merge changed test files only and introduced no runtime site changes."
+      run_id: 52744708347
+      result: PASS
+      completed_before_cancellation: "Not applicable; final candidate browser smoke completed successfully."
+      disposition: "PASS on exact final candidate head after PR #43 and PR #44 were integrated into the isolated release candidate."
   protected_invariants:
     main_unchanged: true
     gh_pages_unchanged: true
