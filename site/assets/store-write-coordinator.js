@@ -16,7 +16,8 @@
   function createCoordinator(options) {
     options = options || {};
     var storage = options.storage || (root && root.localStorage);
-    var locks = options.locks || (root && root.navigator && root.navigator.locks);
+    var locks = Object.prototype.hasOwnProperty.call(options, "locks")
+      ? options.locks : (root && root.navigator && root.navigator.locks);
     var AbortSignalApi = options.AbortSignal || (root && root.AbortSignal) ||
       (typeof AbortSignal !== "undefined" ? AbortSignal : null);
     var timeoutMs = Number.isFinite(options.timeoutMs) ? options.timeoutMs : 10000;
