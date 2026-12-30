@@ -221,7 +221,14 @@
         return { ok: false, reason: "storage or CLR unavailable" };
       var recovered = recoverPending();
       if (!recovered.ok) return recovered;
-      var ledger = resilience.createLedger();
+      var ledger = resilience.createLedger({
+        trustedPinProvider: function () {
+          try {
+            var storedPin = storage.getItem(PIN);
+            return storedPin ? JSON.parse(storedPin) : null;
+          } catch (e) { return null; }
+        }
+      });
       var raw;
       try { raw = storage.getItem(KEY); }
       catch (e) { return { ok: false, reason: "CLR storage read failed" }; }
@@ -243,7 +250,7 @@
             quarantine(raw);
             return { ok: false, reason: "pinned CLR state mismatch; preserved in quarantine" };
           }
-          var imported = ledger.importState(parsed, { trustedPin: pin });
+          var imported = ledger.importState(parsed);
           if (!imported || imported.ok !== true) {
             quarantine(raw);
             return { ok: false, reason: imported && imported.reason ||
