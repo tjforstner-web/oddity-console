@@ -11,6 +11,10 @@ function scriptIndex(html, src) { return html.indexOf('src="' + src + '"'); }
 test("experience loop wiring: homepage loads resilience and bridge before Scanner", () => {
   const html = read("site/index.html");
   assert.ok(scriptIndex(html, "assets/hode.js") >= 0);
+  assert.ok(scriptIndex(html, "assets/vault-event-store.js") >
+    scriptIndex(html, "assets/hode.js"));
+  assert.ok(scriptIndex(html, "assets/bayesian-evidence.js") >
+    scriptIndex(html, "assets/vault-event-store.js"));
   assert.ok(scriptIndex(html, "assets/learning-kernel.js") >
     scriptIndex(html, "assets/hode.js"));
   assert.ok(scriptIndex(html, "assets/resilience.js") >= 0);
@@ -44,6 +48,10 @@ test("experience loop wiring: homepage loads resilience and bridge before Scanne
 test("experience loop wiring: Intelligence loads verifier before bridge consumers", () => {
   const html = read("site/intelligence/index.html");
   assert.ok(scriptIndex(html, "../assets/hode.js") >= 0);
+  assert.ok(scriptIndex(html, "../assets/vault-event-store.js") >
+    scriptIndex(html, "../assets/hode.js"));
+  assert.ok(scriptIndex(html, "../assets/bayesian-evidence.js") >
+    scriptIndex(html, "../assets/vault-event-store.js"));
   assert.ok(scriptIndex(html, "../assets/learning-kernel.js") >
     scriptIndex(html, "../assets/hode.js"));
   assert.ok(scriptIndex(html, "../assets/resilience.js") >= 0);
