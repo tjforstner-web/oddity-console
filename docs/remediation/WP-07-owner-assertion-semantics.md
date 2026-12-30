@@ -28,7 +28,9 @@ Added `tests/owner-assertion-semantics.test.js`:
 - checks that governance source documents the local-only assertion and historical key compatibility;
 - rejects new UI copy claiming authenticated owner identity.
 
-Fail-before branch `verification/wp-07-owner-assertions-red-before-20261230` at baseline `4c48b184315cb4ec7e65391bbd6368bd4ff16e3a` contains the new regression test without the UI/source changes; its CI result is pending. The implementation head has Node 22/24/26 and ACI hash PASS; Chromium remains pending. No local test run is claimed.
+Fail-before branch `verification/wp-07-owner-assertions-red-before-20261230`, baseline `4c48b184315cb4ec7e65391bbd6368bd4ff16e3a`, commit `43be7d04f340bb21a46e994f154df0808c23126b`: Node 22/24/26 all FAILED on the new visibility test. Node 22 reports 382 tests / 375 passed / 1 failed / 6 TODO; the failing assertion found the old unqualified approval label instead of “Owner assertion (local, not authenticated)”. ACI hash passed.
+
+Pass-after head `988cae1384bb7d8081521472913cdc06b047a6ca`: Node 22/24/26 PASS, ACI hash PASS, Chromium browser acceptance PASS. Node 22 reports 382 tests / 376 passed / 0 failed / 6 TODO. No local test run is claimed.
 
 ## Remaining limitations
 
