@@ -82,8 +82,10 @@
   }
   function applyIntegrityMigration(records, opts) {
     opts = opts || {};
+    // ownerConfirmed is a legacy option name for a local workflow
+    // assertion; it is not authenticated identity or a trusted boundary.
     if (opts.ownerConfirmed !== true)
-      throw new Error("integrity migration requires explicit owner confirmation");
+      throw new Error("integrity migration requires an explicit local owner assertion (not authenticated)");
     var note = text(opts.reviewNote);
     if (note.length < 12) throw new Error("integrity migration requires a substantive review note");
     var preview = previewIntegrityMigration(records);
@@ -99,6 +101,7 @@
       appliedAt: appliedAt,
       reviewNote: note,
       legacyFieldsReviewedByOwner: preview.requiresLegacyOwnerReview,
+      ownerAssertionAttribution: "local-owner-assertion-not-authenticated",
       originalRecords: cloneJson(records),
       migratedRecords: preview.migratedRecords,
       migratedCount: preview.migratableCount
