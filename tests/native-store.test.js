@@ -403,6 +403,74 @@ test("start-empty is available only after recovery export download and explicit 
   assert.strictEqual(adapter.recoveryRequired(), false);
 });
 
+test("start-empty restores exact active bytes and quarantine lock when lock removal fails", () => {
+  const lockKey = ns.KEY + ".quarantine-lock.v1";
+  const backing = {
+    [ns.KEY]: "{damaged active bytes",
+    [lockKey]: JSON.stringify({ reason: "synthetic corruption", quarantinedAt: "2026-12-30T00:00:00Z" }),
+    [ns.QUARANTINE_KEY]: JSON.stringify({ raw: "{damaged active bytes", reason: "synthetic corruption" })
+  };
+  let failLockRemoval = true;
+  const storage = {
+    getItem(key) { return Object.prototype.hasOwnProperty.call(backing, key) ? backing[key] : null; },
+    setItem(key, value) { backing[key] = String(value); },
+    removeItem(key) {
+      if (key === lockKey && failLockRemoval) {
+        failLockRemoval = false;
+        throw new Error("synthetic lock removal failure");
+      }
+      delete backing[key];
+    }
+  };
+  const adapter = ns.storageAdapter(storage);
+  const original = backing[ns.KEY], lock = backing[lockKey];
+  const exported = adapter.exportRecoveryPackage();
+  adapter.noteRecoveryExportStarted(exported.id);
+  adapter.confirmRecoveryExport(exported.id);
+  assert.throws(() => adapter.startEmpty({
+    exportConfirmationId: exported.id, ownerConfirmedEmpty: true
+  }), /exact pre-start active bytes and quarantine lock were restored and verified/i);
+  assert.strictEqual(backing[ns.KEY], original);
+  assert.strictEqual(backing[lockKey], lock);
+  assert.ok(backing[ns.QUARANTINE_KEY]);
+});
+
+test("recovery restores exact damaged bytes and quarantine lock when lock removal fails", () => {
+  const lockKey = ns.KEY + ".quarantine-lock.v1";
+  const backing = {
+    [ns.KEY]: "{damaged recovery bytes",
+    [lockKey]: JSON.stringify({ reason: "synthetic corruption", quarantinedAt: "2026-12-30T00:00:00Z" }),
+    [ns.QUARANTINE_KEY]: JSON.stringify({ raw: "{damaged recovery bytes", reason: "synthetic corruption" })
+  };
+  let failLockRemoval = true;
+  const storage = {
+    getItem(key) { return Object.prototype.hasOwnProperty.call(backing, key) ? backing[key] : null; },
+    setItem(key, value) { backing[key] = String(value); },
+    removeItem(key) {
+      if (key === lockKey && failLockRemoval) {
+        failLockRemoval = false;
+        throw new Error("synthetic lock removal failure");
+      }
+      delete backing[key];
+    }
+  };
+  const adapter = ns.storageAdapter(storage);
+  const original = backing[ns.KEY], lock = backing[lockKey];
+  const record = ns.createRecord({
+    title: "Reviewed recovery candidate",
+    claim: "A valid backup record can be written only after explicit export confirmation."
+  }, { now: "2026-12-30T14:00:00.000Z" });
+  const exported = adapter.exportRecoveryPackage();
+  adapter.noteRecoveryExportStarted(exported.id);
+  adapter.confirmRecoveryExport(exported.id);
+  assert.throws(() => adapter.recover([record], {
+    exportConfirmationId: exported.id
+  }), /exact pre-recovery active bytes and quarantine lock were restored and verified/i);
+  assert.strictEqual(backing[ns.KEY], original);
+  assert.strictEqual(backing[lockKey], lock);
+  assert.ok(backing[ns.QUARANTINE_KEY]);
+});
+
 test("start-empty preserves any existing quarantine archive and refuses healthy stores", () => {
   const backing = {};
   const storage = {

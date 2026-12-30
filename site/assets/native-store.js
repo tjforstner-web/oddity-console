@@ -468,6 +468,27 @@
       // is not an authenticity signature and does not replace external trust.
       return JSON.stringify(state);
     }
+    function restoreExactStorageValue(key, raw) {
+      var expected = raw === undefined || raw === null ? null : raw;
+      if (expected === null) {
+        if (typeof storage.removeItem === "function") storage.removeItem(key);
+        else if (storage.getItem(key) !== null)
+          throw new Error("storage adapter cannot remove key " + key);
+      } else {
+        storage.setItem(key, expected);
+      }
+      if (storage.getItem(key) !== expected)
+        throw new Error("exact previous bytes did not verify for key " + key);
+    }
+    function restoreRecoveryState(state) {
+      var errors = [];
+      try { restoreExactStorageValue(KEY, state.originalRaw); }
+      catch (e) { errors.push("active store: " + String(e.message || e)); }
+      try { restoreExactStorageValue(LOCK_KEY, state.lockRaw); }
+      catch (e) { errors.push("quarantine lock: " + String(e.message || e)); }
+      if (errors.length) throw new Error(errors.join("; "));
+      return true;
+    }
     function recoveryNeeded(state) {
       if (state.lockRaw) return true;
       if (state.originalRaw === null || state.originalRaw === undefined) return false;
@@ -671,9 +692,20 @@
           storage.setItem(KEY, "[]");
           if (storage.getItem(KEY) !== "[]")
             throw new Error("empty store could not be verified after writing");
-          if (state.lockRaw) storage.removeItem(LOCK_KEY);
+          if (state.lockRaw) {
+            storage.removeItem(LOCK_KEY);
+            if (storage.getItem(LOCK_KEY) !== null)
+              throw new Error("quarantine lock remained after start-empty write");
+          }
         } catch (e) {
-          throw fail("start empty failed; keep the confirmed external recovery package and quarantine archive", e);
+          var rollbackError = null;
+          try { restoreRecoveryState(state); }
+          catch (restoreErrorValue) { rollbackError = restoreErrorValue; }
+          throw fail("start empty failed; " +
+            (rollbackError
+              ? "exact rollback incomplete: " + String(rollbackError.message || rollbackError)
+              : "the exact pre-start active bytes and quarantine lock were restored and verified") +
+            ". Keep the confirmed external recovery package and quarantine archive.", e);
         }
         delete confirmedRecoveryExports[exportId];
         return { records: [], count: 0, startedEmpty: true };
@@ -811,9 +843,20 @@
           var written = JSON.parse(storage.getItem(KEY));
           if (!Array.isArray(written) || written.some(function (r) { return !verifyRecord(r); }))
             throw new Error("recovered records failed post-write integrity verification");
-          if (state.lockRaw) storage.removeItem(LOCK_KEY);
+          if (state.lockRaw) {
+            storage.removeItem(LOCK_KEY);
+            if (storage.getItem(LOCK_KEY) !== null)
+              throw new Error("quarantine lock remained after recovery write");
+          }
         } catch (e) {
-          throw fail("native store recovery failed; the exported copy remains the recovery source", e);
+          var rollbackError = null;
+          try { restoreRecoveryState(state); }
+          catch (restoreErrorValue) { rollbackError = restoreErrorValue; }
+          throw fail("native store recovery failed; " +
+            (rollbackError
+              ? "exact rollback incomplete: " + String(rollbackError.message || rollbackError)
+              : "the exact pre-recovery active bytes and quarantine lock were restored and verified") +
+            ". The exported copy and quarantine archive remain available.", e);
         }
         delete confirmedRecoveryExports[exportId];
         return records;
