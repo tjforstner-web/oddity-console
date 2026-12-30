@@ -979,6 +979,9 @@ test("owner-reviewed recovery upgrades weak legacy records to full-record v2 and
   const adapter=ns.storageAdapter({getItem(){return null;},setItem(){},removeItem(){}});
   const prepared=adapter.prepareRecoveryRecords([altered],{ownerReviewed:true,reviewNote:"Reviewed the source and explicitly accepted uncertainty in the legacy history.",now:"2026-12-30T13:10:00Z"});
   assert.equal(prepared.records[0].integrityVersion,2);assert.equal(prepared.records[0].recoveryReview.sourceIntegrityVersion,1);
+  assert.equal(prepared.records[0].recoveryReview.integrityValidBeforePreparation,null,
+    "a matching partial v1 checksum must not be represented as full integrity validation");
+  assert.equal(prepared.records[0].recoveryReview.legacyDigestMatchedBeforePreparation,true);
   assert.match(prepared.records[0].recoveryReview.legacyCoverage,/prior tampering status unknown/i);
   assert.equal(ns.verifyRecord(prepared.records[0]),true);
   const tampered=JSON.parse(JSON.stringify(prepared.records[0]));tampered.recoveryReview.reviewNote="rewritten";assert.equal(ns.verifyRecord(tampered),false);
