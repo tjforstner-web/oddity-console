@@ -25,3 +25,13 @@ Added tests/stewardship-secret-values.test.js and updated the existing stewardsh
 ---
 
 **Pull request discipline:** Draft only. No merge to main or gh-pages until WP-01 is independently verified. AI-authored; requires substantive human owner review.
+
+## Standards grounding — browser storage
+
+This control is grounded in OWASP Application Security Verification Standard (ASVS) 5.0, requirement **8.2.2 (Level 2)**:
+
+> Verify that data stored in browser storage (such as localStorage, sessionStorage, IndexedDB, or cookies) does not contain sensitive data, with the exception of session identifiers.
+
+The field-name detector alone is insufficient: sensitive values can be placed under ordinary field names. The value-pattern scanner is therefore an additional heuristic control. It checks common credential-shaped values without echoing the matched value. It does not establish complete secret detection; custom, transformed, encrypted, encoded, or novel credential formats may evade pattern matching.
+
+Reference: OWASP ASVS 5.0, V8.2.2 — https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x08-V8-Data-Protection.md
