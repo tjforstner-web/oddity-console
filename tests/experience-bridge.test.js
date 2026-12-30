@@ -38,12 +38,15 @@ function CustomEventMock(type, options) {
   this.detail = options && options.detail;
 }
 function readLedger(storage) {
-  const ledger = resilience.createLedger();
+  const ledger = resilience.createLedger({
+    trustedPinProvider: () => {
+      const pinRaw = storage.getItem("apexvoidx-clr-pin-v1");
+      return pinRaw ? JSON.parse(pinRaw) : null;
+    }
+  });
   const raw = storage.getItem("apexvoidx-clr-ledger-v1");
   assert.ok(raw, "CLR state persisted");
-  const pinRaw = storage.getItem("apexvoidx-clr-pin-v1");
-  assert.strictEqual(ledger.importState(JSON.parse(raw),
-    { trustedPin: pinRaw ? JSON.parse(pinRaw) : null }).ok, true);
+  assert.strictEqual(ledger.importState(JSON.parse(raw)).ok, true);
   return ledger;
 }
 
