@@ -1435,13 +1435,42 @@
      Interchangeable ai/audio/cloud providers with declared
      capabilities. Selection is permission+mode gated;
      replacement preserves attached runtime state. */
+  /* Locality is host-classified, never self-asserted: a caller-supplied
+     local flag is ignored. Only loopback hosts are local; a missing or
+     unparseable endpoint is non-local (egress authorization required). */
+  function canonicalEndpoint(endpoint) {
+    if (typeof endpoint !== "string" || !endpoint ||
+        endpoint.length > 500 || /[\\\s\x00-\x1f]/.test(endpoint))
+      return null;
+    var url;
+    try { url = new URL(endpoint); } catch (e) { return null; }
+    if (["http:", "https:", "ws:", "wss:"].indexOf(url.protocol) < 0 ||
+        url.username || url.password || !url.hostname) return null;
+    return url.href;
+  }
+  function classifyEndpointLocality(endpoint) {
+    var canonical = canonicalEndpoint(endpoint);
+    if (!canonical) return false;
+    var host = new URL(canonical).hostname;
+    host = host.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+    if (host === "localhost" || /\.localhost$/.test(host)) return true;
+    if (host === "::1") return true;
+    var m = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+    return !!m && m.slice(1).every(function (o) { return +o <= 255; });
+  }
   function cleanProvider(raw) {
     if (!isObj(raw) || !validId(raw.id)) return null;
     if (SPEC.providerKinds.indexOf(raw.kind) < 0) return null;
     var caps = cleanIdList(raw.capabilities || [], 32);
     if (!caps || caps.length === 0) return null;
+    /* Stored endpoint is the canonical form that was classified;
+       invalid/oversized endpoints refuse registration, never truncate. */
+    var endpoint = raw.endpoint === undefined ? null
+      : canonicalEndpoint(raw.endpoint);
+    if (raw.endpoint !== undefined && !endpoint) return null;
     return { id: raw.id, kind: raw.kind, capabilities: caps,
-      local: raw.local === true,
+      endpoint: endpoint,
+      local: classifyEndpointLocality(endpoint),
       label: cleanText(raw.label, 100) || raw.id };
   }
   function createRegistry() {
@@ -1581,6 +1610,7 @@
     reconcileRecord: reconcileRecord, createSyncQueue: createSyncQueue,
     seal: seal, unseal: unseal,
     createRegistry: createRegistry,
+    classifyEndpointLocality: classifyEndpointLocality,
     advise: advise, hash: hash, stableStringify: stable };
   root.ApexRuntime = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

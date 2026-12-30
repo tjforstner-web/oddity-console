@@ -403,7 +403,8 @@ t('provider registry: select by permission+mode, swap without state loss', () =>
   assert.strictEqual(reg.register({ id: 'prov-b', kind: 'ai',
     capabilities: ['chat'] }).ok, true);
   assert.strictEqual(reg.register({ id: 'mic-local', kind: 'audio',
-    capabilities: ['recognition'], local: true }).ok, true);
+    capabilities: ['recognition'],
+    endpoint: 'http://localhost:8765' }).ok, true);
   assert.strictEqual(reg.register({ id: 'bad', kind: 'magic',
     capabilities: ['x'] }).ok, false);
   /* Native mode: AI provider denied even though registered. */

@@ -319,7 +319,14 @@
         })[0];
         if (!descriptor)
           return denied("provider is not currently registered as an AI provider");
-        var localProvider = descriptor.local === true;
+        /* Host-classified locality only: descriptor.local is never
+           trusted, even from a foreign registry implementation. */
+        var localProvider = false;
+        try {
+          localProvider = typeof runtimeApi.classifyEndpointLocality ===
+            "function" &&
+            runtimeApi.classifyEndpointLocality(descriptor.endpoint) === true;
+        } catch (e) { localProvider = false; }
         var permissions;
         try { permissions = getPermissions(); }
         catch (e) { return denied("current permissions unavailable; access refused"); }
