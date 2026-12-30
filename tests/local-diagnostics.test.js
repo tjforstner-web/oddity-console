@@ -2,6 +2,7 @@
 
 const assert = require("node:assert/strict");
 const diagnostics = require("../site/assets/local-diagnostics.js");
+const test = require("node:test");
 
 class MemoryStorage {
   constructor(entries = {}) {
@@ -125,10 +126,7 @@ function helpers() {
   };
 }
 
-function test(name, fn) {
-  fn();
-  process.stdout.write("ok " + name + "\n");
-}
+
 
 test("privacy: report includes counts and state, never private record values", () => {
   const h = helpers();
@@ -251,4 +249,3 @@ test("missing local storage produces a truthful partial report", () => {
   assert.equal(report.privacy.networkRequests, false);
 });
 
-process.stdout.write("local diagnostics tests passed\n");
