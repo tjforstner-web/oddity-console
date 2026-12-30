@@ -82,7 +82,7 @@ test("Bayesian assessment fails closed on a tampered claim or graph", () => {
 
   const badRecord = JSON.parse(JSON.stringify(record));
   badRecord.evidence[0].passage += " tampered";
-  assert.throws(() => bayes.assess(badRecord, 62), /invalid EF-v1/);
+  assert.throws(() => bayes.assess(badRecord, 62), /invalid EF-v1|invalid Evidence Graph/);
 });
 
 test("Bayesian assessment refuses invalid frozen grade inputs", () => {
