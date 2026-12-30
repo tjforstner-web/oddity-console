@@ -1803,7 +1803,7 @@
             } })); } catch (e) {}
         }
         try { window.dispatchEvent(new CustomEvent(
-          "apexvoidx-native-browsing-finalized",
+          "apexvoidx-native-browsing-finalized-g07",
           { detail: { taskStatus: res.task ? res.task.status : null,
               ledgerLength: state.ledger.length } })); } catch (e) {}
         render(res.task ? ("task " + res.task.status + ": " + res.added + " new evidence, " +
