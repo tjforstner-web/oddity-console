@@ -31,6 +31,7 @@ This draft is maintained on remediation PR #56. It does not change a published c
 
 ### CSP
 - The site-wide CSP was aligned with the existing credential-free GitHub importer origin.
+- A new related finding AVX-11 (SUSPECTED, S2) was opened: the added api.github.com origin is permitted by a wildcard response-header rule for all pages, though the documented importer need is on Intelligence. Scope expansion is confirmed from source; no unexpected request/exploit was observed. PR #59 records the risk and least-privilege review plan.
 - Live deployed response headers and Netlify deploy-context policy remain unverified pending owner-supplied evidence.
 
 ### Retention
@@ -65,7 +66,7 @@ These commands were not locally re-executed by this agent in the current runtime
 
 - WP-01 release gate is BLOCKED — RULESET NOT VERIFIED. main and gh-pages report classic protection disabled; repository rulesets API returned an empty list; Netlify production deploy-context restrictions are unverified. No detector faked and no gate weakened.
 - WP-03 cross-context write serialization is a scoped deferral; no no-lost-write guarantee across local stores.
-- Live production CSP/header behavior remains unverified.
+- Live production CSP/header behavior remains unverified. AVX-11's wildcard allowlist scope remains an open suspected S2 risk pending least-privilege review.
 - No independent source-attested holdout or real learning-improvement proof; real cohort evidence remains N=0 / NOT VERIFIED.
 - No connected model provider, trusted host-local runtime attestation, or independent provider isolation review.
 - G-07 full source-to-ALK coverage remains incomplete; G-10 local health report/diagnostic export is not implemented; G-11 live deploy/header evidence remains unverified.
