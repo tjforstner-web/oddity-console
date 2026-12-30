@@ -188,7 +188,7 @@
      Forges analytical instruments (detectors over binary/numeric
      features) in isolation, tests them on supplied cases, and keeps
      them CANDIDATES. Promotion requires disjoint held-out evidence
-     beating a frozen baseline AND explicit owner approval — the
+     beating a frozen baseline AND a local owner assertion (not authenticated) — the
      factory itself can never promote. */
   function evalInstrument(inst, features) {
     features = isObj(features) ? features : {};
@@ -227,6 +227,8 @@
       accuracy: correct / cases.length,
       caseIds: cases.map(function (c) { return String(c.id); }) };
   }
+  /* ownerApproved is a legacy input name for a local workflow assertion;
+     it does not authenticate identity or create a trusted authorization boundary. */
   function promotionGate(inst, evidence, ownerApproved) {
     evidence = isObj(evidence) ? evidence : {};
     var held = Array.isArray(evidence.heldOutCaseIds) ? evidence.heldOutCaseIds.map(String) : [];
@@ -246,7 +248,7 @@
     if (!Number.isFinite(evidence.heldOutAccuracy) || !Number.isFinite(evidence.baselineAccuracy)
         || evidence.heldOutAccuracy <= evidence.baselineAccuracy)
       reasons.push("held-out accuracy does not beat frozen baseline");
-    if (ownerApproved !== true) reasons.push("owner approval required (no auto-promotion)");
+    if (ownerApproved !== true) reasons.push("local owner assertion required (not authenticated; no auto-promotion)");
     return { promotable: reasons.length === 0, reasons: reasons,
       status: reasons.length === 0 ? "promotable-pending-owner-action" : "candidate" };
   }

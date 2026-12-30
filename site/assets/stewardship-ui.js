@@ -1,7 +1,7 @@
 "use strict";
 /* AVX-ASC-01 stewardship panel: runs a real backup + tested-restore
    over local native-store/unknowns records. Read-only toward live
-   state; restore itself requires owner approval and is not done here. */
+   state; restore itself requires a local owner assertion (not authenticated) and is not done here. */
 (function () {
   function run() {
     var out = document.getElementById("stewardship-output");
@@ -27,7 +27,7 @@
           "Stewardship check (AVX-ASC-01): backup created and restore TESTED in sandbox — " +
           (tested.ok ? "passed" : "FAILED: " + tested.problems.join("; ")) +
           ". Stores: " + tested.restoredStores + ", records: " + tested.totalRecords +
-          ". Live state untouched; actual restore requires owner approval. " +
+          ". Live state untouched; actual restore requires a local owner assertion (not authenticated). " +
           "Protected scopes (deploy/publish/spend/credentials) can never be delegated. " +
           "Hashes are tamper-evidence, not cryptography. Rating remains 3.8/5.";
       } catch (e) {

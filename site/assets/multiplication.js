@@ -28,7 +28,7 @@
    publicationEffect are always "none". Nothing auto-publishes,
    nothing auto-promotes; genome promotion requires recorded,
    disjoint, recomputed held-out evidence beating a frozen
-   baseline AND explicit owner approval, and even then only
+   baseline AND a local owner assertion (not authenticated), and even then only
    reaches "promotable-pending-owner-action". Hypotheticals are
    labelled hypothetical and can never be emitted as discoveries.
    Baselines are recomputed, never taken from supplied predictions;
@@ -654,6 +654,8 @@
      approval === true. Asserted accuracies/n/beatsBaseline in
      evidence are ignored. Success reaches only
      promotable-pending-owner-action — never production. */
+  /* ownerApproved is a legacy input name for a local workflow assertion;
+     it does not authenticate identity or create a trusted authorization boundary. */
   function promotionGate(genome, evidence, ownerApproved) {
     var reasons = [];
     evidence = isObj(evidence) ? evidence : {};
@@ -683,7 +685,7 @@
       reasons.push("fewer than 8 unique case contents in minting or held-out set");
     if (sameContentMultiset(minting, held))
       reasons.push("held-out is an exact relabelled copy of the minting set");
-    if (ownerApproved !== true) reasons.push("owner approval required (no auto-promotion)");
+    if (ownerApproved !== true) reasons.push("local owner assertion required (not authenticated; no auto-promotion)");
     var measured = null;
     if (!reasons.length) {
       var test = testGenome(genome, minting, held);

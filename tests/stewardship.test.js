@@ -19,9 +19,10 @@ test("corruption detected; corrupted backup restore refused even with owner appr
   assert.throws(() => S.restoreBackup(b, stores(), { ownerApproved: true }), /refused/);
   assert.equal(S.detectCorruption(b.stores, b.manifest).ok, false);
 });
-test("restore requires owner approval and returns rollback snapshot", () => {
+test("AVX-07/G-04: restore requires a local owner assertion (not authenticated) and returns rollback snapshot", () => {
   const b = S.createBackup(stores(), { now: NOW });
-  assert.throws(() => S.restoreBackup(b, stores(), {}), /owner approval/);
+  assert.throws(() => S.restoreBackup(b, stores(), {}),
+    /local owner assertion.*not authenticated/i);
   const r = S.restoreBackup(b, { native: [] }, { ownerApproved: true, now: NOW });
   assert.deepEqual(r.restored, stores());
   assert.equal(S.verifyBackup(r.rollbackSnapshot).ok, true);

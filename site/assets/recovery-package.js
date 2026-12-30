@@ -509,11 +509,13 @@
       }
     }
 
+    /* ownerConfirmed is a backwards-compatible local workflow assertion.
+       It is not authenticated identity or a trusted authorization boundary. */
     function commitRestore(ownerConfirmed) {
       if (!pendingRestore)
         return {ok:false, reason:"No prepared restore exists. Select and validate a recovery package first."};
       if (ownerConfirmed !== true)
-        return {ok:false, reason:"Owner confirmation that the pre-restore safety file was saved outside this browser is required."};
+        return {ok:false, reason:"A local owner assertion (not authenticated identity) that the pre-restore safety file was saved outside this browser is required."};
       var pending = pendingRestore;
       var currentHash;
       try { currentHash = snapshotHash(captureSnapshot(true)); }

@@ -103,3 +103,8 @@ The browser acceptance test serves the candidate `site/` directory locally and u
 GitHub Pages is a separate deployment target that serves the root of `gh-pages`. Updating `main` does not update GitHub Pages, and updating `gh-pages` does not update Netlify. Only mirror `site/` to `gh-pages` when a separate GitHub Pages publication is explicitly intended and its own checks pass. The repository-root `index.html` is not the GitHub Pages entry point.
 
 Never publish private keys, recovery phrases, or full user wallet addresses. Do not promise token prices or returns. Optional asset-related research is informational only, not investment advice; individual projects may lack durable utility, and buyers may lose their entire purchase.
+
+
+## V1 owner-assertion boundary
+
+APEXVOIDX V1 is a single-user, browser-profile-local application. Checkboxes and booleans such as the historic ownerConfirmed, ownerApproved and ownerConfirmedEmpty fields record local workflow assertions only. They do not authenticate a person, prove who operated the browser, or establish a trusted security boundary. Recovery merges, Native Store start-empty, local signal promotion, lesson approval/retraction, and candidate strategy promotion all rely on this same limitation. Historical field names remain for compatibility; no historical records are rewritten. See docs/remediation/WP-07-owner-assertion-semantics.md for the decision and UI disclosures.

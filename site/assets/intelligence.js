@@ -54,11 +54,11 @@
        instead of rejecting the whole collection. */
   }
 
-  /* Owner approval record required for a local promotion. A record
-     from the published data file (trusted source, committed by the
-     owner) needs no separate record; a local/imported record can
-     render Published only with explicit published:true AND this
-     record. Import strips both. */
+  /* A local owner assertion record is required for a local promotion.
+     It is not authenticated identity. A record from the published data
+     file (trusted source, committed by the repository owner) needs no
+     separate local assertion; a local/imported record can render Published
+     only with explicit published:true AND this record. Import strips both. */
   function validApproval(approval) {
     return approval && typeof approval === "object" &&
       approval.actor === "owner-local" &&
@@ -189,7 +189,7 @@
       var promote = document.createElement("button");
       promote.type = "button";
       promote.className = "button button-secondary signal-promote";
-      promote.textContent = "Promote to Published (owner approval, local only)";
+      promote.textContent = "Promote locally (owner assertion, not authenticated)";
       promote.addEventListener("click", function () { promoteSignal(signal.id); });
       card.appendChild(promote);
     }
@@ -243,15 +243,14 @@
   function promoteSignal(id) {
     var target = allSignals().find(function (signal) { return signal.id === id; });
     if (!target || target.published) return;
-    /* Owner approval gate: promotion requires an explicit owner
-       confirmation and writes an approval record (actor/at/prior
-       status/scope). It is local-browser only; making it public
+    /* This local confirmation is an owner assertion, not authenticated
+       identity. It records a browser-local promotion only; public publication
        still requires the owner to update the published data file. */
-    if (!window.confirm("Owner approval: promote “" + target.topic +
+    if (!window.confirm("Local owner assertion (not authenticated): promote “" + target.topic +
         "” to Published in THIS browser only? This does not publish "
         + "anything publicly; that still requires you to export JSON "
         + "and update the published data file yourself.")) {
-      storageNote.textContent = "Promotion cancelled — no owner approval given, record stays Draft.";
+      storageNote.textContent = "Promotion cancelled — no local owner assertion given, record stays Draft.";
       return;
     }
     var approval = { actor: "owner-local", action: "promote-local",
@@ -267,7 +266,7 @@
     });
     if (!replaced) nextSignals = [promoted].concat(nextSignals);
     if (persistLocal(nextSignals)) {
-      storageNote.textContent = "Promoted locally with owner approval record (" +
+      storageNote.textContent = "Promoted locally with an owner-assertion record (not authenticated) (" +
         approval.at + "). Export JSON and update the published data file to make it public.";
     }
   }
@@ -938,7 +937,7 @@
       el.appendChild(textElement("p", "signal-observation",
         "Kernel plan: " + (plan.ok ? plan.steps.map(function(x){return x.system;}).join(" → ") : "abstained") +
         ". Adversarial Lab challenges on empty evidence: " + adv.challenges.length +
-        ". Capability Factory: candidates only, owner approval required. Agency: bounded, never publishes."));
+        ". Capability Factory: candidates only; local owner assertion required (not authenticated). Agency: bounded, never publishes."));
     } catch (error) { el.textContent = "ACS advisory unavailable: " + error.message; }
   }
 
@@ -1887,7 +1886,7 @@
             v.controlWins + "/" + v.controlN + " control (" +
             (v.improvement * 100).toFixed(1) + " percentage-point difference). " +
             (v.validated
-              ? "Lesson is internally validated; owner approval remains a separate step."
+              ? "The internal caller-supplied comparison gate passed; a separate local owner assertion (not authenticated) is required."
               : "Failure was retained. Lesson remains proposed; use fresh case IDs for a new attempt.");
           validationForm.reset();
           refresh();
@@ -1911,12 +1910,12 @@
         ownerConfirmed: !!(confirmation && confirmation.checked)
       });
       if (!result || result.ok !== true) {
-        status.textContent = "Owner approval not recorded: " +
+        status.textContent = "Owner assertion not recorded (local, not authenticated): " +
           String(result && result.reason || "approval refused").slice(0, 200);
         return;
       }
       var approvalMessage = "Lesson " + result.lesson.id +
-        " is now OWNER-APPROVED for operational guidance. This does not authorize production changes, deployment, or publication.";
+        " has a local owner-approval assertion recorded. This is not authenticated identity and does not authorize production changes, deployment, or publication.";
       approvalForm.reset();
       refresh();
       status.textContent = approvalMessage;
@@ -1932,7 +1931,7 @@
         ownerConfirmed: !!(confirmation && confirmation.checked)
       });
       if (!result || result.ok !== true) {
-        status.textContent = "Lesson retraction not recorded: " +
+        status.textContent = "Local owner retraction assertion not recorded: " +
           String(result && result.reason || "retraction refused").slice(0, 220);
         return;
       }
@@ -1968,7 +1967,7 @@
         ownerConfirmed: !!(confirmation && confirmation.checked)
       });
       if (!result || result.ok !== true) {
-        status.textContent = "Application correction not recorded: " +
+        status.textContent = "Local owner outcome-correction assertion not recorded: " +
           String(result && result.reason || "correction refused").slice(0, 220);
         return;
       }
