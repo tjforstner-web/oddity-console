@@ -40,7 +40,7 @@ Additional source observations: `native-intelligence.js`, `prediction-ledger.js`
 
 **Recovery strategy:** roll-forward WAL replay, not rollback. If a target write fails partway, the journal remains. The next read/write first acquires the exclusive origin lock and replays the journal. If replay cannot complete, the operation remains blocked and the journal is preserved for recovery. This is the explicit recovery contract.
 
-**Foundation implemented:** `site/assets/store-write-coordinator.js` exposes `read(storeName, callback)` and `transact(storeNames, callback)`; the transaction callback stages string writes/removals, and the coordinator writes/replays the WAL. `tests/store-write-coordinator.test.js` contains deterministic same-record and distinct-record interleaving, partial multi-store failure, restart replay, divergence fail-closed, and missing-Web-Locks tests.
+**Foundation implemented:** `site/assets/store-write-coordinator.js` exposes `read(storeName, callback)` and `transact(storeNames, callback)`; the transaction callback stages string writes/removals, and the coordinator writes/replays the WAL. `tests/store-write-coordinator.test.js` contains deterministic same-record and distinct-record interleaving, partial multi-store failure, restart replay, divergence fail-closed, missing-Web-Locks, staged-read and key-ownership tests. `scripts/browser-smoke.js` now exercises the coordinator in two real tabs sharing one disk-backed persistent Chromium profile, injects a partial multi-store failure, verifies WAL replay, closes Chromium, reopens the same profile and verifies the records again.
 
 **Critical qualification:** the coordinator is not yet loaded by the application and no existing canonical writer/caller has been converted. It is a tested foundation candidate, not a deployed or complete WP-03 fix. All store integrations must route reads and writes through it before any cross-context safety claim.
 
@@ -89,7 +89,7 @@ Run `npm test` and `npm run test:browser` on the exact implementation head. Test
 
 Cross-tab and cross-context concurrent writes are **UNVERIFIED**. Sequential single-tab behavior is not evidence of multi-tab safety. No store data was changed by this deferral. A lock protecting Native Store alone must not be generalized to every browser-local store.
 
-**Tests in this PR:** deterministic coordinator foundation tests have been added; exact-head CI and persistent-profile Chromium evidence remain pending. Canonical writer integration is not complete. AVX-02 and G-01 remain OPEN.  
+**Tests in this PR:** deterministic coordinator foundation tests are green on the prior exact implementation head; the latest helper and persistent-profile Chromium changes are awaiting exact-head CI. Canonical writer integration is not complete. AVX-02 and G-01 remain OPEN.  
 **Verification owner:** ApexVoidX remediation agent.  
 **Verification plan:** convert every canonical writer and caller, add writer-specific deterministic red/green coverage, extend Chromium to two tabs sharing one persistent profile, and verify restart recovery after partial writes.
 
