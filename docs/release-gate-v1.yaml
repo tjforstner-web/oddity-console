@@ -459,11 +459,11 @@ post_merge_candidate_validation:
 
 separate_v1_2_candidate:
   branch: "release/v1.2-honest-metric-backbone-2026-12-30"
-  exact_head: "f6fa5022dad2bedc9774495e153116a85cb253af"
+  exact_head: "559fc1b7dbf1608c85d4877cfd45925c0c719d33"
   origin_pr: 44
   status: "PRESERVED_SEPARATELY_NOT_IN_V1.0_CANDIDATE"
-  node_hash_run: 52743770049
-  chromium_run: 52743769922
+  node_hash_run: 52746811018
+  chromium_run: 52746810111
   evidence: "Node 22 392 total / 386 passed / 0 failed / 6 intentional TODO; Node 24/26 PASS; candidate and released specialist hash manifests PASS; Chromium PASS."
   backbone:
     M1: "NOT_COMPUTABLE — no independent observed outcomes."
@@ -472,7 +472,14 @@ separate_v1_2_candidate:
     M4: "SCAFFOLDED_ONLY — no eligible temporal dataset or paired estimates."
     M5: "SCAFFOLDED_ONLY — synthetic graph fixtures; mined rules remain hypotheses."
     M6: "SCAFFOLDED_ONLY — owner-reviewable contradiction fixture only."
-    M7: "SCAFFOLDED_ONLY — no shared-condition external benchmark."
+    M7: "SCAFFOLDED_ONLY — built-in Holt linear trend baseline and anchor-first safeguards; no shared-condition external benchmark."
+
+  M7_detail: "holtLinearForecast is implemented; anchorFirstHarness requires baselineKind: statistical or uses built-in Holt with shared outcomes/metric. Tests prove baseline-first order, reject untyped baselines, verify a linear forecast, and return no_improvement_over_baseline for a worse candidate."
+  tested_source_head: "b6f55d98d81f71cc66943d0b4e5b27cbeb2eb0fd"
+  node22: "395 total; 389 passed; 0 failed; 6 intentional provider-adapter TODO"
+  node24: "PASS"
+  node26: "PASS"
+  chromium: "PASS"
   independent_learning: "N=0 / NOT VERIFIED"
   separation_reason: "M1-M7 are v1.2-only additions and are excluded from the frozen v1.0 release candidate; the frozen v1 grader, Native Store format and 3.8/5 benchmark remain unchanged."
   production_deployment: "NOT INITIATED; external Netlify branch/deploy state remains unknown."
