@@ -255,7 +255,7 @@ A preregistered paired-arm evaluator requires candidate, fixed and sham results 
 - Verified code-bearing candidate head: `c33fa2f3f77a8b4a0758f19d4fb53ad1288242bd` (open draft PR #41).
 - GitHub Actions run [52710332165](https://github.com/tjforstner-web/oddity-console/actions/runs/52710332165): Node.js 22, 24 and 26 each report **414 tests, 408 passed, 0 failed, 6 intentional TODOs**; candidate/source hash-manifest verification PASS.
 - Chromium acceptance run [52710332159](https://github.com/tjforstner-web/oddity-console/actions/runs/52710332159), browser-smoke job `163130848440`: PASS. Existing product/browser acceptance and the additional ApexVoice/evaluator privacy smoke both passed. The new smoke explicitly opens the lazily loaded Experimental layer before checking Universal Runtime; it verifies no page errors and no network requests from the smoke.
-- The six TODOs remain proposed real-provider adapter behaviors, not failed tests. No real provider is connected. Real independent evaluation remains N=0 / NOT VERIFIED.
+- The earlier six proposed adapter TODOs have been reduced to one intentional TODO: concrete external/local provider substitution. No real provider or trusted local runtime is connected. Real independent evaluation remains N=0 / NOT VERIFIED.
 - `main` and `gh-pages` refs, frozen grader and 3.8/5 benchmark remain unchanged. PR #41 remains draft; production release remains NOT_APPROVED.
 
 
@@ -265,3 +265,13 @@ A preregistered paired-arm evaluator requires candidate, fixed and sham results 
 - Chromium browser acceptance run [52713808987](https://github.com/tjforstner-web/oddity-console/actions/runs/52713808987) PASS. The smoke includes the lazy Experimental runtime, Runtime NullAdapter default, browser evaluator verifier boundary, recognition/synthesis consent, local/remote voice classification, active remote-speech revocation and no outbound calls.
 - The sole TODO is real-provider substitution across concrete external and trusted local adapters. No provider has been approved or connected. This is a stated unverified capability, not a failed test.
 - `main` and `gh-pages` remain unchanged; no deploy, publication, provider activation, grader change or frozen benchmark change. Release remains NOT_APPROVED.
+
+
+## Superseding exact-head verification — 2026-12-30
+
+The prior `c847230...` checkpoint above is historical. The current executable PR #41 head, `d1ada93a2a480dac45e6ce42fe44db1d53d72af4`, is verified by:
+- Node.js 22/24/26 and candidate + released SHA-256 manifest checks: [run 52722830152](https://github.com/tjforstner-web/oddity-console/actions/runs/52722830152) — PASS. Node 22: **423 tests, 422 passed, 0 failed, 1 intentional TODO**; Node 24 and 26 pass.
+- Chromium product acceptance: [run 52722830358](https://github.com/tjforstner-web/oddity-console/actions/runs/52722830358) — PASS. Includes Scanner claim/evidence/grade/Vault, saved-card rendering, outcome/calibration interaction, storage-failure NOT SAVED behavior, cross-tab writers, post-mutation QuotaExceededError rollback, temporary disk-backed profile restart, and the documented `npm run dev` startup test is part of the Node suite.
+- Only intentional TODO: real provider substitution. The app has a NullAdapter and bounded ModelAdapter contract, but no concrete provider is approved or connected.
+
+Real learning remains **N=0 / NOT VERIFIED**. No independent same-origin/XSS security review, trusted local-runtime attestation, physical owner-profile/device/assistive-technology acceptance, actual quota exhaustion, or production-host response-header review is implied. `main`, `gh-pages`, frozen grader and 3.8/5 benchmark remain unchanged. Release remains **NOT_APPROVED**.
