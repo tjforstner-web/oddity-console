@@ -1,0 +1,5 @@
+$ grep -rnE 'api\.openai|api\.anthropic|generativelanguage' site --include='*.js' --include='*.html'
+exit_code: 1 (grep: 1 = no matches)
+match_count: 0
+note: excerpts capped at 140 chars; minified legacy lines truncated, file:line exact.
+

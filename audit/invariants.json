@@ -1,0 +1,172 @@
+{
+  "schema": {
+    "type": [
+      "demonstrated",
+      "proposed"
+    ],
+    "status": [
+      "pass",
+      "todo",
+      "blocked"
+    ],
+    "rule": "Filter type=demonstrated for source-pinned evidence only. type=proposed must have status todo|blocked, never pass, and never counts toward pass totals."
+  },
+  "invariants": [
+    {
+      "id": "D1",
+      "type": "demonstrated",
+      "status": "pass",
+      "case": "no provider endpoint/SDK/model name in shipped code",
+      "precondition": "site/ as at parent head",
+      "expected": "zero matches",
+      "observed": "zero provider integrations (secret-pattern regexes only)",
+      "evidence": "tests/model-provider-boundary.test.js + audit/evidence/sdk-imports-provider-names.txt",
+      "source_pinned": true,
+      "runtime_verified": false,
+      "blocker": "Browser runtime UNVERIFIED (Chromium WebGL domain-policy startup block); Node/source-pinned only."
+    },
+    {
+      "id": "D2",
+      "type": "demonstrated",
+      "status": "pass",
+      "case": "network egress exactly three fetch sites, no sockets/beacons",
+      "precondition": "site/assets/*.js",
+      "expected": "3 fetch sites; XHR/WS/SSE/beacon zero",
+      "observed": "matches",
+      "evidence": "tests/model-provider-boundary.test.js + audit/evidence/fetch.txt",
+      "source_pinned": true,
+      "runtime_verified": false,
+      "blocker": "Browser runtime UNVERIFIED (Chromium WebGL domain-policy startup block); Node/source-pinned only."
+    },
+    {
+      "id": "D3",
+      "type": "demonstrated",
+      "status": "pass",
+      "case": "same-origin fetches stay same-origin; external fetch allowlist-gated",
+      "precondition": "console/intelligence/native-browsing",
+      "expected": "same-origin JSON; 6-origin allowlist",
+      "observed": "matches",
+      "evidence": "site/assets/native-browsing.js:38-49",
+      "source_pinned": true,
+      "runtime_verified": false,
+      "blocker": "Browser runtime UNVERIFIED (Chromium WebGL domain-policy startup block); Node/source-pinned only."
+    },
+    {
+      "id": "D4",
+      "type": "demonstrated",
+      "status": "pass",
+      "case": "CSP connect-src matches allowlist; other pages self-only",
+      "precondition": "intelligence/index/scanner pages",
+      "expected": "connect-src = self + 6 origins; self-only elsewhere",
+      "observed": "matches",
+      "evidence": "site/intelligence/index.html:7",
+      "source_pinned": true,
+      "runtime_verified": false,
+      "blocker": "Browser runtime UNVERIFIED (Chromium WebGL domain-policy startup block); Node/source-pinned only."
+    },
+    {
+      "id": "D5",
+      "type": "demonstrated",
+      "status": "pass",
+      "case": "grader deterministic zero provider/network",
+      "precondition": "grader.grade fixed input twice",
+      "expected": "identical output, score 2-98",
+      "observed": "matches",
+      "evidence": "site/assets/grader.js via test",
+      "source_pinned": true,
+      "runtime_verified": false,
+      "blocker": "Browser runtime UNVERIFIED (Chromium WebGL domain-policy startup block); Node/source-pinned only."
+    },
+    {
+      "id": "D6",
+      "type": "demonstrated",
+      "status": "pass",
+      "case": "secret scan covers provider key shapes",
+      "precondition": "stewardship.js patterns",
+      "expected": "sk-\u2026 and api-key patterns present",
+      "observed": "matches",
+      "evidence": "site/assets/stewardship.js:21,25",
+      "source_pinned": true,
+      "runtime_verified": false,
+      "blocker": "Browser runtime UNVERIFIED (Chromium WebGL domain-policy startup block); Node/source-pinned only."
+    },
+    {
+      "id": "P1",
+      "type": "proposed",
+      "status": "todo",
+      "case": "adapter unavailable degrades to deterministic path with visible label",
+      "precondition": "adapter exists (it does not)",
+      "expected": "per audit/fixtures/*.json (proposed)",
+      "observed": "not implemented; no adapter exists",
+      "evidence": "tests/model-provider-boundary.test.js todo entries; audit/fixtures/",
+      "source_pinned": false,
+      "runtime_verified": false,
+      "blocker": "Owner approval to build contract required; proposed can never count as pass."
+    },
+    {
+      "id": "P2",
+      "type": "proposed",
+      "status": "todo",
+      "case": "malformed model output rejected as data, never enters evidence",
+      "precondition": "adapter exists (it does not)",
+      "expected": "per audit/fixtures/*.json (proposed)",
+      "observed": "not implemented; no adapter exists",
+      "evidence": "tests/model-provider-boundary.test.js todo entries; audit/fixtures/",
+      "source_pinned": false,
+      "runtime_verified": false,
+      "blocker": "Owner approval to build contract required; proposed can never count as pass."
+    },
+    {
+      "id": "P3",
+      "type": "proposed",
+      "status": "todo",
+      "case": "provider timeout enforced by caller AbortSignal, no retry loop",
+      "precondition": "adapter exists (it does not)",
+      "expected": "per audit/fixtures/*.json (proposed)",
+      "observed": "not implemented; no adapter exists",
+      "evidence": "tests/model-provider-boundary.test.js todo entries; audit/fixtures/",
+      "source_pinned": false,
+      "runtime_verified": false,
+      "blocker": "Owner approval to build contract required; proposed can never count as pass."
+    },
+    {
+      "id": "P4",
+      "type": "proposed",
+      "status": "todo",
+      "case": "offline operation: Core Loop identical with NullAdapter",
+      "precondition": "NullAdapter exists (it does not)",
+      "expected": "per audit/fixtures/*.json (proposed)",
+      "observed": "not implemented; no adapter exists",
+      "evidence": "tests/model-provider-boundary.test.js todo entries; audit/fixtures/",
+      "source_pinned": false,
+      "runtime_verified": false,
+      "blocker": "Owner approval to build contract required; proposed can never count as pass."
+    },
+    {
+      "id": "P5",
+      "type": "proposed",
+      "status": "todo",
+      "case": "provider switching changes only adapter module + CSP, zero core diff",
+      "precondition": "adapter exists (it does not)",
+      "expected": "per audit/fixtures/*.json (proposed)",
+      "observed": "not implemented; no adapter exists",
+      "evidence": "tests/model-provider-boundary.test.js todo entries; audit/fixtures/",
+      "source_pinned": false,
+      "runtime_verified": false,
+      "blocker": "Owner approval to build contract required; proposed can never count as pass."
+    },
+    {
+      "id": "P6",
+      "type": "proposed",
+      "status": "todo",
+      "case": "external output labelled external-model, never native reasoning",
+      "precondition": "model output exists (it does not)",
+      "expected": "per audit/fixtures/*.json (proposed)",
+      "observed": "not implemented; no adapter exists",
+      "evidence": "tests/model-provider-boundary.test.js todo entries; audit/fixtures/",
+      "source_pinned": false,
+      "runtime_verified": false,
+      "blocker": "Owner approval to build contract required; proposed can never count as pass."
+    }
+  ]
+}

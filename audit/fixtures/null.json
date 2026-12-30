@@ -1,0 +1,12 @@
+{
+  "status": "proposed",
+  "executable": false,
+  "provider": "null",
+  "expected": {
+    "ok": false,
+    "reason": "unavailable",
+    "egress_occurred": false,
+    "consent_state": "not-required",
+    "core_loop": "identical, offline-capable"
+  }
+}

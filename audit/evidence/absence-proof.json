@@ -1,0 +1,149 @@
+{
+  "claim": "No AI provider dependency in shipped site/ code; independence by absence, not yet by architecture.",
+  "method": "Negative searches in audit/evidence/*.txt plus enumeration of every network-capable API found.",
+  "network_capable_apis_found": [
+    {
+      "api": "fetch",
+      "file": "site/assets/console.js",
+      "line": 52,
+      "target": "same-origin data/status-log.json",
+      "ai_provider_path": false,
+      "why": "Same-origin static JSON; no model endpoint, no payload egress."
+    },
+    {
+      "api": "fetch",
+      "file": "site/assets/intelligence.js",
+      "line": 449,
+      "target": "same-origin ../data/intelligence-signals.json",
+      "ai_provider_path": false,
+      "why": "Same-origin static JSON; no model endpoint, no payload egress."
+    },
+    {
+      "api": "fetch",
+      "file": "site/assets/native-browsing.js",
+      "line": 1785,
+      "target": "6 allowlisted public read-only APIs (lines 38-49)",
+      "ai_provider_path": false,
+      "why": "Allowlist+CSP gated public data APIs; credential-free, owner-enabled, recorded-only; none is a model/inference endpoint."
+    },
+    {
+      "api": "XMLHttpRequest/EventSource/sendBeacon",
+      "file": null,
+      "line": null,
+      "target": null,
+      "ai_provider_path": false,
+      "why": "Zero matches in site/ (see evidence files)."
+    },
+    {
+      "api": "WebSocket (string only)",
+      "file": "site/research/data/seed.js",
+      "line": 2,
+      "target": null,
+      "ai_provider_path": false,
+      "why": "8 matches are research-record text about a public websocket closing; no WebSocket constructor/API use in shipped code."
+    },
+    {
+      "api": "provider-name pattern (false positive)",
+      "file": "site/assets/hode.js",
+      "line": 475,
+      "target": null,
+      "ai_provider_path": false,
+      "why": "Single match is the word Coherent matching cohere substring; no provider integration."
+    },
+    {
+      "api": "dynamic import()",
+      "file": "site/ (legacy minified bundles)",
+      "line": null,
+      "target": "same-origin route chunks",
+      "ai_provider_path": false,
+      "why": "Matches are bundled route/module loading; no provider SDK or remote model code. See dynamic-import.txt excerpts."
+    },
+    {
+      "api": "Google Fonts stylesheet/preconnect",
+      "file": "site/{annexation,disclosure,faq,gallery,log,projects,story}/index.html",
+      "line": 1,
+      "target": "fonts.googleapis.com / fonts.gstatic.com",
+      "ai_provider_path": false,
+      "why": "Font egress on legacy pages; CSP on those pages permits fonts.googleapis/gstatic in style/font-src while connect-src stays 'self'. Not inference; recorded in egress ledger."
+    }
+  ],
+  "searches": [
+    {
+      "search": "sdk-imports-provider-names",
+      "command": "grep -rnE 'openai|anthropic|claude|gpt-[0-9]|gemini|llama|ollama|huggingface|mistral|cohere' site --include='*.js' --include='*.html'",
+      "exit_code": 0,
+      "match_count": 1,
+      "output_file": "audit/evidence/sdk-imports-provider-names.txt"
+    },
+    {
+      "search": "provider-endpoints",
+      "command": "grep -rnE 'api\\.openai|api\\.anthropic|generativelanguage' site --include='*.js' --include='*.html'",
+      "exit_code": 1,
+      "match_count": 0,
+      "output_file": "audit/evidence/provider-endpoints.txt"
+    },
+    {
+      "search": "api-keys-env-vars",
+      "command": "grep -rnE 'process\\.env|import\\.meta\\.env|API_KEY|apiKey' site --include='*.js' --include='*.html'",
+      "exit_code": 1,
+      "match_count": 0,
+      "output_file": "audit/evidence/api-keys-env-vars.txt"
+    },
+    {
+      "search": "fetch",
+      "command": "grep -rnE 'fetch\\(' site --include='*.js' --include='*.html'",
+      "exit_code": 0,
+      "match_count": 3,
+      "output_file": "audit/evidence/fetch.txt"
+    },
+    {
+      "search": "xmlhttprequest",
+      "command": "grep -rnE 'XMLHttpRequest' site --include='*.js' --include='*.html'",
+      "exit_code": 1,
+      "match_count": 0,
+      "output_file": "audit/evidence/xmlhttprequest.txt"
+    },
+    {
+      "search": "websocket",
+      "command": "grep -rnE 'WebSocket' site --include='*.js' --include='*.html'",
+      "exit_code": 0,
+      "match_count": 8,
+      "output_file": "audit/evidence/websocket.txt"
+    },
+    {
+      "search": "eventsource",
+      "command": "grep -rnE 'EventSource' site --include='*.js' --include='*.html'",
+      "exit_code": 1,
+      "match_count": 0,
+      "output_file": "audit/evidence/eventsource.txt"
+    },
+    {
+      "search": "sendbeacon",
+      "command": "grep -rnE 'sendBeacon' site --include='*.js' --include='*.html'",
+      "exit_code": 1,
+      "match_count": 0,
+      "output_file": "audit/evidence/sendbeacon.txt"
+    },
+    {
+      "search": "dynamic-import",
+      "command": "grep -rnE 'import\\(' site --include='*.js' --include='*.html'",
+      "exit_code": 0,
+      "match_count": 11,
+      "output_file": "audit/evidence/dynamic-import.txt"
+    },
+    {
+      "search": "csp-connect-src",
+      "command": "grep -rnE 'connect-src' site --include='*.js' --include='*.html'",
+      "exit_code": 0,
+      "match_count": 22,
+      "output_file": "audit/evidence/csp-connect-src.txt"
+    },
+    {
+      "search": "google-fonts",
+      "command": "grep -rnE 'fonts\\.googleapis|fonts\\.gstatic' site --include='*.js' --include='*.html'",
+      "exit_code": 0,
+      "match_count": 38,
+      "output_file": "audit/evidence/google-fonts.txt"
+    }
+  ]
+}

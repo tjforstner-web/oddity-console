@@ -1,0 +1,492 @@
+{
+  "repo": "tjforstner-web/oddity-console",
+  "branch": "agent/model-provider-boundary-audit",
+  "base_sha": "094f6fa8ddafbd64c90aee7d6380102adf7625ce",
+  "parent_head_sha": "8c8b1db3e16bf88f35889c70c9919da9988f6a65",
+  "head_sha": "SELF-REFERENCE: this manifest is committed in the second audit commit; its own SHA cannot be embedded. Final head is reported in the commit/PR description and verifiable via git rev-parse HEAD. Diff range for review: base_sha..HEAD.",
+  "generated_at": "2026-12-30T00:58:10Z",
+  "environment": {
+    "os": "Linux (VM)",
+    "node": "v24.22.1",
+    "browser_runtime": "UNVERIFIED \u2014 Chromium WebGL domain-policy startup block"
+  },
+  "headline": "No AI provider dependency; independence by absence, not yet by architecture; adopt contract before connecting a provider.",
+  "commands_run": [
+    {
+      "command": "node --test tests/*.test.js",
+      "exit_code": 0,
+      "result": "636 pass, 0 fail, 6 todo (642 total)",
+      "log_sha256": "c67d0c198f07043334f1e23666097131b8b2cc712a5667668c40558246c5b0e8"
+    },
+    {
+      "command": "git status --porcelain",
+      "exit_code": 0,
+      "result": "clean before/after commit (verify at review)"
+    },
+    {
+      "command": "git diff --stat base_sha..HEAD",
+      "exit_code": 0,
+      "result": "see REVIEW_CHECKLIST.md"
+    },
+    {
+      "command": "grep -rnE 'openai|anthropic|claude|gpt-[0-9]|gemini|llama|ollama|huggingface|mistral|cohere' site --include='*.js' --include='*.html'",
+      "exit_code": 0,
+      "result": "1 matches",
+      "output_file": "audit/evidence/sdk-imports-provider-names.txt"
+    },
+    {
+      "command": "grep -rnE 'api\\.openai|api\\.anthropic|generativelanguage' site --include='*.js' --include='*.html'",
+      "exit_code": 1,
+      "result": "0 matches",
+      "output_file": "audit/evidence/provider-endpoints.txt"
+    },
+    {
+      "command": "grep -rnE 'process\\.env|import\\.meta\\.env|API_KEY|apiKey' site --include='*.js' --include='*.html'",
+      "exit_code": 1,
+      "result": "0 matches",
+      "output_file": "audit/evidence/api-keys-env-vars.txt"
+    },
+    {
+      "command": "grep -rnE 'fetch\\(' site --include='*.js' --include='*.html'",
+      "exit_code": 0,
+      "result": "3 matches",
+      "output_file": "audit/evidence/fetch.txt"
+    },
+    {
+      "command": "grep -rnE 'XMLHttpRequest' site --include='*.js' --include='*.html'",
+      "exit_code": 1,
+      "result": "0 matches",
+      "output_file": "audit/evidence/xmlhttprequest.txt"
+    },
+    {
+      "command": "grep -rnE 'WebSocket' site --include='*.js' --include='*.html'",
+      "exit_code": 0,
+      "result": "8 matches",
+      "output_file": "audit/evidence/websocket.txt"
+    },
+    {
+      "command": "grep -rnE 'EventSource' site --include='*.js' --include='*.html'",
+      "exit_code": 1,
+      "result": "0 matches",
+      "output_file": "audit/evidence/eventsource.txt"
+    },
+    {
+      "command": "grep -rnE 'sendBeacon' site --include='*.js' --include='*.html'",
+      "exit_code": 1,
+      "result": "0 matches",
+      "output_file": "audit/evidence/sendbeacon.txt"
+    },
+    {
+      "command": "grep -rnE 'import\\(' site --include='*.js' --include='*.html'",
+      "exit_code": 0,
+      "result": "11 matches",
+      "output_file": "audit/evidence/dynamic-import.txt"
+    },
+    {
+      "command": "grep -rnE 'connect-src' site --include='*.js' --include='*.html'",
+      "exit_code": 0,
+      "result": "22 matches",
+      "output_file": "audit/evidence/csp-connect-src.txt"
+    },
+    {
+      "command": "grep -rnE 'fonts\\.googleapis|fonts\\.gstatic' site --include='*.js' --include='*.html'",
+      "exit_code": 0,
+      "result": "38 matches",
+      "output_file": "audit/evidence/google-fonts.txt"
+    }
+  ],
+  "artifact_hashes": [
+    {
+      "path": "audit/REVIEW_CHECKLIST.md",
+      "sha256": "6fb1dd17aa946f0d0601ddff71fb55059b1330c1a68050784f304e9747372d12"
+    },
+    {
+      "path": "audit/egress.json",
+      "sha256": "5c75d65f77438dc3315987b7095ca14be75a74323633f7bf19b67cc5a94e42bd"
+    },
+    {
+      "path": "audit/evidence/README.md",
+      "sha256": "06ec9e0d0e97dbc29fb9aba7dbc6c0531075b26617f991492fa9c9ea8f2de3b2"
+    },
+    {
+      "path": "audit/evidence/absence-proof.json",
+      "sha256": "52c48c9d0f9cc77822341503b8a680c838f6a16a54d235d337e7acb61c161a13"
+    },
+    {
+      "path": "audit/evidence/api-keys-env-vars.txt",
+      "sha256": "74ef82c5fa6562588e572eb95bd6d1c601128faf0a80c0374f2ed075c5ef33fa"
+    },
+    {
+      "path": "audit/evidence/csp-connect-src.txt",
+      "sha256": "02a9e7e576f33a8282a962a4b377ba33f6d1e015176c2fa7b15fcf3d24d16abb"
+    },
+    {
+      "path": "audit/evidence/dynamic-import.txt",
+      "sha256": "f5d5b976805b34a564801f4359ca0a67aa98c0b71a8748c30c3542ac81dc6f9b"
+    },
+    {
+      "path": "audit/evidence/eventsource.txt",
+      "sha256": "6b1463be618e30ac9100c68ee419375692a8beab05ebe587b965611e37a4e5e8"
+    },
+    {
+      "path": "audit/evidence/fetch.txt",
+      "sha256": "715694c1d629e429c0e1f958fb91985247c2f09e3702ee4d9f7dbb662c90dec9"
+    },
+    {
+      "path": "audit/evidence/google-fonts.txt",
+      "sha256": "ebeb9cc22562f6ec187dd13ed2dbd8b5c6f23d7a098f9a123fd5ebfcd1e5bb1f"
+    },
+    {
+      "path": "audit/evidence/provider-endpoints.txt",
+      "sha256": "a45a4800e403351ae2af85910282fb36e81fb58ab6fc1cfc92a2097ede9abece"
+    },
+    {
+      "path": "audit/evidence/sdk-imports-provider-names.txt",
+      "sha256": "3f52f0a607644fa5c9c392f3dbb2ed12e175967c29751def9c825e2cdcb190eb"
+    },
+    {
+      "path": "audit/evidence/sendbeacon.txt",
+      "sha256": "c407daf793c769f827a2b89ebd8534cd417700880a5b32768e4551a418c9b8a4"
+    },
+    {
+      "path": "audit/evidence/websocket.txt",
+      "sha256": "821edbe4144abc57bc4e79a7dd4da35201443567dcc89b47ae8b513a52c8d94d"
+    },
+    {
+      "path": "audit/evidence/xmlhttprequest.txt",
+      "sha256": "39516ae6dea21c609d91a6bf82627c5e825370ba228160d886396aef5ea3c845"
+    },
+    {
+      "path": "audit/fixtures/labelling.json",
+      "sha256": "c9bd98ef9908e25a41c909ae4e92b6de1bb89cf20f8596221a815aa3f5d11a16"
+    },
+    {
+      "path": "audit/fixtures/malformed.json",
+      "sha256": "bc01784bd0651dc87f0252a882b08413111769c26c5bd9aa5803c92d172a5ee6"
+    },
+    {
+      "path": "audit/fixtures/mock.json",
+      "sha256": "7049aac1339d06d20d89bf61ca870e8307b074723bcc50a1960910ffe5067682"
+    },
+    {
+      "path": "audit/fixtures/null.json",
+      "sha256": "589e389098df90ed27cbdd02371ae1068bd5a942ee65a92faeb4b74311d5dcb1"
+    },
+    {
+      "path": "audit/fixtures/offline.json",
+      "sha256": "0a57a0a3a1e26864750d8c8e51ad3aeacd98a076a11ea331c4435e804eb6d8c1"
+    },
+    {
+      "path": "audit/fixtures/switching.json",
+      "sha256": "cb8c59e0545f4436706ea1c14bf096d6d842adf6a772d5ad287b677ac9cfc356"
+    },
+    {
+      "path": "audit/fixtures/timeout.json",
+      "sha256": "68252263dbccd36b75f173eb24ae9d2266098c88e6d0f94eb0ccb5950d4b5d7c"
+    },
+    {
+      "path": "audit/fixtures/unavailable.json",
+      "sha256": "c2a55cb2b1c7c8e367ee4a33c18d0c04afa5d867b203bcf423fdd2a918f6fe0f"
+    },
+    {
+      "path": "audit/invariants.json",
+      "sha256": "c9b6f74fb44a53fdce025afbbc99b43fe33c1c37dbe5abf2b74d36405d630881"
+    },
+    {
+      "path": "audit/recommendation.md",
+      "sha256": "258f608097e66f4bda1f9e483826e767a9ab405692f6dfe0e1a11450cd9f82ff"
+    },
+    {
+      "path": "audit/risks.json",
+      "sha256": "47939c20a4f97453084aeae539a1ed9a8e077188a6fadfe0399117a3585c6328"
+    },
+    {
+      "path": "docs/architecture/model-provider-boundary-audit.md",
+      "sha256": "e9ce22966971021d40b5287eb60fe1623115f6dd48baa400ef962bef0c043a90"
+    },
+    {
+      "path": "tests/model-provider-boundary.test.js",
+      "sha256": "6c624a7e0f9b38fab5a0515fe3abb463441732904aa3a629e76e82b9a70f6718"
+    }
+  ],
+  "artifact_hash_note": "SHA-256 of every audit artifact except manifest.json itself (self-hash impossible).",
+  "invariants": [
+    {
+      "id": "D1",
+      "type": "demonstrated",
+      "status": "pass",
+      "case": "no provider endpoint/SDK/model name in shipped code",
+      "precondition": "site/ as at parent head",
+      "expected": "zero matches",
+      "observed": "zero provider integrations (secret-pattern regexes only)",
+      "evidence": "tests/model-provider-boundary.test.js + audit/evidence/sdk-imports-provider-names.txt",
+      "source_pinned": true,
+      "runtime_verified": false,
+      "blocker": "Browser runtime UNVERIFIED (Chromium WebGL domain-policy startup block); Node/source-pinned only."
+    },
+    {
+      "id": "D2",
+      "type": "demonstrated",
+      "status": "pass",
+      "case": "network egress exactly three fetch sites, no sockets/beacons",
+      "precondition": "site/assets/*.js",
+      "expected": "3 fetch sites; XHR/WS/SSE/beacon zero",
+      "observed": "matches",
+      "evidence": "tests/model-provider-boundary.test.js + audit/evidence/fetch.txt",
+      "source_pinned": true,
+      "runtime_verified": false,
+      "blocker": "Browser runtime UNVERIFIED (Chromium WebGL domain-policy startup block); Node/source-pinned only."
+    },
+    {
+      "id": "D3",
+      "type": "demonstrated",
+      "status": "pass",
+      "case": "same-origin fetches stay same-origin; external fetch allowlist-gated",
+      "precondition": "console/intelligence/native-browsing",
+      "expected": "same-origin JSON; 6-origin allowlist",
+      "observed": "matches",
+      "evidence": "site/assets/native-browsing.js:38-49",
+      "source_pinned": true,
+      "runtime_verified": false,
+      "blocker": "Browser runtime UNVERIFIED (Chromium WebGL domain-policy startup block); Node/source-pinned only."
+    },
+    {
+      "id": "D4",
+      "type": "demonstrated",
+      "status": "pass",
+      "case": "CSP connect-src matches allowlist; other pages self-only",
+      "precondition": "intelligence/index/scanner pages",
+      "expected": "connect-src = self + 6 origins; self-only elsewhere",
+      "observed": "matches",
+      "evidence": "site/intelligence/index.html:7",
+      "source_pinned": true,
+      "runtime_verified": false,
+      "blocker": "Browser runtime UNVERIFIED (Chromium WebGL domain-policy startup block); Node/source-pinned only."
+    },
+    {
+      "id": "D5",
+      "type": "demonstrated",
+      "status": "pass",
+      "case": "grader deterministic zero provider/network",
+      "precondition": "grader.grade fixed input twice",
+      "expected": "identical output, score 2-98",
+      "observed": "matches",
+      "evidence": "site/assets/grader.js via test",
+      "source_pinned": true,
+      "runtime_verified": false,
+      "blocker": "Browser runtime UNVERIFIED (Chromium WebGL domain-policy startup block); Node/source-pinned only."
+    },
+    {
+      "id": "D6",
+      "type": "demonstrated",
+      "status": "pass",
+      "case": "secret scan covers provider key shapes",
+      "precondition": "stewardship.js patterns",
+      "expected": "sk-\u2026 and api-key patterns present",
+      "observed": "matches",
+      "evidence": "site/assets/stewardship.js:21,25",
+      "source_pinned": true,
+      "runtime_verified": false,
+      "blocker": "Browser runtime UNVERIFIED (Chromium WebGL domain-policy startup block); Node/source-pinned only."
+    },
+    {
+      "id": "P1",
+      "type": "proposed",
+      "status": "todo",
+      "case": "adapter unavailable degrades to deterministic path with visible label",
+      "precondition": "adapter exists (it does not)",
+      "expected": "per audit/fixtures/*.json (proposed)",
+      "observed": "not implemented; no adapter exists",
+      "evidence": "tests/model-provider-boundary.test.js todo entries; audit/fixtures/",
+      "source_pinned": false,
+      "runtime_verified": false,
+      "blocker": "Owner approval to build contract required; proposed can never count as pass."
+    },
+    {
+      "id": "P2",
+      "type": "proposed",
+      "status": "todo",
+      "case": "malformed model output rejected as data, never enters evidence",
+      "precondition": "adapter exists (it does not)",
+      "expected": "per audit/fixtures/*.json (proposed)",
+      "observed": "not implemented; no adapter exists",
+      "evidence": "tests/model-provider-boundary.test.js todo entries; audit/fixtures/",
+      "source_pinned": false,
+      "runtime_verified": false,
+      "blocker": "Owner approval to build contract required; proposed can never count as pass."
+    },
+    {
+      "id": "P3",
+      "type": "proposed",
+      "status": "todo",
+      "case": "provider timeout enforced by caller AbortSignal, no retry loop",
+      "precondition": "adapter exists (it does not)",
+      "expected": "per audit/fixtures/*.json (proposed)",
+      "observed": "not implemented; no adapter exists",
+      "evidence": "tests/model-provider-boundary.test.js todo entries; audit/fixtures/",
+      "source_pinned": false,
+      "runtime_verified": false,
+      "blocker": "Owner approval to build contract required; proposed can never count as pass."
+    },
+    {
+      "id": "P4",
+      "type": "proposed",
+      "status": "todo",
+      "case": "offline operation: Core Loop identical with NullAdapter",
+      "precondition": "NullAdapter exists (it does not)",
+      "expected": "per audit/fixtures/*.json (proposed)",
+      "observed": "not implemented; no adapter exists",
+      "evidence": "tests/model-provider-boundary.test.js todo entries; audit/fixtures/",
+      "source_pinned": false,
+      "runtime_verified": false,
+      "blocker": "Owner approval to build contract required; proposed can never count as pass."
+    },
+    {
+      "id": "P5",
+      "type": "proposed",
+      "status": "todo",
+      "case": "provider switching changes only adapter module + CSP, zero core diff",
+      "precondition": "adapter exists (it does not)",
+      "expected": "per audit/fixtures/*.json (proposed)",
+      "observed": "not implemented; no adapter exists",
+      "evidence": "tests/model-provider-boundary.test.js todo entries; audit/fixtures/",
+      "source_pinned": false,
+      "runtime_verified": false,
+      "blocker": "Owner approval to build contract required; proposed can never count as pass."
+    },
+    {
+      "id": "P6",
+      "type": "proposed",
+      "status": "todo",
+      "case": "external output labelled external-model, never native reasoning",
+      "precondition": "model output exists (it does not)",
+      "expected": "per audit/fixtures/*.json (proposed)",
+      "observed": "not implemented; no adapter exists",
+      "evidence": "tests/model-provider-boundary.test.js todo entries; audit/fixtures/",
+      "source_pinned": false,
+      "runtime_verified": false,
+      "blocker": "Owner approval to build contract required; proposed can never count as pass."
+    }
+  ],
+  "dependencies": [
+    {
+      "name": "HN Algolia",
+      "kind": "public read-only data API (Native Browsing allowlist)",
+      "file": "site/assets/native-browsing.js",
+      "line": 38,
+      "egress": "https://hn.algolia.com",
+      "consent_required": true
+    },
+    {
+      "name": "OpenAlex",
+      "kind": "public read-only data API (Native Browsing allowlist)",
+      "file": "site/assets/native-browsing.js",
+      "line": 39,
+      "egress": "https://api.openalex.org",
+      "consent_required": true
+    },
+    {
+      "name": "Crossref",
+      "kind": "public read-only data API (Native Browsing allowlist)",
+      "file": "site/assets/native-browsing.js",
+      "line": 40,
+      "egress": "https://api.crossref.org",
+      "consent_required": true
+    },
+    {
+      "name": "USGS",
+      "kind": "public read-only data API (Native Browsing allowlist)",
+      "file": "site/assets/native-browsing.js",
+      "line": 41,
+      "egress": "https://earthquake.usgs.gov",
+      "consent_required": true
+    },
+    {
+      "name": "Wikipedia",
+      "kind": "public read-only data API (Native Browsing allowlist)",
+      "file": "site/assets/native-browsing.js",
+      "line": 42,
+      "egress": "https://en.wikipedia.org",
+      "consent_required": true
+    },
+    {
+      "name": "DexScreener",
+      "kind": "public read-only data API (Native Browsing allowlist)",
+      "file": "site/assets/native-browsing.js",
+      "line": 43,
+      "egress": "https://api.dexscreener.com",
+      "consent_required": true
+    },
+    {
+      "name": "same-origin status-log.json",
+      "kind": "static data fetch",
+      "file": "site/assets/console.js",
+      "line": 52,
+      "egress": "same-origin",
+      "consent_required": false
+    },
+    {
+      "name": "same-origin intelligence-signals.json",
+      "kind": "static data fetch",
+      "file": "site/assets/intelligence.js",
+      "line": 449,
+      "egress": "same-origin",
+      "consent_required": false
+    },
+    {
+      "name": "Google Fonts (legacy pages)",
+      "kind": "font egress",
+      "file": "site/{annexation,disclosure,faq,gallery,log,projects,story}/index.html",
+      "line": 1,
+      "egress": "https://fonts.googleapis.com, https://fonts.gstatic.com",
+      "consent_required": false
+    },
+    {
+      "name": "AI provider / SDK / model endpoint",
+      "kind": "none found",
+      "file": null,
+      "line": null,
+      "egress": null,
+      "consent_required": null
+    }
+  ],
+  "risks": [
+    {
+      "id": "R1",
+      "risk": "First ad-hoc provider integration creates hidden dependence (no boundary exists to defend)",
+      "severity": "high",
+      "likelihood": "medium",
+      "detection_signal": "Provider name/SDK/endpoint appears outside an adapter module; D1/D2 invariant tests fail",
+      "mitigation": "Adopt minimum viable boundary (audit/recommendation.md) before connecting any provider; CI forbids provider SDKs outside adapter",
+      "owner": "Tyson (approval) / implementing agent"
+    },
+    {
+      "id": "R2",
+      "risk": "Charter reasoning-class labelling unimplemented in UI",
+      "severity": "medium",
+      "likelihood": "high if provider added first",
+      "detection_signal": "Model output rendered without local-model/external-model label",
+      "mitigation": "Label plumbing precedes any provider; P6 fixture becomes executable test on adoption branch",
+      "owner": "Tyson / implementing agent"
+    },
+    {
+      "id": "R3",
+      "risk": "Browser runtime unverified due to Chromium block (CSP/offline enforcement not runtime-proven)",
+      "severity": "medium",
+      "likelihood": "certain in current environment",
+      "detection_signal": "Chromium exit 13 WebGL domain policy; invariants source_pinned=true, runtime_verified=false",
+      "mitigation": "Physical-device/browser UAT before any deploy decision; keep fields separate in invariants.json",
+      "owner": "Tyson (device UAT)"
+    },
+    {
+      "id": "R4",
+      "risk": "Native Browsing becomes de-facto provider boundary / external dependency creep",
+      "severity": "medium",
+      "likelihood": "low",
+      "detection_signal": "Allowlist grows beyond 6 origins or gains credentials/write access; CSP connect-src diff",
+      "mitigation": "Allowlist+CSP pinned by D3/D4 tests; any change needs owner approval; copy its pattern for adapter",
+      "owner": "Tyson"
+    }
+  ],
+  "schema_rule": "type=demonstrated filters source-pinned evidence only; type=proposed status is todo|blocked, never pass, never counted."
+}
