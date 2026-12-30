@@ -255,14 +255,18 @@
         return;
       }
       var score = entry.originalScore !== undefined ? entry.originalScore : entry.score;
-      if (validateEntry(entry, 0) || !Number.isInteger(score) ||
-          score < 2 || score > 98 || score !== entry.score) {
+      if (!Number.isInteger(score) || score < 2 || score > 98 ||
+          score !== entry.score) {
         excluded.invalidGradeOrOutcome++;
         return;
       }
       var record = entry.claimRecord;
       if (!record || !record.evidenceGraph) {
         excluded.legacyWithoutEvidenceGraph++;
+        return;
+      }
+      if (validateEntry(entry, 0)) {
+        excluded.invalidGradeOrOutcome++;
         return;
       }
       if (!captureApi || typeof captureApi.validateRecord !== "function" ||
