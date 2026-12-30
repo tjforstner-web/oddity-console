@@ -1201,31 +1201,21 @@
     }
     if (result.state && result.state.mode) {
       urPermissions = result.state;
-      if (urSession) urSession.setPermissions(urPermissions);
+      var sessionPermissionResult = urSession
+        ? urSession.setPermissions(urPermissions) : null;
       urSyncControls();
       /* Mode/retention changes bite immediately in the panel:
-         cloud recognition aborts in native/private-offline and
-         a retention-none transcript is cleared, not kept. */
+         cloud recognition aborts in native/private-offline and a running
+         synthesis is cancelled using the exact voice identity held by the session. */
       var recognitionDecision = window.ApexRuntime.authorize(
         urPermissions, { action: "voice-recognition" });
       if (!recognitionDecision.allowed && urRecognition) {
         try { urRecognition.abort(); } catch (e) { /* already ended */ }
         urRecognition = null;
       }
-      var selectedVoiceKey = urSession && urSession.settings().voice || "";
-      var selectedVoice = selectedVoiceKey && window.speechSynthesis
-        ? (window.speechSynthesis.getVoices() || []).filter(function (voice) {
-            return (voice.voiceURI || voice.name) === selectedVoiceKey;
-          }) : [];
-      var synthDecision = window.ApexRuntime.authorize(urPermissions, {
-        action: "voice-synthesis",
-        voiceName: selectedVoice.length === 1 ? selectedVoice[0].name : "",
-        voiceURI: selectedVoice.length === 1 ? selectedVoice[0].voiceURI || "" : ""
-      });
-      if (!synthDecision.allowed) {
+      if (sessionPermissionResult && sessionPermissionResult.stoppedSpeaking) {
         if (window.speechSynthesis) window.speechSynthesis.cancel();
-        if (urSession && urSession.state() === "speaking")
-          urSession.finishSpeaking();
+        urStatus("Active speech stopped because its exact voice no longer has permission.");
       }
       if (urPermissions.audioRetention === "none" && urLastTranscript) {
         urLastTranscript = ""; urLastTranscriptId = null;
