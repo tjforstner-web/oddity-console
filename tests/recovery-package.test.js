@@ -228,9 +228,13 @@ test("raw managed-store preservation is checksummed, exact and limited to named 
     head:"synthetic-event-head",
     events:[{id:"synthetic-event-1",type:"vault.initialized"}]
   });
+  const projectionQuarantineKey =
+    "apexvoidx-vault-event-log-v1.projection-quarantine.20261229120000";
+  const projectionQuarantineBytes = "{damaged-vault-projection-bytes";
   const original = {
     "oddity-intelligence-vault-v1":"{damaged-vault-bytes",
     "apexvoidx-vault-event-log-v1":vaultEventLog,
+    [projectionQuarantineKey]:projectionQuarantineBytes,
     "apexvoidx-learning-kernel-v2":"{damaged-kernel-bytes",
     "unrelated-private-data":"must-not-be-captured"
   };
@@ -244,6 +248,8 @@ test("raw managed-store preservation is checksummed, exact and limited to named 
   assert.equal(byKey.get("oddity-intelligence-vault-v1"),original["oddity-intelligence-vault-v1"]);
   assert.equal(byKey.get("apexvoidx-vault-event-log-v1"),vaultEventLog,
     "the canonical append-only Vault journal must be preserved byte-for-byte");
+  assert.equal(byKey.get(projectionQuarantineKey),projectionQuarantineBytes,
+    "corrupt Vault projections quarantined by the event store must also be preserved exactly");
   assert.equal(byKey.get("apexvoidx-learning-kernel-v2"),original["apexvoidx-learning-kernel-v2"]);
   assert.equal(byKey.has("apexvoidx-native-browsing-v2-lease"),false,
     "portable raw preservation deliberately excludes separate cross-tab session leases");
