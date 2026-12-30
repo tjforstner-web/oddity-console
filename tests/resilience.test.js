@@ -14,6 +14,22 @@ function cases(prefix, wins, total) {
     out.push({ caseId: prefix + '-' + i, success: i < wins });
   return out;
 }
+function stableForPin(value) {
+  if (value === null || typeof value !== 'object')
+    return JSON.stringify(value);
+  if (Array.isArray(value))
+    return '[' + value.map(stableForPin).join(',') + ']';
+  return '{' + Object.keys(value).sort().map(key =>
+    JSON.stringify(key) + ':' + stableForPin(value[key])).join(',') + '}';
+}
+function fnv1aForPin(value) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return ('0000000' + hash.toString(16)).slice(-8);
+}
 
 t('SPEC: advisory, no auto promotion/publication/self-mod', () => {
   assert.strictEqual(clr.SPEC.version, 'clr-v1');
@@ -519,9 +535,13 @@ t('F1 adversarial: exact canonical identity, forged dynamic state stripped', () 
     usedCaseIds: ['forged-case'],
     applications: [{ at: '2026-01-01', context: 'FORGED APP',
       success: true }] });
-  delete state.lessonsDigest;
+  /* Recompute the public unkeyed digest and forge a matching pin. This
+     must not grant trust: importState ignores caller-provided pin arguments. */
+  state.lessonsDigest = fnv1aForPin(stableForPin(state.lessons));
+  const forgedPin = { length: state.length, head: state.head,
+    lessonsDigest: state.lessonsDigest };
   const l = clr.createLedger();
-  const r = l.importState(state);
+  const r = l.importState(state, { trustedPin: forgedPin });
   assert.strictEqual(r.ok, true);
   assert.deepStrictEqual(
     r.importReport.strippedUntrustedHistoricalState, [hist.id]);
@@ -545,6 +565,18 @@ t('F1 adversarial: exact canonical identity, forged dynamic state stripped', () 
   assert.strictEqual(trusted._lessons()[hist.id].stage, 'approved');
   assert.strictEqual(
     trusted._lessons()[hist.id].applications.length, 1);
+
+  /* A host-created ledger may restore from a pin provider captured outside
+     the import payload. The candidate cannot replace that provider. */
+  const hostPin = { length: own.length, head: own.head,
+    lessonsDigest: own.lessonsDigest };
+  const restored = clr.createLedger({
+    trustedPinProvider: () => hostPin
+  });
+  assert.strictEqual(restored.importState(own).ok, true);
+  assert.strictEqual(restored._lessons()[hist.id].stage, 'approved');
+  assert.strictEqual(
+    restored._lessons()[hist.id].applications.length, 1);
 });
 
 t('F2: invalid nowFn timestamps refuse atomically on every path', () => {
