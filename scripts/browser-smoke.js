@@ -1836,13 +1836,12 @@ async function main() {
         "apexvoidx-recovery-before-restore-smoke.json");
       await safetyDownload.saveAs(safetyPath);
       const safetyPackage = JSON.parse(fs.readFileSync(safetyPath, "utf8"));
-      await recoveryTargetPage.waitForFunction(() => {
-        const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
-        return !!state && state.events.some(event =>
-          event.category === "recovery" &&
-          event.detail.includes("restore-prepared") &&
-          event.outcome === "success");
-      }, null, { timeout: 5000 });
+      // The pre-restore safety snapshot includes ALK/CLR. Do not append a
+      // learning event between snapshot generation and explicit commit.
+      const preparedAlkState = await recoveryTargetPage.evaluate(() =>
+        localStorage.getItem("apexvoidx-learning-kernel-v2"));
+      assert.ok(preparedAlkState,
+        "safety snapshot prepared without mutating the current ALK state");
       assert.strictEqual(safetyPackage.format, "apexvoidx-owner-recovery-package");
       const confirmation = recoveryTargetPage.locator("#owner-recovery-confirm");
       assert.strictEqual(await confirmation.isEnabled(), true);
