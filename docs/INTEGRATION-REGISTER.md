@@ -25,7 +25,7 @@ The APEXVOIDX v1 product stack has been integrated into repository `main`. This 
 
 ### Provider independence — bounded result
 
-- The shipped application currently contains no AI-provider SDK dependency, model-inference endpoint, or model call. Independence is demonstrated **by absence**, not by a connected interchangeable adapter architecture.
+- The shipped application contains no AI-provider SDK dependency, model-inference endpoint or model call. The default/offline adapter boundary is implemented, but real-provider interchangeability is **not demonstrated** because no concrete provider or trusted local runtime is connected.
 - A bounded `NullAdapter` is the exact Universal Runtime default: offline, no network and no memory access. It returns `unavailable` as data; it does not claim reasoning or supply evidence.
 - A bounded `ModelAdapter` wrapper now requires live provider registration, AI permission, explicit egress permission, per-request owner approval, bounded task/input and timeout. It rechecks permissions and registration after asynchronous approval and immediately before calling a driver. Provider output is labelled `external-model`, untrusted and has no grade/publication effect.
 - The Learning Kernel provider read projection always requires egress and ignores caller-supplied `descriptor.local`. This prevents local-flag spoofing but does not establish trusted local-runtime attestation.
@@ -257,3 +257,11 @@ A preregistered paired-arm evaluator requires candidate, fixed and sham results 
 - Chromium acceptance run [52710332159](https://github.com/tjforstner-web/oddity-console/actions/runs/52710332159), browser-smoke job `163130848440`: PASS. Existing product/browser acceptance and the additional ApexVoice/evaluator privacy smoke both passed. The new smoke explicitly opens the lazily loaded Experimental layer before checking Universal Runtime; it verifies no page errors and no network requests from the smoke.
 - The six TODOs remain proposed real-provider adapter behaviors, not failed tests. No real provider is connected. Real independent evaluation remains N=0 / NOT VERIFIED.
 - `main` and `gh-pages` refs, frozen grader and 3.8/5 benchmark remain unchanged. PR #41 remains draft; production release remains NOT_APPROVED.
+
+
+## Exact-head provider and hardening verification — 2026-12-30
+
+- Draft PR #41 hardening head `ced01e7f4379513e4fb75de0100ecdcc03e434ef` is verified by GitHub Actions run [52712857704](https://github.com/tjforstner-web/oddity-console/actions/runs/52712857704): Node.js 22, 24 and 26 each report **415 tests, 414 passed, 0 failed, 1 intentional TODO**; candidate/source hash-manifest verification PASS.
+- Chromium browser acceptance run [52712857572](https://github.com/tjforstner-web/oddity-console/actions/runs/52712857572) PASS. The smoke includes the lazy Experimental runtime, Runtime NullAdapter default, browser evaluator verifier boundary, recognition/synthesis consent, local/remote voice classification, active remote-speech revocation and no outbound calls.
+- The sole TODO is real-provider substitution across concrete external and trusted local adapters. No provider has been approved or connected. This is a stated unverified capability, not a failed test.
+- `main` and `gh-pages` remain unchanged; no deploy, publication, provider activation, grader change or frozen benchmark change. Release remains NOT_APPROVED.

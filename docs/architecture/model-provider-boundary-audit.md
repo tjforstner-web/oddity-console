@@ -139,21 +139,23 @@ flowchart LR
 // ModelAdapter: the ONLY surface a provider may touch.
 // Default implementation is NullAdapter (always available, offline).
 {
-  id: string,                 // e.g. "null", "local:<runtime>", "ext:<provider>"
-  kind: "none" | "local" | "external",
-  capabilities(): { tasks: string[], maxInputChars: number, offline: boolean },
-  // Never throws into core paths. Resolves to a Result; failure is data.
+  id: string,                 // "null" or an owner-approved provider ID
+  kind: "none" | "external",  // no trusted local runtime is implemented
+  capabilities: {
+    tasks: string[], offline: boolean, network: boolean,
+    memoryAccess: false
+  },
   complete(request: {
-    task: string,             // closed enum owned by ApexVoidX, not provider
-    input: string,            // minimized, owner-scope-approved payload
-    timeoutMs: number,        // hard cap enforced by caller via AbortSignal
-    signal: AbortSignal
-  }): Promise<
-    | { ok: true, output: string, providerId: string, modelLabel: string,
-        reasoningClass: "local-model" | "external-model" }
-    | { ok: false, reason: "unavailable"|"timeout"|"malformed"|"refused"|"offline" }
-  >
+    task: "summarize"|"challenge"|"explain"|"extract",
+    input: string,            // bounded, minimized caller-provided text
+    scope: "public"|"owner-approved",
+    timeoutMs?: number
+  }): Promise<Result>
 }
+// The wrapper sends only {task,input,timeoutMs,signal} to driver.complete.
+// NullAdapter is the actual Universal Runtime default; ModelAdapter is
+// optional and requires registration + AI/egress grants + owner approval
+// for every request, with live grant/registration revalidation before call.
 ```
 
 Contract rules:
@@ -225,8 +227,10 @@ Contract rules:
 - Demonstrated: NullAdapter default/failure-as-data, Runtime wiring, malformed
   output rejection, timeout/abort/no retry, offline equivalence and untrusted
   external output labelling are active tests.
-- Proposed (one TODO): real-provider substitution across external/local
-  adapters. No concrete provider has been owner-approved or connected.
+- Proposed (one TODO): real-provider substitution across an external provider
+  and a trusted local runtime. No concrete provider has been owner-approved or
+  connected; local-runtime attestation and provider terms are therefore still
+  open.
 
 ## Verdict
 
@@ -248,3 +252,8 @@ substitution acceptance.
 ## Addendum — provider boundary implementation on hardening branch (2026-12-30)
 
 NullAdapter is the default and a permission/owner-approval-checked ModelAdapter wrapper is available without connecting a real provider. The Learning Kernel provider projection requires external egress; descriptor.local is not trusted. No local-model exemption is available until trusted host-side runtime attestation exists. The wrapper passes only bounded task/input data to a driver, never the kernel, Vault or canonical memory object. Output is untrusted external-model candidate material and has no grade/publication effect. This remains branch work pending current-head CI and independent review.
+
+
+## Hardening branch verification addendum — 2026-12-30
+
+The isolated hardening branch now contains a real NullAdapter/ModelAdapter contract rather than the original proposed-only design. Universal Runtime exposes the exact NullAdapter as its default. Active provider-boundary tests cover live registration and grants, per-request owner approval, post-approval revocation recheck, malformed output, timeouts/abort, no retry, offline equivalence and untrusted output classification. Learning Kernel memory projections require explicit egress and ignore descriptor-local claims. No concrete provider is connected; real provider substitution is the one outstanding adapter TODO. The current exact-head run is 415 tests, 414 pass, 0 fail, 1 TODO across Node 22/24/26, plus passing candidate hash manifest and Chromium acceptance (PR #41 head `ced01e7f4379513e4fb75de0100ecdcc03e434ef`). This is not certification of a same-origin/XSS security sandbox or a trusted local-model runtime.
