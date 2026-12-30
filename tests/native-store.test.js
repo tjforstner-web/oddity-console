@@ -323,7 +323,7 @@ test("a preservation package can be used to repair and restore without an earlie
   assert.strictEqual(prepared.records[0].claim, damaged[0].claim,
     "owner-approved displayed values are preserved; no claim text is silently discarded");
   assert.strictEqual(prepared.records[0].recoveryReview.method,
-    "owner-reviewed-native-store-v1-repair");
+    "owner-reviewed-native-store-v2-repair");
   assert.strictEqual(ns.verifyRecord(prepared.records[0]), true);
   assert.strictEqual(ns.verifyRecord(prepared.records[1]), true);
 

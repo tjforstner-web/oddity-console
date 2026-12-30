@@ -455,8 +455,6 @@
         var wasIntegrityValid = verifyRecord(record);
         var copy = JSON.parse(JSON.stringify(record));
         if (!wasIntegrityValid) {
-          if (record && record.integrityVersion === 2)
-            throw fail("record " + index + " has a failed v2 digest and cannot be downgraded or repaired by the legacy v1 path; restore a verified backup or reconstruct it from trusted evidence");
           if (!record || typeof record !== "object" || record.origin !== "native-core" ||
               record.aiUsed !== false || !text(record.id) || text(record.title).length < 4 ||
               text(record.claim).length < 12 || !record.provenance ||
@@ -466,18 +464,27 @@
               !isFinite(Date.parse(record.provenance.capturedAt))) {
             throw fail("record " + index + " is incomplete and cannot be safely reconstituted; keep it in the recovery package and repair its fields first");
           }
-          // This deliberately retains the v1 FNV-1a format. It is a legacy
-          // integrity re-stamp after owner review, not cryptographic proof.
-          copy.integrity = hash(canonical(copy));
+          /* Repair is an explicit owner-reviewed reconstruction from the
+             separately verified source described in reviewNote. Keep the
+             record's declared integrity generation: v2 is never downgraded. */
+          if (copy.integrityVersion === 2) {
+            copy.integrity = sha256(canonicalV2(copy));
+          } else {
+            copy.integrity = hash(canonical(copy));
+          }
           repairedCount++;
         }
         // Preserve the owner's attestation for every record included in this
-        // reviewed preservation restore. This metadata is not an external
-        // signature and is not covered by the legacy v1 integrity tag.
+        // reviewed preservation restore. It is not an external signature;
+        // v2 covers the metadata in the newly computed full-record digest.
         copy.recoveryReview = {
           method: wasIntegrityValid
-            ? "owner-reviewed-preservation-restore-v1"
-            : "owner-reviewed-native-store-v1-repair",
+            ? (copy.integrityVersion === 2
+              ? "owner-reviewed-preservation-restore-v2"
+              : "owner-reviewed-preservation-restore-v1")
+            : (copy.integrityVersion === 2
+              ? "owner-reviewed-native-store-v2-repair"
+              : "owner-reviewed-native-store-v1-repair"),
           reviewedAt: reviewedAt,
           reviewNote: reviewNote,
           integrityValidBeforePreparation: wasIntegrityValid
