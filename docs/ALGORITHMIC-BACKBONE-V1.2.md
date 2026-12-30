@@ -12,7 +12,7 @@ The module does not change the frozen grader, Native Store v1 integrity format,
 | M4 expanding temporal | temporalValidation | `M4 refuses generalization without temporality`; `M4 reports optimism gap and seven validity dimensions` | SCAFFOLDED_ONLY — no eligible temporal dataset or reproducible paired estimates |
 | M5 AMIE-style | mineRules | `M5 mines known positive pattern with confidence`; `M5 surfaces negative rule candidate` | SCAFFOLDED_ONLY — fixtures only; rules remain hypotheses |
 | M6 RuDiK-style | negativeRuleCheck | `M6 contradiction is owner-reviewable, not auto-resolved` | SCAFFOLDED_ONLY — no adjudicated production graph |
-| M7 anchor-first | anchorFirstHarness | `M7 baseline runs first and worse candidate means no improvement` | SCAFFOLDED_ONLY — no shared-condition benchmark |
+| M7 anchor-first | anchorFirstHarness / holtLinearForecast | `M7 Holt linear statistical anchor forecasts a linear trend`; `M7 rejects an untyped baseline and requires an explicit statistical anchor`; `M7 baseline runs first and a worse candidate means no improvement` | SCAFFOLDED_ONLY — built-in Holt anchor and safeguards exist, but no eligible shared-condition external benchmark |
 
 M1/M2 do not treat capture:owner-entered as independent observation. M3
 provides group-preserving fold membership and confusion matrices but does not
