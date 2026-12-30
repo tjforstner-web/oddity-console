@@ -63,7 +63,9 @@ test("AVX-01/G-02: v2 integrity covers every material field and nested value", (
     r => { r.outcome.recordedAt = "2026-12-30T10:03:00.000Z"; },
     r => { r.outcome.executedCheck = false; },
     r => { r.history[0].note += " tampered"; },
-    r => { r.history.push({ at: "2026-12-30T10:03:00.000Z", event: "forged" }); }
+    r => { r.history.push({ at: "2026-12-30T10:03:00.000Z", event: "forged" }); },
+    r => { r.integrityVersion = 1; },
+    r => { r.integrityAlgorithm = "fnv1a-64"; }
   ];
   for (const mutate of mutations) {
     const altered = structuredClone(record);
@@ -144,4 +146,27 @@ test("AVX-01: storage migration is preview-only until applied and rollback prese
   assert.equal(adapter.rollbackIntegrityMigration(applied.migrationId).rolledBack, true);
   assert.equal(backing[ns.KEY], originalRaw, "rollback must restore exact original serialized bytes");
   assert.equal(adapter.load()[0].integrityVersion, undefined);
+});
+
+
+test("AVX-01/G-02: nested recovery-review metadata is covered by v2 integrity", () => {
+  const record = ns.createRecord({
+    title: "Recovery review integrity record",
+    claim: "Owner review metadata must be covered by the same full-record integrity tag."
+  }, { now: "2026-12-30T13:00:00.000Z" });
+  const backing = {};
+  const storage = {
+    getItem(k) { return Object.prototype.hasOwnProperty.call(backing, k) ? backing[k] : null; },
+    setItem(k, v) { backing[k] = String(v); },
+    removeItem(k) { delete backing[k]; }
+  };
+  const prepared = ns.storageAdapter(storage).prepareRecoveryRecords([record], {
+    ownerReviewed: true,
+    reviewNote: "Owner reviewed preservation package and confirmed record integrity metadata.",
+    now: "2026-12-30T13:01:00.000Z"
+  });
+  assert.equal(ns.verifyRecord(prepared.records[0]), true);
+  const altered = structuredClone(prepared.records[0]);
+  altered.recoveryReview.reviewNote += " tampered";
+  assert.equal(ns.verifyRecord(altered), false);
 });
