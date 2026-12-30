@@ -81,7 +81,7 @@ t('contributions distinguishable; untagged/unknown/missing ids rejected', () => 
 });
 
 t('permission spoof refused: truthy strings/1/objects never grant', () => {
-  const p = rt.defaultPermissions();
+  const p = rt.setMode(rt.defaultPermissions(), 'assisted').state;
   ['yes', 1, {}, 'true'].forEach(v => {
     assert.strictEqual(rt.grant(p, { kind: 'dataEgress', value: v }).ok, false);
   });
