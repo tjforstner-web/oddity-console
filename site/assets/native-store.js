@@ -28,7 +28,7 @@
   }
   function slug(s) { return text(s).toLowerCase().replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "").slice(0, 64) || "record"; }
-  function hash(s) { // FNV-1a integrity tag (not cryptographic; labelled as such)
+  function hash(s) { // Legacy v1 FNV-1a tag; not a full-record integrity proof.
     var h = 0x811c9dc5; s = String(s);
     for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
     return ("0000000" + h.toString(16)).slice(-8);
@@ -235,6 +235,21 @@
       return false;
     }
   }
+  function assertTimestampFollowsHistory(record, at, label) {
+    var history = Array.isArray(record.history) ? record.history : [];
+    var previousAt = history.length && history[history.length - 1]
+      ? history[history.length - 1].at : record.createdAt;
+    if (!validTimestamp(previousAt))
+      throw new Error("existing event history has an invalid timestamp; refusing to append " + label);
+    if (Date.parse(at) < Date.parse(previousAt))
+      throw new Error(label + " cannot predate the latest recorded event");
+    if (record.outcome && record.outcome.recordedAt) {
+      if (!validTimestamp(record.outcome.recordedAt))
+        throw new Error("existing outcome has an invalid timestamp; refusing to append " + label);
+      if (Date.parse(at) < Date.parse(record.outcome.recordedAt))
+        throw new Error(label + " cannot predate the latest recorded outcome");
+    }
+  }
   function addInvestigationStep(record, step, opts) {
     if (!verifyRecord(record)) throw new Error("record integrity check failed");
     step = text(step); if (step.length < 8) throw new Error("investigation step must be substantive");
@@ -242,6 +257,7 @@
       ? opts.now : new Date().toISOString();
     if (!validTimestamp(at))
       throw new Error("investigation step timestamp must be a valid RFC 3339 timestamp with an explicit timezone");
+    assertTimestampFollowsHistory(record, at, "investigation step");
     var next = JSON.parse(JSON.stringify(record));
     next.investigation.status = "investigating";
     next.investigation.steps.push({ at: at, step: step });
@@ -260,8 +276,7 @@
       ? opts.now : new Date().toISOString();
     if (!validTimestamp(at))
       throw new Error("outcome timestamp must be a valid RFC 3339 timestamp with an explicit timezone");
-    if (Date.parse(at) < Date.parse(record.createdAt))
-      throw new Error("outcome cannot predate record");
+    assertTimestampFollowsHistory(record, at, "outcome");
     var next = JSON.parse(JSON.stringify(record));
     var previousOutcome = next.outcome
       ? JSON.parse(JSON.stringify(next.outcome)) : null;
@@ -362,6 +377,15 @@
       for (var h = 0; h < oldHistory.length; h++)
         if (stableValue(oldHistory[h]) !== stableValue(newHistory[h]))
           throw fail("Native Store save refused: prior history was rewritten for " + previous.id);
+      var latestHistoryAt = oldHistory.length
+        ? oldHistory[oldHistory.length - 1].at : previous.createdAt;
+      for (var addedHistory = oldHistory.length; addedHistory < newHistory.length; addedHistory++) {
+        var newEvent = newHistory[addedHistory];
+        if (!newEvent || !validTimestamp(newEvent.at) || !validTimestamp(latestHistoryAt) ||
+            Date.parse(newEvent.at) < Date.parse(latestHistoryAt))
+          throw fail("Native Store save refused: appended history timestamps must be valid and chronological for " + previous.id);
+        latestHistoryAt = newEvent.at;
+      }
       var oldSteps = previous.investigation && Array.isArray(previous.investigation.steps)
         ? previous.investigation.steps : [];
       var newSteps = next.investigation && Array.isArray(next.investigation.steps)
@@ -386,6 +410,15 @@
       for (var o = 0; o < oldOutcomes.length; o++)
         if (stableValue(oldOutcomes[o]) !== stableValue(newOutcomes[o]))
           throw fail("Native Store save refused: prior outcome evidence was rewritten for " + previous.id);
+      var latestOutcomeAt = oldOutcomes.length ? oldOutcomes[oldOutcomes.length - 1].recordedAt : null;
+      for (var addedOutcome = oldOutcomes.length; addedOutcome < newOutcomes.length; addedOutcome++) {
+        var appendedOutcome = newOutcomes[addedOutcome];
+        if (!appendedOutcome || !validTimestamp(appendedOutcome.recordedAt) ||
+            (latestOutcomeAt && (!validTimestamp(latestOutcomeAt) ||
+             Date.parse(appendedOutcome.recordedAt) < Date.parse(latestOutcomeAt))))
+          throw fail("Native Store save refused: appended outcome timestamps must be valid and chronological for " + previous.id);
+        latestOutcomeAt = appendedOutcome.recordedAt;
+      }
       if (next.outcome && newOutcomes.length &&
           stableValue(next.outcome) !== stableValue(newOutcomes[newOutcomes.length - 1]))
         throw fail("Native Store save refused: latest outcome pointer does not match append-only history for " + previous.id);
@@ -564,47 +597,44 @@
       if (!Array.isArray(records) || records.length === 0)
         throw fail("empty recovery is blocked; a damaged or absent store must not silently restore as []");
       var reviewedAt = opts.now || new Date().toISOString();
-      if (isNaN(Date.parse(reviewedAt))) throw fail("owner review timestamp is invalid");
+      if (!validTimestamp(reviewedAt))
+        throw fail("owner review timestamp must be a valid RFC 3339 timestamp with an explicit timezone");
       var repairedCount = 0;
       var prepared = records.map(function (record, index) {
         var wasIntegrityValid = verifyRecord(record);
         var copy = JSON.parse(JSON.stringify(record));
+        if (copy && copy.integrityVersion !== undefined &&
+            copy.integrityVersion !== 1 && copy.integrityVersion !== 2)
+          throw fail("record " + index + " uses an unsupported integrity version; preserve it for a version-specific recovery tool");
         if (!wasIntegrityValid) {
-          if (!record || typeof record !== "object" || record.origin !== "native-core" ||
-              record.aiUsed !== false || !text(record.id) || text(record.title).length < 4 ||
+          if (!record || typeof record !== "object" || Array.isArray(record) ||
+              record.origin !== "native-core" || record.aiUsed !== false ||
+              !text(record.id) || text(record.title).length < 4 ||
               text(record.claim).length < 12 || !record.provenance ||
-              typeof record.provenance !== "object" ||
+              typeof record.provenance !== "object" || Array.isArray(record.provenance) ||
               !text(record.provenance.source) || !text(record.provenance.locator) ||
-              !isFinite(Date.parse(record.createdAt)) ||
-              !isFinite(Date.parse(record.provenance.capturedAt))) {
-            throw fail("record " + index + " is incomplete and cannot be safely reconstituted; keep it in the recovery package and repair its fields first");
-          }
-          /* Repair is an explicit owner-reviewed reconstruction from the
-             separately verified source described in reviewNote. Keep the
-             record's declared integrity generation: v2 is never downgraded. */
-          if (copy.integrityVersion === 2) {
-            copy.integrity = sha256(canonicalV2(copy));
-          } else {
-            copy.integrity = hash(canonical(copy));
+              !validTimestamp(record.createdAt) ||
+              !validTimestamp(record.provenance.capturedAt)) {
+            throw fail("record " + index + " is incomplete or has invalid timestamps and cannot be safely reconstituted; keep it in the recovery package and repair its fields first");
           }
           repairedCount++;
         }
-        // Preserve the owner's attestation for every record included in this
-        // reviewed preservation restore. It is not an external signature;
-        // v2 covers the metadata in the newly computed full-record digest.
+        if (!record || typeof record !== "object" || Array.isArray(record) ||
+            !validTimestamp(copy.createdAt) || !copy.provenance ||
+            !validTimestamp(copy.provenance.capturedAt))
+          throw fail("record " + index + " has invalid core timestamps and cannot be upgraded safely");
+        var sourceIntegrityVersion = copy.integrityVersion === 2 ? 2 : 1;
+        copy.integrityVersion = 2;
         copy.recoveryReview = {
-          method: wasIntegrityValid
-            ? (copy.integrityVersion === 2
-              ? "owner-reviewed-preservation-restore-v2"
-              : "owner-reviewed-preservation-restore-v1")
-            : (copy.integrityVersion === 2
-              ? "owner-reviewed-native-store-v2-repair"
-              : "owner-reviewed-native-store-v1-repair"),
+          method: wasIntegrityValid ? "owner-reviewed-preservation-restore-v2" : "owner-reviewed-native-store-v2-repair",
           reviewedAt: reviewedAt,
           reviewNote: reviewNote,
-          integrityValidBeforePreparation: wasIntegrityValid
+          integrityValidBeforePreparation: wasIntegrityValid,
+          sourceIntegrityVersion: sourceIntegrityVersion,
+          legacyCoverage: sourceIntegrityVersion === 2 ? "full-record-sha256" :
+            "partial-v1-fields-only; prior tampering status unknown"
         };
-        if (copy.integrityVersion === 2) sealRecord(copy);
+        sealRecord(copy);
         if (!verifyRecord(copy))
           throw fail("record " + index + " failed post-repair integrity verification");
         return copy;
@@ -768,6 +798,14 @@
           if (record.integrityVersion !== undefined && record.integrityVersion !== 1)
             throw fail("v2 migration blocked: unsupported record integrity version at index " + index);
           var copy = JSON.parse(JSON.stringify(record));
+          copy.integrityMigration = {
+            fromVersion: 1,
+            migratedAt: new Date().toISOString(),
+            priorIntegrity: "legacy-fnv1a-partial",
+            priorCoverage: ["id","title","claim","createdAt","origin",
+              "provenance.source","provenance.locator","provenance.capturedAt"],
+            priorTamperingStatus: "unknown"
+          };
           copy.integrityVersion = 2;
           copy.integrity = sha256(canonicalV2(copy));
           if (!verifyRecord(copy))
