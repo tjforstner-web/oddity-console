@@ -295,8 +295,10 @@
         var confirmedFingerprint = exportId && confirmedRecoveryExports[exportId];
         if (!confirmedFingerprint)
           throw fail("start empty blocked: first download and explicitly confirm the recovery export");
+        // Preserve the legacy option key; it represents a local workflow
+        // assertion only and does not authenticate an owner identity.
         if (opts.ownerConfirmedEmpty !== true)
-          throw fail("start empty blocked: explicit owner confirmation is required");
+          throw fail("start empty blocked: explicit local owner assertion is required (not authenticated)");
         var state = captureRecoveryState();
         if (recoveryStateFingerprint(state) !== confirmedFingerprint)
           throw fail("start empty blocked: stored data changed after export confirmation; export and confirm a fresh copy");
