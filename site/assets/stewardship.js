@@ -124,10 +124,12 @@
       totalRecords: Object.keys(sandbox).reduce(function (a, n) {
         return a + (Array.isArray(sandbox[n]) ? sandbox[n].length : 1); }, 0) };
   }
+  /* ownerApproved is a legacy local workflow assertion only. It is not
+     authenticated identity or a trusted authorization boundary. */
   function restoreBackup(backup, currentStores, opts) {
     opts = opts || {};
     if (opts.ownerApproved !== true)
-      throw new Error("restore requires explicit owner approval");
+      throw new Error("restore requires an explicit local owner assertion (not authenticated identity)");
     var t = testRestore(backup);
     if (!t.ok) // never sacrifice integrity to make recovery appear successful
       throw new Error("restore refused, backup failed verification: " + t.problems.join("; "));
