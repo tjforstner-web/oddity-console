@@ -1085,7 +1085,8 @@
       var allowedClasses = ["input-validation", "dependency-unavailable",
         "execution-error", "module-exception", "storage-write", "module-load"];
       if (allowedComponents.indexOf(component) < 0 ||
-          !phase || allowedClasses.indexOf(failureClass) < 0)
+          !phase || !/^[A-Za-z0-9._:-]{1,60}$/.test(phase) ||
+          allowedClasses.indexOf(failureClass) < 0)
         return { ok: false, reason: "invalid component failure event" };
       var mode = boundedText(d.mode, 40);
       var outcome = ["execution-error", "module-exception", "storage-write",
@@ -1119,7 +1120,11 @@
         "intelligence-signals": ["draft-save", "promote", "import", "export"],
         "scanner-history": ["import", "export", "clear"],
         "vault-store": ["import", "export"],
-        "learning-governance": ["import", "export"]
+        "learning-governance": ["import", "export"],
+        "beyond-frontier": ["save"],
+        "possibility": ["save"],
+        "superstructure": ["save"],
+        "multiplication": ["save"]
       };
       if (!definitions[specialist] ||
           definitions[specialist].indexOf(operation) < 0 ||
