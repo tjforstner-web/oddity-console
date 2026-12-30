@@ -471,9 +471,9 @@
         note: "Outcome rates were recomputed from caller-supplied cases. Case provenance is not independently verified."
       });
     }
-    function approve(id, ownerAssertion) {
+    function approve(id, ownerConfirmed) {
       id = cleanText(id, 120);
-      if (!id || ownerAssertion !== true)
+      if (!id || ownerConfirmed !== true)
         return refuse("lesson approval requires an explicit local owner assertion (not authenticated)");
       var opened = load();
       if (!opened.ok) return opened;
@@ -484,10 +484,10 @@
         ownerConfirmed: true
       });
     }
-    function retract(id, reason, ownerAssertion) {
+    function retract(id, reason, ownerConfirmed) {
       id = cleanText(id, 120);
       reason = cleanText(reason, 500);
-      if (!id || !reason || ownerAssertion !== true)
+      if (!id || !reason || ownerConfirmed !== true)
         return refuse("lesson retraction requires a valid lesson ID, reason and explicit local owner assertion (not authenticated)");
       var opened = load();
       if (!opened.ok) return opened;
