@@ -341,3 +341,31 @@ v1_0_closeout_checkpoint:
     - "No connected AI provider or provider activation."
     - "No claim of independently proven learning transfer, intelligence superiority or measured ROI."
     - "PR #41 remains a separate future hardening candidate and is not part of this v1.0 acceptance."
+
+
+
+development_learning_acceptance_candidate:
+  pull_request: 43
+  branch: "test/v1-development-learning-kernel-acceptance-2026-12-30"
+  exact_head: "5924af4ca3a5f99d515f8064eab534441e693c9c"
+  status: "DRAFT_OPEN_NOT_MERGED"
+  changed_files:
+    - "scripts/browser-smoke.js"
+    - "tests/experience-bridge.test.js"
+  scope: "Test-only strengthening of the frozen v1 owner-reported development capture path; no runtime behavior or scoring changes."
+  node_matrix:
+    status: PASS
+    workflow_run: 52734906383
+    node_22: "382 total; 376 passed; 0 failed; 6 intentional provider-adapter TODO"
+    node_24: PASS
+    node_26: PASS
+    candidate_specialist_hash_manifest: PASS
+    released_gh_pages_hash_manifest: PASS
+  chromium:
+    status: PASS
+    workflow_run: 52734906472
+    verifies:
+      - "A browser-entered development task is present in the canonical APEXVOIDX Learning Kernel with owner-entered provenance."
+      - "The same event is projected to CLR after ALK capture."
+      - "If CLR is unavailable, ALK retains the development event and the CLR projection stays queued."
+  evidence_boundary: "Manual task inputs and owner-reported test counts remain un-attested; the tests prove persistence and retry behavior only, not task correctness or real-world learning transfer. Keep this PR separate from main until reviewed; it is not a runtime release."
