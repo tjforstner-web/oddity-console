@@ -12,7 +12,16 @@ function packet() {
   }));
   return { protocol: evalApi.PROTOCOL,
     preregistration: { id: "test-prereg-001", hash: HASH, frozen: true,
-      registeredAt: "2026-12-01T12:00:00Z", candidateAuthorId: "owner" },
+      registeredAt: "2026-12-01T12:00:00Z", candidateAuthorId: "owner",
+      candidateVersion: "candidate-policy-v1", fixedPolicyVersion: "fixed-policy-v1",
+      shamPolicyVersion: "sham-policy-v1", taskDomain: "bounded intelligence triage",
+      successCriterion: "independent resolution success per case",
+      resourceMetric: "measured compute and human review units", resourceUnit: "normalized resource units",
+      samplingPlan: "consecutive eligible cases with blinded random arm assignment",
+      exclusions: "duplicates and training-overlap cases excluded before unblinding",
+      stoppingRule: "fixed minimum N=20 with no optional stopping",
+      sourceAdjudication: "independent two-reviewer adjudication with tie-break",
+      analysisVersion: "paired-student-t-v1" },
     owner: { id: "owner", organization: "ApexVoidX" },
     evaluator: { id: "test-evaluator", organization: "External Test Lab" },
     dataset: { heldOut: true, sealed: true, sealedHash: "b".repeat(64),
@@ -24,7 +33,7 @@ function packet() {
     attestation: { keyId: "TEST-ONLY", signature: "x".repeat(64) } };
 }
 async function testOnlyVerifiedResult() {
-  const evaluated = await evalApi.createEvaluator({
+  const evaluated = await evalApi.createTestEvaluator({
     verifyAttestation: function () { return true; }
   }).evaluate(packet());
   assert.strictEqual(evaluated.ok, true);

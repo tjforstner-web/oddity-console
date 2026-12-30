@@ -5,7 +5,7 @@
 
 ## Preregistration
 
-Before collecting the evaluation dataset, an immutable, externally attested preregistration must identify the benchmark ID and SHA-256 hash, candidate/fixed/sham versions, candidate author, task domain, success criteria, resource metric/unit, minimum quality delta, minimum resource saving, sampling plan, exclusions, stopping rule, source adjudication, analysis version and evaluator. The preregistration timestamp must precede data collection.
+Before collecting the evaluation dataset, an immutable, externally attested preregistration must identify the benchmark ID and SHA-256 hash, candidate/fixed/sham versions, candidate author, task domain, success criteria, resource metric/unit, minimum quality delta, minimum resource saving, sampling plan, exclusions, stopping rule, source adjudication, analysis version and evaluator. The preregistration timestamp must precede data collection. Each paired arm must cite the same independent evidence reference and resolution timestamp per case, while retaining a separate arm-specific success outcome, resource measurement and duration.
 
 ## Held-out design
 
@@ -17,9 +17,9 @@ The candidate must exceed both fixed and sham success rates by at least the prer
 
 ## Trust boundary
 
-The browser has no independent evaluator signing key. `native-evaluation.js` therefore refuses every packet unless a trusted host injects a verifier that authenticates the complete canonical packet with an externally pinned evaluator key. A packet's self-reported `verified` flag, a boolean supplied as packet data, a model response, a reviewer comment, or caller-supplied scalar scores cannot satisfy this gate. The module issues an in-memory result capability tracked in a private `WeakSet`; `native-intelligence.js` accepts only that exact object, not a JSON-shaped copy.
+The browser has no independent evaluator signing key. The browser-facing `createEvaluator()` never accepts a page-supplied verifier callback and refuses every packet until a trusted host verifier is implemented as a protected server-side integration. A synthetic verifier factory is exposed only from the Node/CommonJS test export, not from the browser global. A packet's self-reported `verified` flag, a boolean supplied as packet data, a model response, a reviewer comment, or caller-supplied scalar scores cannot satisfy this gate. The module issues an in-memory result capability tracked in a private `WeakSet`; `native-intelligence.js` accepts only that exact object, not a JSON-shaped copy.
 
-The trusted verifier must validate evaluator/key independence and revocation, preregistration signature and timing, sealed dataset manifest/hash, held-out/training separation, blind arm mapping, source authenticity/adjudication, resource instrumentation and complete-packet signature. The verifier itself is not implemented/configured in this branch; the test verifier is a synthetic test double and is not proof of independent validation.
+The trusted verifier must validate evaluator/key independence and revocation, preregistration signature and timing, sealed dataset manifest/hash, held-out/training separation, blind arm mapping, same-case resolution evidence, source authenticity/adjudication, resource instrumentation and complete-packet signature. The verifier itself is not implemented/configured in this branch; the test verifier is a synthetic test double and is not proof of independent validation.
 
 ## Reporting and governance
 

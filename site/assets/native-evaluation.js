@@ -18,7 +18,16 @@ function canonical(v,chain){
 }
 function validTime(v){return typeof v==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.test(v)&&Number.isFinite(Date.parse(v));}
 function mean(a){return a.reduce(function(s,x){return s+x;},0)/a.length;}
-function paired(a){var m=mean(a),variance=a.reduce(function(s,x){return s+(x-m)*(x-m);},0)/(a.length-1),se=Math.sqrt(variance/a.length);return{mean:m,lower95:m-1.96*se,upper95:m+1.96*se};}
+function tCritical95(n){
+ var df=Math.max(1,n-1),z=1.959963984540054;
+ return z+(z*z*z+z)/(4*df)+(5*Math.pow(z,5)+16*Math.pow(z,3)+3*z)/(96*df*df);
+}
+function paired(a){
+ var m=mean(a),variance=a.reduce(function(s,x){return s+(x-m)*(x-m);},0)/(a.length-1),
+  se=Math.sqrt(variance/a.length),critical=tCritical95(a.length);
+ return{mean:m,lower95:m-critical*se,upper95:m+critical*se,
+  confidence:"95% paired Student-t approximation",criticalValue:critical};
+}
 function refuse(reason){return{ok:false,verified:false,reason:String(reason||"evaluation refused").slice(0,240),result:null};}
 function validateArm(values,name,start,end,training){
  if(!Array.isArray(values)||values.length<MIN_N||values.length>5000)throw new Error(name+" arm must contain 20–5000 paired held-out cases");
@@ -34,9 +43,8 @@ function validateArm(values,name,start,end,training){
  return map;
 }
 function deepFreeze(v){if(v&&typeof v==="object"&&!Object.isFrozen(v)){Object.keys(v).forEach(function(k){deepFreeze(v[k]);});Object.freeze(v);}return v;}
-function createEvaluator(config){
- config=isPlain(config)?config:{};
- var verify=typeof config.verifyAttestation==="function"?config.verifyAttestation:null;
+function createEvaluatorWithVerifier(verify){
+ verify=typeof verify==="function"?verify:null;
  async function evaluate(input){
   try{
    if(!verify)return refuse("trusted external evaluator verifier is not configured");
@@ -44,7 +52,16 @@ function createEvaluator(config){
    if(p.protocol!==PROTOCOL)throw new Error("unknown evaluation protocol");
    var pre=p.preregistration,ds=p.dataset,owner=p.owner,ev=p.evaluator,arms=p.arms,att=p.attestation,obj=p.objective;
    if(![pre,ds,owner,ev,arms,att,obj].every(isPlain))throw new Error("evaluation packet sections are malformed");
-   if(typeof pre.id!=="string"||pre.id.length<8||!/^[a-f0-9]{64}$/i.test(pre.hash)||pre.frozen!==true||!validTime(pre.registeredAt)||!validTime(ds.collectionStartedAt)||!validTime(ds.sealedAt)||Date.parse(pre.registeredAt)>=Date.parse(ds.collectionStartedAt))throw new Error("frozen preregistration must predate collection and include its SHA-256 manifest hash");
+   var preregistrationFields=["candidateVersion","fixedPolicyVersion","shamPolicyVersion",
+    "taskDomain","successCriterion","resourceMetric","resourceUnit","samplingPlan",
+    "exclusions","stoppingRule","sourceAdjudication","analysisVersion"];
+   if(typeof pre.id!=="string"||pre.id.length<8||!/^[a-f0-9]{64}$/i.test(pre.hash)||
+      pre.frozen!==true||!validTime(pre.registeredAt)||!validTime(ds.collectionStartedAt)||
+      !validTime(ds.sealedAt)||Date.parse(pre.registeredAt)>=Date.parse(ds.collectionStartedAt)||
+      !preregistrationFields.every(function(k){
+       return typeof pre[k]==="string"&&pre[k].trim().length>=4&&pre[k].length<=500;
+      }))
+    throw new Error("preregistration must freeze candidate/fixed/sham versions, task, success and resource metrics, sampling, exclusions, stopping, adjudication and analysis before collection");
    if(ds.heldOut!==true||ds.sealed!==true||!/^[a-f0-9]{64}$/i.test(ds.sealedHash)||typeof ds.manifestRef!=="string"||ds.manifestRef.length<8)throw new Error("dataset is not identified as sealed held-out data");
    if(typeof owner.id!=="string"||typeof owner.organization!=="string"||typeof ev.id!=="string"||typeof ev.organization!=="string"||owner.id===ev.id||owner.organization===ev.organization)throw new Error("evaluator is not separated from owner and candidate author");
    if(typeof pre.candidateAuthorId!=="string"||!pre.candidateAuthorId||pre.candidateAuthorId===ev.id)throw new Error("candidate author identity is missing or not independent from evaluator");
@@ -59,6 +76,12 @@ function createEvaluator(config){
    };
    var ids=Object.keys(maps.candidate).sort(),fixedIds=Object.keys(maps.fixed).sort(),shamIds=Object.keys(maps.sham).sort();
    if(ids.length<MIN_N||ids.join("|")!==fixedIds.join("|")||ids.join("|")!==shamIds.join("|"))throw new Error("candidate, fixed and sham arms must contain identical held-out case IDs");
+   ids.forEach(function(id){
+    var c=maps.candidate[id],f=maps.fixed[id],s=maps.sham[id];
+    if(c.evidenceRef!==f.evidenceRef||c.evidenceRef!==s.evidenceRef||
+       c.resolvedAt!==f.resolvedAt||c.resolvedAt!==s.resolvedAt)
+      throw new Error("paired arms must share the same independent resolution evidence and timestamp for each case");
+   });
    var attested;
    try{attested=await verify(packetText,att);}catch(e){return refuse("external evaluator signature verification failed");}
    if(attested!==true)return refuse("complete packet was not authenticated by the trusted independent evaluator");
@@ -90,6 +113,17 @@ function createEvaluator(config){
  }
  return Object.freeze({evaluate:evaluate});
 }
+function createEvaluator(){
+ return createEvaluatorWithVerifier(null);
+}
+function createTestEvaluator(options){
+ if(typeof module==="undefined"||!module.exports)return createEvaluator();
+ var verify=options&&typeof options.verifyAttestation==="function"?options.verifyAttestation:null;
+ return createEvaluatorWithVerifier(verify);
+}
 var api=Object.freeze({VERSION:"native-evaluation-v1",PROTOCOL:PROTOCOL,MIN_N:MIN_N,createEvaluator:createEvaluator,isVerifiedResult:function(v){return !!v&&verifiedResults.has(v);}});
-root.ApexNativeEvaluation=api;if(typeof module!=="undefined"&&module.exports)module.exports=api;
+root.ApexNativeEvaluation=api;
+if(typeof module!=="undefined"&&module.exports)
+ module.exports=Object.freeze({VERSION:api.VERSION,PROTOCOL:PROTOCOL,MIN_N:MIN_N,
+  createEvaluator:createEvaluator,createTestEvaluator:createTestEvaluator,isVerifiedResult:api.isVerifiedResult});
 })(typeof window!=="undefined"?window:globalThis);
