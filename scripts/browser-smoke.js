@@ -1798,7 +1798,10 @@ async function main() {
       throw error;
     }
 
-    // Exercise the WP-03 coordinator in two real tabs and a reopened disk-backed profile.\n    await verifyStoreWriteCoordinatorPersistentProfile(chromium, origin);\n\n    // Verify local operational capture remains usable without network.
+    // Exercise the WP-03 coordinator in two real tabs and a reopened disk-backed profile.
+    await verifyStoreWriteCoordinatorPersistentProfile(chromium, origin);
+
+    // Verify local operational capture remains usable without network.
     // This is done last because offline mode intentionally blocks navigation.
     const offlineGitHubRequests = [];
     emptyRecoveryPage.on("request", request => {
