@@ -654,6 +654,28 @@ test("experience bridge: sanitized component failures are retained without raw e
   assert.doesNotMatch(JSON.stringify(events), /private claim text|stack trace/);
 });
 
+test("experience bridge: lazy module-loader failures enter the canonical ledger", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, CustomEvent: CustomEventMock });
+  const result = bridge.handleComponentFailure({ detail: {
+    component: "intelligence-advanced-loader",
+    phase: "load-native-evaluation.js",
+    failureClass: "module-load",
+    error: "private loader stack and user data must not persist"
+  } });
+  assert.strictEqual(result.ok, true);
+  const state = JSON.parse(storage.getItem("apexvoidx-learning-kernel-v2"));
+  const event = state.events.find(item =>
+    item.id.indexOf("component-failure:intelligence-advanced-loader:") === 0);
+  assert.ok(event);
+  assert.strictEqual(event.category, "failure");
+  assert.strictEqual(event.outcome, "failure");
+  assert.strictEqual(event.component, "intelligence-advanced-loader");
+  assert.match(event.detail, /class module-load/);
+  assert.doesNotMatch(JSON.stringify(event), /private loader stack|user data/);
+});
+
 test("experience bridge: component failure event rejects unknown components/classes", () => {
   const storage = memoryStorage();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),

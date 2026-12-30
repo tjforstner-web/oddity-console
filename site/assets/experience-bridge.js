@@ -1079,15 +1079,19 @@
       var phase = boundedText(d.phase, 60);
       var failureClass = boundedText(d.failureClass, 40);
       var allowedComponents = ["oddity-scanner", "oddity-vault",
-        "evidence-foundation", "aci", "hode", "native-store"];
+        "evidence-foundation", "aci", "hode", "native-store",
+        "learning-kernel", "native-browsing", "native-evaluation",
+        "native-intelligence", "model-adapter", "github-actions",
+        "github-review", "experience-bridge"];
+      var isLazyLoader = /^intelligence-[a-z0-9-]{1,60}-loader$/.test(component);
       var allowedClasses = ["input-validation", "dependency-unavailable",
-        "execution-error", "module-exception", "storage-write"];
-      if (allowedComponents.indexOf(component) < 0 ||
+        "execution-error", "module-exception", "storage-write", "module-load"];
+      if ((allowedComponents.indexOf(component) < 0 && !isLazyLoader) ||
           !phase || allowedClasses.indexOf(failureClass) < 0)
         return { ok: false, reason: "invalid component failure event" };
       var mode = boundedText(d.mode, 40);
-      var outcome = ["execution-error", "module-exception", "storage-write"]
-        .indexOf(failureClass) >= 0 ? "failure" : "neutral";
+      var outcome = ["execution-error", "module-exception", "storage-write",
+        "module-load"].indexOf(failureClass) >= 0 ? "failure" : "neutral";
       return capture({
         id: "component-failure:" + component + ":" + phase + ":" +
           Date.now().toString(36),
