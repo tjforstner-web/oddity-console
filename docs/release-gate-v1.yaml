@@ -504,7 +504,7 @@ post_merge_candidate_validation:
     post_merge_candidate_head:
       run_id: 52744708347
       result: PASS
-      completed_before_cancellation: "Not applicable; final candidate browser smoke completed successfully."
+      browser_completion_note: "Final candidate browser smoke completed successfully."
       disposition: "PASS on exact final candidate head after PR #43 and PR #44 were integrated into the isolated release candidate."
   protected_invariants:
     main_unchanged: true
@@ -516,3 +516,31 @@ post_merge_candidate_validation:
   release_state:
     engineering_candidate: "PASS_BOUNDED"
     production_release: "NOT_APPROVED_PENDING_NETLIFY_CONTROL_PLANE_VERIFICATION"
+
+external_acceptance_blockers:
+  manual_profile_and_accessibility:
+    classification: "EXTERNAL — requires hands-on access to real browser profiles and assistive-technology devices."
+    status: "PENDING_EXTERNAL_ACCEPTANCE"
+    required_checks:
+      - "Export the Owner Recovery package in one real browser profile and import/review it in a second independent profile; confirm record counts, histories and quarantine preservation."
+      - "Walk the 375px/mobile experience on a physical device."
+      - "Complete keyboard-only and screen-reader/assistive-technology walkthrough on a real device/browser combination."
+    ready_to_send_request: >-
+      Please perform the three checks above on the current release-candidate branch
+      f99dcbc0bafe0ff71dabbd217a1c8da4769cfe7c, record browser/device and assistive
+      technology versions, attach screenshots or a concise step/result log, and report
+      PASS/FAIL for each. Do not publish or deploy.
+  independent_learning_evaluation:
+    classification: "EXTERNAL — requires a trusted independent evaluator and eligible held-out outcome cohort."
+    status: "N=0 / NOT VERIFIED"
+    required_inputs:
+      - "An eligible, provenance-qualified held-out cohort with independently observed binary outcomes and grouping/time metadata."
+      - "A trusted external evaluator with reproducible methodology and independent result attestation."
+      - "A preregistered shared-condition statistical anchor and seed for any candidate comparison."
+    ready_to_send_request: >-
+      Supply an independently sourced held-out dataset with documented inclusion,
+      provenance, group and temporal boundaries, plus a trusted evaluator capable of
+      reproducing the M1-M7 protocol. The evaluator must be allowed to report no
+      improvement or NOT_COMPUTABLE. Until those inputs exist, keep every independent
+      learning result at N=0 / NOT VERIFIED and do not calculate ECE from owner-entered
+      outcomes.
