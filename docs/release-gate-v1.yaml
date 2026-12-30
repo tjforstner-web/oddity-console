@@ -180,27 +180,50 @@ independent_acceptance:
     browser workflow or cross-profile recovery.
 
 provider_boundary:
-  status: PENDING_INDEPENDENT_REVIEW
+  status: PASS_BOUNDED_ABSENCE_ONLY
+  evidence:
+    audit_pr: 34
+    audit_merge_commit: "6809d13749d55d1a20734b429b052b47a18af9b0"
+    audit_head: "25f39cdf60062c664e00222661a4bef3dfa99461"
+    node_hash_run:
+      id: 52661551462
+      result: "PASS — Node.js 22/24/26; 374 passed, 0 failed, 6 intentional TODO (380 total)"
+    browser_run:
+      id: 52661551361
+      result: "PASS — Chromium product acceptance and responsive artifact upload"
+    test_log_sha256: "80678d49070f7ece0cb31aa80c0d9d84e41da6bfbd1ae94c38b596d0583835ba"
+  finding: >-
+    The shipped application has no AI-provider SDK dependency, model inference
+    endpoint or model call. Native deterministic work and the current public
+    data feeds do not depend on a model provider. Independence is demonstrated
+    by absence, not yet by an interchangeable adapter architecture.
   implementation: >-
-    Learning Kernel exposes a mediated read-only provider projection. Its
-    native policy checks registered identity, AI-call permission, memory-read
-    permission and external egress permission for non-local providers; reads
-    are audited before context is returned.
+    Learning Kernel exposes a mediated read-only provider projection and
+    runtime registry, but no connected model adapter invokes them. The source
+    audit found that runtime provider registration accepts a descriptor with
+    local=true and the read projection trusts that flag to skip external-egress
+    authorization. No model provider currently uses this path; it is not
+    certified as a hardened security boundary.
   declared_limits:
-    - "This is not yet a connected model adapter."
-    - "It is not a hardened isolation boundary against compromised same-origin code."
-    - "The trust and assignment path for a provider descriptor's local flag requires independent review."
+    - "No ModelAdapter or NullAdapter is implemented; six proposed adapter behaviours remain TODO."
+    - "The provider gateway is not a hardened isolation boundary against compromised same-origin code."
+    - "A future provider must not self-assert local status; registration and local-runtime attestation must be controlled by trusted host code and tested."
+    - "This audit agent's own manual Chromium/provider-runtime check was unverified; product CI Chromium acceptance passed."
+    - "Existing credential-field refusal is name-based, not a general arbitrary secret-value scanner."
   constraint: >-
-    Do not activate a connected provider adapter or claim provider sovereignty
-    certification until the independent review reports its tests and limitations.
+    Do not connect a model provider or claim provider sovereignty/security
+    certification until a separately approved adapter contract, trusted
+    provider-registration path, per-scope external-egress controls and
+    executable negative tests have been implemented and independently reviewed.
 
 gates:
   engineering: PASS
   vault_integrity: PASS_BOUNDED
   recovery_schema: PASS_BOUNDED
   demo_ux: PARTIAL
-  provider_boundary_security: PENDING_INDEPENDENT_REVIEW
+  provider_boundary_security: PASS_BOUNDED_ABSENCE_ONLY
   owner_stack_merge_authorization: COMPLETE — owner-authorized stack merged into main
+  provider_audit_merge: COMPLETE — audit-only PR #34 merged; no provider adapter activated
   production_release: NOT_APPROVED
 
 known_v1_limits:
@@ -208,7 +231,8 @@ known_v1_limits:
   - "Exhaustive storage quota and archive-slot exhaustion matrix remains open."
   - "No promised downgrade compatibility from raw-preservation v2 to a v1 reader."
   - "No one-click quarantine restoration UX."
-  - "No connected model-provider adapter or hardened same-origin isolation."
+  - "No connected model-provider adapter or hardened same-origin isolation; six proposed adapter tests remain TODO."
+  - "Provider independence is established by source-pinned absence only; local-provider descriptor trust must be hardened before any adapter is connected."
   - "Hands-on second-profile recovery remains an independent acceptance task."
 
 change_boundary:
@@ -216,6 +240,8 @@ change_boundary:
   deployment_branch: "gh-pages"
   main_ref_before_final_merge: "51f88bb2677237900a4c957c3aa6ddccea1aa507"
   main_ref_after_merge: "1aee808ccccd350d618bd6d6fc959745697f80ba"
+  provider_audit_merge_commit: "6809d13749d55d1a20734b429b052b47a18af9b0"
+  main_ref_after_provider_audit_merge: "6809d13749d55d1a20734b429b052b47a18af9b0"
   gh_pages_ref: "dc01353a5c617ae98ab4ba8ed78247e050fd2539"
   deploy: false
   publish: false
