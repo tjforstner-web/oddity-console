@@ -16,7 +16,11 @@ Pattern matching is heuristic. Ordinary text and identifiers that do not match t
 
 ## Regression evidence
 
-Added tests/stewardship-secret-values.test.js and updated the existing stewardship/model-boundary tests. Coverage includes GitHub classic and fine-grained PATs, AWS access-key IDs, Google API keys, Slack tokens, Stripe keys, JWT-like values, bearer credentials, PEM private-key headers, nested values, non-disclosure in errors, benign examples, and the explicit heuristic limitation. Fail-before evidence: test-only commit f51558d9622d5e52f43e13c26d9715b9b8ee87da failed Node 22/24/26 because ordinary-field credential values were not detected. Pass-after evidence: PR head 63a41cb06fcd4772d5cbcddeacb7e43c641dbab6 passed Node 22, Node 24, Node 26, asset-hash verification, and Chromium browser acceptance. Node 22 log: 387 tests, 381 pass, 0 fail, 6 todo. No local test pass is claimed.
+Added tests/stewardship-secret-values.test.js and updated the existing stewardship/model-boundary tests. Coverage includes GitHub classic and fine-grained PATs, AWS access-key IDs, Google API keys, Slack tokens, Stripe keys, JWT-like values, bearer credentials, PEM private-key headers, nested values, non-disclosure in errors, benign examples, and the explicit heuristic limitation.
+
+**Fresh fail-before baseline evidence:** test-only branch `verification/wp-06-secret-values-red-before-20261230`, commit `39d8b90f09e12c224853ef29050994ba6a6b2916`, based on frozen main. Node 22/24/26 all FAILED; ACI hash passed. Node 22: 384 tests, 375 pass, 3 fail, 6 TODO. The failures show that the baseline does not have the credential-value patterns and allows credential-shaped strings in ordinary fields.
+
+**Pass-after evidence:** draft PR #51 head `f54dd06043bfaf6d4535531a9131debe34b3bf1e` passed Node 22/24/26, ACI hash and Chromium browser acceptance. Node 22: 384 tests, 378 pass, 0 fail, 6 TODO. Earlier candidate-head fail/pass logs are retained in workflow history but the fresh baseline branch above is the finding-specific red evidence. No local test pass is claimed.
 
 ---
 
