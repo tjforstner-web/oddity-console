@@ -84,3 +84,18 @@ The repository is a static site and has no `build` script; a successful `npm run
 ## Release gate
 
 The integration branch may be tested and documented. A merge to `main` is a separate release action because `netlify.toml` defines the publish directory but does not establish the connected Netlify site's production branch. That branch is held in Netlify's external control-plane settings and is not currently verified by the repository connection. Keep PR #6 open until this gate is resolved.
+
+
+## Superseding hosting-status addendum — 2026-12-30
+
+This addendum preserves the original frozen v1.0 contract and clarifies the external hosting facts that were unknown when the contract was written.
+
+- Netlify project `apexvoidx` is connected to `tjforstner-web/oddity-console`.
+- The owner-verified Netlify configuration shows production branch `main` and publish directory `site`.
+- The initial Netlify production deploy is `main@ecbc6ef`, published December 30, 2026 at 12:46 PM ET.
+- Netlify project visibility was **Private**. This deploy is not a public launch. Project visibility was not changed.
+- The project was created on December 30, after PR #6 and PRs #29–#34 had already merged. Those earlier merges did not deploy to this Netlify project.
+- GitHub Pages remains a separate deployment on `gh-pages` at `dc01353a5c617ae98ab4ba8ed78247e050fd2539`; it was not modified by the Netlify connection.
+- PR #42 remains open and unmerged. The deployed `main@ecbc6ef` baseline is not the v1.0 closeout candidate.
+
+Accordingly, the original paragraph above that says Netlify's production branch was not yet verified is historical and is superseded as of this addendum. The hosting branch gate is now verified. This does **not** itself approve merging PR #42, making the project public, changing `gh-pages`, altering frozen scoring or the 3.8/5 benchmark, or transferring production authority.
