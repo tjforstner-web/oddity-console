@@ -305,6 +305,52 @@ test("Vault projection repair fails closed when exact-byte quarantine cannot be 
   assert.deepEqual(store.query(), []);
 });
 
+test("projection rebuild failure retains quarantine and journal for a safe retry", () => {
+  const storage = new MemoryStorage();
+  const store = VaultEventStore.createStore(storage);
+  assert.equal(store.ensure().ok, true);
+
+  const eventKey = "apexvoidx-vault-event-log-v1";
+  const projectionKey = "oddity-intelligence-vault-v1";
+  const journalBefore = storage.getItem(eventKey);
+  const damagedRaw = JSON.stringify([record("projection-rebuild-failure")]);
+  storage.setItem(projectionKey, damagedRaw);
+
+  const originalSetItem = storage.setItem.bind(storage);
+  storage.setItem = function (key, value) {
+    if (key === projectionKey)
+      throw new Error("synthetic projection rebuild failure");
+    originalSetItem(key, value);
+  };
+
+  const refused = store.ensure();
+  assert.equal(refused.ok, false);
+  assert.match(refused.reason, /projection rebuild could not be verified/i);
+  assert.equal(storage.getItem(eventKey), journalBefore,
+    "the canonical journal remains unchanged when projection rebuild fails");
+  assert.equal(storage.getItem(projectionKey), damagedRaw,
+    "the original projection remains present when the rebuild write is refused");
+
+  let archives = Array.from(storage.map.entries()).filter(([key]) =>
+    key.startsWith(eventKey + ".projection-quarantine."));
+  assert.equal(archives.length, 1);
+  assert.equal(archives[0][1], damagedRaw,
+    "the exact quarantined projection remains available after rebuild failure");
+
+  storage.setItem = originalSetItem;
+  const retried = store.ensure();
+  assert.equal(retried.ok, true,
+    "repair succeeds when projection writes become available");
+  assert.deepEqual(retried.projection, []);
+  archives = Array.from(storage.map.entries()).filter(([key]) =>
+    key.startsWith(eventKey + ".projection-quarantine."));
+  assert.equal(archives.length, 1,
+    "retry reuses the exact archive instead of creating or overwriting another");
+  assert.equal(archives[0][1], damagedRaw);
+  assert.equal(storage.getItem(eventKey), journalBefore);
+  assert.equal(store.verify().ok, true);
+});
+
 test("Vault query and replay return detached copies", () => {
   const storage = new MemoryStorage();
   const store = VaultEventStore.createStore(storage);
