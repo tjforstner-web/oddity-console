@@ -200,6 +200,9 @@
             validated: computed.validated,
             attempts: lesson.attempts,
             caseProvenance: "caller-supplied cases",
+            validationBasis: "internal-caller-supplied-comparison-gate",
+            independentHoldout: false,
+            independentValidation: false,
             at: record.at
           };
           if (computed.validated) lesson.stage = "validated";
