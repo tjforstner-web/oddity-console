@@ -56,9 +56,9 @@ test("import always Draft and strips approval", () => {
   assert.strictEqual(n.status, "Observed"); // non-Published status retained
   assert.strictEqual(gate.normalizeSignal(sig({ status: "Published" }), true).status, "Draft");
 });
-test("promote requires owner confirmation and writes approval record (source)", () => {
+test("AVX-07/G-04: local signal promotion uses an unauthenticated owner assertion", () => {
   const src = fs.readFileSync(path.join(__dirname, "..", "site/assets/intelligence.js"), "utf8");
-  assert.match(src, /window\.confirm\("Owner approval: promote/);
+  assert.match(src, /window\.confirm\("Local owner assertion \\(not authenticated\\): promote/);
   assert.match(src, /actor: "owner-local", action: "promote-local"/);
   assert.match(src, /priorStatus: target\.status/);
   assert.match(src, /owner approval, local only/);
