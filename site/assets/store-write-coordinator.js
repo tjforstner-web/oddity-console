@@ -54,7 +54,8 @@
           !Array.isArray(journal.operations) || journal.operations.length > 1000)
         throw fail("store write journal is invalid; canonical reads and writes are blocked");
       journal.operations.forEach(function (operation) {
-        if (!operation || typeof operation.key !== "string" ||
+        if (!operation || typeof operation.storeName !== "string" ||
+            journal.storeNames.indexOf(operation.storeName) < 0 || typeof operation.key !== "string" ||
             !(operation.before === null || typeof operation.before === "string") ||
             !(operation.after === null || typeof operation.after === "string"))
           throw fail("store write journal contains an invalid operation; recovery is blocked");
@@ -98,22 +99,29 @@
         applyJournal();
         var staged = new Map();
         var tx = {
-          get: function (key) { return storage.getItem(key); },
-          set: function (key, value) {
+          get: function (storeName, key) {
+            if (names.indexOf(storeName) < 0) throw fail("transaction read used an undeclared store: " + storeName);
+            return storage.getItem(key);
+          },
+          set: function (storeName, key, value) {
+            if (names.indexOf(storeName) < 0) throw fail("transaction write used an undeclared store: " + storeName);
             if (typeof key !== "string" || !key || typeof value !== "string")
               throw fail("transaction set requires a non-empty key and string value");
             var prior = staged.get(key);
             staged.set(key, {
+              storeName: storeName,
               key: key,
               before: prior ? prior.before : normalizeRaw(storage.getItem(key)),
               after: value
             });
           },
-          remove: function (key) {
+          remove: function (storeName, key) {
+            if (names.indexOf(storeName) < 0) throw fail("transaction removal used an undeclared store: " + storeName);
             if (typeof key !== "string" || !key)
               throw fail("transaction remove requires a non-empty key");
             var prior = staged.get(key);
             staged.set(key, {
+              storeName: storeName,
               key: key,
               before: prior ? prior.before : normalizeRaw(storage.getItem(key)),
               after: null
