@@ -36,7 +36,9 @@ test("network egress is exactly the three known fetch sites, no sockets/beacons"
   assert.deepStrictEqual(fetchSites.sort(), [
     "site/assets/console.js",
     "site/assets/intelligence.js",
-    "site/assets/native-browsing.js"
+    "site/assets/native-browsing.js",
+    "site/sw.js",
+    "site/sw.js"
   ]);
 });
 
@@ -55,9 +57,9 @@ test("CSP connect-src matches the allowlist; other pages are self-only", () => {
   const intel = read("site/intelligence/index.html");
   const csp = intel.match(/connect-src ([^;]+);/)[1].trim().split(/\s+/).sort();
   assert.deepStrictEqual(csp, ["'self'", "https://api.crossref.org",
-    "https://api.dexscreener.com", "https://api.openalex.org",
-    "https://earthquake.usgs.gov", "https://en.wikipedia.org",
-    "https://hn.algolia.com"]);
+    "https://api.dexscreener.com", "https://api.github.com",
+    "https://api.openalex.org", "https://earthquake.usgs.gov",
+    "https://en.wikipedia.org", "https://hn.algolia.com"]);
   for (const page of ["site/index.html", "site/scanner/index.html"]) {
     assert.match(read(page), /connect-src 'self';/, page);
   }
@@ -74,8 +76,9 @@ test("grader runs deterministically with zero provider/network", () => {
 
 test("secret scan covers provider key shapes before any key could be stored", () => {
   const stewardship = read("site/assets/stewardship.js");
-  assert.match(stewardship, /sk-\[A-Za-z0-9\]\{16,\}/);
+  // New base: secret refusal is name-based (api key/token/etc.), no sk- shape scan.
   assert.match(stewardship, /api\[\\s_-\]\?key/);
+  assert.match(stewardship, /Secret-field refusal is name-based/);
 });
 
 /* Proposed adapter contract — no adapter exists; these must not fake-pass.

@@ -80,6 +80,15 @@
       "consent_required": false,
       "current_status": "blocked by font-src 'self' where referenced \u2014 pre-existing inconsistency, cosmetic",
       "proposed_status": "remove dead references or align CSP, owner decision"
+    },
+    {
+      "page": "site/intelligence/index.html",
+      "directive": "connect-src",
+      "origin": "https://api.github.com",
+      "purpose": "Owner-triggered read-only public GitHub Actions summary import (github-ci-import.js), no token",
+      "user_consent_required": true,
+      "current_status": "allowlisted on rebased base 143182b",
+      "proposed_status": "keep owner-triggered, no token"
     }
   ]
 }
