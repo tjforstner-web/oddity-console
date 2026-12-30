@@ -770,7 +770,7 @@ async function main() {
         event.tags.includes("class:module-load"));
     });
     assert.match(JSON.stringify(loaderFailure),
-      /"phase":"load-possibility\.js"/,
+      /phase:load-possibility\.js/,
       "lazy-module ALK event retains only the bounded failing-asset identifier");
     assert.match(JSON.stringify(loaderFailure), /class:module-load/);
     assert.doesNotMatch(JSON.stringify(loaderFailure), /Error:|stack trace|PRIVATE/,
