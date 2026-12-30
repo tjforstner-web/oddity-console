@@ -743,7 +743,14 @@ test("experience bridge: specialist operational updates retain bounded metadata 
     ["prediction-ledger", "import"],
     ["intelligence-signals", "draft-save"],
     ["intelligence-signals", "promote"],
-    ["intelligence-signals", "import"]
+    ["intelligence-signals", "import"],
+    ["scanner-history", "import"],
+    ["scanner-history", "export"],
+    ["scanner-history", "clear"],
+    ["vault-store", "import"],
+    ["vault-store", "export"],
+    ["learning-governance", "import"],
+    ["learning-governance", "export"]
   ];
   for (const [specialist, operation] of cases) {
     const result = bridge.handleSpecialistOperation({ detail: {
