@@ -886,7 +886,7 @@ async function main() {
     await page.locator('#development-operation-form button[type="submit"]').click();
     await page.waitForFunction(() =>
       document.querySelector("#development-operation-status").textContent
-        .includes("Validated APEXVOIDX-native lesson application saved"));
+        .includes("Internal caller-supplied comparison-gate lesson application saved"));
     const nativeApplication = await page.evaluate(() => JSON.parse(
       localStorage.getItem("apexvoidx-learning-governance-v2") || "null"));
     assert.ok(nativeApplication.records.some(record =>
