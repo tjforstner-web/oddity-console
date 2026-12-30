@@ -441,7 +441,8 @@ async function main() {
       "a committed Vault claim creates one idempotent ALK observation");
     assert.strictEqual(claimIndexProjection[0].outcome, "neutral",
       "claim filing is not treated as claim verification");
-    assert.match(claimIndexProjection[0].detail, /source count 1; passage count 1/);
+    assert.match(claimIndexProjection[0].detail,
+      /Vault claim committed; content remains in Vault/);
     assert.doesNotMatch(JSON.stringify(claimIndexProjection),
       /The agency confirmed|agency\.example|threshold-2026|measured threshold was exceeded/,
       "claim/evidence/source text is excluded from ALK/CLR metadata");
