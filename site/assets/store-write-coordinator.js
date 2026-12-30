@@ -101,13 +101,16 @@
         var tx = {
           get: function (storeName, key) {
             if (names.indexOf(storeName) < 0) throw fail("transaction read used an undeclared store: " + storeName);
-            return storage.getItem(key);
+            var stagedValue = staged.get(key);
+            return stagedValue ? stagedValue.after : storage.getItem(key);
           },
           set: function (storeName, key, value) {
             if (names.indexOf(storeName) < 0) throw fail("transaction write used an undeclared store: " + storeName);
             if (typeof key !== "string" || !key || typeof value !== "string")
               throw fail("transaction set requires a non-empty key and string value");
             var prior = staged.get(key);
+            if (prior && prior.storeName !== storeName)
+              throw fail("one localStorage key cannot belong to two declared stores: " + key);
             staged.set(key, {
               storeName: storeName,
               key: key,
@@ -120,6 +123,8 @@
             if (typeof key !== "string" || !key)
               throw fail("transaction remove requires a non-empty key");
             var prior = staged.get(key);
+            if (prior && prior.storeName !== storeName)
+              throw fail("one localStorage key cannot belong to two declared stores: " + key);
             staged.set(key, {
               storeName: storeName,
               key: key,
