@@ -39,10 +39,27 @@
     "preservation-export", "native-store-preservation"
   ];
   var RECOVERY_STATUS = ["success", "failure", "aborted", "raw-only", "refused"];
-  var FAILURE_COMPONENTS = [
-    "native-browsing", "owner-recovery", "intelligence-advanced-loader",
-    "intelligence-experimental-loader", "github-actions-import"
-  ];
+  var FAILURE_PHASES = Object.freeze({
+    "native-browsing": ["task-refused", "runner"],
+    "intelligence-advanced-loader": [
+      "load-github-ci-import.js", "load-scanner-history-transfer.js",
+      "load-native-store.js", "load-recovery-package.js", "load-bundle"
+    ],
+    "intelligence-experimental-loader": [
+      "load-native-browsing.js", "load-beyond-frontier.js",
+      "load-superstructure.js", "load-multiplication.js",
+      "load-possibility.js", "load-runtime.js",
+      "load-competitive-engine.js", "load-unknowns-register.js",
+      "load-competitive-engine-ui.js", "load-prediction-ledger.js",
+      "load-prediction-ledger-ui.js", "load-native-intelligence.js",
+      "load-native-intelligence-ui.js", "load-native-store-ui.js",
+      "load-stewardship.js", "load-stewardship-ui.js", "load-bundle"
+    ],
+    "github-actions-import": [
+      "already-running", "fetch-unavailable", "capture-unavailable",
+      "event-capture", "public-api-request"
+    ]
+  });
   var FAILURE_CLASSES = [
     "input-validation", "dependency-unavailable", "execution-error",
     "module-exception", "storage-write", "module-load"
@@ -62,8 +79,8 @@
     function handleFailure(event) {
       var d = object(event && event.detail) ? event.detail : {};
       var component = d.component, phase = d.phase, failureClass = d.failureClass;
-      if (FAILURE_COMPONENTS.indexOf(component) < 0 ||
-          typeof phase !== "string" || !/^[A-Za-z0-9._:-]{1,60}$/.test(phase) ||
+      var phases = FAILURE_PHASES[component];
+      if (!Array.isArray(phases) || phases.indexOf(phase) < 0 ||
           FAILURE_CLASSES.indexOf(failureClass) < 0) return { ok: false };
       return commit({
         id: id("component-failure"), category: "failure",
@@ -100,8 +117,10 @@
     }
     function handleSpecialist(event) {
       var d = object(event && event.detail) ? event.detail : {};
-      var allowed = SPECIALISTS[d.specialist];
-      if (d.origin !== "native-core" || !allowed ||
+      var allowed = typeof d.specialist === "string" &&
+        Object.prototype.hasOwnProperty.call(SPECIALISTS, d.specialist)
+          ? SPECIALISTS[d.specialist] : null;
+      if (d.origin !== "native-core" || !Array.isArray(allowed) ||
           allowed.indexOf(d.operation) < 0 ||
           ["success", "failure", "aborted"].indexOf(d.status) < 0)
         return { ok: false };
