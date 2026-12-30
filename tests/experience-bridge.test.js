@@ -1413,6 +1413,15 @@ test("development task is committed to the APEXVOIDX Learning Kernel before CLR 
   assert.match(event.detail, /tests passed 4; tests failed 1/);
   assert.doesNotMatch(JSON.stringify(event),
     /private source must not be indexed|secret diagnostic output/);
+  const nextDecision = bridge.beginOperation({
+    description: "Continue native-store bug scan using prior development experience",
+    component: "native-store",
+    tags: ["development-task", "bug-scan"]
+  });
+  assert.strictEqual(nextDecision.ok, true);
+  assert.ok(nextDecision.kernel.matches.some(item =>
+    item.event.id === "development-task:v1-development-kernel-acceptance"),
+    "the next development preflight can retrieve the captured development task");
   const clr = readLedger(storage).exportState().state;
   assert.ok(clr.events.some(item =>
     item.evidenceRef === "experience-bridge:development-task:v1-development-kernel-acceptance|related-record:commit:abc123"));
