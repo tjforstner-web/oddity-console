@@ -488,6 +488,10 @@ test("AVX-09/G-06: outcome without source references remains owner-reported", ()
   assert.equal(outcome.executionStatus, "owner-asserted-execution");
   assert.equal(outcome.independentlyExecuted, false);
   assert.equal(outcome.verificationStatus, "not-independently-verified");
+  assert.equal(ns.verifyRecord(ns.recordOutcome(record, {
+    result: "supported",
+    evidence: "A separately recorded outcome remains readable after integrity resealing."
+  }, { now: "2026-12-30T12:00:00.000Z" })), true);
 });
 
 test("AVX-09/G-06: traceable references retain source, capture time, stance and unverified status separately", () => {
