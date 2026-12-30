@@ -138,6 +138,10 @@
     };
     next.investigation.status = "closed";
     next.history.push({ at: at, event: "outcome", note: result });
+    // Re-seal full-record integrity when the v2 sealing helper is present;
+    // retain v1 compatibility for this branch until WP-02 is reconciled.
+    if (typeof sealRecord === "function") sealRecord(next);
+    else next.integrity = hash(canonical(next));
     return next;
   }
   function retrieve(records, query) {
