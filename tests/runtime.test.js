@@ -573,7 +573,8 @@ t('ADV live session revoke: listening stops, transcripts purged, barge-in gated'
   assert.strictEqual(applied.stoppedListening, true);
   assert.strictEqual(s.state(), 'idle');
   /* Barge-in cannot bypass recognition denial. */
-  assert.strictEqual(s.speak('hi', { localVoice: true }).ok, true);
+  assert.strictEqual(s.speak('hi', { localVoice: true }).ok, false,
+    'caller-supplied localVoice is not a host attestation');
   const barge = s.interrupt(); // no local engine declared
   assert.strictEqual(barge.ok, false);
   assert.strictEqual(barge.cancelledSpeech, true);
