@@ -2,7 +2,7 @@
 
 ApexVoidX is an independent, model-agnostic **Intelligence Efficiency Engine**: it helps people investigate, preserve and evaluate evidence, and make more reliable decisions with less unnecessary work. Its governing method is to define claims precisely, trace evidence and provenance, seek independent support and contradiction, preserve uncertainty, and evaluate outcomes without manufacturing certainty. AI providers are intended to remain optional, replaceable reasoning interfaces; no model-provider adapter is currently connected. ApexVoidX owns its canonical operational memory and evidence records, and the native core does not depend on a model provider. Oddity Console is ApexVoidX's public-facing web experience and research record.
 
-The static site source is `site/`; GitHub Pages serves the root of the `gh-pages` branch. The documented publishing model mirrors `site/` to `gh-pages` with no build step. This repository includes capabilities at different maturity levels; documentation or a user interface does not by itself prove production readiness or real-world effectiveness.
+The static site source is `site/`. The Netlify project `apexvoidx` is connected to this repository's `main` branch and publishes `site/`; its first production deploy on 2026-12-30 used commit `ecbc6ef`. The Netlify project was shown as **Private** at setup, so that deployment is not a public launch and unauthenticated visitors cannot view it. GitHub Pages separately serves the root of the `gh-pages` branch. These are distinct deployment targets with different source snapshots; neither branch should be assumed to mirror the other. This repository includes capabilities at different maturity levels; documentation or a user interface does not by itself prove production readiness or real-world effectiveness.
 
 ## Homepage scanner
 
@@ -98,6 +98,8 @@ The browser acceptance test serves the candidate `site/` directory locally and u
 
 ## Publishing
 
-`site/` is the canonical source. To update the current GitHub Pages deployment, mirror its contents to the root of `gh-pages` and confirm the Pages build-and-deployment Actions run succeeds. Keep the two trees in sync; the repository-root `index.html` is not the Pages entry point.
+`site/` is the source directory used by the Netlify project `apexvoidx`. Netlify is configured to deploy `main` and publish `site/`; merge reviewed changes to `main` to update that deployment. The project visibility was **Private** when connected on 2026-12-30. Do not make it public without a separate owner decision.
+
+GitHub Pages is a separate deployment target that serves the root of `gh-pages`. Updating `main` does not update GitHub Pages, and updating `gh-pages` does not update Netlify. Only mirror `site/` to `gh-pages` when a separate GitHub Pages publication is explicitly intended and its own checks pass. The repository-root `index.html` is not the GitHub Pages entry point.
 
 Never publish private keys, recovery phrases, or full user wallet addresses. Do not promise token prices or returns. Optional asset-related research is informational only, not investment advice; individual projects may lack durable utility, and buyers may lose their entire purchase.
