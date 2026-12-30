@@ -1079,23 +1079,15 @@
       var phase = boundedText(d.phase, 60);
       var failureClass = boundedText(d.failureClass, 40);
       var allowedComponents = ["oddity-scanner", "oddity-vault",
-        "evidence-foundation", "aci", "hode", "native-store",
-        "native-browsing", "owner-recovery",
-        "intelligence-advanced-loader", "intelligence-experimental-loader",
-        "github-actions-import"];
+        "evidence-foundation", "aci", "hode", "native-store"];
       var allowedClasses = ["input-validation", "dependency-unavailable",
-        "execution-error", "module-exception", "storage-write", "module-load"];
+        "execution-error", "module-exception", "storage-write"];
       if (allowedComponents.indexOf(component) < 0 ||
-          !phase || !/^[A-Za-z0-9._:-]{1,60}$/.test(phase) ||
-          allowedClasses.indexOf(failureClass) < 0)
+          !phase || allowedClasses.indexOf(failureClass) < 0)
         return { ok: false, reason: "invalid component failure event" };
       var mode = boundedText(d.mode, 40);
-      var allowedModes = ["x_high_profile", "x_trending_phrase",
-        "copycat_check", "log_lookup", "claim_check"];
-      if (mode && allowedModes.indexOf(mode) < 0)
-        return { ok: false, reason: "invalid component failure mode" };
-      var outcome = ["execution-error", "module-exception", "storage-write",
-        "module-load"].indexOf(failureClass) >= 0 ? "failure" : "neutral";
+      var outcome = ["execution-error", "module-exception", "storage-write"]
+        .indexOf(failureClass) >= 0 ? "failure" : "neutral";
       return capture({
         id: "component-failure:" + component + ":" + phase + ":" +
           Date.now().toString(36),
@@ -1112,112 +1104,20 @@
       });
     }
 
-    /* Specialist adapters may report only bounded lifecycle metadata.
-       The authoritative record and its content remain in the specialist store. */
-    function handleSpecialistOperation(event) {
-      var d = isObject(event && event.detail) ? event.detail : {};
-      var specialist = boundedText(d.specialist, 40);
-      var operation = boundedText(d.operation, 40);
-      var status = boundedText(d.status, 24);
-      var definitions = {
-        "unknowns-register": ["assess", "resolve", "export"],
-        "prediction-ledger": ["lock", "import", "export"],
-        "intelligence-signals": ["draft-save", "promote", "import", "export"],
-        "scanner-history": ["import", "export", "clear"],
-        "vault-store": ["import", "export"],
-        "learning-governance": ["import", "export"],
-        "native-store": ["export", "raw-preservation-export", "recovery-confirm",
-          "package-validation", "restore-prepare", "restore-commit", "start-empty"],
-        "beyond-frontier": ["save"],
-        "possibility": ["save"],
-        "superstructure": ["save"],
-        "multiplication": ["save"]
-      };
-      if (!definitions[specialist] ||
-          definitions[specialist].indexOf(operation) < 0 ||
-          ["success", "failure", "aborted"].indexOf(status) < 0 ||
-          d.origin !== "native-core")
-        return { ok: false, reason: "invalid specialist operation event" };
-      var recordCount = d.recordCount === undefined ? 0 : boundedCount(d.recordCount);
-      var changedCount = d.changedCount === undefined ? 0 : boundedCount(d.changedCount);
-      if (recordCount === null || changedCount === null ||
-          recordCount > 50000 || changedCount > 50000)
-        return { ok: false, reason: "specialist operation counts exceed bounded metadata limits" };
-      var outcome = status === "success" ? "success"
-        : status === "failure" ? "failure" : "neutral";
-      return capture({
-        id: "specialist-operation:" + specialist + ":" + operation + ":" +
-          Date.now().toString(36) + ":" + Math.random().toString(36).slice(2, 7),
-        category: outcome === "failure" ? "failure" : "operation",
-        title: "Specialist operation recorded: " + specialist,
-        detail: "Specialist " + specialist + "; operation " + operation +
-          "; status " + status + "; record count " + recordCount +
-          "; changed count " + changedCount +
-          ". Claims, evidence, propositions, URLs, record IDs and error text remain in the specialist store.",
-        component: specialist,
-        tags: ["specialist-operation", "specialist:" + specialist,
-          "operation:" + operation, "status:" + status],
-        outcome: outcome
-      });
-    }
-
-    /* Owner Recovery emits only bounded operation/result counts.
-       Raw packages, record content, IDs and exception text never enter ALK. */
-    function handleRecoveryOperation(event) {
-      var d = isObject(event && event.detail) ? event.detail : {};
-      var operation = boundedText(d.operation, 40);
-      var status = boundedText(d.status, 24);
-      var operations = ["logical-export", "raw-preservation-export",
-        "package-validation", "restore-prepared", "restore-committed",
-        "restore-refused", "preservation-export", "native-store-preservation"];
-      var statuses = ["success", "failure", "aborted", "raw-only", "refused"];
-      if (operations.indexOf(operation) < 0 ||
-          statuses.indexOf(status) < 0 ||
-          d.origin !== "native-core")
-        return { ok: false, reason: "invalid owner recovery operation event" };
-      var componentCount = d.componentCount === undefined ? 0
-        : boundedCount(d.componentCount);
-      var recordCount = d.recordCount === undefined ? 0
-        : boundedCount(d.recordCount);
-      if (componentCount === null || recordCount === null ||
-          componentCount > 100 || recordCount > 50000)
-        return { ok: false, reason: "recovery operation counts exceed bounded metadata limits" };
-      var outcome = status === "success" ? "success"
-        : status === "failure" || status === "refused" ? "failure" : "neutral";
-      return capture({
-        id: "owner-recovery:" + operation + ":" + Date.now().toString(36) +
-          ":" + Math.random().toString(36).slice(2, 7),
-        category: "recovery",
-        title: "Owner recovery operation recorded: " + operation,
-        detail: "Operation " + operation + "; status " + status +
-          "; named component count " + componentCount +
-          "; record/entry count " + recordCount +
-          ". Package contents, record identifiers, raw bytes and error text are not copied.",
-        component: "owner-recovery",
-        tags: ["owner-recovery", "operation:" + operation,
-          "status:" + status],
-        outcome: outcome
-      });
-    }
-
     function handleNativeStoreRecord(event) {
       var d = isObject(event && event.detail) ? event.detail : {};
-      var id = boundedText(d.recordId, 240);
-      var created = boundedText(d.createdAt, 40);
-      var createdAt = created && Number.isFinite(Date.parse(created))
-        ? new Date(created).toISOString() : "unknown";
+      var id = boundedText(d.recordId, 120);
+      var source = boundedText(d.source, 80) || "owner-entry";
       if (!id || d.origin !== "native-core" || d.aiUsed !== false)
         return { ok: false, reason: "invalid Native Store record event" };
-      /* Native Store IDs are slug(title)+digest and source is free text.
-         Neither is copied into ALK; the specialist record remains authoritative. */
       return capture({
-        id: "native-store-created:" + Date.now().toString(36) +
-          ":" + Math.random().toString(36).slice(2, 7),
+        id: "native-store:" + id,
+        relatedId: id,
         category: "investigation",
         title: "Native Store investigation created",
-        detail: "A native-core owner-entered record was created at " +
-          createdAt + "; AI used false. Record identifiers, title, claim, " +
-          "source, locator and evidence content remain in Native Store.",
+        detail: "Record " + id + "; source " + source +
+          "; created " + (boundedText(d.createdAt, 40) || "unknown") +
+          "; origin native-core; AI used false. Claim text and evidence content remain in Native Store.",
         component: "native-store",
         tags: ["native-store", "record-created", "ai-free"],
         outcome: "neutral"
@@ -1314,9 +1214,6 @@
       var eventStatus = boundedText(d.taskStatus, 40);
       if (!eventStatus)
         return { ok: false, reason: "no finalized native task in event" };
-      if (["succeeded", "stopped", "completed", "failed", "failure", "error"]
-          .indexOf(eventStatus) < 0)
-        return { ok: false, reason: "unrecognized Native Browsing task outcome" };
       var ledgerLength = boundedCount(d.ledgerLength);
       var taskId = boundedText(d.taskId, 120);
       var taskSummary = null;
@@ -1362,31 +1259,21 @@
         ? boundedCount(d.actionsRun) : boundedCount(taskSummary && taskSummary.actionsRun);
       var evidence = Number.isSafeInteger(d.newEvidence)
         ? boundedCount(d.newEvidence) : boundedCount(taskSummary && taskSummary.newEvidence);
-      var rawStopReason = boundedText(d.stopReason, 240) ||
-        boundedText(taskSummary && taskSummary.stopReason, 240) || "";
-      var stopReasons = ["success criteria met", "max actions",
-        "task budget exhausted", "daily budget exhausted", "lease lost",
-        "disabled mid-run", "mode denied mid-run", "retry backoff pending",
-        "owner stopped", "owner pause", "stopped"];
-      var stopReason = stopReasons.indexOf(rawStopReason) >= 0
-        ? rawStopReason : "other";
-      var outcome = status === "succeeded" ? "success"
-        : ["failed", "failure", "error"].indexOf(status) >= 0
-          ? "failure" : "neutral";
+      var stopReason = boundedText(d.stopReason, 240) ||
+        boundedText(taskSummary && taskSummary.stopReason, 240) || "unrecorded";
       var detail = "Task " + taskId + "; status " + status +
         "; actions " + actions + "; new evidence items " + evidence +
         "; native ledger length " + ledgerLength + "; stop reason " + stopReason +
-        ". Task evidence, source URLs and unrecognized stop text remain in the Native Browsing ledger.";
+        ". Task evidence and source URLs remain in the Native Browsing ledger.";
       return capture({
         id: "native-browsing:" + taskId,
         relatedId: taskId,
-        category: outcome === "failure" ? "failure" : "operation",
+        category: "operation",
         title: "Native Browsing task finalized",
         detail: detail,
         component: "native-browsing",
-        tags: ["native-browsing", "task-finalized", "status:" + status,
-          "stop-reason:" + stopReason],
-        outcome: outcome
+        tags: ["native-browsing", "task-finalized", "status:" + status],
+        outcome: "neutral"
       });
     }
 
@@ -1535,8 +1422,6 @@
         return { attached: attached };
       target.addEventListener("apexvoidx-development-task-recorded", handleDevelopmentTask);
       target.addEventListener("apexvoidx-component-failure", handleComponentFailure);
-      target.addEventListener("apexvoidx-recovery-operation-recorded", handleRecoveryOperation);
-      target.addEventListener("apexvoidx-specialist-operation-recorded", handleSpecialistOperation);
       target.addEventListener("apexvoidx-native-store-recorded", handleNativeStoreRecord);
       target.addEventListener("apexvoidx-scanner-operation-recorded", handleScannerOperation);
       target.addEventListener("apexvoidx-vault-outcome-recorded", handleVaultOutcome);
@@ -1552,8 +1437,6 @@
       prepareOperation: prepareOperation, initializeSession: initializeSession,
       capture: capture, drain: drainQueue, status: status,
       handleDevelopmentTask: handleDevelopmentTask,
-      handleRecoveryOperation: handleRecoveryOperation,
-      handleSpecialistOperation: handleSpecialistOperation,
       recordValidatedLessonApplication: recordValidatedLessonApplication,
       lessonInventory: lessonInventory,
       learningGovernance: learningGovernance,
