@@ -836,7 +836,7 @@ async function main() {
     await page.locator('#clr-lesson-approval-form button[type="submit"]').click();
     await page.waitForFunction(() =>
       document.querySelector("#clr-lesson-governance-status").textContent
-        .includes("OWNER-APPROVED for operational guidance"));
+        .includes("local owner-approval assertion recorded"));
 
     const nativeState = await page.evaluate(() => ({
       governance: JSON.parse(localStorage.getItem(
