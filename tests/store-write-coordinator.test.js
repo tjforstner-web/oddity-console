@@ -45,10 +45,10 @@ test("WP-03 deterministic same-record interleaving preserves both updates", asyn
   const second = coordinator(storage, locks);
   async function increment(writer) {
     return writer.transact(["native-store"], async tx => {
-      const records = JSON.parse(tx.get("native.records"));
+      const records = JSON.parse(tx.get("native-store", "native.records"));
       await Promise.resolve(); // deterministic yield after the protected read
       records[0].count += 1;
-      tx.set("native.records", JSON.stringify(records));
+      tx.set("native-store", "native.records", JSON.stringify(records));
     });
   }
   await Promise.all([increment(first), increment(second)]);
@@ -62,10 +62,10 @@ test("WP-03 deterministic distinct-record interleaving preserves both appends", 
   const locks = serialLocks();
   const writers = [coordinator(storage, locks), coordinator(storage, locks)];
   await Promise.all(writers.map((writer, index) => writer.transact(["native-store"], async tx => {
-    const records = JSON.parse(tx.get("native.records"));
+    const records = JSON.parse(tx.get("native-store", "native.records"));
     await Promise.resolve();
     records.push({ id: index === 0 ? "record-a" : "record-b" });
-    tx.set("native.records", JSON.stringify(records));
+    tx.set("native-store", "native.records", JSON.stringify(records));
   })));
   const records = JSON.parse(await writers[0].read("native-store", tx => tx.get("native.records")));
   assert.deepEqual(records.map(record => record.id).sort(), ["record-a", "record-b"]);
@@ -85,8 +85,8 @@ test("WP-03 partial multi-store failure leaves a WAL and next open rolls forward
   const locks = serialLocks();
   const writer = coordinator(storage, locks);
   await assert.rejects(writer.transact(["vault", "alk"], tx => {
-    tx.set("vault.key", "new-vault");
-    tx.set("alk.key", "new-alk");
+    tx.set("vault", "vault.key", "new-vault");
+    tx.set("alk", "alk.key", "new-alk");
   }), /synthetic failure between store A and store B/);
   assert.equal(storage.getItem("vault.key"), "new-vault");
   assert.equal(storage.getItem("alk.key"), "old-alk");
@@ -112,8 +112,8 @@ test("WP-03 restart recovery replays a partial multi-store transaction on next c
   const locks = serialLocks();
   const firstSession = coordinator(storage, locks);
   await assert.rejects(firstSession.transact(["a", "b"], tx => {
-    tx.set("store.a", "after-a");
-    tx.set("store.b", "after-b");
+    tx.set("a", "store.a", "after-a");
+    tx.set("b", "store.b", "after-b");
   }), /restart injection/);
   const restartedSession = coordinator(storage, locks);
   const snapshot = await restartedSession.read("a", tx => ({
@@ -127,7 +127,7 @@ test("WP-03 journal divergence fails closed without overwriting unrelated bytes"
   const journal = JSON.stringify({
     format: "apexvoidx-store-write-journal-v1", version: 1,
     storeNames: ["native-store"], createdAt: "2026-12-30T00:00:00.000Z",
-    operations: [{ key: "native.records", before: "before", after: "after" }]
+    operations: [{ storeName: "native-store", key: "native.records", before: "before", after: "after" }]
   });
   const storage = memoryStorage({ "native.records": "unrelated", [api.JOURNAL_KEY]: journal });
   const writer = coordinator(storage, serialLocks());
@@ -139,6 +139,6 @@ test("WP-03 journal divergence fails closed without overwriting unrelated bytes"
 test("WP-03 missing Web Locks fails closed rather than falling back to an unsafe lease", async () => {
   const writer = api.createCoordinator({ storage: memoryStorage(), locks: null, AbortSignal });
   await assert.rejects(writer.transact(["native-store"], tx => {
-    tx.set("native.records", "[]");
+    tx.set("native-store", "native.records", "[]");
   }), /Web Locks API is unavailable/);
 });
