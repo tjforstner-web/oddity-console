@@ -78,6 +78,7 @@ All listed PRs are draft-only and target main at the pinned baseline. PR #58 rec
 10. Repository visibility intent is unconfirmed; public default is retained without changing settings.
 11. WP-02, WP-04–WP-09 are draft PRs; owner review and WP-01 gate precede any merge. PRs share the same frozen baseline and must be rebased/reconciled in dependency order before merge.
 12. The V1 changelog and release notes exist as clearly marked UNRELEASED drafts on WP-11. No Version 1 tag, integrated release candidate, main/gh-pages merge or production deployment was created. The available GitHub connector has no tag-creation operation; do not fabricate a tag or label the separate draft branches as a released version. No new data migration was run against owner records.
+13. V1 tag/release creation remains unperformed. The available GitHub connector exposes branch ref updates but no git tag/release creation operation. The owner must create the tag from the final, merged and approved release commit after WP-01, review and exact-head CI are complete; until then the release notes remain UNRELEASED.
 
 ## OWNER ACTION LIST
 
@@ -122,6 +123,13 @@ All listed PRs are draft-only and target main at the pinned baseline. PR #58 rec
 - Return: redacted response-header capture or HAR; remove cookies, authorization values and unrelated user data.
 - Agent next: compare all active CSP headers and meta-policy intersection with the importer request origin, then record the live runtime outcome.
 - Parallel work: source-level CSP fix and CI regressions remain on PR #49.
+
+**OA-06 — Create the Version 1 tag and release after integration is approved.**
+- Imperative: After WP-01 is independently verified, the remediation PRs are rebased/reconciled and merged through the enforced PR gate, exact-head checks pass, and substantive human reviews are complete, create the V1 tag from the final integrated release commit in GitHub Releases → Draft a new release. Do not tag the frozen baseline or any individual draft branch.
+- Closes: Version tag, changelog and release-notes acceptance condition.
+- Return: the created tag name, tagged commit SHA, and GitHub Release URL; attach the current acceptance/open-items appendix and honest release notes.
+- Agent next: verify the tag points to the final integrated commit, confirm the appendix and changelog are included, and independently recheck the release metadata. The current connected GitHub tools have no tag/release creation action, so the owner must perform this dashboard step.
+- Parallel work: draft PR reviews, CI and open-item verification continue; no release is implied until this action is complete.
 
 No other item currently requires an owner-only action. WP-03, G-07, G-09 and G-10 are agent engineering/verification tasks and remain open independently of this list.
 
