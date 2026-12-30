@@ -2,7 +2,7 @@
 
 **Findings:** AVX-07, G-04  
 **Decision:** OWNER DEFAULT APPLIED — subject to reversal on owner override.  
-**Status:** Expanded compatibility-preserving disclosures now cover lesson governance, owner recovery, Native Store start-empty, stewardship restore, local signal promotion and candidate strategy-promotion gates. The latest expanded head is queued for exact-head CI.  
+**Status:** Expanded compatibility-preserving disclosures cover lesson governance, owner recovery, Native Store start-empty, stewardship restore, local signal promotion, and candidate strategy-promotion gates. Implementation head `2ed06f162187e5b1e21845f2f7ad73f1b37057c3` is awaiting exact-head CI.  
 **Named verification owner:** ApexVoidX remediation agent.
 
 ## Decision record
@@ -12,7 +12,7 @@
 
 **Tradeoff:** Keeps V1 local and dependency-light, but does not protect against a malicious script, browser profile compromise, or a user with local storage access. A local assertion remains useful as an explicit workflow acknowledgement, not as proof of who made it.
 
-**User-facing label:** “Owner assertion (local, not authenticated)”. This applies across lesson approval/retraction/correction, recovery-package merge, Native Store start-empty, stewardship restore, local signal promotion and candidate strategy-promotion gates. Relevant interface labels/status messages and API refusal text explicitly say that the checkbox/boolean is a local assertion and does not authenticate identity.
+**User-facing label:** “Owner assertion (local, not authenticated)”. This applies across lesson approval/retraction/correction, recovery-package merge, Native Store start-empty, stewardship restore, local signal promotion and candidate strategy-promotion gates. Relevant interface labels/status messages, comments and API refusal text explicitly say that the checkbox/boolean is a local assertion and does not authenticate identity.
 
 ## Compatibility decision
 
@@ -27,6 +27,7 @@ Added and expanded `tests/owner-assertion-semantics.test.js`:
 - checks recovery-package merge and Native Store start-empty disclosures;
 - checks stewardship restore and its error copy do not imply authenticated identity;
 - checks local signal promotion and candidate strategy gates use local-assertion wording;
+- checks resilience status copy, local-restore guidance and specialist asset source disclosures;
 - checks the governance compatibility field remains documented without claiming identity authentication;
 - rejects new UI copy claiming authenticated owner identity.
 
