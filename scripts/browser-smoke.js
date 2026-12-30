@@ -701,6 +701,40 @@ async function main() {
       "Native Browsing initializes visibly only after its Experimental layer opens");
     assert.ok(await lazyPage.locator("#vault-results").count() === 1,
       "Core Vault stays mounted while optional modules load");
+
+    // Four isolated strategy memories report only persistence outcomes/counts to ALK.
+    const strategyCapture = await lazyPage.evaluate(() => {
+      const secret = "PRIVATE-STRATEGY-PAYLOAD-URL-AND-CLAIM";
+      const payload = { claim: secret, evidence: secret,
+        sourceUrl: "https://strategy-private.example/record" };
+      window.ApexODI.createMemory(localStorage).append("candidate", payload, {});
+      window.ApexPEL.createMemory(localStorage).append(
+        window.ApexPEL.SPEC.memoryPartitions[0], "candidate", payload, {});
+      window.ApexACS.createMemory(localStorage).append(
+        window.ApexACS.SPEC.memoryPartitions[0], "candidate", payload, {});
+      window.ApexIME.createMemory(localStorage).append(
+        window.ApexIME.SPEC.memoryPartitions[0], "candidate", payload, {});
+      window.ApexIME.createMemory({ setItem() {
+        throw new Error("PRIVATE-STRATEGY-STORAGE-ERROR");
+      } }).append(window.ApexIME.SPEC.memoryPartitions[0], "candidate", payload, {});
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2"));
+      return {
+        events: state.events.filter(event =>
+          ["beyond-frontier", "possibility", "superstructure", "multiplication"]
+            .includes(event.component)),
+        serialized: JSON.stringify(state.events)
+      };
+    });
+    assert.strictEqual(strategyCapture.events.length, 5);
+    assert.deepStrictEqual(strategyCapture.events.filter(event =>
+      event.outcome === "success").map(event => event.component).sort(),
+      ["beyond-frontier", "multiplication", "possibility", "superstructure"]);
+    assert.strictEqual(strategyCapture.events.filter(event =>
+      event.outcome === "failure").length, 1);
+    assert.ok(strategyCapture.events.every(event =>
+      event.tags.includes("operation:save")));
+    assert.doesNotMatch(strategyCapture.serialized,
+      /PRIVATE-STRATEGY-PAYLOAD|strategy-private\.example|PRIVATE-STRATEGY-STORAGE-ERROR/);
     await lazyContext.close();
 
     // A deliberately missing Experimental asset must not break the Core Vault.
