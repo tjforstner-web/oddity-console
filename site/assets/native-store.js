@@ -629,7 +629,10 @@
           method: wasIntegrityValid ? "owner-reviewed-preservation-restore-v2" : "owner-reviewed-native-store-v2-repair",
           reviewedAt: reviewedAt,
           reviewNote: reviewNote,
-          integrityValidBeforePreparation: wasIntegrityValid,
+          integrityValidBeforePreparation: sourceIntegrityVersion === 2
+            ? wasIntegrityValid : null,
+          legacyDigestMatchedBeforePreparation: sourceIntegrityVersion === 1
+            ? wasIntegrityValid : null,
           sourceIntegrityVersion: sourceIntegrityVersion,
           legacyCoverage: sourceIntegrityVersion === 2 ? "full-record-sha256" :
             "partial-v1-fields-only; prior tampering status unknown"
