@@ -40,8 +40,11 @@ integration:
       title: "Add reversible owner governance for operational lessons"
       branch: "feature/reversible-learning-governance-2026-12-29"
       target: "main"
-      status: "final PR; all exact-head CI checks passed; owner authorized merge"
+      status: "MERGED into main via 1aee808ccccd350d618bd6d6fc959745697f80ba; post-merge CI PASS"
   stack_head_before_final_PR29_merge: "0a12cc2c223ee89cad2b4d09f01c9500de544ca2"
+  final_main_merge_commit: "1aee808ccccd350d618bd6d6fc959745697f80ba"
+  final_main_merge_status: "MERGED"
+  merged_prs: [29, 30, 31, 32, 33]
 
 candidate:
   repository: "tjforstner-web/oddity-console"
@@ -50,6 +53,11 @@ candidate:
   current_product_demo: "docs/DEMO.md — five-minute Claim → Evidence → Grade → Vault workflow"
   tested_tree_is_combined_stack: true
   production_refs_modified_before_final_merge: false
+  main_merge_commit: "1aee808ccccd350d618bd6d6fc959745697f80ba"
+  main_post_merge_ci:
+    node_hash_run: 52659828994
+    browser_run: 52659828852
+    result: "PASS — 368 tests on Node 22/24/26; specialist hashes and Chromium browser acceptance passed"
   manifest_is_review_record_only: true
 
 ci_evidence:
@@ -192,7 +200,7 @@ gates:
   recovery_schema: PASS_BOUNDED
   demo_ux: PARTIAL
   provider_boundary_security: PENDING_INDEPENDENT_REVIEW
-  owner_stack_merge_authorization: AUTHORIZED
+  owner_stack_merge_authorization: COMPLETE — owner-authorized stack merged into main
   production_release: NOT_APPROVED
 
 known_v1_limits:
@@ -207,6 +215,7 @@ change_boundary:
   owner_authorized_integration: "Merge stacked PRs #29–#33 into main after exact-head CI pass."
   deployment_branch: "gh-pages"
   main_ref_before_final_merge: "51f88bb2677237900a4c957c3aa6ddccea1aa507"
+  main_ref_after_merge: "1aee808ccccd350d618bd6d6fc959745697f80ba"
   gh_pages_ref: "dc01353a5c617ae98ab4ba8ed78247e050fd2539"
   deploy: false
   publish: false
