@@ -60,7 +60,7 @@ test("optional ALK adapter records recovery success, failure and abort as distin
   for (const [operation, status] of [
     ["restore-committed", "success"],
     ["restore-committed", "failure"],
-    ["restore-prepared", "aborted"]
+    ["restore-committed", "aborted"]
   ]) {
     f.bus.emit("apexvoidx-recovery-operation-recorded", {
       origin: "native-core", operation, status,
@@ -75,6 +75,12 @@ test("optional ALK adapter records recovery success, failure and abort as distin
   assert.equal(f.adapter.handleRecovery({ detail: {
     origin: "native-core", operation: "invented", status: "success"
   }}).ok, false);
+  assert.equal(f.adapter.handleRecovery({ detail: {
+    origin: "native-core", operation: "package-validation", status: "success"
+  }}).ok, false, "preflight validation is not projected into ALK");
+  assert.equal(f.adapter.handleRecovery({ detail: {
+    origin: "native-core", operation: "restore-prepared", status: "success"
+  }}).ok, false, "pre-commit snapshot preparation is not projected into ALK");
   assert.equal(f.adapter.handleRecovery({ detail: {
     origin: "native-core", operation: "restore-committed",
     status: "success", componentCount: 101, recordCount: 0
