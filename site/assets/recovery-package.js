@@ -662,6 +662,23 @@
     function report(message) {
       status.textContent = String(message || "");
     }
+    function recordRecoveryOperation(operation, resultStatus, componentCount, recordCount) {
+      /* ALK receives only a fixed operation/status vocabulary and bounded
+         counts. Never forward package data, record IDs, bytes or errors. */
+      try {
+        if (!root.dispatchEvent || !root.CustomEvent) return;
+        root.dispatchEvent(new root.CustomEvent(
+          "apexvoidx-recovery-operation-recorded", { detail: {
+            origin: "native-core",
+            operation: operation,
+            status: resultStatus,
+            componentCount: Number.isSafeInteger(componentCount) &&
+              componentCount >= 0 ? Math.min(100, componentCount) : 0,
+            recordCount: Number.isSafeInteger(recordCount) &&
+              recordCount >= 0 ? Math.min(50000, recordCount) : 0
+          } }));
+      } catch (_) { /* Recovery remains authoritative if ALK is unavailable. */ }
+    }
     function downloadJson(filename, value) {
       var content = JSON.stringify(value, null, 2);
       if (byteLength(content) > MAX_BYTES)
@@ -754,9 +771,12 @@
         downloadJson("apexvoidx-owner-recovery-v1.json", bundle);
         report("Complete recovery package download requested (" +
           bundle.checksum + "). Check that the file was saved outside this browser. Nothing was uploaded.");
+        recordRecoveryOperation("logical-export", "success",
+          Object.keys(bundle.components || {}).length, 0);
       } catch (error) {
         report("Complete logical recovery export refused: " + errorText(error) +
           ". Use the separate raw preservation package to retain exact bytes without claiming the damaged component is valid.");
+        recordRecoveryOperation("logical-export", "failure", 0, 0);
       }
     });
 
@@ -766,8 +786,11 @@
         downloadJson("apexvoidx-managed-store-preservation-v1.json", rawPackage);
         report("Raw preservation package download requested (" +
           rawPackage.items.length + " named-key entries). This preserves bytes only; it is not an automatic restore or repair file.");
+        recordRecoveryOperation("raw-preservation-export", "success", 0,
+          rawPackage.items.length);
       } catch (error) {
         report("Raw preservation export refused: " + errorText(error));
+        recordRecoveryOperation("raw-preservation-export", "failure", 0, 0);
       }
     });
 
@@ -778,6 +801,7 @@
       catch (managerError) {
         report("Portable recovery could not refresh its module dependencies: " +
           errorText(managerError) + ". No package was read or restored.");
+        recordRecoveryOperation("package-validation", "failure", 0, 0);
         importInput.value = "";
         return;
       }
@@ -807,6 +831,8 @@
           if (rawDownloadButton) rawDownloadButton.disabled = false;
           if (reloadButton) reloadButton.hidden = true;
           report("Raw preservation file validated. No writes were made. You may download another copy, but it cannot be automatically restored.");
+          recordRecoveryOperation("package-validation", "raw-only", 0,
+            payload.items.length);
           return;
         }
         try {
@@ -822,6 +848,8 @@
           if (reloadButton) reloadButton.hidden = true;
           report("Package checksum and component preflight passed (" +
             checked.components + " named components). No records have been written. Next step downloads a safety copy of this browser's current managed records.");
+          recordRecoveryOperation("package-validation", "success",
+            checked.components, 0);
         } catch (logicalError) {
           try {
             selectedRawPreservation = manager.rawPreservation(payload);
@@ -837,6 +865,9 @@
             if (prepareButton) prepareButton.disabled = true;
             if (commitButton) commitButton.disabled = true;
             report("Logical restore refused. Package checksum is valid and raw preservation bytes are available for a separate download. No records were changed.");
+            recordRecoveryOperation("package-validation", "refused",
+              payload && payload.components && typeof payload.components === "object"
+                ? Object.keys(payload.components).length : 0, 0);
           } catch (rawError) {
             throw new Error(errorText(logicalError) +
               "; raw preservation unavailable: " + errorText(rawError));
@@ -845,6 +876,7 @@
       } catch (error) {
         report("Recovery package refused: " + errorText(error) +
           ". Existing browser data was not changed.");
+        recordRecoveryOperation("package-validation", "failure", 0, 0);
       } finally {
         importInput.value = "";
       }
@@ -866,12 +898,16 @@
         }
         if (commitButton) commitButton.disabled = true;
         report("Pre-restore safety-copy download requested. Verify the file exists outside this browser. Only then check the confirmation and commit the merge. No imported records have been written yet.");
+        recordRecoveryOperation("restore-prepared", "success",
+          selectedBundle && selectedBundle.components
+            ? Object.keys(selectedBundle.components).length : 0, 0);
       } catch (error) {
         safetyPrepared = false;
         if (confirmInput) confirmInput.disabled = true;
         if (commitButton) commitButton.disabled = true;
         report("Restore preparation refused: " + errorText(error) +
           ". Nothing was imported.");
+        recordRecoveryOperation("restore-prepared", "failure", 0, 0);
       }
     });
 
@@ -890,8 +926,12 @@
         downloadJson("apexvoidx-managed-store-preservation-v1.json",
           selectedRawPreservation);
         report("Exact managed-store preservation download requested. This file does not auto-restore any records.");
+        recordRecoveryOperation("preservation-export", "success", 0,
+          selectedRawPreservation && Array.isArray(selectedRawPreservation.items)
+            ? selectedRawPreservation.items.length : 0);
       } catch (error) {
         report("Managed-store raw preservation download refused: " + errorText(error));
+        recordRecoveryOperation("preservation-export", "failure", 0, 0);
       }
     });
 
@@ -901,8 +941,10 @@
         var preserved = manager.nativeStorePreservation(selectedBundle);
         downloadJson("apexvoidx-native-store-recovery.json", preserved);
         report("Native Store exact-byte preservation subfile download requested. Use the existing Native Store review/attestation controls for any damaged-record repair; this bundle never repairs those records automatically.");
+        recordRecoveryOperation("native-store-preservation", "success", 1, 0);
       } catch (error) {
         report("Native Store preservation export refused: " + errorText(error));
+        recordRecoveryOperation("native-store-preservation", "failure", 1, 0);
       }
     });
 
@@ -920,6 +962,10 @@
             : " ROLLBACK INCOMPLETE: " + JSON.stringify(result.rollbackErrors || []);
           report("Recovery merge refused: " + result.reason + rollbackText +
             " " + String(result.recoveryAdvice || ""));
+          recordRecoveryOperation("restore-refused", result.rolledBack
+            ? "refused" : "failure",
+            result.results && typeof result.results === "object"
+              ? Object.keys(result.results).length : 0, 0);
           if (reloadButton) reloadButton.hidden = !result.rolledBack;
           return;
         }
@@ -928,6 +974,9 @@
           : " Native Store healthy records merged without replacing local records.";
         report("Recovery merge completed. Existing histories were retained; Native Browsing auto-initiate is OFF and the imported session is paused." +
           nativeNote + " Reload the page to refresh all component views.");
+        recordRecoveryOperation("restore-committed", "success",
+          result.results && typeof result.results === "object"
+            ? Object.keys(result.results).length : 0, 0);
         if (reloadButton) reloadButton.hidden = false;
         panel.dataset.restored = "true";
         if (confirmInput) { confirmInput.checked = false; confirmInput.disabled = true; }
@@ -935,6 +984,7 @@
       } catch (error) {
         report("Recovery merge failed: " + errorText(error) +
           ". Check the pre-restore safety package before further writes.");
+        recordRecoveryOperation("restore-committed", "failure", 0, 0);
       }
     });
 
