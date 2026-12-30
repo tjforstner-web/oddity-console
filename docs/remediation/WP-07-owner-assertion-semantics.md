@@ -2,7 +2,7 @@
 
 **Findings:** AVX-07, G-04  
 **Decision:** OWNER DEFAULT APPLIED — subject to reversal on owner override.  
-**Status:** Expanded compatibility-preserving disclosures cover lesson governance, owner recovery, Native Store start-empty, stewardship restore, local signal promotion, and candidate strategy-promotion gates. Implementation head `2ed06f162187e5b1e21845f2f7ad73f1b37057c3` is awaiting exact-head CI.  
+**Status:** Expanded compatibility-preserving disclosures cover lesson governance, owner recovery, Native Store start-empty, stewardship restore, local signal promotion, and candidate strategy-promotion gates. Exact implementation head `3a8b670205b28457aa6d2f5d42bf7a6a81eb7e33` passes Node 22/24/26, ACI hash, and Chromium browser acceptance.  
 **Named verification owner:** ApexVoidX remediation agent.
 
 ## Decision record
