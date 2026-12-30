@@ -584,6 +584,59 @@ async function main() {
       files.filter(file => Array.from(document.scripts).some(script =>
         script.src.endsWith("/" + file))), advancedFiles);
     assert.deepStrictEqual(advancedLoaded.sort(), advancedFiles.slice().sort());
+
+    // G-07: Advanced specialist operations project only outcome/count metadata
+    // into ALK. The private fixture content must remain in the specialist store.
+    const privateSpecialistFixture = "PRIVATE-SPECIALIST-FIXTURE-CONTENT";
+    await lazyPage.locator("#ce-claim").fill(privateSpecialistFixture);
+    await lazyPage.locator("#ce-support").fill(
+      "The synthetic official report records the example measurement || source=Test authority || url=https://example.test/report || retrievedAt=2026-12-30T12:00:00Z || locator=table-1 || quality=primary || exact=true");
+    await lazyPage.locator("#ce-run").click();
+    await lazyPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!state && state.events.some(event =>
+        event.component === "unknowns-register" &&
+        event.tags.includes("operation:assess") &&
+        event.outcome === "success");
+    }, null, { timeout: 5000 });
+    const unknownsProjection = await lazyPage.evaluate(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return state.events.filter(event => event.component === "unknowns-register");
+    });
+    assert.doesNotMatch(JSON.stringify(unknownsProjection),
+      /PRIVATE-SPECIALIST-FIXTURE-CONTENT|example\.test|synthetic official report/i);
+
+    await lazyPage.locator("#pl-id").fill("pred-g07-smoke-01");
+    await lazyPage.locator("#pl-subject").fill("science");
+    await lazyPage.locator("#pl-proposition").fill("Synthetic value exceeds threshold by 2027-03-01");
+    await lazyPage.locator("#pl-resolution").fill("Official synthetic dataset value is above 10; tie is false");
+    await lazyPage.locator("#pl-source").fill("Official synthetic dataset");
+    await lazyPage.locator("#pl-deadline").fill("2027-03-01T00:00");
+    await lazyPage.locator("#pl-timezone").fill("America/Toronto");
+    await lazyPage.locator("#pl-probability").fill("70");
+    await lazyPage.locator("#pl-comparator").fill("50");
+    await lazyPage.locator("#pl-tie").fill("Exactly equal to threshold counts false");
+    await lazyPage.locator("#pl-void").fill("Void only if the dataset is discontinued before deadline");
+    await lazyPage.locator("#pl-roots").fill("official-synthetic-dataset");
+    await lazyPage.locator("#pl-counter").fill("Searched the synthetic contradictory-results index");
+    await lazyPage.locator("#pl-evidence").fill(
+      "Synthetic dataset measurement passage || source=Official synthetic dataset || url=https://example.test/synthetic || retrievedAt=2026-12-30T12:00:00Z || locator=table-1");
+    await lazyPage.locator("#pl-not-resolved").check();
+    await lazyPage.locator("#pl-lock").click();
+    await lazyPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!state && state.events.some(event =>
+        event.component === "prediction-ledger" &&
+        event.tags.includes("operation:lock") &&
+        event.outcome === "success");
+    }, null, { timeout: 5000 });
+    const predictionProjection = await lazyPage.evaluate(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return state.events.filter(event => event.component === "prediction-ledger");
+    });
+    assert.doesNotMatch(JSON.stringify(predictionProjection),
+      /Synthetic value exceeds|Official synthetic dataset|example\.test|measurement passage/i);
+
     assert.deepStrictEqual(lazyRequests.filter(file => experimentalFiles.includes(file)), [],
       "Advanced disclosure does not preload Experimental modules, including Native Browsing");
     assert.strictEqual(await lazyPage.evaluate(() =>
