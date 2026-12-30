@@ -731,6 +731,68 @@ test("experience bridge: recovery event listener is attached and canonical captu
   assert.strictEqual(event.category, "recovery");
 });
 
+test("experience bridge: specialist operational updates retain bounded metadata only", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, CustomEvent: CustomEventMock });
+  const cases = [
+    ["unknowns-register", "assess"],
+    ["unknowns-register", "resolve"],
+    ["prediction-ledger", "lock"],
+    ["prediction-ledger", "import"],
+    ["intelligence-signals", "draft-save"],
+    ["intelligence-signals", "promote"],
+    ["intelligence-signals", "import"]
+  ];
+  for (const [specialist, operation] of cases) {
+    const result = bridge.handleSpecialistOperation({ detail: {
+      specialist, operation, status: "success", recordCount: 12,
+      changedCount: 1, origin: "native-core",
+      proposition: "PRIVATE PROPOSITION",
+      evidence: "PRIVATE EVIDENCE", url: "https://private.example"
+    } });
+    assert.strictEqual(result.ok, true, specialist + "/" + operation);
+  }
+  assert.strictEqual(bridge.handleSpecialistOperation({ detail: {
+    specialist: "unknowns-register", operation: "unknown-op",
+    status: "success", origin: "native-core"
+  } }).ok, false);
+  assert.strictEqual(bridge.handleSpecialistOperation({ detail: {
+    specialist: "prediction-ledger", operation: "lock",
+    status: "not-a-status", origin: "native-core"
+  } }).ok, false);
+  assert.strictEqual(bridge.handleSpecialistOperation({ detail: {
+    specialist: "intelligence-signals", operation: "promote",
+    status: "success", origin: "owner-asserted", recordCount: 1
+  } }).ok, false);
+  assert.strictEqual(bridge.handleSpecialistOperation({ detail: {
+    specialist: "prediction-ledger", operation: "import",
+    status: "success", origin: "native-core", recordCount: 50001
+  } }).ok, false);
+  const state = JSON.parse(storage.getItem("apexvoidx-learning-kernel-v2"));
+  const observed = state.events.filter(item => item.tags.includes("specialist-operation"));
+  assert.strictEqual(observed.length, cases.length);
+  assert.ok(observed.every(item => item.outcome === "success"));
+  assert.doesNotMatch(JSON.stringify(observed),
+    /PRIVATE PROPOSITION|PRIVATE EVIDENCE|private\.example/);
+});
+
+test("experience bridge: specialist operation listener routes to canonical ALK", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const kernel = kernelApi.createKernel({ storage, resilience, hode });
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, hode, learningKernel: kernel,
+    requireKernel: true, CustomEvent: CustomEventMock });
+  bridge.attach();
+  target.emit("apexvoidx-specialist-operation-recorded", {
+    origin: "native-core", specialist: "prediction-ledger",
+    operation: "lock", status: "success", recordCount: 1, changedCount: 1
+  });
+  assert.ok(kernel.exportState().export.events.some(item =>
+    item.component === "prediction-ledger" && item.outcome === "success"));
+});
+
 test("experience bridge: component failure event rejects unknown components/classes", () => {
   const storage = memoryStorage();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
