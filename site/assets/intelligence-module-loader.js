@@ -6,6 +6,7 @@
   var groups = {
     advanced: [
       "github-ci-import.js",
+      "github-review-import.js",
       "scanner-history-transfer.js",
       "native-store.js",
       "recovery-package.js"
@@ -22,6 +23,7 @@
       "competitive-engine-ui.js",
       "prediction-ledger.js",
       "prediction-ledger-ui.js",
+      "native-evaluation.js",
       "native-intelligence.js",
       "native-intelligence-ui.js",
       "native-store-ui.js",

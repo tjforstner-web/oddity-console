@@ -212,6 +212,64 @@ async function main() {
         })
       }));
 
+    // Use a disk-backed, disposable Chromium user-data profile. This tests
+    // actual browser-profile persistence across a process restart without
+    // touching the developer's installed Chrome/Edge profile.
+    const profileDir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "apexvoidx-native-profile-"));
+    let raceContext = null;
+    try {
+      raceContext = await chromium.launchPersistentContext(profileDir, { headless: true });
+      const [tabA, tabB] = await Promise.all([raceContext.newPage(), raceContext.newPage()]);
+      await Promise.all([tabA.goto(origin + "/", {waitUntil:"domcontentloaded"}),tabB.goto(origin + "/", {waitUntil:"domcontentloaded"})]);
+      await Promise.all([tabA.addScriptTag({url:origin+"/assets/native-store.js"}),tabB.addScriptTag({url:origin+"/assets/native-store.js"})]);
+      const locksAvailable=await Promise.all([tabA.evaluate(()=>!!(navigator.locks&&navigator.locks.request)),tabB.evaluate(()=>!!(navigator.locks&&navigator.locks.request))]);
+      assert.deepStrictEqual(locksAvailable,[true,true],"Chromium tabs expose Web Locks");
+      await tabA.evaluate(key=>{localStorage.removeItem(key);localStorage.removeItem(key+".quarantine-lock.v1");},"apexvoidx.native-store.v1");
+      const records=await Promise.all([
+        tabA.evaluate(()=>window.ApexNativeStore.createRecord({title:"Concurrent browser tab A",claim:"The first Chromium tab adds an independent Native Store record."})),
+        tabB.evaluate(()=>window.ApexNativeStore.createRecord({title:"Concurrent browser tab B",claim:"The second Chromium tab adds an independent Native Store record."}))]);
+      await Promise.all([
+        tabA.evaluate(async r=>{const a=window.ApexNativeStore.storageAdapter(localStorage);await a.writeExclusive(()=>a.save(a.load().concat([r])));},records[0]),
+        tabB.evaluate(async r=>{const a=window.ApexNativeStore.storageAdapter(localStorage);await a.writeExclusive(()=>a.save(a.load().concat([r])));},records[1])]);
+      const committed=await tabA.evaluate(()=>window.ApexNativeStore.storageAdapter(localStorage).load().map(r=>r.title).sort());
+      assert.deepStrictEqual(committed,["Concurrent browser tab A","Concurrent browser tab B"],"simultaneous tab writers must not lose either committed record");
+      const rollback=await tabA.evaluate(async()=>{
+        const key=window.ApexNativeStore.KEY,before=localStorage.getItem(key);let throwOnce=true;
+        const faulty={getItem:name=>localStorage.getItem(name),setItem(name,value){localStorage.setItem(name,value);if(name===key&&throwOnce){throwOnce=false;throw new DOMException("simulated localStorage quota exceeded","QuotaExceededError");}},removeItem:name=>localStorage.removeItem(name)};
+        const a=window.ApexNativeStore.storageAdapter(faulty);
+        const extra=window.ApexNativeStore.createRecord({title:"Partial mutation rollback",claim:"The injected exception occurs after localStorage has changed."});
+        let error="";try{await a.writeExclusive(()=>a.save(a.load().concat([extra])));}catch(e){error=String(e&&e.message||e);}
+        return{error,before,after:localStorage.getItem(key),count:window.ApexNativeStore.storageAdapter(localStorage).load().length};
+      });
+      assert.match(rollback.error,/exact pre-write bytes were restored and verified/i);
+      assert.strictEqual(rollback.after,rollback.before);assert.strictEqual(rollback.count,2);
+      console.log("Native Store multi-tab/partial-write acceptance:",JSON.stringify({tabs:2,simultaneousWrites:committed.length,exactRollback:true}));
+      await Promise.all([tabA.close(),tabB.close()]);
+      await raceContext.close();
+      raceContext = null;
+
+      // Close and reopen the actual on-disk profile; Native Store records
+      // must survive a browser-process restart, not just a page reload.
+      const reopenedContext = await chromium.launchPersistentContext(profileDir, { headless: true });
+      try {
+        const reopenedPage = await reopenedContext.newPage();
+        await reopenedPage.goto(origin + "/", { waitUntil: "domcontentloaded" });
+        await reopenedPage.addScriptTag({ url: origin + "/assets/native-store.js" });
+        const reopenedRecords = await reopenedPage.evaluate(() =>
+          window.ApexNativeStore.storageAdapter(localStorage).load().map(r => r.title).sort());
+        assert.deepStrictEqual(reopenedRecords,
+          ["Concurrent browser tab A", "Concurrent browser tab B"],
+          "disk-backed profile data must survive closing and reopening Chromium");
+        console.log("Native Store persistent-profile restart acceptance:",
+          JSON.stringify({ records: reopenedRecords.length, restartPersistence: true }));
+      } finally {
+        await reopenedContext.close();
+      }
+    } finally {
+      if (raceContext) await raceContext.close();
+      fs.rmSync(profileDir, { recursive: true, force: true });
+    }
+
     const responsiveArtifactDir = path.join(process.cwd(), "artifacts");
     fs.mkdirSync(responsiveArtifactDir, { recursive: true });
     assert.ok(fs.existsSync(path.join(BASELINE_SITE, "index.html")),
@@ -1241,8 +1299,8 @@ async function main() {
     assert.strictEqual(restoredNativeStore.records.length, 1);
     assert.strictEqual(restoredNativeStore.records[0].claim, damagedNativeStore.originalClaim);
     assert.strictEqual(restoredNativeStore.records[0].recoveryReview.method,
-      "owner-reviewed-preservation-restore-v1",
-      "a record corrected back to its original valid content is reviewed and retained without an unnecessary v1 re-stamp");
+      "owner-reviewed-preservation-restore-v2",
+      "a v2 record corrected back to its original valid content is reviewed and retained without downgrading its integrity generation");
     assert.match(restoredNativeStore.records[0].recoveryReview.reviewNote,
       /primary source captured before the deliberate corruption/);
     assert.strictEqual(restoredNativeStore.records[0].recoveryReview.integrityValidBeforePreparation,

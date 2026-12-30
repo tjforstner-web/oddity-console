@@ -180,72 +180,165 @@ independent_acceptance:
     browser workflow or cross-profile recovery.
 
 provider_boundary:
-  status: PASS_BOUNDED_ABSENCE_ONLY
+  status: PASS_BOUNDED_WRAPPER_ONLY_NO_REAL_PROVIDER
   evidence:
-    audit_pr: 34
-    audit_merge_commit: "6809d13749d55d1a20734b429b052b47a18af9b0"
-    audit_head: "25f39cdf60062c664e00222661a4bef3dfa99461"
+    implementation_pr: 41
+    verified_head: "baf8ac6c11f5172d8dfd1addd2e48349cbf92b6f"
     node_hash_run:
-      id: 52661551462
-      result: "PASS — Node.js 22/24/26; 374 passed, 0 failed, 6 intentional TODO (380 total)"
+      id: 52719604646
+      result: "PASS — Node.js 22/24/26 regression matrix and candidate + released SHA-256 manifest"
     browser_run:
-      id: 52661551361
-      result: "PASS — Chromium product acceptance and responsive artifact upload"
-    test_log_sha256: "80678d49070f7ece0cb31aa80c0d9d84e41da6bfbd1ae94c38b596d0583835ba"
+      id: 52719604638
+      result: "PASS — Chromium product acceptance, provider NullAdapter/verifier boundary and voice permission UI"
   finding: >-
-    The shipped application has no AI-provider SDK dependency, model inference
-    endpoint or model call. Native deterministic work and the current public
-    data feeds do not depend on a model provider. Independence is demonstrated
-    by absence, not yet by an interchangeable adapter architecture.
+    The native app has no concrete provider SDK or model endpoint connected.
+    Runtime provides an offline NullAdapter and a bounded ModelAdapter
+    wrapper, so the adapter contract is tested without pretending that a
+    real provider is integrated. Provider independence means the native
+    claim/evidence/Vault path does not require an AI provider; real provider
+    interchangeability has not yet been demonstrated.
   implementation: >-
-    Learning Kernel exposes a mediated read-only provider projection and
-    runtime registry, but no connected model adapter invokes them. The source
-    audit found that runtime provider registration accepts a descriptor with
-    local=true and the read projection trusts that flag to skip external-egress
-    authorization. No model provider currently uses this path; it is not
-    certified as a hardened security boundary.
+    ModelAdapter requires provider registration, AI permission, explicit
+    egress permission and per-request owner approval. It snapshots the
+    configured driver method and rechecks registration and permissions after
+    asynchronous approval, during an active request, and immediately before
+    accepting the result. Revocation requests AbortController cancellation
+    and rejects the result; cancellation is best-effort and cannot recall
+    bytes already transmitted. Learning Kernel provider reads always require
+    egress and do not trust caller-declared local status. Provider outputs
+    remain untrusted candidate material with no grade or publication effect.
   declared_limits:
-    - "No ModelAdapter or NullAdapter is implemented; six proposed adapter behaviours remain TODO."
-    - "The provider gateway is not a hardened isolation boundary against compromised same-origin code."
-    - "A future provider must not self-assert local status; registration and local-runtime attestation must be controlled by trusted host code and tested."
-    - "This audit agent's own manual Chromium/provider-runtime check was unverified; product CI Chromium acceptance passed."
-    - "Existing credential-field refusal is name-based, not a general arbitrary secret-value scanner."
+    - "No concrete external provider or trusted host-attested local runtime is connected; real provider substitution remains the single intentional TODO."
+    - "The wrapper is same-origin JavaScript, not a sandbox against compromised first-party code; independent isolation review remains required."
+    - "No trusted local-runtime attestation or provider-specific terms, cost, retention and deletion controls have been demonstrated."
+    - "The existing credential-field refusal is name-based, not a general arbitrary secret-value scanner."
+    - "The deployed host's HTTP response CSP and anti-framing headers have not been independently verified."
   constraint: >-
-    Do not connect a model provider or claim provider sovereignty/security
-    certification until a separately approved adapter contract, trusted
-    provider-registration path, per-scope external-egress controls and
-    executable negative tests have been implemented and independently reviewed.
+    Do not activate a concrete provider or claim provider sovereignty/security
+    certification until that provider is separately approved, its data scopes
+    and terms are reviewed, trusted host-side registration and local-runtime
+    attestation are established, and independent isolation/substitution tests
+    pass.
 
 gates:
   engineering: PASS
   vault_integrity: PASS_BOUNDED
   recovery_schema: PASS_BOUNDED
-  demo_ux: PARTIAL
-  provider_boundary_security: PASS_BOUNDED_ABSENCE_ONLY
+  demo_ux: PASS_AUTOMATED_CORE_LOOP_MANUAL_ACCEPTANCE_PENDING
+  provider_boundary_security: PASS_BOUNDED_WRAPPER_ONLY_NO_REAL_PROVIDER
   owner_stack_merge_authorization: COMPLETE — owner-authorized stack merged into main
-  provider_audit_merge: COMPLETE — audit-only PR #34 merged; no provider adapter activated
+  provider_audit_merge: COMPLETE — audit-only PR #34 merged; bounded NullAdapter/ModelAdapter wrappers are now implemented on draft PR #41; no real provider activated
   production_release: NOT_APPROVED
 
 known_v1_limits:
-  - "Single-writer localStorage journal; no cross-tab compare-and-swap."
-  - "Exhaustive storage quota and archive-slot exhaustion matrix remains open."
+  - "Official Native Store mutations use origin-wide Web Locks in supported browsers; direct same-origin storage writes can still bypass that lock, and this is not a transactional multi-writer database."
+  - "Physical browser quota exhaustion and quarantine archive-slot exhaustion remain untested; CI injects a post-mutation QuotaExceededError and verifies rollback."
   - "No promised downgrade compatibility from raw-preservation v2 to a v1 reader."
-  - "No one-click quarantine restoration UX."
-  - "No connected model-provider adapter or hardened same-origin isolation; six proposed adapter tests remain TODO."
-  - "Provider independence is established by source-pinned absence only; local-provider descriptor trust must be hardened before any adapter is connected."
-  - "Hands-on second-profile recovery remains an independent acceptance task."
+  - "Manual owner-reviewed quarantine/recovery acceptance on a second physical browser profile remains open."
+  - "No concrete model provider or trusted local runtime is connected; the bounded adapter contract exists, and one intentional real-provider substitution TODO remains."
+  - "The ModelAdapter is same-origin code, not a security sandbox; trusted host-side attestation and independent XSS/isolation review remain open."
+  - "Hands-on physical mobile, microphone/speech-vendor, screen-reader and assistive-technology acceptance remains open."
 
-change_boundary:
-  owner_authorized_integration: "Merge stacked PRs #29–#33 into main after exact-head CI pass."
-  deployment_branch: "gh-pages"
-  main_ref_before_final_merge: "51f88bb2677237900a4c957c3aa6ddccea1aa507"
-  main_ref_after_merge: "1aee808ccccd350d618bd6d6fc959745697f80ba"
-  provider_audit_merge_commit: "6809d13749d55d1a20734b429b052b47a18af9b0"
-  main_ref_after_provider_audit_merge: "6809d13749d55d1a20734b429b052b47a18af9b0"
-  gh_pages_ref: "dc01353a5c617ae98ab4ba8ed78247e050fd2539"
+learning_evaluation:
+  protocol: "apexvoidx-independent-evaluation-v1"
+  implementation_branch: "hardening/ten-package-completion-2026-12-30"
+  evaluator_verifier_configured: false
+  real_held_out_cohort_n: 0
+  verdict: "NOT_VERIFIED"
+  synthetic_unit_tests_are_independent_evidence: false
+  frozen_product_benchmark_changed: false
+
+manual_acceptance:
+  physical_mobile_devices: "NOT_TESTED_IN_THIS_ENVIRONMENT"
+  physical_microphone_and_speech_vendors: "NOT_TESTED_IN_THIS_ENVIRONMENT"
+  screen_reader_and_assistive_technology: "NOT_TESTED_IN_THIS_ENVIRONMENT"
+  real_browser_cross_profile_recovery: "NOT_TESTED_IN_THIS_ENVIRONMENT"
+  physical_storage_quota_exhaustion: "NOT_TESTED_IN_THIS_ENVIRONMENT"
+  independent_final_reviewer: "REQUIRED"
+
+
+hardening_candidate:
+  branch: "hardening/ten-package-completion-2026-12-30"
+  pull_request: 41
+  state: "OPEN_DRAFT"
+  verified_head: "d1ada93a2a480dac45e6ce42fe44db1d53d72af4"
+  documentation_note: "README, release gate, audit and technical-debt records reconciled after exact-head source verification."
+  verification:
+    node_22:
+      status: PASS
+      workflow_run: 52722830152
+      tests: 423
+      passed: 422
+      failed: 0
+      todo: 1
+    node_24:
+      status: PASS
+      workflow_run: 52722830152
+      tests: 423
+      failed: 0
+      todo: 1
+    node_26:
+      status: PASS
+      workflow_run: 52722830152
+      tests: 423
+      failed: 0
+      todo: 1
+    candidate_source_hash_manifest:
+      status: PASS
+      workflow_run: 52722830152
+    released_gh_pages_source_hash_manifest:
+      status: PASS
+      workflow_run: 52722830152
+    chromium_browser_acceptance:
+      status: PASS
+      workflow_run: 52722830358
+      checks:
+        - "Actual Scanner claim input, owner-entered evidence validation and frozen grade"
+        - "Claim filed to local Vault event store and rendered as a Vault card on Intelligence page"
+        - "Provenance graph, evidence-state and unauthenticated source-independence warnings"
+        - "Vault outcome action, keyboard focus restoration and claim calibration display"
+        - "Injected Vault storage failure returns NOT SAVED and leaves no false-success record"
+        - "Mobile navigation/keyboard interaction and lazy Advanced/Experimental module loading"
+        - "Provider NullAdapter default, page-verifier boundary and voice permissions"
+        - "Two Chromium tabs commit without lost updates under Web Locks"
+        - "Post-mutation QuotaExceededError restores exact previous storage bytes"
+        - "Disk-backed temporary profile survives close/reopen with both records"
+        - "No unexpected external requests or uncaught page errors"
+        - "Documented npm run dev starts the real local server and serves the homepage"
+
+  provider_boundary_tests:
+    null_adapter_runtime_default: PASS
+    malformed_output_rejection: PASS
+    timeout_abort_no_retry: PASS
+    in_flight_grant_revocation: PASS
+    response_acceptance_revocation_race: PASS
+    offline_equivalence: PASS
+    external_output_untrusted: PASS
+    concrete_external_to_local_provider_substitution: TODO
+  implemented_candidate_work:
+    - "Native Store malformed-record recovery, full-record SHA-256 integrity v2, export-first legacy upgrade, strict chronological timestamps, append-only outcomes, official write locking and exact rollback"
+    - "ApexVoice separate recognition/synthesis egress consent, exact voice identity, active revocation and browser error cleanup"
+    - "Universal Runtime NullAdapter default and permission/owner-approval-gated ModelAdapter wrapper with live, in-flight and response-acceptance rechecks"
+    - "Learning Kernel provider memory projection requires egress and ignores caller-declared local status"
+    - "Independent evaluation packet checks, browser verifier boundary, paired evidence identity and distinct negative-result reporting"
+    - "Sanitized lazy module-load failures enter canonical experience memory"
+    - "Owner-triggered neutral public GitHub review metadata importer"
+    - "Legacy HTML sink removed from story counter; DOM regression added"
+    - "npm run dev entry point has a child-process startup/HTTP smoke test"
+
+  still_blocked:
+    - "Trusted external evaluator verifier/key and real held-out cohort (N=0); verdict NOT_VERIFIED"
+    - "Independent real-workflow quality, time, cost and ROI measurement"
+    - "Independent review of same-origin/XSS provider boundary; trusted local-runtime attestation and real provider substitution"
+    - "Manual acceptance on the owner's actual Chrome/Edge profile, physical mobile/speech, assistive technology and real quota/archive exhaustion"
+    - "HTTP response-header CSP/frame-ancestor verification at production host"
+    - "Full universal specialist lifecycle integration and independent final review"
+  protected_refs:
+    main: "ecbc6ef934981420a669d932a615f73c8cb05bd4"
+    gh_pages: "dc01353a5c617ae98ab4ba8ed78247e050fd2539"
+  frozen_grader_formula_changed: false
+  frozen_internal_benchmark_changed: false
   deploy: false
   publish: false
-  gh_pages_modified: false
-  frozen_grader_formula_changed: false
-  frozen_3_8_benchmark_changed: false
-  production_release_authorized: false
+  provider_activation: false
+  production_release: NOT_APPROVED

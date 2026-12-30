@@ -54,28 +54,35 @@
     };
   }
 
+  function appendParagraph(el, className, value) {
+    var paragraph = document.createElement("p");
+    paragraph.className = className;
+    paragraph.textContent = String(value);
+    el.appendChild(paragraph);
+  }
+
   function render(el, state) {
-    var dayHtml;
-    var amountHtml;
+    var dayText;
+    var amountText;
     if (state.status === "not-started") {
-      dayHtml = "The 30-day story starts November 18, 2026 (ET).";
-      amountHtml = "";
+      dayText = "The 30-day story starts November 18, 2026 (ET).";
+      amountText = "";
       el.classList.remove("is-complete");
     } else if (state.status === "complete") {
-      dayHtml = "Story complete";
-      amountHtml = "Future chapters are undecided.";
+      dayText = "Story complete";
+      amountText = "Future chapters are undecided.";
       el.classList.add("is-complete");
     } else {
-      dayHtml = "Day " + state.day + " of " + state.maxDay;
-      amountHtml = state.amount;
+      dayText = "Day " + state.day + " of " + state.maxDay;
+      amountText = state.amount;
       el.classList.remove("is-complete");
     }
-    var parts = '<p class="story-counter-day">' + dayHtml + "</p>";
-    if (amountHtml) {
-      parts += '<p class="story-counter-amount">' + amountHtml + "</p>";
-    }
-    parts += '<p class="story-counter-note">This is a fictional story counter, not the token’s price.</p>';
-    el.innerHTML = parts;
+    // Render only text nodes; no HTML string or parser is needed here.
+    el.textContent = "";
+    appendParagraph(el, "story-counter-day", dayText);
+    if (amountText) appendParagraph(el, "story-counter-amount", amountText);
+    appendParagraph(el, "story-counter-note",
+      "This is a fictional story counter, not the token’s price.");
   }
 
   var api = {

@@ -209,30 +209,21 @@ test("Learning Kernel: provider gateway requires both AI-call and memory-read pe
     e.id === "evt-001" && e.hash));
 });
 
-test("Learning Kernel: explicitly declared local providers need no network egress", () => {
+test("Learning Kernel: caller-declared local providers cannot bypass egress", () => {
   const kernel = kernelApi.createKernel({ storage: memoryStorage(), hode });
   assert.strictEqual(kernel.capture(event()).ok, true);
-  let permissions = runtime.defaultPermissions();
-  permissions = runtime.setMode(permissions, "assisted").state;
-  permissions = runtime.grant(permissions, {
-    kind: "provider", provider: "local-model"
-  }).state;
-  permissions = runtime.grant(permissions, {
-    kind: "memoryRead", store: "learning-kernel"
-  }).state;
+  let permissions = runtime.setMode(runtime.defaultPermissions(), "assisted").state;
+  permissions = runtime.grant(permissions, { kind: "provider", provider: "local-model" }).state;
+  permissions = runtime.grant(permissions, { kind: "memoryRead", store: "learning-kernel" }).state;
   const registry = runtime.createRegistry();
-  assert.strictEqual(registry.register({
-    id: "local-model", kind: "ai", local: true,
-    capabilities: ["reasoning"]
-  }).ok, true);
-  const localAccess = kernel.createProviderAccess({
-    runtime, registry, provider: "local-model",
-    getPermissions: () => permissions
-  });
-  const result = localAccess.read({ component: "oddity-scanner" });
+  assert.strictEqual(registry.register({ id: "local-model", kind: "ai", local: true, capabilities: ["reasoning"] }).ok, true);
+  const access = kernel.createProviderAccess({ runtime, registry, provider: "local-model", getPermissions: () => permissions });
+  assert.strictEqual(access.read({ component: "oddity-scanner" }).ok, false,
+    "descriptor.local cannot bypass egress");
+  permissions = runtime.grant(permissions, { kind: "dataEgress" }).state;
+  const result = access.read({ component: "oddity-scanner" });
   assert.strictEqual(result.ok, true);
-  assert.strictEqual(result.localProvider, true);
-  assert.strictEqual(permissions.dataEgress, false);
+  assert.strictEqual(result.localProvider, false);
 });
 
 test("Learning Kernel: per-agent memory access is isolated and provider identity is checked", () => {

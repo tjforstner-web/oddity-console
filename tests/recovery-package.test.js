@@ -146,7 +146,7 @@ test("owner recovery package refuses modified payloads and wrong formats", () =>
   assert.throws(() => target.validateBundle({format:"other"}), /supported APEXVOIDX/);
 });
 
-test("restore requires a downloaded safety snapshot and explicit owner confirmation", () => {
+test("restore requires a downloaded safety snapshot and explicit owner confirmation", async () => {
   const current = memoryStorage({"oddity-intelligence-vault-v1":"local-vault",
     "apexvoidx-native-browsing-v2-lease":"target-profile-lease",
     "unrelated-private-data":"untouched"});
@@ -156,9 +156,9 @@ test("restore requires a downloaded safety snapshot and explicit owner confirmat
   const prepared = target.prepareRestore(backup);
   assert.equal(prepared.ok, true);
   assert.ok(prepared.safetyBundle.checksum);
-  assert.equal(target.commitRestore(false).ok, false);
-  assert.match(target.commitRestore(false).reason, /Owner confirmation/);
-  const result = target.commitRestore(true);
+  assert.equal((await target.commitRestore(false)).ok, false);
+  assert.match((await target.commitRestore(false)).reason, /Owner confirmation/);
+  const result = await target.commitRestore(true);
   assert.equal(result.ok, true);
   assert.equal(result.refreshRequired, true);
   assert.equal(current.getItem("unrelated-private-data"), "untouched");
@@ -167,19 +167,19 @@ test("restore requires a downloaded safety snapshot and explicit owner confirmat
     "successful restore invalidates the target profile's separate Native Browsing lease");
 });
 
-test("restore refuses if managed browser memory changes after safety snapshot preparation", () => {
+test("restore refuses if managed browser memory changes after safety snapshot preparation", async () => {
   const current = memoryStorage();
   const backup = makeBundle(memoryStorage());
   const target = manager(current);
   assert.equal(target.prepareRestore(backup).ok, true);
   current.setItem("oddity-learning-v1", "newer-local-data");
-  const result = target.commitRestore(true);
+  const result = await target.commitRestore(true);
   assert.equal(result.ok, false);
   assert.match(result.reason, /changed after the safety copy/);
   assert.equal(current.getItem("oddity-learning-v1"), "newer-local-data");
 });
 
-test("failed component import rolls back all managed keys and preserves unrelated keys", () => {
+test("failed component import rolls back all managed keys and preserves unrelated keys", async () => {
   const original = {
     "oddity-intelligence-vault-v1":"old-vault-bytes",
     "apexvoidx-learning-kernel-v2":"old-kernel-bytes",
@@ -192,7 +192,7 @@ test("failed component import rolls back all managed keys and preserves unrelate
     storage,hode,failNativeStoreMerge:true
   },components(storage,{failNativeStoreMerge:true})));
   assert.equal(target.prepareRestore(backup).ok, true);
-  const result = target.commitRestore(true);
+  const result = await target.commitRestore(true);
   assert.equal(result.ok, false);
   assert.equal(result.rolledBack, true);
   assert.equal(storage.getItem("oddity-intelligence-vault-v1"), original["oddity-intelligence-vault-v1"]);
@@ -203,7 +203,7 @@ test("failed component import rolls back all managed keys and preserves unrelate
   assert.equal(storage.getItem("unrelated-private-data"), "never-captured");
 });
 
-test("preservation-only Native Store is retained and never auto-restored", () => {
+test("preservation-only Native Store is retained and never auto-restored", async () => {
   const source = memoryStorage();
   const bundle = recoveryApi.createManager(Object.assign({storage:source,hode},
     components(source,{nativeStoreMode:"preservation-only"}))).exportBundle();
@@ -213,7 +213,7 @@ test("preservation-only Native Store is retained and never auto-restored", () =>
   const target = manager(targetStorage);
   const plan = target.prepareRestore(bundle);
   assert.equal(plan.ok,true);
-  const result = target.commitRestore(true);
+  const result = await target.commitRestore(true);
   assert.equal(result.ok,true);
   assert.equal(result.results.manualNativeStore,true);
   assert.equal(target.nativeStorePreservation(bundle).format,"apexvoidx-native-store-recovery-v1");

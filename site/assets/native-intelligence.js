@@ -6,7 +6,7 @@
    frozen, pre-registered, held-out benchmarks beating fixed and sham.
    This module awards no rating and makes no AGI/ASI claim. */
 (function (root) {
-  var VERSION = "native-intelligence-v1-2026-12-26";
+  var VERSION = "native-intelligence-v2-2026-12-30";
   var CAPABILITIES = ["reasoning", "memory", "investigative", "learning",
     "autonomous", "knowledgeIntegrity"];
   var EVIDENCE_CLASSES = ["verified", "documented", "inferred", "assumed",
@@ -28,25 +28,40 @@
     raw = raw && typeof raw === "object" ? raw : {};
     var stages = list(raw.stages);
     var missingStages = LOOP_STAGES.filter(function (s) { return stages.indexOf(s) < 0; });
-    var b = raw.benchmark && typeof raw.benchmark === "object" ? raw.benchmark : {};
+    var evaluator = root && root.ApexNativeEvaluation;
+    var evaluation = raw.verifiedEvaluation;
+    var independentlyVerified = !!(evaluator &&
+      typeof evaluator.isVerifiedResult === "function" &&
+      evaluator.isVerifiedResult(evaluation));
+    var b = independentlyVerified && evaluation.benchmark &&
+      typeof evaluation.benchmark === "object" ? evaluation.benchmark : {};
     var n = Number(b.n), fixed = Number(b.fixed), sham = Number(b.sham),
       candidate = Number(b.candidate), margin = Number(b.requiredMargin);
-    if (!isFinite(margin) || margin < 0) margin = 0;
-    var benchmarkValid = !!text(b.id) && /^[0-9a-f]{64}$/i.test(text(b.hash)) &&
+    var benchmarkValid = independentlyVerified && evaluation.attestationVerified === true &&
+      !!text(b.id) && /^[0-9a-f]{64}$/i.test(text(b.hash)) &&
       b.frozen === true && b.preregistered === true && b.heldOut === true &&
-      isFinite(n) && n >= 20 && [fixed, sham, candidate].every(isFinite);
-    var beats = benchmarkValid && candidate >= fixed + margin && candidate >= sham + margin &&
+      Number.isFinite(n) && n >= 20 &&
+      [fixed, sham, candidate, margin].every(Number.isFinite);
+    var beats = benchmarkValid && evaluation.status === "verified-improvement" &&
+      candidate >= fixed + margin && candidate >= sham + margin &&
       candidate > fixed && candidate > sham;
+    var measuredNoImprovement = benchmarkValid &&
+      evaluation.status === "measured-no-improvement";
+    var verdict = beats ? "verified-improvement" :
+      (measuredNoImprovement ? "measured-no-improvement" : "not-verified");
     return { stages: stages, missingStages: missingStages,
       loopComplete: missingStages.length === 0,
-      benchmark: { id: text(b.id) || null, frozen: b.frozen === true,
-        preregistered: b.preregistered === true, heldOut: b.heldOut === true,
-        n: isFinite(n) ? n : null, fixed: isFinite(fixed) ? fixed : null,
-        sham: isFinite(sham) ? sham : null,
-        candidate: isFinite(candidate) ? candidate : null, requiredMargin: margin },
-      benchmarkValid: benchmarkValid,
-      verifiedImprovement: beats,
-      verdict: beats ? "verified-improvement" : "not-verified" };
+      benchmark: { id: benchmarkValid ? b.id : null,
+        hash: benchmarkValid ? b.hash : null,
+        frozen: benchmarkValid, preregistered: benchmarkValid, heldOut: benchmarkValid,
+        n: benchmarkValid ? n : null, fixed: benchmarkValid ? fixed : null,
+        sham: benchmarkValid ? sham : null, candidate: benchmarkValid ? candidate : null,
+        requiredMargin: benchmarkValid ? margin : null,
+        independentlyVerified: independentlyVerified,
+        evaluationStatus: independentlyVerified ? evaluation.status : "not-verified" },
+      benchmarkValid: benchmarkValid, verifiedImprovement: beats,
+      measuredNoImprovement: measuredNoImprovement,
+      verdict: verdict };
   }
   function assess(input) {
     input = input && typeof input === "object" ? input : {};

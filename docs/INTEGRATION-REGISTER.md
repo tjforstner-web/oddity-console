@@ -25,10 +25,11 @@ The APEXVOIDX v1 product stack has been integrated into repository `main`. This 
 
 ### Provider independence — bounded result
 
-- The shipped application currently contains no AI-provider SDK dependency, model-inference endpoint, or model call. Independence is demonstrated **by absence**, not by a connected interchangeable adapter architecture.
-- A policy-only, read-only provider context interface exists but no model adapter invokes it. It is not a hardened isolation boundary against compromised same-origin code.
-- The current runtime registry accepts a descriptor with `local: true`; the provider read projection trusts that flag to skip external-egress authorization. A future adapter must not self-assert local status. Registration and local-runtime attestation must be controlled by trusted host code and covered by negative tests.
-- Six proposed adapter behaviours remain TODO because no ModelAdapter or NullAdapter is implemented. This is intentional; they must never be counted as passing tests before implementation.
+- The shipped application contains no AI-provider SDK dependency, model-inference endpoint or model call. The default/offline adapter boundary is implemented, but real-provider interchangeability is **not demonstrated** because no concrete provider or trusted local runtime is connected.
+- A bounded `NullAdapter` is the exact Universal Runtime default: offline, no network and no memory access. It returns `unavailable` as data; it does not claim reasoning or supply evidence.
+- A bounded `ModelAdapter` wrapper now requires live provider registration, AI permission, explicit egress permission, per-request owner approval, bounded task/input and timeout. It rechecks permissions and registration after asynchronous approval and immediately before calling a driver. Provider output is labelled `external-model`, untrusted and has no grade/publication effect.
+- The Learning Kernel provider read projection always requires egress and ignores caller-supplied `descriptor.local`. This prevents local-flag spoofing but does not establish trusted local-runtime attestation.
+- The wrapper is not a security sandbox against compromised same-origin code. No concrete provider is connected; local/external provider substitution remains unverified.
 - The credential-field refusal is name-based, not a general arbitrary secret-value scanner. The independent audit's own manual Chromium/provider-runtime check was unverified in its environment; separate product CI Chromium acceptance passed.
 
 ### Remaining work before a production-release decision
@@ -39,7 +40,7 @@ The APEXVOIDX v1 product stack has been integrated into repository `main`. This 
 - Exhaustive browser storage quota and quarantine archive-slot exhaustion testing.
 - Explicit owner-reviewed quarantine restore UX and manual cross-profile recovery acceptance.
 - Physical-device mobile widths, accessibility/assistive-technology walkthrough and real-user acceptance.
-- Before any model adapter: approve its contract; implement NullAdapter/default behaviour, trusted provider registration and local attestation, per-scope external-egress consent, output trust labels, failure-as-data/timeouts, provider substitution tests and independent review.
+- Before connecting a real model provider: separately approve the concrete provider and data scopes; establish trusted host-side provider registration and local-runtime attestation; add provider-specific terms/cost/retention controls; complete real substitution tests and independent same-origin boundary review.
 - No raw-preservation v2 downgrade compatibility is promised for old v1 readers.
 
 ### Repository and deployment state
@@ -220,3 +221,57 @@ This register is based on repository metadata, branch comparisons, selected file
 - 2026-12-28: Stable IDs are now assigned to Scanner, Native Store, Vault, Native Browsing and component-failure projections; repeated dispatches are deduplicated in CLR via a stored event reference. Latest CI on `b1dd63026a845e860a8b0a005d359883a6dc54a3`: 210/210 passing.
 
 - 2026-12-28: Added a bounded redacted development/bug-audit event adapter (`apexvoidx-development-task-recorded`). This prepares a private event contract but does not yet connect a GitHub/CI emitter. Event capture now reports committed/queued/rejected/quarantined distinctly and retains specialist record/source references. Queue-full and malformed-queue quarantine tests added. The canonical Learning Kernel remains a required, unimplemented architecture milestone per `docs/APEXVOIDX-LEARNING-OWNERSHIP.md`.
+
+- ApexVoice privacy hardening: browser recognition has no trusted local attestation and is denied unless both general data egress and separate voice-recognition egress are explicitly granted in Assisted/Hybrid/Autonomous mode. Remote synthesis needs general egress plus separate synthesis egress. Only an exact selected voice reported by the browser as `localService=true` is allowed without vendor egress. These grants default false, are cleared when entering Native or Private Offline, and revoke live recognition/synthesis.
+
+## Hardening branch updates — 2026-12-30 (not merged/released)
+
+- Native Store malformed-record recovery, full-record SHA-256 integrity v2 with owner-confirmed export-first migration, append-only outcome corrections, strict timestamps, origin-wide Web Locks for official writes, append-only save safeguards and bounded quarantine/storage behaviour are implemented on the isolated hardening branch; current-head CI is required before acceptance.
+- ApexVoice recognition requires both general egress and separate recognition egress; remote synthesis requires both general egress and separate synthesis egress. Caller-supplied localEngine/localVoice assertions are ignored. Native/Private Offline disable cloud speech; only an exact selected browser voice reporting localService=true is treated as local synthesis.
+- The Learning Kernel provider read projection always requires egress; descriptor.local is not trusted. A default NullAdapter and permission/owner-approval-checked ModelAdapter wrapper are added; no live provider is connected or activated.
+
+- A credential-free owner-triggered GitHub code-review importer now captures stable review IDs, verdict states, commit references and timestamps for up to 10 recent PRs. It deliberately omits reviewer identities, review bodies, comments and diffs; all review states are stored as neutral observations, not correctness labels. The importer runs only on an explicit click and feeds the same local experience capture path as CI and development events.
+
+
+## Independent learning/efficiency evaluation — 2026-12-30 hardening branch
+
+A preregistered paired-arm evaluator requires candidate, fixed and sham results on identical sealed held-out case IDs (minimum N=20), independently resolved outcomes, resource/time measures and a trusted verifier for the complete canonical packet. Native Intelligence no longer accepts caller-supplied scalar benchmark scores or JSON-shaped `verified` objects; it accepts only an in-memory result capability issued by `native-evaluation.js` after the verifier callback returns exact true. No trusted verifier/key is configured and no real held-out data has been supplied: real evaluation N=0, NOT VERIFIED. Synthetic verifier fixtures test mechanism only, not real-world learning or efficiency gains.
+
+- Automated browser acceptance now includes an additional headless Chromium smoke of the Intelligence-page voice privacy boundary at a mobile viewport: all general/voice egress controls default off, labels exist, caller locality flags are refused, Native-mode voice grants fail closed, no external request is made and no page error is allowed. This does not replace physical microphone, device, screen-reader or quota testing.
+
+- Evaluation trust boundary tightened: the browser-facing evaluator cannot accept an arbitrary page-supplied verifier callback. The synthetic verifier factory is exposed only through the Node/CommonJS test export, not the browser global. Preregistration requires candidate/fixed/sham variants, task, success/resource definitions, sampling, exclusions, stopping, adjudication and analysis metadata; each paired case must share its resolution evidence/timestamp across arms. Confidence intervals use a Student-t critical-value approximation for small paired cohorts.
+
+
+## Exact-head hardening status — 2026-12-30
+
+- Candidate branch head `0b12d45a1838674cb4d8e8fdac9574d9bea52c6b`: Node.js 22, 24 and 26 regression jobs PASS; candidate source hash-manifest job PASS. Chromium browser acceptance was still installing Chromium / IN PROGRESS at the recorded check; no browser acceptance pass is claimed at this point.
+- Follow-up coverage includes Native Store partial-write rollback, exact browser voice identity and revocation, provider-permission revalidation after asynchronous owner approval, paired evaluator evidence identity, and lazy module-loader failure capture.
+- A verified evaluator negative result is preserved as `measured-no-improvement`; missing or invalid independent verification remains `not-verified`. Real held-out cohort remains N=0 because no trusted external verifier is configured.
+- The branch remains isolated in draft PR #41. No merge, gh-pages change, publication, provider activation, grader change or frozen 3.8/5 benchmark change has occurred.
+
+
+## Exact-head hardening verification — 2026-12-30
+
+- Verified code-bearing candidate head: `c33fa2f3f77a8b4a0758f19d4fb53ad1288242bd` (open draft PR #41).
+- GitHub Actions run [52710332165](https://github.com/tjforstner-web/oddity-console/actions/runs/52710332165): Node.js 22, 24 and 26 each report **414 tests, 408 passed, 0 failed, 6 intentional TODOs**; candidate/source hash-manifest verification PASS.
+- Chromium acceptance run [52710332159](https://github.com/tjforstner-web/oddity-console/actions/runs/52710332159), browser-smoke job `163130848440`: PASS. Existing product/browser acceptance and the additional ApexVoice/evaluator privacy smoke both passed. The new smoke explicitly opens the lazily loaded Experimental layer before checking Universal Runtime; it verifies no page errors and no network requests from the smoke.
+- The earlier six proposed adapter TODOs have been reduced to one intentional TODO: concrete external/local provider substitution. No real provider or trusted local runtime is connected. Real independent evaluation remains N=0 / NOT VERIFIED.
+- `main` and `gh-pages` refs, frozen grader and 3.8/5 benchmark remain unchanged. PR #41 remains draft; production release remains NOT_APPROVED.
+
+
+## Exact-head provider and hardening verification — 2026-12-30
+
+- Draft PR #41 current head `c847230784c192904f83d25ef4a638eef449a408` is verified by GitHub Actions run [52713808953](https://github.com/tjforstner-web/oddity-console/actions/runs/52713808953): Node.js 22, 24 and 26 each report **415 tests, 414 passed, 0 failed, 1 intentional TODO**; candidate/source hash-manifest verification PASS.
+- Chromium browser acceptance run [52713808987](https://github.com/tjforstner-web/oddity-console/actions/runs/52713808987) PASS. The smoke includes the lazy Experimental runtime, Runtime NullAdapter default, browser evaluator verifier boundary, recognition/synthesis consent, local/remote voice classification, active remote-speech revocation and no outbound calls.
+- The sole TODO is real-provider substitution across concrete external and trusted local adapters. No provider has been approved or connected. This is a stated unverified capability, not a failed test.
+- `main` and `gh-pages` remain unchanged; no deploy, publication, provider activation, grader change or frozen benchmark change. Release remains NOT_APPROVED.
+
+
+## Superseding exact-head verification — 2026-12-30
+
+The prior `c847230...` checkpoint above is historical. The current executable PR #41 head, `d1ada93a2a480dac45e6ce42fe44db1d53d72af4`, is verified by:
+- Node.js 22/24/26 and candidate + released SHA-256 manifest checks: [run 52722830152](https://github.com/tjforstner-web/oddity-console/actions/runs/52722830152) — PASS. Node 22: **423 tests, 422 passed, 0 failed, 1 intentional TODO**; Node 24 and 26 pass.
+- Chromium product acceptance: [run 52722830358](https://github.com/tjforstner-web/oddity-console/actions/runs/52722830358) — PASS. Includes Scanner claim/evidence/grade/Vault, saved-card rendering, outcome/calibration interaction, storage-failure NOT SAVED behavior, cross-tab writers, post-mutation QuotaExceededError rollback, temporary disk-backed profile restart, and the documented `npm run dev` startup test is part of the Node suite.
+- Only intentional TODO: real provider substitution. The app has a NullAdapter and bounded ModelAdapter contract, but no concrete provider is approved or connected.
+
+Real learning remains **N=0 / NOT VERIFIED**. No independent same-origin/XSS security review, trusted local-runtime attestation, physical owner-profile/device/assistive-technology acceptance, actual quota exhaustion, or production-host response-header review is implied. `main`, `gh-pages`, frozen grader and 3.8/5 benchmark remain unchanged. Release remains **NOT_APPROVED**.
