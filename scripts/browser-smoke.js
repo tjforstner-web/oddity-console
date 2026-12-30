@@ -1370,14 +1370,27 @@ async function main() {
     try {
       await recoverySourcePage.goto(origin + "/intelligence/", {waitUntil:"networkidle"});
       await openAdvancedModules(recoverySourcePage);
+      await openExperimentalModules(recoverySourcePage);
       await recoverySourcePage.waitForFunction(() =>
         !!document.querySelector("#owner-recovery-export") &&
         !!document.querySelector("#owner-recovery-export-raw") &&
-        !!window.ApexVoidXRecoveryPackage);
-      await recoverySourcePage.evaluate(() => {
+        !!window.ApexVoidXRecoveryPackage &&
+        !!window.ApexNativeBrowsing);
+      const preservationSeeds = await recoverySourcePage.evaluate(() => {
+        const api = window.ApexVaultEventStore;
+        if (!api || typeof api.createStore !== "function")
+          throw new Error("Vault event store API unavailable in recovery source profile.");
+        const store = api.createStore(localStorage);
+        const ready = store.ensure();
+        if (!ready.ok) throw new Error("Vault event store could not be verified: " + ready.reason);
+        const eventLogRaw = localStorage.getItem(store.EVENT_KEY);
+        const quarantineKey = store.EVENT_KEY + ".projection-quarantine.20261229123456";
+        const quarantineRaw = "{exact-projection-quarantine-bytes";
+        localStorage.setItem(quarantineKey, quarantineRaw);
         localStorage.setItem("unrelated-private-test-key", "must-not-be-exported");
         localStorage.setItem("apexvoidx-native-browsing-v2-lease",
           JSON.stringify({tabId:"source-tab",leaseOwnerInstanceId:"source-owner"}));
+        return {eventKey:store.EVENT_KEY,eventLogRaw,quarantineKey,quarantineRaw};
       });
       const rawDownload = await Promise.all([
         recoverySourcePage.waitForEvent("download"),
@@ -1389,7 +1402,15 @@ async function main() {
       const rawPackage = JSON.parse(fs.readFileSync(rawRecoveryPath, "utf8"));
       assert.strictEqual(rawPackage.format, "apexvoidx-managed-store-preservation-v1");
       assert.strictEqual(rawPackage.checksumAlgorithm, "HODE-SHA-256");
+      assert.strictEqual(rawPackage.schemaVersion, 2,
+        "new raw-preservation exports use schema v2");
       assert.ok(rawPackage.checksum);
+      assert.strictEqual(rawPackage.items.find(item =>
+        item.key === preservationSeeds.eventKey)?.raw, preservationSeeds.eventLogRaw,
+        "the canonical Vault event journal is preserved byte-for-byte");
+      assert.strictEqual(rawPackage.items.find(item =>
+        item.key === preservationSeeds.quarantineKey)?.raw, preservationSeeds.quarantineRaw,
+        "Vault projection-quarantine bytes are preserved byte-for-byte");
       assert.ok(rawPackage.items.some(item =>
         item.key === "apexvoidx-native-browsing-v2"));
       assert.strictEqual(rawPackage.items.some(item =>
@@ -1412,6 +1433,13 @@ async function main() {
       assert.ok(recoveryBundle.rawPreservation &&
         recoveryBundle.rawPreservation.checksum,
         "full package carries a separately checksummed raw preservation component");
+      assert.strictEqual(recoveryBundle.rawPreservation.schemaVersion, 2);
+      assert.strictEqual(recoveryBundle.rawPreservation.items.find(item =>
+        item.key === preservationSeeds.eventKey)?.raw, preservationSeeds.eventLogRaw,
+        "complete recovery also carries the exact canonical Vault event journal");
+      assert.strictEqual(recoveryBundle.rawPreservation.items.find(item =>
+        item.key === preservationSeeds.quarantineKey)?.raw, preservationSeeds.quarantineRaw,
+        "complete recovery also carries exact Vault projection-quarantine bytes");
       assert.deepStrictEqual(Object.keys(recoveryBundle.components).sort(), [
         "experienceBridge", "experienceIndex", "intelligenceSignals",
         "lessonGovernance", "nativeBrowsing", "nativeStore",
@@ -1420,9 +1448,11 @@ async function main() {
 
       await recoveryTargetPage.goto(origin + "/intelligence/", {waitUntil:"networkidle"});
       await openAdvancedModules(recoveryTargetPage);
+      await openExperimentalModules(recoveryTargetPage);
       await recoveryTargetPage.waitForFunction(() =>
         !!document.querySelector("#owner-recovery-import") &&
-        !!window.ApexVoidXRecoveryPackage);
+        !!window.ApexVoidXRecoveryPackage &&
+        !!window.ApexNativeBrowsing);
       await recoveryTargetPage.evaluate(() => {
         localStorage.setItem("unrelated-private-target-key", "must-survive-restore");
         localStorage.setItem("apexvoidx-native-browsing-v2-lease",
