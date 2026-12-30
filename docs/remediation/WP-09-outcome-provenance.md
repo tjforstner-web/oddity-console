@@ -27,9 +27,9 @@ Added tests for:
 
 ## Verification
 
-- A baseline test-only branch `verification/wp-09-outcome-provenance-red-before-20261230` at baseline commit `4c48b184315cb4ec7e65391bbd6368bd4ff16e3a` contains the same WP-09 regression tests but not the implementation. Its CI result is pending; it is intended to capture fail-before output.
-- The implementation PR's exact-head Node/ACI/Chromium results are pending; do not infer a pass from the test source.
-- Local npm test and browser tests were not run; the execution environment cannot resolve GitHub for a local checkout.
+- **Fail-before branch:** `verification/wp-09-outcome-provenance-red-before-20261230`, commit `5edfe899b7b86d9b77ba753de6552519611fc0e0`, based directly on baseline `4c48b184315cb4ec7e65391bbd6368bd4ff16e3a`. Node 22, 24 and 26 all **FAILED**, as expected. Node 22 reported **384 tests / 374 passed / 4 failed / 6 TODO**. The four new regressions failed because attribution/reference metadata was absent and malformed/conflicting references were not modelled by the baseline implementation.
+- **Pass-after PR head:** `64500dc1f96a070744df738a99d715ddae87a3df`. Node 22, 24 and 26 regression suites **PASS**; ACI hash manifest **PASS**; Chromium browser acceptance **PASS**. Node 22 reports **384 tests / 378 passed / 0 failed / 6 TODO**. The browser run is GitHub Actions evidence; no local run is claimed.
+- Local `npm test` and `npm run test:browser` were not run; the execution environment cannot resolve GitHub for a local checkout.
 
 ## Limits and dependencies
 
