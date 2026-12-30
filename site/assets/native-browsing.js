@@ -1793,6 +1793,15 @@
       .then(function (res) {
         inFlight = false;
         state.lastRunAt = new Date().toISOString(); save();
+        /* A resolved refusal can have no task-summary entry to verify. Retain
+           a bounded ALK observation without trusting the free-form reason. */
+        if (!res.task) {
+          try { window.dispatchEvent(new CustomEvent(
+            "apexvoidx-component-failure", { detail: {
+              component: "native-browsing", phase: "task-refused",
+              failureClass: "dependency-unavailable"
+            } })); } catch (e) {}
+        }
         try { window.dispatchEvent(new CustomEvent(
           "apexvoidx-native-browsing-finalized",
           { detail: { taskStatus: res.task ? res.task.status : null,
@@ -1814,7 +1823,15 @@
         state.usedMinutes = Math.max(0, state.usedMinutes - charged);
         releaseRunLease();
         state.failures.push(structuredFailure("runner", e, Date.now()));
-        save(); render("runner failure recorded: " + String(e.message || e).slice(0, 120));
+        save();
+        /* Error text remains only in Native Browsing's local failure ledger;
+           ALK receives the component/phase/class tuple, never the exception. */
+        try { window.dispatchEvent(new CustomEvent(
+          "apexvoidx-component-failure", { detail: {
+            component: "native-browsing", phase: "runner",
+            failureClass: "execution-error"
+          } })); } catch (eventError) {}
+        render("runner failure recorded: " + String(e.message || e).slice(0, 120));
         settlePendingEstablish();
         return { ok: false, reason: String(e.message || e) };
       });
