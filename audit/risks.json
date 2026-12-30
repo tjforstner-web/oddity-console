@@ -35,6 +35,16 @@
       "detection_signal": "Allowlist grows beyond 6 origins or gains credentials/write access; CSP connect-src diff",
       "mitigation": "Allowlist+CSP pinned by D3/D4 tests; any change needs owner approval; copy its pattern for adapter",
       "owner": "Tyson"
+    },
+    {
+      "id": "R5",
+      "risk": "A future model adapter could rely on an untrusted self-declared local-provider classification and bypass external-egress authorization",
+      "severity": "high",
+      "likelihood": "unverified; no adapter currently invokes this policy surface",
+      "detection_signal": "Provider descriptor has local:true without trusted native registration or local-runtime attestation",
+      "mitigation": "Before any adapter is connected, restrict provider registration to trusted host-owned code; never accept local status from provider input; require explicit negative tests proving untrusted local:true cannot bypass egress consent",
+      "owner": "Tyson (approval) / implementing agent",
+      "current_scope": "The existing Learning Kernel provider-access surface is policy-only and not connected to a model adapter; this audit does not certify it as a hardened same-origin boundary."
     }
   ]
 }
