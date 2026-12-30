@@ -44,7 +44,7 @@
       if (window.dispatchEvent && window.CustomEvent) {
         try {
           window.dispatchEvent(new window.CustomEvent(
-            "apexvoidx-native-store-recorded", { detail: {
+            "apexvoidx-native-store-recorded-g07", { detail: {
               recordId: record.id, source: record.provenance.source,
               createdAt: record.createdAt, origin: record.origin,
               aiUsed: record.aiUsed
