@@ -25,6 +25,7 @@ Selected draft heads have passed Node.js 22/24/26 regression suites, the ACI ass
 - Providers: no concrete external model provider or trusted host-attested local model runtime is connected.
 - Privacy and hosting: V1 defaults to single-user/local storage; no hosted multi-tenant guarantees are made.
 - Deployment: live CSP response headers and Netlify branch/deploy-context restrictions remain unverified.
+- CSP scope: AVX-11 is OPEN — SUSPECTED S2. The WP-04 allowlist currently permits api.github.com through a wildcard response-header policy for all covered paths, although the importer need is on Intelligence. No unexpected request or exploit is observed; see PR #59 for the least-privilege review plan.
 - Learning capture: complete source-to-ALK coverage and local diagnostic export remain open.
 
 ## Owner review
