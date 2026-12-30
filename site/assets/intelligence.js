@@ -54,11 +54,11 @@
        instead of rejecting the whole collection. */
   }
 
-  /* Owner approval record required for a local promotion. A record
-     from the published data file (trusted source, committed by the
-     owner) needs no separate record; a local/imported record can
-     render Published only with explicit published:true AND this
-     record. Import strips both. */
+  /* A local owner assertion record is required for a local promotion.
+     It is not authenticated identity. A record from the published data
+     file (trusted source, committed by the repository owner) needs no
+     separate local assertion; a local/imported record can render Published
+     only with explicit published:true AND this record. Import strips both. */
   function validApproval(approval) {
     return approval && typeof approval === "object" &&
       approval.actor === "owner-local" &&
@@ -1886,7 +1886,7 @@
             v.controlWins + "/" + v.controlN + " control (" +
             (v.improvement * 100).toFixed(1) + " percentage-point difference). " +
             (v.validated
-              ? "Lesson is internally validated; owner approval remains a separate step."
+              ? "The internal caller-supplied comparison gate passed; a separate local owner assertion (not authenticated) is required."
               : "Failure was retained. Lesson remains proposed; use fresh case IDs for a new attempt.");
           validationForm.reset();
           refresh();
