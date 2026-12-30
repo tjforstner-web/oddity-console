@@ -1,7 +1,7 @@
 # WP-02 — Native Store canonical integrity
 
 **Findings:** AVX-01, G-02  
-**Status:** Implementation and regression tests are on the draft branch. Full-field migration tests previously passed; an added WP-07 owner-assertion metadata regression is now queued for exact-head CI.  
+**Status:** Implementation and regression tests are on the draft branch. Latest head `d69bb7565d234d60d76cce4ca848547a9ea6052e` passes Node 22/24/26, ACI hash and Chromium browser acceptance.  
 **Named verification owner:** ApexVoidX remediation agent.  
 **Baseline:** main 4c48b184315cb4ec7e65391bbd6368bd4ff16e3a; original Native Store blob 071cd5e625a76b60d4c11d97c547c2872d7e1777.
 
