@@ -24,6 +24,7 @@ This is the working appendix intended to travel with a future V1 tag. It is not 
 | WP-10 | AVX-10 | **OWNER DEFAULT APPLIED — subject to reversal on owner override.** Repository remains public; no visibility change made; owner intent remains unconfirmed. | #55 |
 | WP-11 | G-01–G-12 | Gap register, initial source-to-ALK matrix and local-only diagnostics constraints recorded. G-07 source coverage and G-10 health-report implementation remain open. | #56 |
 | WP-12 | R-01–R-05 | **OWNER DEFAULT APPLIED — subject to reversal on owner override.** Retain branches, specialist stores and compatibility routes; no deletion, archival or consolidation. | #57 |
+| New finding | AVX-11 — SUSPECTED, S2 | The WP-04 `api.github.com` connect-src addition is in a wildcard `/*` response-header CSP, broader than the Intelligence importer route. Scope expansion is source-confirmed; exploit/unexpected request not observed. Open risk record and least-privilege closure plan; see PR #59. | #59 |
 
 All listed PRs are draft-only and target main at the pinned baseline. PR #58 records the WP-01 blocker. No PR is merged. A human owner must review all code and decision records before merge.
 
@@ -36,7 +37,7 @@ All listed PRs are draft-only and target main at the pinned baseline. PR #58 rec
 | AVX-01 integrity coverage | PASS ON DRAFT BRANCH | WP-02 full-field coverage and migration tests pass on tested head; FNV-1a limitation must remain explicit. |
 | AVX-02 / no concurrent canonical-record loss | BLOCKED / OPEN | WP-03 cross-store transaction/lock contract and deterministic interleaving suite not implemented. |
 | AVX-03 production release gate | BLOCKED — RULESET NOT VERIFIED | GitHub branches unprotected; repository rulesets []; Netlify production-only deploy rule not independently obtained. |
-| AVX-04 CSP alignment | PASS ON DRAFT BRANCH; LIVE UNVERIFIED | Source policy and tests pass. Need deployed /intelligence/ response CSP headers and live runtime check. |
+| AVX-04 CSP alignment | PASS ON DRAFT BRANCH; LIVE UNVERIFIED | Source policy and tests pass. Need deployed /intelligence/ response CSP headers and live runtime check. Related AVX-11 SUSPECTED S2 tracks wildcard allowlist scope expansion. |
 | AVX-05 provider locality | PASS ON DRAFT BRANCH | Caller-controlled locality flags no longer bypass egress. No provider adapter exists or is claimed. |
 | AVX-06 secret value scan | PASS ON DRAFT BRANCH | Heuristic scanner and synthetic tests pass; cannot detect all secrets. |
 | AVX-07 owner authorization | OWNER DEFAULT APPLIED; IMPLEMENTATION PASS | Lesson, recovery, Native Store start-empty, stewardship restore, local signal promotion and strategy gates are labelled as unauthenticated local assertions. Expanded exact implementation head passed Node22/24/26, ACI and Chromium; latest doc-only tip 6a78ff011984c1a509bc7169a86b85857ad7cad2 also passed Node22/24/26, ACI and Chromium. |
@@ -47,7 +48,7 @@ All listed PRs are draft-only and target main at the pinned baseline. PR #58 rec
 | R-01 through R-05 | OWNER DEFAULT APPLIED | Retained with rationale; no branches/stores/routes deleted or consolidated. |
 | Reproducible full verification procedure | PARTIAL | Commands npm test and npm run test:browser established; CI logs are execution evidence. Not locally rerun in this environment. |
 | Version tag, changelog, release notes | NOT CREATED | Wait until final documentation and current exact-head CI; include this appendix and all still-open items. |
-| Protected production branch passes full CI | BLOCKED | WP-01 has not passed; no main/gh-pages merge is allowed. |
+| AVX-11 wildcard CSP scope | OPEN — SUSPECTED S2 | Site-wide `/*` response CSP permits api.github.com for all covered pages; no exploit observed. Needs least-privilege review and live validation. |
 
 ## Gap register status
 
@@ -76,9 +77,10 @@ All listed PRs are draft-only and target main at the pinned baseline. PR #58 rec
 8. G-10 local health report/diagnostics carry a scoped deferral with a named verification owner and privacy-preserving implementation/test plan; no report/export capability is claimed.
 9. G-11 live Netlify production headers and deploy-context settings remain unverified.
 10. Repository visibility intent is unconfirmed; public default is retained without changing settings.
-11. WP-02, WP-04–WP-09 are draft PRs; owner review and WP-01 gate precede any merge. PRs share the same frozen baseline and must be rebased/reconciled in dependency order before merge.
+11. WP-02, WP-04–WP-09, and AVX-11 are draft PRs; owner review and WP-01 gate precede any merge. PRs share the same frozen baseline and must be rebased/reconciled in dependency order before merge.
 12. The V1 changelog and release notes exist as clearly marked UNRELEASED drafts on WP-11. No Version 1 tag, integrated release candidate, main/gh-pages merge or production deployment was created. The available GitHub connector has no tag-creation operation; do not fabricate a tag or label the separate draft branches as a released version. No new data migration was run against owner records.
-13. V1 tag/release creation remains unperformed. The available GitHub connector exposes branch ref updates but no git tag/release creation operation. The owner must create the tag from the final, merged and approved release commit after WP-01, review and exact-head CI are complete; until then the release notes remain UNRELEASED.
+13. AVX-11 is OPEN — SUSPECTED S2. The wildcard CSP permits `https://api.github.com` for all pages covered by `for = "/*"`; only the Intelligence importer has a documented need. No unexpected request or exploit was observed. See PR #59. Named verification owner: ApexVoidX remediation agent; plan: evaluate constrained importer/data path and least-privilege CSP policy, add route-effective-policy tests and live-response verification.
+14. V1 tag/release creation remains unperformed. The available GitHub connector exposes branch ref updates but no git tag/release creation operation. The owner must create the tag from the final, merged and approved release commit after WP-01, review and exact-head CI are complete; until then the release notes remain UNRELEASED.
 
 ## OWNER ACTION LIST
 
@@ -109,7 +111,7 @@ All listed PRs are draft-only and target main at the pinned baseline. PR #58 rec
 - Parallel work: repository remains public; no setting is changed.
 
 **OA-04 — Perform substantive human review of the draft remediation PRs before any merge.**
-- Imperative: Review PRs #47–#58, including each code diff, decision record and residual limitation; approve only after WP-01 is enforced and exact-head checks pass.
+- Imperative: Review PRs #47–#59, including each code diff, decision record and residual limitation; approve only after WP-01 is enforced and exact-head checks pass.
 - Closes: owner-review requirement and AI-authored change review.
 - Return: substantive GitHub review approvals and requested changes.
 - Agent next: address review findings, reconcile/rebase PRs in dependency order, and rerun checks.
