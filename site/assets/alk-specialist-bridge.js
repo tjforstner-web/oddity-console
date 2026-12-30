@@ -138,6 +138,57 @@
         outcome: "neutral"
       });
     }
+    function handleNativeBrowsing(event) {
+      var d = object(event && event.detail) ? event.detail : {};
+      var status = d.taskStatus;
+      if (["succeeded", "completed", "stopped", "failed", "failure", "error"]
+          .indexOf(status) < 0 || !root || !root.ApexNativeBrowsing ||
+          typeof root.ApexNativeBrowsing.migrateState !== "function" ||
+          typeof root.ApexNativeBrowsing.chainValid !== "function")
+        return { ok: false };
+      try {
+        var raw = JSON.parse(root.localStorage.getItem(
+          "apexvoidx-native-browsing-v2") || "null");
+        if (!raw) return { ok: false };
+        var migrated = root.ApexNativeBrowsing.migrateState(raw);
+        var entries = migrated && migrated.ok === true && migrated.state &&
+          Array.isArray(migrated.state.ledger) ? migrated.state.ledger : null;
+        if (!entries || !root.ApexNativeBrowsing.chainValid(entries) ||
+            entries.length !== d.ledgerLength) return { ok: false };
+        var summary = null;
+        for (var i = entries.length - 1; i >= 0; i--) {
+          if (entries[i] && entries[i].kind === "task-summary") {
+            summary = entries[i].taskSummary;
+            break;
+          }
+        }
+        if (!object(summary) || summary.status !== status) return { ok: false };
+        var actions = count(summary.actionsRun);
+        var evidence = count(summary.newEvidence);
+        if (actions === null || evidence === null) return { ok: false };
+        var stop = ["success criteria met", "max actions",
+          "task budget exhausted", "daily budget exhausted", "lease lost",
+          "disabled mid-run", "mode denied mid-run", "retry backoff pending",
+          "owner stopped", "owner pause", "stopped"];
+        var rawStop = summary.stopReason;
+        var stopReason = stop.indexOf(rawStop) >= 0 ? rawStop : "other";
+        var outcome = ["succeeded", "completed"].indexOf(status) >= 0
+          ? "success" : ["failed", "failure", "error"].indexOf(status) >= 0
+            ? "failure" : "neutral";
+        return commit({
+          id: id("native-browsing-task"), category: outcome === "failure"
+            ? "failure" : "operation",
+          title: "Native Browsing task finalized",
+          detail: "Status " + status + "; actions " + actions +
+            "; new evidence items " + evidence + "; stop reason " + stopReason +
+            ". Task content and source details remain in Native Browsing.",
+          component: "native-browsing",
+          tags: ["native-browsing", "task-finalized", "status:" + status,
+            "stop-reason:" + stopReason],
+          outcome: outcome
+        });
+      } catch (_) { return { ok: false }; }
+    }
     function attach() {
       if (attached || !target || typeof target.addEventListener !== "function")
         return { attached: attached };
@@ -145,6 +196,7 @@
       target.addEventListener("apexvoidx-recovery-operation-recorded", handleRecovery);
       target.addEventListener("apexvoidx-specialist-operation-recorded", handleSpecialist);
       target.addEventListener("apexvoidx-native-store-recorded-g07", handleNativeStore);
+      target.addEventListener("apexvoidx-native-browsing-finalized-g07", handleNativeBrowsing);
       attached = true;
       return { attached: true };
     }
@@ -153,7 +205,8 @@
       handleFailure: handleFailure,
       handleRecovery: handleRecovery,
       handleSpecialist: handleSpecialist,
-      handleNativeStore: handleNativeStore
+      handleNativeStore: handleNativeStore,
+      handleNativeBrowsing: handleNativeBrowsing
     };
   }
 
