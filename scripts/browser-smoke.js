@@ -557,10 +557,11 @@ async function main() {
       files.filter(file => Array.from(document.scripts).some(script =>
         script.src.endsWith("/" + file))), advancedFiles);
     assert.deepStrictEqual(advancedLoaded.sort(), advancedFiles.slice().sort());
-    assert.doesNotMatch(await lazyPage.locator("#nb-panel").innerText(), /Loading|not initialized/i);
-    assert.match(await lazyPage.locator("#nb-panel").innerText(), /Autonomous Native Browsing/);
     assert.deepStrictEqual(lazyRequests.filter(file => experimentalFiles.includes(file)), [],
-      "Advanced disclosure does not preload Experimental modules");
+      "Advanced disclosure does not preload Experimental modules, including Native Browsing");
+    assert.strictEqual(await lazyPage.evaluate(() =>
+      Array.from(document.scripts).some(script => script.src.endsWith("/native-browsing.js"))),
+      false, "Experimental Native Browsing remains unloaded while only Advanced is open");
     await lazyPage.locator("#experimental-layer > summary").click();
     await lazyPage.waitForFunction(() =>
       document.querySelector("#experimental-load-status").textContent.includes("Experimental modules ready"));
@@ -568,6 +569,8 @@ async function main() {
       files.filter(file => Array.from(document.scripts).some(script =>
         script.src.endsWith("/" + file))), experimentalFiles);
     assert.deepStrictEqual(experimentalLoaded.sort(), experimentalFiles.slice().sort());
+    assert.match(await lazyPage.locator("#nb-panel").innerText(), /Autonomous Native Browsing/,
+      "Native Browsing initializes visibly only after its Experimental layer opens");
     assert.ok(await lazyPage.locator("#vault-results").count() === 1,
       "Core Vault stays mounted while optional modules load");
     await lazyContext.close();
