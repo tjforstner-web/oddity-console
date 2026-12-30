@@ -1212,9 +1212,15 @@
         try { urRecognition.abort(); } catch (e) { /* already ended */ }
         urRecognition = null;
       }
+      var selectedVoiceKey = urSession && urSession.settings().voice || "";
+      var selectedVoice = selectedVoiceKey && window.speechSynthesis
+        ? (window.speechSynthesis.getVoices() || []).filter(function (voice) {
+            return (voice.voiceURI || voice.name) === selectedVoiceKey;
+          }) : [];
       var synthDecision = window.ApexRuntime.authorize(urPermissions, {
         action: "voice-synthesis",
-        voiceName: urSession && urSession.settings().voice || ""
+        voiceName: selectedVoice.length === 1 ? selectedVoice[0].name : "",
+        voiceURI: selectedVoice.length === 1 ? selectedVoice[0].voiceURI || "" : ""
       });
       if (!synthDecision.allowed) {
         if (window.speechSynthesis) window.speechSynthesis.cancel();
@@ -1255,7 +1261,9 @@
     });
     [["ur-egress", "dataEgress"], ["ur-ai-actions", "aiActions"],
      ["ur-ai-learning", "aiLearning"],
-     ["ur-online-fallback", "onlineFallback"]].forEach(function (pair) {
+     ["ur-online-fallback", "onlineFallback"],
+     ["ur-voice-recognition-egress", "voiceRecognitionEgress"],
+     ["ur-voice-synthesis-egress", "voiceSynthesisEgress"]].forEach(function (pair) {
       document.getElementById(pair[0]).addEventListener("change", function (event) {
         var result = event.target.checked
           ? rt.grant(urPermissions, { kind: pair[1] })
@@ -1285,7 +1293,7 @@
       voiceSelect.appendChild(fallback);
       voices.forEach(function (voice) {
         var option = document.createElement("option");
-        option.value = voice.name;
+        option.value = voice.voiceURI || voice.name;
         option.textContent = voice.name + " (" + voice.lang + ")" +
           (voice.localService ? " · local" : "");
         voiceSelect.appendChild(option);
@@ -1357,14 +1365,15 @@
       }
       var summary = urSummaryText();
       var settings = urSession.settings();
-      var match = settings.voice
+      var matches = settings.voice
         ? (window.speechSynthesis.getVoices() || [])
-          .filter(function (v) { return v.name === settings.voice; })[0]
-        : null;
-      /* Locality from the voice the browser itself reports; the
-         browser-default voice is unknown, hence not local. */
+          .filter(function (v) { return (v.voiceURI || v.name) === settings.voice; })
+        : [];
+      var match = matches.length === 1 ? matches[0] : null;
+      /* The exact selected browser voice is bound to its reported locality. */
       var spoken = urSession.speak(summary,
-        { voiceName: settings.voice || "" });
+        { voiceName: match ? match.name : "",
+          voiceURI: match ? match.voiceURI || "" : "" });
       if (!spoken.ok) { urStatus("Refused: " + spoken.reason +
         " Pick a local voice or switch to Assisted/Hybrid."); return; }
       var utterance = new window.SpeechSynthesisUtterance(summary);

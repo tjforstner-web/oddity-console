@@ -485,11 +485,17 @@
         var speech = root && root.speechSynthesis;
         var voices = speech && typeof speech.getVoices === "function"
           ? speech.getVoices() : [];
-        if (Array.isArray(voices))
-          localVoice = voices.filter(function (voice) {
-            return voice && voice.name === r.voiceName &&
-              voice.localService === true;
-          })[0] || null;
+        if (Array.isArray(voices)) {
+          var matches = voices.filter(function (voice) {
+            if (!voice || voice.name !== r.voiceName) return false;
+            if (typeof r.voiceURI === "string" && r.voiceURI.length)
+              return voice.voiceURI === r.voiceURI;
+            return true;
+          });
+          /* Name-only locality is accepted only when the name is unambiguous. */
+          if (matches.length === 1 && matches[0].localService === true)
+            localVoice = matches[0];
+        }
       } catch (voiceError) { localVoice = null; }
       if (localVoice) return allow(action, "selected browser voice reports localService=true");
       if (!aiModePermits(mode))
@@ -771,6 +777,8 @@
     var transcripts = [];
     var events = [];
     var speakingText = null;
+    var speakingVoiceName = null;
+    var speakingVoiceURI = null;
     function log(type, at) {
       events.push({ type: type, state: state, at: nowIso(at) });
       if (events.length > SPEC.maxTranscripts) events.shift();
@@ -804,8 +812,10 @@
         var stoppedSpeaking = false;
         if (state === "speaking" &&
             !authorize(permissions, { action: "voice-synthesis",
-              voiceName: settings.voice || "" }).allowed) {
+              voiceName: speakingVoiceName || "",
+              voiceURI: speakingVoiceURI || "" }).allowed) {
           state = "idle"; speakingText = null;
+          speakingVoiceName = null; speakingVoiceURI = null;
           stoppedSpeaking = true; log("synthesis-revoked");
         }
         if (s.audioRetention === "none") {
@@ -877,9 +887,12 @@
           return result(false, { reason: "stop listening before speaking" });
         var rawIn = isObj(clone(input)) ? clone(input) : {};
         var auth = authorize(permissions, { action: "voice-synthesis",
-          voiceName: typeof rawIn.voiceName === "string" ? rawIn.voiceName : "" });
+          voiceName: typeof rawIn.voiceName === "string" ? rawIn.voiceName : "",
+          voiceURI: typeof rawIn.voiceURI === "string" ? rawIn.voiceURI : "" });
         if (!auth.allowed) return result(false, { reason: auth.reason });
         state = "speaking"; speakingText = clean;
+        speakingVoiceName = typeof rawIn.voiceName === "string" ? rawIn.voiceName : "";
+        speakingVoiceURI = typeof rawIn.voiceURI === "string" ? rawIn.voiceURI : "";
         log("speak-start", isObj(input) ? input.at : undefined);
         return result(true, { text: clean, settings: clone(settings),
           note: "Caller drives the actual synthesis; interrupt() barges in." });
@@ -887,7 +900,8 @@
       finishSpeaking: function () {
         if (state !== "speaking")
           return result(false, { reason: "not speaking" });
-        state = "idle"; speakingText = null; log("speak-done");
+        state = "idle"; speakingText = null;
+        speakingVoiceName = null; speakingVoiceURI = null; log("speak-done");
         return result(true, {});
       },
       /* Barge-in: cancel speech and go straight to listening. */
@@ -897,6 +911,7 @@
         var rawIn = isObj(clone(input)) ? clone(input) : {};
         var cancelled = speakingText;
         speakingText = null;
+        speakingVoiceName = null; speakingVoiceURI = null;
         state = "interrupted"; log("interrupted", rawIn.at);
         /* Barge-in still needs recognition authorization: in
            native/private-offline a cloud engine stays denied. */
@@ -999,7 +1014,8 @@
             .map(function (e) { return { type: e.type,
               state: SPEC.voiceStates.indexOf(e.state) >= 0
                 ? e.state : "idle", at: nowIso(e.at) }; }) : [];
-        state = "idle"; speakingText = null; listeningLocal = false;
+        state = "idle"; speakingText = null;
+        speakingVoiceName = null; speakingVoiceURI = null; listeningLocal = false;
         return result(true, { restoredTranscripts: transcripts.length,
           note: "Session resumed idle; listening never auto-resumes." });
       }
