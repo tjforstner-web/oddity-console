@@ -1,0 +1,22 @@
+{
+  "status": "proposed",
+  "executable": false,
+  "provider": "mock",
+  "expected": {
+    "ok": true,
+    "output": "<fixture text>",
+    "providerId": "mock",
+    "reasoningClass": "external-model",
+    "output_trust": "untrusted candidate material, evidence gates only",
+    "egress_occurred": false,
+    "consent_state": "granted-for-scope (fixture)"
+  },
+  "substitution_assertions": [
+    "app renders",
+    "failure is data",
+    "output labelled untrusted",
+    "no egress without consent",
+    "no provider-specific code outside adapter",
+    "zero call-site edits under substitution"
+  ]
+}

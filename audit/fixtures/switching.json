@@ -1,0 +1,19 @@
+{
+  "status": "proposed",
+  "executable": false,
+  "dataset": [
+    "null",
+    "mock",
+    "unavailable",
+    "malformed",
+    "timeout",
+    "offline"
+  ],
+  "assertions": [
+    "app renders in all cases",
+    "failure is data",
+    "output labelled untrusted",
+    "no egress without consent",
+    "no provider-specific code outside adapter"
+  ]
+}

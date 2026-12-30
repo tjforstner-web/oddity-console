@@ -1,0 +1,94 @@
+{
+  "egress": [
+    {
+      "page": "site/intelligence/index.html (Native Browsing)",
+      "directive": "connect-src",
+      "origin": "https://hn.algolia.com",
+      "purpose": "technology story discovery",
+      "consent_required": true,
+      "current_status": "allowlisted in native-browsing.js:38-49 and CSP; owner-enabled, budget-capped, credential-free, recorded-only",
+      "proposed_status": "unchanged; template for any future adapter egress gate"
+    },
+    {
+      "page": "site/intelligence/index.html (Native Browsing)",
+      "directive": "connect-src",
+      "origin": "https://api.openalex.org",
+      "purpose": "science works discovery",
+      "consent_required": true,
+      "current_status": "allowlisted in native-browsing.js:38-49 and CSP; owner-enabled, budget-capped, credential-free, recorded-only",
+      "proposed_status": "unchanged; template for any future adapter egress gate"
+    },
+    {
+      "page": "site/intelligence/index.html (Native Browsing)",
+      "directive": "connect-src",
+      "origin": "https://api.crossref.org",
+      "purpose": "science works discovery",
+      "consent_required": true,
+      "current_status": "allowlisted in native-browsing.js:38-49 and CSP; owner-enabled, budget-capped, credential-free, recorded-only",
+      "proposed_status": "unchanged; template for any future adapter egress gate"
+    },
+    {
+      "page": "site/intelligence/index.html (Native Browsing)",
+      "directive": "connect-src",
+      "origin": "https://earthquake.usgs.gov",
+      "purpose": "earthquake feed",
+      "consent_required": true,
+      "current_status": "allowlisted in native-browsing.js:38-49 and CSP; owner-enabled, budget-capped, credential-free, recorded-only",
+      "proposed_status": "unchanged; template for any future adapter egress gate"
+    },
+    {
+      "page": "site/intelligence/index.html (Native Browsing)",
+      "directive": "connect-src",
+      "origin": "https://en.wikipedia.org",
+      "purpose": "recent-changes discovery",
+      "consent_required": true,
+      "current_status": "allowlisted in native-browsing.js:38-49 and CSP; owner-enabled, budget-capped, credential-free, recorded-only",
+      "proposed_status": "unchanged; template for any future adapter egress gate"
+    },
+    {
+      "page": "site/intelligence/index.html (Native Browsing)",
+      "directive": "connect-src",
+      "origin": "https://api.dexscreener.com",
+      "purpose": "crypto token profiles",
+      "consent_required": true,
+      "current_status": "allowlisted in native-browsing.js:38-49 and CSP; owner-enabled, budget-capped, credential-free, recorded-only",
+      "proposed_status": "unchanged; template for any future adapter egress gate"
+    },
+    {
+      "page": "site/{annexation,disclosure,faq,gallery,log,projects,story}/index.html",
+      "directive": "style-src / font-src (+ stylesheet/preconnect links)",
+      "origin": "https://fonts.googleapis.com",
+      "purpose": "legacy Google Fonts CSS",
+      "consent_required": false,
+      "current_status": "permitted by those pages' CSP style-src; connect-src remains 'self'",
+      "proposed_status": "review: self-host fonts or record as accepted egress; machine-audit font/img egress"
+    },
+    {
+      "page": "site/{annexation,disclosure,faq,gallery,log,projects,story}/index.html",
+      "directive": "font-src",
+      "origin": "https://fonts.gstatic.com",
+      "purpose": "legacy Google Fonts files",
+      "consent_required": false,
+      "current_status": "permitted by those pages' CSP font-src",
+      "proposed_status": "as above"
+    },
+    {
+      "page": "CSP-bearing core pages (index/scanner/404 etc.)",
+      "directive": "font-src 'self'",
+      "origin": "fonts.googleapis.com/gstatic references if present",
+      "purpose": "n/a",
+      "consent_required": false,
+      "current_status": "blocked by font-src 'self' where referenced \u2014 pre-existing inconsistency, cosmetic",
+      "proposed_status": "remove dead references or align CSP, owner decision"
+    },
+    {
+      "page": "site/intelligence/index.html",
+      "directive": "connect-src",
+      "origin": "https://api.github.com",
+      "purpose": "Owner-triggered read-only public GitHub Actions summary import (github-ci-import.js), no token",
+      "user_consent_required": true,
+      "current_status": "allowlisted on rebased base 143182b",
+      "proposed_status": "keep owner-triggered, no token"
+    }
+  ]
+}

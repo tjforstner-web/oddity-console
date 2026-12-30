@@ -1,0 +1,14 @@
+{
+  "status": "proposed",
+  "executable": false,
+  "case": "output labelling",
+  "expected": {
+    "reasoningClass": [
+      "local-model",
+      "external-model"
+    ],
+    "never": "native reasoning",
+    "auto_publish": false,
+    "score_effect": "none without frozen process"
+  }
+}
