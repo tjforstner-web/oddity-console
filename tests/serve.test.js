@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const {createStaticServer, SITE_ROOT} = require("../scripts/serve.js");
+const {spawn} = require("node:child_process");
 
 async function withServer(server, callback) {
   await new Promise((resolve, reject) => {
@@ -121,5 +122,58 @@ test("Node local server blocks encoded traversal and symlinks leaving the site r
     });
   } finally {
     fs.rmSync(temp, {recursive:true, force:true});
+  }
+});
+
+
+test("documented npm run dev entry point starts the real local server", async () => {
+  const packageJson = require("../package.json");
+  assert.strictEqual(packageJson.scripts.dev, "node scripts/serve.js",
+    "npm run dev must execute the tested static-server entry point");
+
+  const repositoryRoot = path.join(__dirname, "..");
+  const child = spawn(process.execPath, ["scripts/serve.js"], {
+    cwd: repositoryRoot,
+    env: Object.assign({}, process.env, {PORT: "0"}),
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+  let stdout = "";
+  let stderr = "";
+  const origin = await new Promise((resolve, reject) => {
+    let settled = false;
+    const timeout = setTimeout(() => {
+      finish(new Error("local server did not announce a listening address within 5 seconds; stdout=" +
+        stdout + "; stderr=" + stderr));
+    }, 5000);
+    function finish(error, value) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      if (error) reject(error);
+      else resolve(value);
+    }
+    child.stdout.on("data", chunk => {
+      stdout += chunk.toString("utf8");
+      const match = /ApexVoidX local site: (http:\/\/127\.0\.0\.1:\d+\/)\s*/.exec(stdout);
+      if (match) finish(null, match[1]);
+    });
+    child.stderr.on("data", chunk => { stderr += chunk.toString("utf8"); });
+    child.once("error", error => finish(error));
+    child.once("exit", (code, signal) => {
+      finish(new Error("local server exited before listening (code=" + code +
+        ", signal=" + signal + "); stdout=" + stdout + "; stderr=" + stderr));
+    });
+  });
+
+  try {
+    const response = await fetch(origin, {signal: AbortSignal.timeout(3000)});
+    assert.strictEqual(response.status, 200);
+    assert.match(response.headers.get("content-type") || "", /text\/html/i);
+    assert.match(await response.text(), /ApexVoidX|Oddity/i);
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+    if (child.exitCode === null && child.signalCode === null) {
+      await new Promise(resolve => child.once("exit", resolve));
+    }
   }
 });
