@@ -93,3 +93,8 @@
 - Synthetic/controlled tests are not evidence of real-world learning improvement.
 - No automatic publication, production deployment, strategy promotion outside ACI's own validated policy gates, or owner-authority transfer is implied.
 - Missing data remains unknown. Imported or restored state remains subject to the modules' quarantine and validation rules.
+
+
+## V1 owner-assertion boundary
+
+Owner approval in the local lesson lifecycle, recovery workflow, Native Store start-empty and local promotion gates is a same-profile workflow assertion only. It is not authentication and does not establish who made the assertion. Historic fields such as ownerConfirmed and ownerApproved remain for event/API compatibility. The user interface must disclose “local, not authenticated”; the system must not represent these booleans as a trusted authorization boundary.
