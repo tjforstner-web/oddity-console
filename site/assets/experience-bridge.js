@@ -1298,6 +1298,9 @@
       var eventStatus = boundedText(d.taskStatus, 40);
       if (!eventStatus)
         return { ok: false, reason: "no finalized native task in event" };
+      if (["succeeded", "stopped", "completed", "failed", "failure", "error"]
+          .indexOf(eventStatus) < 0)
+        return { ok: false, reason: "unrecognized Native Browsing task outcome" };
       var ledgerLength = boundedCount(d.ledgerLength);
       var taskId = boundedText(d.taskId, 120);
       var taskSummary = null;
