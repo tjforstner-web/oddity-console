@@ -1649,6 +1649,50 @@
     });
   }
 
+  function bindPublicGitHubReviewImport() {
+    var button = document.getElementById("github-review-import");
+    var note = document.getElementById("github-review-import-status");
+    if (!button || !note) return;
+    button.addEventListener("click", async function (event) {
+      event.preventDefault();
+      if (!window.ApexGitHubReviewImporter ||
+          typeof window.ApexGitHubReviewImporter.createImporter !== "function" ||
+          !window.fetch || !experienceBridge ||
+          typeof experienceBridge.capture !== "function") {
+        note.textContent = "Code-review import unavailable: public importer, browser fetch or local experience bridge is unavailable. No request was made.";
+        return;
+      }
+      button.disabled = true;
+      note.textContent = "Reading recent public pull-request review metadata. No comments, review bodies, source files or diffs are requested.";
+      try {
+        var importer = window.ApexGitHubReviewImporter.createImporter({
+          fetch: window.fetch.bind(window),
+          capture: function (observation) {
+            return experienceBridge.capture(observation);
+          }
+        });
+        var result = await importer.importRecent();
+        var summary = "Scanned " + (result.scanned || 0) +
+          " review record(s); accepted " + (result.accepted || 0) +
+          "; committed " + (result.committed || 0) +
+          "; queued " + (result.queued || 0) +
+          "; skipped " + (result.skipped || 0) +
+          "; rejected " + (result.failed || 0) + ".";
+        note.textContent = (result.ok === true
+          ? "Read-only code-review import finished. "
+          : "Code-review import incomplete: " +
+            String(result.reason || "one or more reviews were not retained").slice(0, 180) + " ") +
+          summary + " All review outcomes remain neutral observations.";
+      } catch (error) {
+        note.textContent = "Code-review import failed: " +
+          String(error && error.message || error).slice(0, 180) +
+          ". Existing APEXVOIDX memory was not replaced.";
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
   function bindDevelopmentTaskCapture() {
     var form = document.getElementById("development-operation-form");
     var note = document.getElementById("development-operation-status");
@@ -2141,6 +2185,7 @@
    ["learning kernel transfer", bindLearningKernelTransfer],
    ["development event capture", bindDevelopmentTaskCapture],
    ["public GitHub Actions import", bindPublicGitHubActionsImport],
+   ["public GitHub code-review import", bindPublicGitHubReviewImport],
    ["operational lesson governance", bindOperationalLessonGovernance],
    ["resilience panel", renderResilience],
    ["vault render", renderVault]].forEach(function (step) {

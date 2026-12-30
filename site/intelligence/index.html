@@ -28,6 +28,8 @@
   <script defer src="../assets/model-adapter.js"></script>
   <script defer src="../assets/learning-governance.js"></script>
   <script defer src="../assets/experience-bridge.js"></script>
+  <script defer src="../assets/github-ci-import.js"></script>
+  <script defer src="../assets/github-review-import.js"></script>
   <script defer src="../assets/intelligence.js"></script>
   <script defer src="../assets/intelligence-module-loader.js"></script>
   <script defer src="../assets/offline-shell.js"></script>
@@ -287,6 +289,12 @@
         <p class="field-help">Optional owner-triggered read-only request to GitHub's public API. Imports up to 20 completed workflow-run summaries for this repository into local APEXVOIDX memory. No token is used; no logs, artifacts, source files, comments, private PR content, or repository writes are requested. Nothing is fetched automatically.</p>
         <button type="button" class="button button-secondary" id="github-actions-import">Import latest public CI run summaries</button>
         <p id="github-actions-import-status" class="signal-storage-note" role="status" aria-live="polite">No GitHub request has been made in this browser session.</p>
+      </div>
+      <div class="signal-form" id="github-review-import-panel">
+        <h4>Import public GitHub code-review outcomes</h4>
+        <p class="field-help">Optional owner-triggered read-only import of metadata for up to 10 recent pull requests and their latest review records. Only review IDs, state, commit references and timestamps are retained. Review bodies, reviewer identities, comments, source files, diffs, logs, artifacts and tokens are not requested. Every imported review is an observation, not a correctness verdict.</p>
+        <button type="button" class="button button-secondary" id="github-review-import">Import latest public code-review outcomes</button>
+        <p id="github-review-import-status" class="signal-storage-note" role="status" aria-live="polite">No code-review request has been made in this browser session.</p>
       </div>
       <div class="signal-form" id="clr-lesson-governance">
         <h4>APEXVOIDX native learning lifecycle</h4>
