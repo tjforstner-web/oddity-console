@@ -754,7 +754,11 @@ test("experience bridge: specialist operational updates retain bounded metadata 
     ["vault-store", "import"],
     ["vault-store", "export"],
     ["learning-governance", "import"],
-    ["learning-governance", "export"]
+    ["learning-governance", "export"],
+    ["beyond-frontier", "save"],
+    ["possibility", "save"],
+    ["superstructure", "save"],
+    ["multiplication", "save"]
   ];
   for (const [specialist, operation] of cases) {
     const result = bridge.handleSpecialistOperation({ detail: {
@@ -870,6 +874,10 @@ test("experience bridge: component failure event rejects unknown components/clas
   assert.strictEqual(bridge.handleComponentFailure({ detail: {
     component: "aci", phase: "test", failureClass: "untrusted"
   } }).ok, false);
+  assert.strictEqual(bridge.handleComponentFailure({ detail: {
+    component: "aci", phase: "https://secret.example/credential",
+    failureClass: "module-exception"
+  } }).ok, false, "phase must be a safe identifier, never free-form text");
   assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1"), null);
 });
 
