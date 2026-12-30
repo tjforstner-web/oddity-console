@@ -1,0 +1,135 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const ns = require("../site/assets/native-store.js");
+
+function legacyHash(value) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < value.length; i++) {
+    h ^= value.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return ("0000000" + h.toString(16)).slice(-8);
+}
+function legacyRecord() {
+  const record = ns.createRecord({
+    title: "Legacy integrity record",
+    claim: "Legacy claim is retained byte for byte during migration",
+    source: "test source", locator: "test:1", evidenceRefs: ["evidence:1"]
+  }, { now: "2026-12-30T10:00:00.000Z" });
+  const oldCanonical = [
+    record.id, record.title, record.claim, record.createdAt, record.origin,
+    record.provenance.source, record.provenance.locator,
+    record.provenance.capturedAt
+  ].join("|");
+  delete record.integrityVersion;
+  delete record.integrityAlgorithm;
+  record.integrity = legacyHash(oldCanonical);
+  return record;
+}
+
+test("AVX-01/G-02: v2 integrity covers every material field and nested value", () => {
+  let record = ns.createRecord({
+    title: "Canonical integrity record",
+    claim: "Every material record field must be covered by integrity.",
+    source: "primary source", locator: "source:1", evidenceRefs: ["ev:1"]
+  }, { now: "2026-12-30T10:00:00.000Z" });
+  record = ns.addInvestigationStep(record, "Check the primary evidence passage",
+    { now: "2026-12-30T10:01:00.000Z" });
+  record = ns.recordOutcome(record, {
+    result: "unresolved",
+    evidence: "Conflicting evidence remains and requires further review",
+    executedCheck: true
+  }, { now: "2026-12-30T10:02:00.000Z" });
+  assert.equal(record.integrityVersion, 2);
+  assert.equal(record.integrityAlgorithm, "fnv1a-32-non-cryptographic");
+  assert.equal(ns.verifyRecord(record), true);
+
+  const mutations = [
+    r => { r.id += "-tampered"; },
+    r => { r.title += " tampered"; },
+    r => { r.claim += " tampered"; },
+    r => { r.createdAt = "2026-12-30T10:03:00.000Z"; },
+    r => { r.origin = "forged-origin"; },
+    r => { r.provenance.source += " tampered"; },
+    r => { r.provenance.locator += " tampered"; },
+    r => { r.provenance.capturedAt = "2026-12-30T10:03:00.000Z"; },
+    r => { r.provenance.evidenceRefs[0] = "ev:forged"; },
+    r => { r.investigation.status = "closed"; },
+    r => { r.investigation.steps[0].step += " tampered"; },
+    r => { r.outcome.result = "supported"; },
+    r => { r.outcome.evidence += " tampered"; },
+    r => { r.outcome.recordedAt = "2026-12-30T10:03:00.000Z"; },
+    r => { r.outcome.executedCheck = false; },
+    r => { r.history[0].note += " tampered"; },
+    r => { r.history.push({ at: "2026-12-30T10:03:00.000Z", event: "forged" }); }
+  ];
+  for (const mutate of mutations) {
+    const altered = structuredClone(record);
+    mutate(altered);
+    assert.equal(ns.verifyRecord(altered), false, "mutation must invalidate integrity");
+  }
+});
+
+test("AVX-01: legacy records remain readable until explicit migration", () => {
+  const legacy = legacyRecord();
+  assert.equal(ns.verifyRecord(legacy), true);
+  const preview = ns.previewIntegrityMigration([legacy]);
+  assert.equal(preview.migratableCount, 1);
+  assert.equal(preview.invalidCount, 0);
+  assert.equal(ns.verifyRecord(legacy), true, "preview must not mutate legacy input");
+  assert.equal(legacy.integrityVersion, undefined);
+});
+
+test("AVX-01: migration requires explicit owner confirmation, is idempotent and reversible", () => {
+  const legacy = legacyRecord();
+  assert.throws(() => ns.applyIntegrityMigration([legacy], {
+    ownerConfirmed: false, reviewNote: "Review legacy data before migration"
+  }), /explicit owner confirmation/i);
+  const first = ns.applyIntegrityMigration([legacy], {
+    ownerConfirmed: true,
+    reviewNote: "Owner approved explicit legacy integrity format migration",
+    now: "2026-12-30T11:00:00.000Z"
+  });
+  assert.equal(first.migratedRecords.length, 1);
+  assert.equal(first.migratedRecords[0].integrityVersion, 2);
+  assert.equal(ns.verifyRecord(first.migratedRecords[0]), true);
+  assert.deepEqual(first.originalRecords, [legacy]);
+  const second = ns.applyIntegrityMigration(first.migratedRecords, {
+    ownerConfirmed: true,
+    reviewNote: "Repeated migration should be idempotent",
+    now: "2026-12-30T11:01:00.000Z"
+  });
+  assert.equal(second.migratedCount, 0);
+  assert.deepEqual(second.migratedRecords, first.migratedRecords);
+  assert.deepEqual(ns.rollbackIntegrityMigration(first), [legacy]);
+});
+
+test("AVX-01: storage migration is preview-only until applied and rollback preserves exact legacy bytes", () => {
+  const backing = {};
+  const storage = {
+    getItem(k) { return Object.prototype.hasOwnProperty.call(backing, k) ? backing[k] : null; },
+    setItem(k, v) { backing[k] = String(v); },
+    removeItem(k) { delete backing[k]; }
+  };
+  const legacy = legacyRecord();
+  const originalRaw = JSON.stringify([legacy]);
+  backing[ns.KEY] = originalRaw;
+  const adapter = ns.storageAdapter(storage);
+  const preview = adapter.previewIntegrityMigration();
+  assert.equal(preview.migratableCount, 1);
+  assert.equal(backing[ns.KEY], originalRaw, "preview must not write");
+  assert.throws(() => adapter.applyIntegrityMigration({
+    ownerConfirmed: false, reviewNote: "No owner confirmation"
+  }), /explicit owner confirmation/i);
+  const applied = adapter.applyIntegrityMigration({
+    ownerConfirmed: true,
+    reviewNote: "Owner approved explicit migration after backup review",
+    now: "2026-12-30T12:00:00.000Z"
+  });
+  assert.equal(adapter.load()[0].integrityVersion, 2);
+  assert.ok(applied.migrationId);
+  assert.equal(adapter.rollbackIntegrityMigration(applied.migrationId).rolledBack, true);
+  assert.equal(backing[ns.KEY], originalRaw, "rollback must restore exact original serialized bytes");
+  assert.equal(adapter.load()[0].integrityVersion, undefined);
+});
