@@ -2175,6 +2175,7 @@
         requireKernel: true
       });
       experienceBridge.attach();
+      window.ApexActiveExperienceBridge = experienceBridge;
     }
   } catch (bridgeError) {
     initErrors.push("experience bridge: " +
