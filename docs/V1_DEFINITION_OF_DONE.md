@@ -82,3 +82,5 @@ Passing these five items completes the **provider-boundary milestone**. It
 does not establish production readiness and does not authorize release,
 publication, or deployment. Production release requires separate release
 authorization.
+
+Milestone completion is not a release gate; the seven-gate release contract remains authoritative for release, and its exclusions remain in force.
