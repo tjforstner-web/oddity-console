@@ -11,6 +11,10 @@ function scriptIndex(html, src) { return html.indexOf('src="' + src + '"'); }
 test("experience loop wiring: homepage loads resilience and bridge before Scanner", () => {
   const html = read("site/index.html");
   assert.ok(scriptIndex(html, "assets/hode.js") >= 0);
+  assert.ok(scriptIndex(html, "assets/vault-event-store.js") >
+    scriptIndex(html, "assets/hode.js"));
+  assert.ok(scriptIndex(html, "assets/bayesian-evidence.js") >
+    scriptIndex(html, "assets/vault-event-store.js"));
   assert.ok(scriptIndex(html, "assets/learning-kernel.js") >
     scriptIndex(html, "assets/hode.js"));
   assert.ok(scriptIndex(html, "assets/resilience.js") >= 0);
@@ -20,8 +24,10 @@ test("experience loop wiring: homepage loads resilience and bridge before Scanne
     scriptIndex(html, "assets/learning-kernel.js"));
   assert.ok(scriptIndex(html, "assets/experience-bridge.js") >
     scriptIndex(html, "assets/learning-kernel.js"));
+  assert.ok(scriptIndex(html, "assets/bayesian-evidence.js") >
+    scriptIndex(html, "assets/scanner-evidence-capture.js"));
   assert.ok(scriptIndex(html, "assets/console.js") >
-    scriptIndex(html, "assets/experience-bridge.js"));
+    scriptIndex(html, "assets/bayesian-evidence.js"));
   const scanner = read("site/assets/console.js");
   assert.match(scanner, /apexvoidx-scanner-operation-recorded/);
   assert.match(scanner, /historySaved:\s*true/);
@@ -42,6 +48,10 @@ test("experience loop wiring: homepage loads resilience and bridge before Scanne
 test("experience loop wiring: Intelligence loads verifier before bridge consumers", () => {
   const html = read("site/intelligence/index.html");
   assert.ok(scriptIndex(html, "../assets/hode.js") >= 0);
+  assert.ok(scriptIndex(html, "../assets/vault-event-store.js") >
+    scriptIndex(html, "../assets/hode.js"));
+  assert.ok(scriptIndex(html, "../assets/bayesian-evidence.js") >
+    scriptIndex(html, "../assets/vault-event-store.js"));
   assert.ok(scriptIndex(html, "../assets/learning-kernel.js") >
     scriptIndex(html, "../assets/hode.js"));
   assert.ok(scriptIndex(html, "../assets/resilience.js") >= 0);
@@ -51,12 +61,31 @@ test("experience loop wiring: Intelligence loads verifier before bridge consumer
     scriptIndex(html, "../assets/learning-kernel.js"));
   assert.ok(scriptIndex(html, "../assets/experience-bridge.js") >
     scriptIndex(html, "../assets/learning-kernel.js"));
-  assert.ok(scriptIndex(html, "../assets/native-browsing.js") >
-    scriptIndex(html, "../assets/experience-bridge.js"));
+  assert.ok(scriptIndex(html, "../assets/bayesian-evidence.js") >
+    scriptIndex(html, "../assets/scanner-evidence-capture.js"));
   assert.ok(scriptIndex(html, "../assets/intelligence.js") >
-    scriptIndex(html, "../assets/native-browsing.js"));
-  assert.ok(scriptIndex(html, "../assets/native-store-ui.js") >
+    scriptIndex(html, "../assets/bayesian-evidence.js"));
+  assert.ok(scriptIndex(html, "../assets/intelligence-module-loader.js") >
     scriptIndex(html, "../assets/intelligence.js"));
+  const loader = read("site/assets/intelligence-module-loader.js");
+  const advancedStart = loader.indexOf("advanced: [");
+  const experimentalStart = loader.indexOf("experimental: [");
+  const advanced = loader.slice(advancedStart, experimentalStart);
+  const experimental = loader.slice(experimentalStart,
+    loader.indexOf("var loaded", experimentalStart));
+  assert.doesNotMatch(advanced, /native-browsing\.js/,
+    "Experimental Native Browsing must not load with Advanced modules");
+  assert.ok(advanced.includes('"github-ci-import.js"'));
+  assert.ok(advanced.includes('"scanner-history-transfer.js"'));
+  assert.ok(advanced.indexOf('"github-ci-import.js"') <
+    advanced.indexOf('"recovery-package.js"'));
+  assert.ok(experimental.includes('"native-browsing.js"'),
+    "Native Browsing must load only after the Experimental disclosure opens");
+  assert.ok(experimental.indexOf('"native-browsing.js"') <
+    experimental.indexOf('"native-store-ui.js"'));
+  assert.ok(experimental.includes('"native-store-ui.js"'));
+  assert.ok(experimental.includes('"competitive-engine-ui.js"'));
+  assert.doesNotMatch(html, /<script defer src="\.\.\/assets\/(native-browsing|github-ci-import|native-store-ui|recovery-package)\.js"/);
 });
 
 test("experience loop wiring: Intelligence uses the shared CLR persistence owner", () => {
@@ -236,4 +265,69 @@ test("experience loop wiring: owner-reviewed lesson lifecycle is grounded in ALK
   assert.match(governance, /caseProvenance: "caller-supplied cases"/);
   assert.match(governance, /ownerConfirmed !== true/);
   assert.match(governance, /unknown APEXVOIDX lesson/);
+});
+
+
+test("experience loop wiring: owner lesson retraction and application corrections remain durable and visible", () => {
+  const html = read("site/intelligence/index.html");
+  const intelligence = read("site/assets/intelligence.js");
+  const bridge = read("site/assets/experience-bridge.js");
+  const governance = read("site/assets/learning-governance.js");
+  assert.match(html, /id="clr-lesson-retraction-form"/);
+  assert.match(html, /id="clr-lesson-retraction-id"/);
+  assert.match(html, /id="clr-lesson-retraction-reason"/);
+  assert.match(html, /id="clr-lesson-retraction-confirmation"/);
+  assert.match(html, /id="clr-lesson-application-correction-form"/);
+  assert.match(html, /id="clr-lesson-application-correction-id"/);
+  assert.match(html, /id="clr-lesson-application-correction-outcome"/);
+  assert.match(html, /id="clr-lesson-application-correction-reason"/);
+  assert.match(intelligence, /experienceBridge\.retractOperationalLesson/);
+  assert.match(intelligence, /experienceBridge\.correctOperationalApplication/);
+  assert.match(intelligence, /lessonInventorySnapshot/);
+  assert.match(bridge, /function retractOperationalLesson\(input\)/);
+  assert.match(bridge, /function correctOperationalApplication\(input\)/);
+  assert.match(governance, /function retract\(id, reason, ownerConfirmed\)/);
+  assert.match(governance, /function correctApplication\(input\)/);
+  assert.match(governance, /"owner-retracted"/);
+  assert.match(governance, /"application-corrected"/);
+  assert.match(governance, /lesson\.stage !== "approved"/);
+  assert.match(governance, /caseProvenance: "caller-supplied cases"/);
+});
+
+
+test("experience loop wiring: owner-clicked public GitHub Actions results enter local ALK only", () => {
+  const html = read("site/intelligence/index.html");
+  const intelligence = read("site/assets/intelligence.js");
+  const importer = read("site/assets/github-ci-import.js");
+  const bridge = read("site/assets/experience-bridge.js");
+  assert.match(html, /https:\/\/api\.github\.com/);
+  assert.match(html, /id="github-actions-import"/);
+  assert.match(html, /id="github-actions-import-status"/);
+  const loader = read("site/assets/intelligence-module-loader.js");
+  const advancedStart = loader.indexOf("advanced: [");
+  const experimentalStart = loader.indexOf("experimental: [");
+  const advanced = loader.slice(advancedStart, experimentalStart);
+  assert.ok(scriptIndex(html, "../assets/intelligence.js") >
+    scriptIndex(html, "../assets/experience-bridge.js"));
+  assert.ok(scriptIndex(html, "../assets/intelligence-module-loader.js") >
+    scriptIndex(html, "../assets/intelligence.js"));
+  assert.ok(advanced.includes('"github-ci-import.js"'),
+    "public GitHub importer belongs to Advanced and is not eager-loaded");
+  assert.ok(advanced.indexOf('"github-ci-import.js"') <
+    advanced.indexOf('"recovery-package.js"'),
+    "Advanced importer is available before the owner recovery module is loaded");
+  assert.match(html, /Nothing is fetched automatically/);
+  assert.match(intelligence, /function bindPublicGitHubActionsImport\(\)/);
+  assert.match(intelligence, /experienceBridge\.capture\(operationalEvent\)/);
+  assert.match(intelligence, /bindPublicGitHubActionsImport/);
+  assert.match(importer, /credentials: "omit"/);
+  assert.match(importer, /method: "GET"/);
+  assert.match(importer, /status !== "completed"/);
+  assert.match(importer, /run\.repository\.full_name !== REPOSITORY/);
+  assert.match(importer, /github-actions-run:/);
+  assert.match(importer, /run\.run_attempt/);
+  assert.match(importer, /:attempt:/);
+  assert.doesNotMatch(importer, /Authorization/);
+  assert.doesNotMatch(importer, /logs_url|pull_requests|comments_url/);
+  assert.match(bridge, /function capture\(event\)/);
 });

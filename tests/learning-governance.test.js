@@ -337,3 +337,177 @@ test("native governance: imported history cannot claim a validation transition w
   forged.head = record.hash;
   assert.strictEqual(first.governance.importState(forged).ok, false);
 });
+
+
+test("native governance: owner retraction removes guidance but preserves lifecycle and application history", () => {
+  const first = setup();
+  captureFailures(first.kernel, "native-store");
+  const proposed = first.governance.propose(proposal("native-store"));
+  assert.strictEqual(proposed.ok, true);
+  const validation = first.governance.validate(proposed.lesson.id, {
+    treatment: cases("retract-treated", 8, 8),
+    control: cases("retract-control", 4, 8)
+  });
+  assert.strictEqual(validation.validated, true);
+  assert.strictEqual(first.governance.approve(proposed.lesson.id, true).ok, true);
+  assert.strictEqual(first.governance.recordApplication({
+    lessonId: proposed.lesson.id, taskId: "retract-task-01",
+    component: "native-store", outcome: "success", ownerConfirmed: true
+  }).ok, true);
+  assert.strictEqual(first.governance.retrieve({component:"native-store"}).matches.length, 1);
+
+  const refused = first.governance.retract(
+    proposed.lesson.id, "Owner confirmation missing", false);
+  assert.strictEqual(refused.ok, false);
+  const retracted = first.governance.retract(
+    proposed.lesson.id, "Lesson caused unsafe retry behavior.", true);
+  assert.strictEqual(retracted.ok, true);
+  assert.strictEqual(retracted.persisted, true);
+  assert.strictEqual(retracted.lesson.stage, "retracted");
+  assert.strictEqual(retracted.lesson.applications.length, 1);
+  assert.strictEqual(retracted.lesson.retraction.reason,
+    "Lesson caused unsafe retry behavior.");
+  assert.strictEqual(first.governance.retrieve({component:"native-store"}).matches.length, 0);
+  assert.strictEqual(first.governance.recordApplication({
+    lessonId: proposed.lesson.id, taskId: "retract-task-02",
+    component: "native-store", outcome: "success", ownerConfirmed: true
+  }).ok, false);
+  assert.strictEqual(first.governance.retract(
+    proposed.lesson.id, "Second retraction", true).ok, false);
+
+  const reopened = setup(first.storage);
+  const restored = reopened.governance.getLesson(proposed.lesson.id);
+  assert.strictEqual(restored.ok, true);
+  assert.strictEqual(restored.lesson.stage, "retracted");
+  assert.strictEqual(restored.lesson.applications.length, 1);
+  assert.strictEqual(reopened.governance.status().retracted, 1);
+  assert.strictEqual(reopened.governance.verify().ok, true);
+});
+
+test("native governance: owner application correction is append-only and survives reload", () => {
+  const first = setup();
+  captureFailures(first.kernel, "scanner");
+  const proposed = first.governance.propose(proposal("scanner"));
+  assert.strictEqual(proposed.ok, true);
+  assert.strictEqual(first.governance.validate(proposed.lesson.id, {
+    treatment: cases("correct-treated", 8, 8),
+    control: cases("correct-control", 4, 8)
+  }).validated, true);
+  assert.strictEqual(first.governance.approve(proposed.lesson.id, true).ok, true);
+  assert.strictEqual(first.governance.recordApplication({
+    lessonId: proposed.lesson.id, taskId: "scanner-fix-01",
+    component: "scanner", outcome: "success", ownerConfirmed: true
+  }).ok, true);
+
+  const refused = first.governance.correctApplication({
+    lessonId: proposed.lesson.id, taskId: "scanner-fix-01",
+    component: "scanner", previousOutcome: "success",
+    outcome: "failure", reason: "Evidence missing",
+    ownerConfirmed: false
+  });
+  assert.strictEqual(refused.ok, false);
+
+  const corrected = first.governance.correctApplication({
+    lessonId: proposed.lesson.id, taskId: "scanner-fix-01",
+    component: "scanner", previousOutcome: "success",
+    outcome: "failure", reason: "The saved task result was misclassified.",
+    ownerConfirmed: true
+  });
+  assert.strictEqual(corrected.ok, true);
+  assert.strictEqual(corrected.persisted, true);
+  assert.strictEqual(corrected.lesson.applications[0].outcome, "failure");
+  assert.strictEqual(corrected.lesson.applications[0].corrections.length, 1);
+  assert.strictEqual(corrected.lesson.applications[0].corrections[0].previousOutcome,
+    "success");
+  assert.strictEqual(corrected.lesson.applications[0].corrections[0].outcome,
+    "failure");
+
+  assert.strictEqual(first.governance.correctApplication({
+    lessonId: proposed.lesson.id, taskId: "scanner-fix-01",
+    component: "scanner", previousOutcome: "success",
+    outcome: "failure", reason: "Replay", ownerConfirmed: true
+  }).ok, false);
+
+  const reopened = setup(first.storage);
+  const lesson = reopened.governance.getLesson(proposed.lesson.id).lesson;
+  assert.strictEqual(lesson.applications[0].outcome, "failure");
+  assert.strictEqual(lesson.applications[0].corrections.length, 1);
+  assert.strictEqual(reopened.governance.verify().ok, true);
+});
+
+test("native governance: v1 browser data remains intact while v2 lifecycle evolves on a new key", () => {
+  const first = setup();
+  captureFailures(first.kernel, "offline-runtime");
+  const proposed = first.governance.propose(proposal("offline-runtime"));
+  assert.strictEqual(proposed.ok, true);
+  const v1Like = first.governance.exportState().export;
+  v1Like.version = "apexvoidx-learning-governance-v1";
+  const legacyRaw = JSON.stringify(v1Like);
+  first.storage.setItem(first.governance.keys.legacyState, legacyRaw);
+  first.storage.removeItem(first.governance.keys.state);
+
+  const upgraded = setup(first.storage);
+  const legacyLesson = upgraded.governance.getLesson(proposed.lesson.id);
+  assert.strictEqual(legacyLesson.ok, true);
+  assert.strictEqual(legacyLesson.lesson.stage, "proposed");
+  const retired = upgraded.governance.retract(
+    proposed.lesson.id, "Retire old local test guidance.", true);
+  assert.strictEqual(retired.ok, true);
+  assert.strictEqual(first.storage.getItem(upgraded.governance.keys.legacyState),
+    legacyRaw, "legacy user state is preserved byte-for-byte");
+  const current = JSON.parse(first.storage.getItem(upgraded.governance.keys.state));
+  assert.strictEqual(current.version, "apexvoidx-learning-governance-v2");
+  assert.strictEqual(current.records.length, v1Like.records.length + 1);
+  assert.strictEqual(upgraded.governance.verify().ok, true);
+});
+
+
+test("native governance: failed v2 quota write leaves v1 history intact and does not report retraction", () => {
+  const first = setup();
+  captureFailures(first.kernel, "native-store");
+  const proposed = first.governance.propose(proposal("native-store"));
+  assert.strictEqual(proposed.ok, true);
+  const legacy = first.governance.exportState().export;
+  legacy.version = "apexvoidx-learning-governance-v1";
+  const legacyRaw = JSON.stringify(legacy);
+  first.storage.setItem(first.governance.keys.legacyState, legacyRaw);
+  first.storage.removeItem(first.governance.keys.state);
+
+  const blockedStorage = {
+    getItem(key) { return first.storage.getItem(key); },
+    setItem(key, value) {
+      if (key === first.governance.keys.state) {
+        const error = new Error("QuotaExceededError");
+        error.name = "QuotaExceededError";
+        throw error;
+      }
+      first.storage.setItem(key, value);
+    },
+    removeItem(key) { first.storage.removeItem(key); }
+  };
+  const blocked = governanceApi.createGovernance({
+    storage: blockedStorage, hode,
+    learningKernel: first.kernel
+  });
+  const failed = blocked.retract(
+    proposed.lesson.id, "Demo quota failure", true);
+  assert.strictEqual(failed.ok, false);
+  assert.match(failed.reason, /write failed/);
+  assert.strictEqual(blocked.getLesson(proposed.lesson.id).lesson.stage, "proposed");
+  assert.strictEqual(first.storage.getItem(first.governance.keys.legacyState),
+    legacyRaw, "the prior v1 data must remain byte-for-byte unchanged");
+  assert.strictEqual(first.storage.getItem(first.governance.keys.state), null,
+    "failed v2 write must not leave a partial state");
+
+  const recovered = governanceApi.createGovernance({
+    storage: first.storage, hode,
+    learningKernel: first.kernel
+  });
+  const retracted = recovered.retract(
+    proposed.lesson.id, "Retry after storage is available", true);
+  assert.strictEqual(retracted.ok, true);
+  assert.strictEqual(retracted.lesson.stage, "retracted");
+  assert.strictEqual(first.storage.getItem(first.governance.keys.legacyState),
+    legacyRaw, "successful v2 migration also retains the v1 source bytes");
+  assert.strictEqual(recovered.verify().ok, true);
+});

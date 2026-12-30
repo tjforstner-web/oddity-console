@@ -57,6 +57,10 @@ test("grader: learned adjustment is cited and summed", () => {
 });
 
 function seedVault(entries) {
+  /* Test fixtures replace the legacy Vault read model, so reset the event
+     journal too. Its next open will perform the same one-time, history-honest
+     baseline import that a real upgraded browser performs. */
+  store.delete("apexvoidx-vault-event-log-v1");
   store.set("oddity-intelligence-vault-v1", JSON.stringify(entries));
   store.delete("oddity-learning-v1");
 }

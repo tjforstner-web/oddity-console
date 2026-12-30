@@ -513,6 +513,11 @@
       var today = new Date().toISOString().slice(0, 10);
       var sessionEvent = {
         id: "intelligence-session:" + today,
+        /* Stable UTC-day identity is reproducible across browser profiles.
+           Session markers belong only to the canonical Learning Kernel;
+           projecting a page-load marker into each profile's CLR chain
+           created incompatible append-only histories during first restore. */
+        at: today + "T00:00:00.000Z",
         category: "operation",
         title: "Intelligence page session",
         detail: "Session recorded through the APEXVOIDX-owned experience path; " +
@@ -522,10 +527,13 @@
         outcome: "neutral"
       };
 
-      /* The canonical APEXVOIDX store is first. A broken CLR projection
-         must never prevent native experience from being retained. */
+      /* APEXVOIDX's native index is the durable session owner. Do not
+         create a profile-specific CLR event for a page view: the CLR
+         remains a projection of specialist operations, and a visit to
+         Intelligence must not fork histories before a backup is restored. */
+      var canonical = null;
       if (learningKernel && typeof learningKernel.capture === "function") {
-        var canonical = learningKernel.capture(sessionEvent);
+        canonical = learningKernel.capture(sessionEvent);
         if (!canonical || canonical.ok !== true)
           return { ok: false, reason: canonical && canonical.reason ||
             "APEXVOIDX session index refused" };
@@ -538,47 +546,25 @@
         return { ok: false, reason: kernelStatus.error ||
           "APEXVOIDX Learning Kernel unavailable" };
 
-      /* Queue the specialist projection before attempting CLR access.
-         If CLR is damaged/offline, the canonical event remains indexed
-         and its secondary projection remains recoverable in the queue. */
-      var queuedSession = enqueue(sessionEvent);
-      if (!queuedSession || queuedSession.ok !== true)
-        return { ok: false, reason: queuedSession && queuedSession.reason ||
-          "Intelligence session could not be queued",
-          learningKernel: kernelStatus };
-
+      /* Open the legacy ledger for its read-only operational panel and
+         drain only genuine previously queued operations. openLedger()
+         seeds historical lessons in memory but does not persist them
+         until an actual CLR event is recorded. */
       var opened = openLedger();
       if (!opened.ok) return { ok: false,
         reason: opened.reason || "CLR unavailable",
-        learningKernel: kernelStatus, canonicalCommitted: !!(canonical && canonical.ok),
-        pendingEvents: status().pending };
-      var priorSession = opened.ledger._events().some(function (ev) {
-        return ev.title === "Intelligence page session" &&
-          String(ev.at).slice(0, 10) === today;
-      });
-      if (priorSession) {
-        /* Avoid a duplicate same-day CLR session; the ALK event above
-           still ensures that canonical native history is complete. */
-        var pendingQueue = readQueue();
-        if (!pendingQueue.ok)
-          return { ok: false, reason: pendingQueue.reason,
-            learningKernel: kernelStatus };
-        var withoutDuplicateSession = pendingQueue.events.filter(function (ev) {
-          return ev.id !== sessionEvent.id;
-        });
-        if (withoutDuplicateSession.length !== pendingQueue.events.length &&
-            !writeQueue(withoutDuplicateSession))
-          return { ok: false, reason: "Could not acknowledge duplicate CLR session projection",
-            learningKernel: kernelStatus };
-      }
+        learningKernel: kernelStatus,
+        canonicalCommitted: !!(canonical && canonical.ok) };
       var drained = drainQueue(false);
       var latest = openLedger();
       if (!latest.ok) return { ok: false,
-        reason: latest.reason || "CLR unavailable after session capture",
-        learningKernel: kernelStatus };
+        reason: latest.reason || "CLR unavailable after queue recovery",
+        learningKernel: kernelStatus,
+        canonicalCommitted: !!(canonical && canonical.ok) };
       return { ok: true, ledger: latest.ledger,
         restored: latest.restored, recovered: latest.recovered,
         pendingEvents: drained.remaining || 0,
+        canonicalCommitted: !!(canonical && canonical.ok),
         learningKernel: learningKernel && learningKernel.status
           ? learningKernel.status() : { available: false } };
     }
@@ -828,6 +814,62 @@
           " passed its internal caller-supplied case gate and was explicitly owner-approved. This is not production-change authorization.",
         component: "learning-governance",
         tags: ["lesson-approved", "owner-confirmed"],
+        outcome: "neutral"
+      });
+      return Object.assign(result, {
+        indexCommitted: !!(index && index.committed === true),
+        indexStatus: index && index.status || "unavailable",
+        indexReason: index && index.reason || null
+      });
+    }
+
+    function retractOperationalLesson(input) {
+      var raw = isObject(input) ? input : {};
+      if (!learningGovernance ||
+          typeof learningGovernance.retract !== "function")
+        return { ok: false, reason: "APEXVOIDX native learning governance unavailable" };
+      var result = learningGovernance.retract(
+        raw.id, raw.reason, raw.ownerConfirmed === true);
+      if (!result || result.ok !== true) return result;
+      var lesson = result.lesson || {};
+      var index = capture({
+        id: "native-lesson-retracted:" + lesson.id + ":" + result.recordId,
+        relatedId: lesson.id, category: "evaluation",
+        title: "APEXVOIDX operational lesson owner-retracted",
+        detail: "Native lesson " + lesson.id + "; prior stage withdrawn from reusable guidance; owner-confirmed retraction recorded. The append-only governance history retains the prior lifecycle.",
+        component: "learning-governance",
+        tags: ["lesson-retracted", "owner-confirmed"],
+        outcome: "neutral"
+      });
+      return Object.assign(result, {
+        indexCommitted: !!(index && index.committed === true),
+        indexStatus: index && index.status || "unavailable",
+        indexReason: index && index.reason || null
+      });
+    }
+
+    function correctOperationalApplication(input) {
+      var raw = isObject(input) ? input : {};
+      if (!learningGovernance ||
+          typeof learningGovernance.correctApplication !== "function")
+        return { ok: false, reason: "APEXVOIDX native learning governance unavailable" };
+      var result = learningGovernance.correctApplication(raw);
+      if (!result || result.ok !== true) return result;
+      var lesson = result.lesson || {};
+      var application = (lesson.applications || []).filter(function (item) {
+        return item.taskId === raw.taskId;
+      })[0] || {};
+      var index = capture({
+        id: "native-lesson-application-corrected:" + lesson.id + ":" +
+          raw.taskId + ":" + result.recordId,
+        relatedId: lesson.id, category: "evaluation",
+        title: "APEXVOIDX owner-corrected lesson application outcome",
+        detail: "Native lesson " + lesson.id + "; task " + raw.taskId +
+          "; prior owner-reported outcome " + raw.previousOutcome +
+          "; corrected outcome " + application.outcome +
+          ". The correction is append-only and does not alter claim truth or promotion status.",
+        component: "learning-governance",
+        tags: ["lesson-application-correction", "owner-confirmed"],
         outcome: "neutral"
       });
       return Object.assign(result, {
@@ -1250,6 +1292,131 @@
         error: queue.ok ? null : queue.reason };
     }
 
+    function exportState() {
+      var opened = openLedger();
+      if (!opened.ok) return {ok:false, reason:opened.reason || "CLR state unavailable"};
+      var queue = readQueue();
+      if (!queue.ok) return {ok:false, reason:queue.reason || "experience queue unavailable"};
+      var exported = opened.ledger.exportState();
+      var state = exported && exported.state;
+      if (!isObject(state) || !Array.isArray(state.events))
+        return {ok:false, reason:"CLR export returned an invalid state"};
+      var pin = {length:state.length, head:state.head,
+        lessonsDigest:state.lessonsDigest};
+      if (typeof pin.lessonsDigest !== "string" ||
+          !Number.isInteger(pin.length) || pin.length !== state.events.length ||
+          typeof pin.head !== "string")
+        return {ok:false, reason:"CLR export is missing a valid length, head or lessons digest"};
+      var directCheck = opened.ledger.verify();
+      if (!directCheck || directCheck.ok !== true)
+        return {ok:false, reason:"CLR source ledger verification failed: " +
+          String(directCheck && directCheck.reason || "unknown chain error")};
+      var verifier = resilience.createLedger();
+      var imported = verifier.importState(state);
+      if (!imported || imported.ok !== true)
+        return {ok:false, reason:"CLR export failed round-trip import verification: " +
+          String(imported && imported.reason || "import refused")};
+      var rechecked = verifier.verify();
+      if (!rechecked || rechecked.ok !== true)
+        return {ok:false, reason:"CLR export failed round-trip chain verification: " +
+          String(rechecked && rechecked.reason || "chain refused")};
+      return {ok:true, export:{
+        format:"apexvoidx-experience-bridge-v1",
+        ledger:state, pin:pin, queue:queue.events.slice()
+      }};
+    }
+
+    function validateState(input) {
+      if (!isObject(input) || input.format !== "apexvoidx-experience-bridge-v1" ||
+          !isObject(input.ledger) || !Array.isArray(input.queue) ||
+          input.queue.length > MAX_QUEUE_EVENTS ||
+          !input.queue.every(validQueuedEvent) ||
+          !validState(input.ledger, input.pin))
+        return {ok:false, reason:"experience bridge backup failed schema/chain/pin validation"};
+      if (!resilience || typeof resilience.createLedger !== "function")
+        return {ok:false, reason:"CLR verifier unavailable"};
+      var verifier = resilience.createLedger();
+      var imported = verifier.importState(input.ledger);
+      if (!imported || imported.ok !== true || !verifier.verify ||
+          verifier.verify().ok !== true)
+        return {ok:false, reason:"imported CLR ledger failed independent chain verification"};
+      return {ok:true, ledgerLength:input.ledger.length,
+        queueLength:input.queue.length, head:input.pin.head};
+    }
+
+    function importState(input) {
+      var checked = validateState(input);
+      if (!checked.ok) return checked;
+      if (!storage || !resilience || typeof resilience.createLedger !== "function")
+        return {ok:false, reason:"storage or CLR unavailable"};
+      var incomingLedger = resilience.createLedger();
+      var incomingImported = incomingLedger.importState(input.ledger);
+      if (!incomingImported || incomingImported.ok !== true ||
+          !incomingLedger.verify || incomingLedger.verify().ok !== true)
+        return {ok:false, reason:"imported CLR ledger failed independent chain verification"};
+      /* A brand-new device has no persisted ledger/pin/transaction.
+         openLedger() seeds project historical lessons in memory, and those
+         seed timestamps are device-local. They are not an earned persisted
+         prefix and must not falsely fork a verified imported ledger. */
+      var rawCurrent = null, rawPending = null, rawPin = null;
+      try {
+        rawCurrent = storage.getItem(KEY);
+        rawPending = storage.getItem(PENDING);
+        rawPin = storage.getItem(PIN);
+      } catch (error) {
+        return {ok:false, reason:"current CLR persistence metadata could not be read"};
+      }
+      var currentExport;
+      if (!rawCurrent && !rawPending && !rawPin) {
+        currentExport = resilience.createLedger().exportState().state;
+      } else {
+        var current = openLedger();
+        if (!current.ok)
+          return {ok:false, reason:current.reason || "current CLR state unavailable"};
+        currentExport = current.ledger.exportState().state;
+      }
+      if (input.ledger.length < currentExport.length)
+        return {ok:false, reason:"CLR rollback refused; current ledger is longer"};
+      for (var i = 0; i < currentExport.events.length; i++) {
+        if (currentExport.events[i].id !== input.ledger.events[i].id ||
+            currentExport.events[i].hash !== input.ledger.events[i].hash)
+          return {ok:false, reason:"CLR divergent history refused; current ledger preserved"};
+      }
+      var currentQueue = readQueue();
+      if (!currentQueue.ok) return {ok:false, reason:currentQueue.reason};
+      var byId = new Map(currentQueue.events.map(function (event) {
+        return [event.id, event];
+      }));
+      var mergedQueue = currentQueue.events.slice();
+      var queued = 0, duplicates = 0;
+      for (var q = 0; q < input.queue.length; q++) {
+        var event = input.queue[q], prior = byId.get(event.id);
+        if (prior) {
+          if (JSON.stringify(prior) !== JSON.stringify(event))
+            return {ok:false, reason:"experience queue ID conflict: " + event.id};
+          duplicates++;
+          continue;
+        }
+        if (mergedQueue.length >= MAX_QUEUE_EVENTS)
+          return {ok:false, reason:"merged experience queue exceeds " + MAX_QUEUE_EVENTS + " events"};
+        byId.set(event.id, event);
+        mergedQueue.push(event);
+        queued++;
+      }
+      var ledgerResult = {ok:true, length:currentExport.length, head:currentExport.head};
+      if (input.ledger.length > currentExport.length) {
+        ledgerResult = persist(incomingLedger);
+        if (!ledgerResult.ok) return ledgerResult;
+      }
+      if (!writeQueue(mergedQueue))
+        return {ok:false, reason:"experience queue merge could not be persisted"};
+      dispatchLedgerUpdated();
+      return {ok:true, importedLedgerEvents:Math.max(0,
+        input.ledger.length-currentExport.length), queued:queued,
+        duplicateQueueEvents:duplicates, totalQueueEvents:mergedQueue.length,
+        head:ledgerResult.head};
+    }
+
     function attach() {
       if (attached || !target || typeof target.addEventListener !== "function")
         return { attached: attached };
@@ -1276,6 +1443,8 @@
       proposeOperationalLesson: proposeOperationalLesson,
       validateOperationalLesson: validateOperationalLesson,
       approveOperationalLesson: approveOperationalLesson,
+      retractOperationalLesson: retractOperationalLesson,
+      correctOperationalApplication: correctOperationalApplication,
       handleComponentFailure: handleComponentFailure,
       handleNativeStoreRecord: handleNativeStoreRecord,
       handleScannerOperation: handleScannerOperation,
@@ -1284,6 +1453,7 @@
       handleAciInvestigation: handleAciInvestigation,
       handleHodeDecision: handleHodeDecision,
       handleAciOutcome: handleAciOutcome,
+      exportState: exportState, validateState: validateState, importState: importState,
       keys: { ledger: KEY, pin: PIN, pending: PENDING,
         quarantine: QUARANTINE, pendingQuarantine: PENDING_QUARANTINE,
         queue: QUEUE_KEY, queueQuarantine: QUEUE_QUARANTINE } };

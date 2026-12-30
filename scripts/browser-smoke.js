@@ -45,7 +45,7 @@ function startStaticServer(siteRoot = SITE) {
       }
       res.writeHead(200, {
         "content-type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream",
-        "cache-control": "no-store",
+        "cache-control": "public, max-age=0, must-revalidate",
         "x-content-type-options": "nosniff"
       });
       res.end(data);
@@ -67,12 +67,40 @@ function kernelEvents(raw) {
   return state.events;
 }
 
+async function openExperimentalModules(page) {
+  await page.locator("#experimental-layer > summary").click();
+  await page.waitForFunction(() => {
+    const loader = window.ApexVoidXIntelligenceModuleLoader;
+    if (!loader || typeof loader.status !== "function") return false;
+    const loaded = loader.status().loadedFiles || [];
+    return loader.status().experimental === true &&
+      loaded.includes("native-store.js") &&
+      loaded.includes("native-store-ui.js") &&
+      window.ApexNativeStore &&
+      typeof window.ApexNativeStore.createRecord === "function";
+  });
+}
+
+async function openAdvancedModules(page) {
+  await page.locator("#advanced-layer > summary").click();
+  await page.waitForFunction(() => {
+    const loader = window.ApexVoidXIntelligenceModuleLoader;
+    if (!loader || typeof loader.status !== "function") return false;
+    const loaded = loader.status().loadedFiles || [];
+    return loader.status().advanced === true &&
+      loaded.includes("recovery-package.js") &&
+      window.ApexVoidXRecoveryPackage &&
+      typeof window.ApexVoidXRecoveryPackage.createManager === "function";
+  });
+}
+
 async function main() {
   const { server, origin } = await startStaticServer();
   let browser;
   let baselineServer;
   const pageErrors = [];
   const externalRequests = [];
+  const githubRequests = [];
   try {
     browser = await chromium.launch({ headless: true });
     const context = await browser.newContext({
@@ -80,13 +108,109 @@ async function main() {
       reducedMotion: "reduce"
     });
     const page = await context.newPage();
+    await page.addInitScript(() => {
+      const vitals = { fcp: null, lcp: null, cls: 0, inp: null, interactions: 0, shifts: [] };
+      window.__apexVoidXVitals = vitals;
+      if (!("PerformanceObserver" in window)) return;
+      try {
+        new PerformanceObserver(list => {
+          list.getEntries().forEach(entry => {
+            if (entry.name === "first-contentful-paint" && vitals.fcp === null)
+              vitals.fcp = entry.startTime;
+          });
+        }).observe({ type: "paint", buffered: true });
+      } catch (_) {}
+      try {
+        new PerformanceObserver(list => {
+          list.getEntries().forEach(entry => { vitals.lcp = entry.startTime; });
+        }).observe({ type: "largest-contentful-paint", buffered: true });
+      } catch (_) {}
+      try {
+        let sessionStart = 0, sessionValue = 0, lastShift = 0;
+        new PerformanceObserver(list => {
+          list.getEntries().forEach(entry => {
+            if (entry.hadRecentInput) return;
+            if (entry.startTime - lastShift < 1000 &&
+                entry.startTime - sessionStart < 5000) {
+              sessionValue += entry.value;
+            } else {
+              sessionStart = entry.startTime;
+              sessionValue = entry.value;
+            }
+            lastShift = entry.startTime;
+            vitals.cls = Math.max(vitals.cls, sessionValue);
+            if (vitals.shifts.length < 30) {
+              vitals.shifts.push({
+                value: entry.value,
+                startTime: entry.startTime,
+                hadRecentInput: entry.hadRecentInput,
+                sources: (entry.sources || []).slice(0, 5).map(source => {
+                  const node = source.node;
+                  return {
+                    node: node && node.nodeType === 1
+                      ? node.tagName.toLowerCase() +
+                        (node.id ? "#" + node.id : "") +
+                        (node.className && typeof node.className === "string"
+                          ? "." + node.className.trim().replace(/\\s+/g, ".").slice(0, 90) : "")
+                      : null,
+                    previousRect: source.previousRect,
+                    currentRect: source.currentRect
+                  };
+                })
+              });
+            }
+          });
+        }).observe({ type: "layout-shift", buffered: true });
+      } catch (_) {}
+      try {
+        new PerformanceObserver(list => {
+          list.getEntries().forEach(entry => {
+            if (entry.interactionId && entry.duration > 0) {
+              vitals.interactions += 1;
+              vitals.inp = Math.max(vitals.inp || 0, entry.duration);
+            }
+          });
+        }).observe({ type: "event", buffered: true, durationThreshold: 16 });
+      } catch (_) {}
+    });
     await page.setViewportSize({ width: 375, height: 812 });
     page.on("pageerror", error => pageErrors.push(String(error.message || error)));
     page.on("request", request => {
       const url = new URL(request.url());
+      if (url.origin === "https://api.github.com") {
+        githubRequests.push({
+          url: request.url(), method: request.method(),
+          authorization: request.headers().authorization || null
+        });
+        return;
+      }
       if (url.origin !== origin && !["data:", "blob:"].includes(url.protocol))
         externalRequests.push(request.url());
     });
+    await page.route(
+      "https://api.github.com/repos/tjforstner-web/oddity-console/actions/runs?per_page=20",
+      route => route.fulfill({
+        status: 200,
+        contentType: "application/vnd.github+json",
+        headers: { "access-control-allow-origin": "*" },
+        body: JSON.stringify({
+          total_count: 1,
+          workflow_runs: [{
+            id: 52600123456,
+            run_attempt: 1,
+            name: "GitHub CI import browser smoke",
+            head_branch: "tests/github-ci-import",
+            head_sha: "b".repeat(40),
+            event: "pull_request",
+            status: "completed",
+            conclusion: "failure",
+            created_at: "2026-12-29T08:00:00Z",
+            repository: { full_name: "tjforstner-web/oddity-console" },
+            logs_url: "https://api.github.com/private-smoke-logs",
+            pull_requests: [{ number: 999, title: "Must not be imported" }]
+          }]
+        })
+      }));
 
     const responsiveArtifactDir = path.join(process.cwd(), "artifacts");
     fs.mkdirSync(responsiveArtifactDir, { recursive: true });
@@ -149,6 +273,9 @@ async function main() {
       path: path.join(responsiveArtifactDir, "console-after-375.png"),
       animations: "disabled"
     });
+    await page.waitForTimeout(300);
+    const initialVitals = await page.evaluate(() => window.__apexVoidXVitals);
+    console.log("Initial-load Web Vitals before interaction:", JSON.stringify(initialVitals));
     const responsiveAfter = await page.evaluate(() => ({
       viewportWidth: innerWidth,
       menuToggleDisplay: getComputedStyle(document.querySelector("#mobile-menu-toggle")).display,
@@ -213,8 +340,29 @@ async function main() {
       menuItemBeforeEscape,
       focusAfterEscape
     }));
-    // Keyboard-only Scanner workflow: open the responsive menu, use the Scan
-    // disclosure to choose X trending phrase, then submit without pointer input.
+    /* The preceding keyboard navigation generated real discrete
+       interactions for INP. Do not click the menu here: preserving focus on
+       the Scan disclosure is part of the subsequent keyboard-only flow. */
+    const vitals = await page.evaluate(() => window.__apexVoidXVitals);
+    console.log("Core Web Vitals budget:", JSON.stringify(vitals));
+    console.log("Initial CLS vs final CLS:", JSON.stringify({
+      initial: initialVitals.cls, final: vitals.cls,
+      shifts: vitals.shifts
+    }));
+    assert.ok(Number.isFinite(vitals.fcp) && vitals.fcp <= 1800,
+      "FCP must remain at or below 1.8 seconds");
+    assert.ok(Number.isFinite(vitals.lcp) && vitals.lcp <= 2500,
+      "LCP must remain at or below 2.5 seconds");
+    assert.ok(Number.isFinite(vitals.cls) && vitals.cls <= 0.1,
+      "CLS must remain at or below 0.1");
+    assert.ok(vitals.interactions > 0 && Number.isFinite(vitals.inp),
+      "Chromium must report at least one measured interaction");
+    assert.ok(vitals.inp <= 200,
+      "measured interaction latency must remain at or below 200 ms");
+    // Escape above already restored keyboard focus to the Scan trigger.
+    // Keep that focus while reading Web Vitals, then open its mode list.
+    assert.strictEqual(await page.locator("#mobile-menu-toggle").getAttribute("aria-expanded"), "true");
+    assert.strictEqual(await page.evaluate(() => document.activeElement.textContent.trim()), "Scan");
     await page.keyboard.press("ArrowDown");
     for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");
     const scannerModeMenuItem = await page.evaluate(() => ({
@@ -252,6 +400,98 @@ async function main() {
       document.querySelector("#oddity-scanner-drawer").hidden);
     assert.strictEqual(await page.evaluate(() => document.activeElement.textContent.trim()),
       "Scan", "closing the scanner returns focus to its visible menu trigger");
+
+    // Canonical claim capture: owner-entered evidence must be stored and
+    // independently validated; a URL alone must not imply a search or support.
+    await page.goto(origin + "/?scanner-acceptance=claim#oddity-scanner-drawer", { waitUntil: "networkidle" });
+    await page.waitForFunction(() =>
+      document.querySelector("#oddity-scanner-drawer") &&
+      !document.querySelector("#oddity-scanner-drawer").hidden);
+    await page.locator("#scanner-mode").selectOption("claim_check");
+    const claimText = "The agency confirmed the measured threshold was exceeded in 2026.";
+    await page.locator("#scanner-query").fill(claimText);
+    await page.locator("#claim-subject").selectOption("science");
+    await page.locator("#claim-source").selectOption("primary");
+    await page.locator("#claim-corroboration").selectOption("3");
+    await page.locator("#claim-url").fill("https://agency.example/reports/threshold-2026");
+    await page.locator("#claim-passage").fill(
+      "The agency confirmed the measured threshold was exceeded during its 2026 review.");
+    await page.locator("#claim-stance").selectOption("supporting");
+    await page.locator("#claim-source-inspected").check();
+    await page.locator("#scanner-run-button").click();
+    await page.waitForFunction(text => {
+      const vault = JSON.parse(localStorage.getItem("oddity-intelligence-vault-v1") || "[]");
+      return vault.some(entry => entry.claim === text &&
+        entry.claimRecord && entry.claimRecord.evidence &&
+        entry.claimRecord.evidence.length === 1);
+    }, claimText);
+    const claimCapture = await page.evaluate(text => {
+      const vault = JSON.parse(localStorage.getItem("oddity-intelligence-vault-v1") || "[]");
+      const entry = vault.find(item => item.claim === text);
+      const recordCheck = window.ApexVoidXScannerEvidenceCapture.validateRecord(entry.claimRecord);
+      const baseline = window.OddityGrader.grade({
+        claim: text, subject: "science", source: "primary",
+        corroboration: 3, extraordinary: "ordinary", flags: []
+      }, null);
+      return {
+        score: entry.score,
+        unchangedScore: baseline.score,
+        evidenceState: entry.claimRecord.evidenceState,
+        assertedCorroboration: entry.claimRecord.assertedCorroboration,
+        corroborationDiscrepancy: entry.claimRecord.corroborationDiscrepancy,
+        passageCount: entry.claimRecord.evidence.length,
+        sourceCount: entry.claimRecord.sources.length,
+        searched: entry.claimRecord.investigation.searched,
+        counterSearched: entry.claimRecord.investigation.counterSearched,
+        validated: recordCheck.ok,
+        bayesianAssessment: entry.bayesianAssessment,
+        graph: entry.claimRecord.evidenceGraph,
+        graphValidation: window.ApexVoidXEvidenceGraph.validateGraph(
+          entry.claimRecord.evidenceGraph, entry.claimRecord),
+        aciAction: entry.aciAction,
+        sourceRoleVerified: entry.evidenceCapture.sourceRoleVerified,
+        independentSources: entry.evidenceCapture.independentSources,
+        corroborationVerified: entry.evidenceCapture.corroborationVerified,
+        assertedSourceRole: entry.evidenceCapture.assertedSourceRole
+      };
+    }, claimText);
+    assert.strictEqual(claimCapture.validated, true,
+      "Scanner persists a structurally valid EF-v1 record");
+    assert.strictEqual(claimCapture.graph.version, "avx-eg-v1");
+    assert.strictEqual(claimCapture.graphValidation.ok, true,
+      "the persisted claim carries a recomputable Evidence Graph");
+    assert.ok(claimCapture.graph.edges.some(edge => edge.relation === "provides-passage"));
+    assert.ok(claimCapture.graph.edges.some(edge => edge.relation === "supports" ||
+      edge.relation === "contradicts" || edge.relation === "unknown-stance"));
+    assert.strictEqual(claimCapture.evidenceState, "insufficient-evidence",
+      "one owner-entered passage without a recorded counter-search cannot be labelled supported");
+    assert.strictEqual(claimCapture.searched, false,
+      "direct URL entry is not represented as a performed search");
+    assert.strictEqual(claimCapture.counterSearched, false,
+      "no counter-search is fabricated");
+    assert.strictEqual(claimCapture.passageCount, 1);
+    assert.strictEqual(claimCapture.sourceCount, 1);
+    assert.strictEqual(claimCapture.assertedCorroboration, 3);
+    assert.strictEqual(claimCapture.corroborationDiscrepancy, 3,
+      "three operator-asserted corroborations remain discrepant from zero qualifying passage roots");
+    assert.strictEqual(claimCapture.score, claimCapture.unchangedScore,
+      "evidence integration must not change the frozen grade");
+    assert.strictEqual(claimCapture.bayesianAssessment.schema, "avx-bayes-v1");
+    assert.strictEqual(claimCapture.bayesianAssessment.frozenGrade, claimCapture.score);
+    assert.strictEqual(claimCapture.bayesianAssessment.priorProbability, claimCapture.score / 100);
+    assert.strictEqual(claimCapture.bayesianAssessment.posteriorProbability, claimCapture.score / 100);
+    assert.strictEqual(claimCapture.bayesianAssessment.nonNeutralLikelihoodRatios, 0);
+    assert.strictEqual(claimCapture.bayesianAssessment.gradeMutation, "none");
+    assert.strictEqual(claimCapture.sourceRoleVerified, false,
+      "operator-selected primary source type remains explicitly unverified");
+    assert.strictEqual(claimCapture.assertedSourceRole, "primary");
+    assert.strictEqual(claimCapture.independentSources, null,
+      "host-derived source counts never become verified independent-source counts");
+    assert.strictEqual(claimCapture.corroborationVerified, false,
+      "operator-asserted corroboration is not a verified ACI input");
+    assert.strictEqual(claimCapture.aciAction, "verify-source-independence",
+      "ACI must conservatively request source-independence verification");
+
     const homeKernel = await page.evaluate(() => ({
       learning: !!window.ApexLearningKernel,
       bridge: !!window.ApexExperienceBridge,
@@ -264,12 +504,254 @@ async function main() {
       event.component === "oddity-scanner"),
       "Scanner completion is captured by APEXVOIDX memory");
 
+    // A failed localStorage write must not be described as a completed Vault filing.
+    const quotaPage = await browser.newPage();
+    await quotaPage.addInitScript(() => {
+      const originalSetItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === "oddity-intelligence-vault-v1") {
+          throw new DOMException("storage quota exceeded", "QuotaExceededError");
+        }
+        return originalSetItem.call(this, key, value);
+      };
+    });
+    await quotaPage.goto(origin + "/?scanner-quota-acceptance=1#oddity-scanner-drawer",
+      { waitUntil: "networkidle" });
+    await quotaPage.waitForFunction(() =>
+      document.querySelector("#oddity-scanner-drawer") &&
+      !document.querySelector("#oddity-scanner-drawer").hidden);
+    await quotaPage.locator("#scanner-mode").selectOption("claim_check");
+    const quotaClaim = "The public agency confirmed the 2026 threshold measurement.";
+    await quotaPage.locator("#scanner-query").fill(quotaClaim);
+    await quotaPage.locator("#claim-subject").selectOption("science");
+    await quotaPage.locator("#claim-source").selectOption("primary");
+    await quotaPage.locator("#claim-corroboration").selectOption("2");
+    await quotaPage.locator("#claim-url").fill("https://agency.example/reports/2026-threshold");
+    await quotaPage.locator("#claim-passage").fill(
+      "The public agency confirmed the 2026 threshold measurement in its annual report.");
+    await quotaPage.locator("#claim-stance").selectOption("supporting");
+    await quotaPage.locator("#claim-source-inspected").check();
+    await quotaPage.locator("#scanner-run-button").click();
+    await quotaPage.waitForFunction(text =>
+      document.querySelector("#scanner-results").textContent.includes(text),
+      "NOT SAVED");
+    const failedVaultStatus = await quotaPage.locator("#scanner-results").innerText();
+    const failedVaultRecordCount = await quotaPage.evaluate(() =>
+      JSON.parse(localStorage.getItem("oddity-intelligence-vault-v1") || "[]").length);
+    assert.match(failedVaultStatus, /Frozen evidence grade:/);
+    assert.match(failedVaultStatus, /NOT SAVED/);
+    assert.match(failedVaultStatus, /not source-authentication confidence or verified truth/);
+    assert.match(await quotaPage.locator("#scanner-terminal").innerText(),
+      /NOT filed: Vault storage failed/);
+    assert.strictEqual(failedVaultRecordCount, 0,
+      "storage failure must not leave a false-success Vault record");
+    assert.doesNotMatch(failedVaultStatus, /Filed to the local vault/i);
+    await quotaPage.close();
+
+    // Fresh profile proves optional Intelligence modules are not requested
+    // until their corresponding native disclosure is opened.
+    const lazyContext = await browser.newContext({ reducedMotion: "reduce" });
+    const lazyPage = await lazyContext.newPage();
+    const lazyRequests = [];
+    lazyPage.on("request", request => {
+      const url = new URL(request.url());
+      if (url.origin === origin && url.pathname.endsWith(".js"))
+        lazyRequests.push(url.pathname.split("/").pop());
+    });
+    await lazyPage.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    const advancedFiles = [
+      "github-ci-import.js", "scanner-history-transfer.js",
+      "native-store.js", "recovery-package.js"
+    ];
+    const experimentalFiles = [
+      "native-browsing.js",
+      "beyond-frontier.js", "superstructure.js", "multiplication.js",
+      "possibility.js", "runtime.js", "competitive-engine.js",
+      "unknowns-register.js", "competitive-engine-ui.js", "prediction-ledger.js",
+      "prediction-ledger-ui.js", "native-intelligence.js",
+      "native-intelligence-ui.js", "native-store-ui.js",
+      "stewardship.js", "stewardship-ui.js"
+    ];
+    assert.deepStrictEqual(lazyRequests.filter(file =>
+      advancedFiles.includes(file) || experimentalFiles.includes(file)), [],
+      "Advanced and Experimental modules are not part of the Core initial request set");
+    assert.strictEqual(await lazyPage.locator("#advanced-layer").evaluate(el => el.open), false);
+    assert.strictEqual(await lazyPage.locator("#experimental-layer").evaluate(el => el.open), false);
+    await lazyPage.locator("#advanced-layer > summary").click();
+    await lazyPage.waitForFunction(() =>
+      document.querySelector("#advanced-load-status").textContent.includes("Advanced modules ready"));
+    const advancedLoaded = await lazyPage.evaluate(files =>
+      files.filter(file => Array.from(document.scripts).some(script =>
+        script.src.endsWith("/" + file))), advancedFiles);
+    assert.deepStrictEqual(advancedLoaded.sort(), advancedFiles.slice().sort());
+    assert.deepStrictEqual(lazyRequests.filter(file => experimentalFiles.includes(file)), [],
+      "Advanced disclosure does not preload Experimental modules, including Native Browsing");
+    assert.strictEqual(await lazyPage.evaluate(() =>
+      Array.from(document.scripts).some(script => script.src.endsWith("/native-browsing.js"))),
+      false, "Experimental Native Browsing remains unloaded while only Advanced is open");
+    await lazyPage.locator("#experimental-layer > summary").click();
+    await lazyPage.waitForFunction(() =>
+      document.querySelector("#experimental-load-status").textContent.includes("Experimental modules ready"));
+    const experimentalLoaded = await lazyPage.evaluate(files =>
+      files.filter(file => Array.from(document.scripts).some(script =>
+        script.src.endsWith("/" + file))), experimentalFiles);
+    assert.deepStrictEqual(experimentalLoaded.sort(), experimentalFiles.slice().sort());
+    assert.match(await lazyPage.locator("#nb-panel").innerText(), /Autonomous Native Browsing/,
+      "Native Browsing initializes visibly only after its Experimental layer opens");
+    assert.ok(await lazyPage.locator("#vault-results").count() === 1,
+      "Core Vault stays mounted while optional modules load");
+    await lazyContext.close();
+
+    // A deliberately missing Experimental asset must not break the Core Vault.
+    const moduleFailureContext = await browser.newContext({
+      reducedMotion: "reduce", serviceWorkers: "block"
+    });
+    const moduleFailurePage = await moduleFailureContext.newPage();
+    let blockedExperimentalAsset = false;
+    await moduleFailurePage.route("**/assets/possibility.js", route => {
+      blockedExperimentalAsset = true;
+      return route.abort();
+    });
+    await moduleFailurePage.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    await moduleFailurePage.locator("#experimental-layer > summary").click();
+    await moduleFailurePage.waitForFunction(() =>
+      document.querySelector("#experimental-load-status").textContent.includes("unavailable"));
+    assert.strictEqual(blockedExperimentalAsset, true,
+      "fault injection must actually block an Experimental module request");
+    assert.ok(await moduleFailurePage.locator("#vault-count").isVisible(),
+      "Experimental load failure never hides the Core Vault");
+    await moduleFailureContext.close();
+
+    // Vault display must not visually promote source-host clusters into
+    // authenticated independence or conceal the owner-reported provenance.
+    await page.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    await page.waitForFunction(text => Array.from(
+      document.querySelectorAll("#vault-results .signal-card")
+    ).some(card => card.textContent.includes(text)), claimText);
+    const disclosureState = await page.evaluate(() => {
+      const core = document.querySelector("#core-loop-overview");
+      const vault = document.querySelector("#vault-title");
+      const advanced = document.querySelector("#advanced-layer");
+      const experimental = document.querySelector("#experimental-layer");
+      return {
+        coreVisible: !!core,
+        vaultBeforeAdvanced: !!(vault && advanced &&
+          (vault.compareDocumentPosition(advanced) & Node.DOCUMENT_POSITION_FOLLOWING)),
+        advancedOpen: advanced.open,
+        experimentalOpen: experimental.open,
+        coreText: core ? core.textContent : ""
+      };
+    });
+    assert.strictEqual(disclosureState.coreVisible, true);
+    assert.strictEqual(disclosureState.vaultBeforeAdvanced, true,
+      "Core Vault must appear before optional Advanced workspaces");
+    assert.strictEqual(disclosureState.advancedOpen, false);
+    assert.strictEqual(disclosureState.experimentalOpen, false);
+    assert.ok(disclosureState.coreText.includes("Claim → Evidence → Grade → Vault → Lesson"));
+    assert.ok(disclosureState.coreText.includes("MECHANISM-ONLY"));
+    await page.locator("#advanced-layer > summary").click();
+    assert.strictEqual(await page.locator("#advanced-layer").evaluate(el => el.open), true);
+    await page.locator("#experimental-layer > summary").focus();
+    await page.keyboard.press("Enter");
+    assert.strictEqual(await page.locator("#experimental-layer").evaluate(el => el.open), true);
+
+    const vaultCardText = await page.evaluate(text => {
+      const card = Array.from(document.querySelectorAll("#vault-results .signal-card"))
+        .find(item => item.textContent.includes(text));
+      return card ? card.textContent : "";
+    }, claimText);
+    assert.ok(vaultCardText.includes("source-origin clusters"));
+    assert.ok(vaultCardText.includes("Evidence Graph avx-eg-v1"));
+    assert.ok(vaultCardText.includes("Bayesian evidence assessment avx-bayes-v1"));
+    assert.ok(vaultCardText.includes("non-neutral calibrated LR(s)"));
+    assert.ok(vaultCardText.includes("provenance DAG VERIFIED"));
+    const graphSummaryText = await page.locator("#vault-results .signal-card")
+      .filter({ hasText: claimText })
+      .locator(".evidence-graph-disclosure summary").innerText();
+    assert.match(graphSummaryText, /Inspect provenance graph/);
+    assert.ok(vaultCardText.includes("not authenticated independent sources"));
+    assert.ok(vaultCardText.includes("claimed role: primary"));
+    assert.ok(vaultCardText.includes("verified role: unknown"));
+    assert.ok(vaultCardText.includes("qualifying, authenticated supporting roots: 0"));
+    assert.ok(vaultCardText.includes("ACI next action: verify-source-independence"));
+    assert.ok(vaultCardText.includes("The agency confirmed the measured threshold was exceeded during its 2026 review."));
+    assert.doesNotMatch(vaultCardText, /independent evidence base/i,
+      "Vault must not label unauthenticated host clusters as an independent evidence base");
+
+    const vaultAccessibility = await page.evaluate(() => ({
+      countRole: document.querySelector("#vault-count").getAttribute("role"),
+      countLive: document.querySelector("#vault-count").getAttribute("aria-live"),
+      resultsRole: document.querySelector("#vault-results").getAttribute("role"),
+      resultLabel: document.querySelector("#vault-results").getAttribute("aria-label")
+    }));
+    assert.deepStrictEqual(vaultAccessibility, {
+      countRole: "status", countLive: "polite",
+      resultsRole: "region", resultLabel: "Filed Verdict Vault records"
+    });
+    const claimCard = page.locator("#vault-results .signal-card")
+      .filter({ hasText: claimText });
+    await claimCard.locator('button[data-outcome="held"]').click();
+    assert.strictEqual(await page.evaluate(() => document.activeElement.id), "vault-count",
+      "Vault retains a stable keyboard focus target after outcome rerender");
+    const primaryCalibration = await page.locator("#vault-calibration").innerText();
+    assert.match(primaryCalibration, /Vault claim calibration/);
+    assert.match(primaryCalibration, /Brier/);
+    assert.match(primaryCalibration, /10-bin ECE/);
+    assert.match(primaryCalibration, /N=1/);
+    assert.match(primaryCalibration, /owner-reported outcomes/);
+    assert.strictEqual(await page.locator("#vault-count").getAttribute("role"), "status");
+    const restoredClaimCard = page.locator("#vault-results .signal-card")
+      .filter({ hasText: claimText });
+    assert.strictEqual(await restoredClaimCard.locator('button[data-outcome="held"]').getAttribute("aria-pressed"), "true");
+    await restoredClaimCard.locator('button[data-outcome="reset"]').click();
+    assert.strictEqual(await page.evaluate(() => document.activeElement.id), "vault-count");
+
     // Intelligence workflow: session persistence, validated lesson discovery,
     // owner-confirmed lesson application, and reload persistence.
     await page.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    await page.locator("#advanced-layer > summary").click();
+    await page.locator("#experimental-layer > summary").click();
     await page.locator("#clr-panel").waitFor({ state: "visible" });
     await page.waitForFunction(() =>
       (document.querySelector("#clr-panel") || {}).textContent.includes("APEXVOIDX Learning Kernel"));
+    // Public GitHub CI summaries are fetched only after an owner click.
+    assert.strictEqual(githubRequests.length, 0,
+      "page load must not contact GitHub automatically");
+    await page.locator("#github-actions-import").click();
+    await page.waitForFunction(() =>
+      document.querySelector("#github-actions-import-status").textContent
+        .includes("Read-only GitHub import finished"));
+    let githubImported = await page.evaluate(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2"));
+      return state.events.filter(event =>
+        event.id === "github-actions-run:52600123456:attempt:1");
+    });
+    assert.strictEqual(githubImported.length, 1,
+      "owner-clicked CI summary is added to canonical ALK");
+    assert.strictEqual(githubImported[0].component, "github-actions");
+    assert.strictEqual(githubImported[0].outcome, "failure");
+    assert.ok(!githubImported[0].detail.includes("private-smoke-logs"));
+    assert.ok(!githubImported[0].detail.includes("Must not be imported"));
+    assert.strictEqual(githubRequests.length, 1);
+    assert.strictEqual(githubRequests[0].method, "GET");
+    assert.strictEqual(githubRequests[0].authorization, null,
+      "public CI import must never send an authorization token");
+    await page.locator("#github-actions-import").click();
+    await page.waitForFunction(() =>
+      document.querySelector("#github-actions-import-status").textContent
+        .includes("Read-only GitHub import finished"));
+    githubImported = await page.evaluate(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2"));
+      return state.events.filter(event =>
+        event.id === "github-actions-run:52600123456:attempt:1");
+    });
+    assert.strictEqual(githubImported.length, 1,
+      "reimporting the same run must not duplicate its stable event ID");
+    assert.strictEqual(githubRequests.length, 2,
+      "each import request requires a separate explicit owner click");
+    assert.ok(githubRequests.every(request =>
+      request.method === "GET" && request.authorization === null));
+
     // Exercise the entire APEXVOIDX-owned lifecycle in Chromium:
     // ALK failures -> native candidate -> raw case gate -> owner approval
     // -> retrieval after reload -> explicit task application.
@@ -299,6 +781,8 @@ async function main() {
     assert.deepStrictEqual(seeded, [true, true],
       "smoke fixtures are committed to the real browser-local ALK");
     await page.reload({ waitUntil: "networkidle" });
+    await page.locator("#advanced-layer > summary").click();
+    await page.locator("#experimental-layer > summary").click();
     await page.waitForFunction(() =>
       document.querySelector("#clr-lesson-governance-status") &&
       document.querySelector("#clr-lesson-source-events").options.length >= 3);
@@ -356,7 +840,7 @@ async function main() {
 
     const nativeState = await page.evaluate(() => ({
       governance: JSON.parse(localStorage.getItem(
-        "apexvoidx-learning-governance-v1") || "null"),
+        "apexvoidx-learning-governance-v2") || "null"),
       kernel: localStorage.getItem("apexvoidx-learning-kernel-v2")
     }));
     assert.ok(nativeState.governance &&
@@ -369,6 +853,8 @@ async function main() {
       "native lesson approval is indexed in APEXVOIDX operational memory");
 
     await page.reload({ waitUntil: "networkidle" });
+    await page.locator("#advanced-layer > summary").click();
+    await page.locator("#experimental-layer > summary").click();
     await page.waitForTimeout(400);
     const pickerDiagnostic = await page.evaluate(id => {
       const kernel = window.ApexLearningKernel.createKernel({
@@ -402,7 +888,7 @@ async function main() {
       document.querySelector("#development-operation-status").textContent
         .includes("Validated APEXVOIDX-native lesson application saved"));
     const nativeApplication = await page.evaluate(() => JSON.parse(
-      localStorage.getItem("apexvoidx-learning-governance-v1") || "null"));
+      localStorage.getItem("apexvoidx-learning-governance-v2") || "null"));
     assert.ok(nativeApplication.records.some(record =>
       record.action === "application-recorded" &&
       record.lessonId === "browser-native-persistence-lesson" &&
@@ -410,12 +896,91 @@ async function main() {
       "owner-confirmed application is recorded in native governance");
 
     await page.reload({ waitUntil: "networkidle" });
+    await page.locator("#advanced-layer > summary").click();
+    await page.locator("#experimental-layer > summary").click();
     const nativeAfterReload = await page.evaluate(() => JSON.parse(
-      localStorage.getItem("apexvoidx-learning-governance-v1") || "null"));
+      localStorage.getItem("apexvoidx-learning-governance-v2") || "null"));
     assert.ok(nativeAfterReload.records.some(record =>
       record.action === "application-recorded" &&
       record.lessonId === "browser-native-persistence-lesson"),
       "native lesson application survives browser reload");
+
+    // Correct a deliberately misclassified owner-reported application.
+    await page.locator("#clr-lesson-application-correction-id").selectOption({
+      value: JSON.stringify({
+        lessonId: nativeLessonId,
+        taskId: "browser-native-task-01",
+        previousOutcome: "success"
+      })
+    });
+    await page.locator("#clr-lesson-application-correction-outcome").selectOption("failure");
+    await page.locator("#clr-lesson-application-correction-reason").fill(
+      "Browser smoke corrects a deliberately misclassified owner-reported outcome.");
+    await page.locator("#clr-lesson-application-correction-confirmation").check();
+    await page.locator('#clr-lesson-application-correction-form button[type="submit"]').click();
+    await page.waitForFunction(() =>
+      document.querySelector("#clr-lesson-governance-status").textContent
+        .includes("Application outcome corrected for task browser-native-task-01"));
+    const correctedApplication = await page.evaluate(() => JSON.parse(
+      localStorage.getItem("apexvoidx-learning-governance-v2") || "null"));
+    const correctionRecord = correctedApplication.records.find(record =>
+      record.action === "application-corrected" &&
+      record.lessonId === "browser-native-persistence-lesson");
+    assert.ok(correctionRecord &&
+      correctionRecord.payload.previousOutcome === "success" &&
+      correctionRecord.payload.outcome === "failure",
+      "application correction is persisted as a separate audit record");
+
+    await page.reload({ waitUntil: "networkidle" });
+    await page.locator("#advanced-layer > summary").click();
+    await page.locator("#experimental-layer > summary").click();
+    const correctedAfterReload = await page.evaluate(() => {
+      const api = window.ApexLearningGovernance.createGovernance({
+        storage: window.localStorage,
+        hode: window.ApexHODE,
+        learningKernel: window.ApexLearningKernel.createKernel({
+          storage: window.localStorage, hode: window.ApexHODE
+        })
+      });
+      return api.getLesson("browser-native-persistence-lesson");
+    });
+    assert.strictEqual(correctedAfterReload.lesson.applications[0].outcome, "failure",
+      "corrected application result survives browser reload");
+    assert.strictEqual(correctedAfterReload.lesson.applications[0].corrections.length, 1,
+      "correction history survives browser reload");
+
+    // Retraction must remove guidance without deleting the audit trail.
+    await page.locator("#clr-lesson-retraction-id").selectOption(nativeLessonId);
+    await page.locator("#clr-lesson-retraction-reason").fill(
+      "Browser smoke verifies a withdrawn lesson stops appearing as guidance.");
+    await page.locator("#clr-lesson-retraction-confirmation").check();
+    await page.locator('#clr-lesson-retraction-form button[type="submit"]').click();
+    await page.waitForFunction(() =>
+      document.querySelector("#clr-lesson-governance-status").textContent
+        .includes("was retracted"));
+    const retractedState = await page.evaluate(() => {
+      const api = window.ApexLearningGovernance.createGovernance({
+        storage: window.localStorage,
+        hode: window.ApexHODE,
+        learningKernel: window.ApexLearningKernel.createKernel({
+          storage: window.localStorage, hode: window.ApexHODE
+        })
+      });
+      return {
+        state: JSON.parse(localStorage.getItem("apexvoidx-learning-governance-v2")),
+        lesson: api.getLesson("browser-native-persistence-lesson"),
+        guidance: api.retrieve({component:"scanner-runtime", tags:["browser-smoke"]})
+      };
+    });
+    assert.strictEqual(retractedState.lesson.lesson.stage, "retracted");
+    assert.strictEqual(retractedState.guidance.matches.length, 0,
+      "retracted lesson is no longer available to operational retrieval");
+    assert.ok(retractedState.state.records.some(record =>
+      record.action === "owner-retracted" &&
+      record.lessonId === nativeLessonId),
+      "owner retraction is persisted in the append-only governance chain");
+    assert.strictEqual(retractedState.lesson.lesson.applications[0].outcome, "failure",
+      "retraction preserves corrected application history");
 
     // Exercise the owner-visible verified backup/export and prefix-safe import.
     const nativeBackupDownload = page.waitForEvent("download");
@@ -478,6 +1043,8 @@ async function main() {
       "CLR holds exactly one owner-confirmed validated lesson application");
 
     await page.reload({ waitUntil: "networkidle" });
+    await page.locator("#advanced-layer > summary").click();
+    await page.locator("#experimental-layer > summary").click();
     const persisted = await page.evaluate(() => ({
       kernel: localStorage.getItem("apexvoidx-learning-kernel-v2"),
       clr: localStorage.getItem("apexvoidx-clr-ledger-v1")
@@ -487,6 +1054,42 @@ async function main() {
       "kernel application reference survives reload");
     assert.strictEqual(JSON.parse(persisted.clr).lessons[lessonId].applications.length, 1,
       "CLR application survives reload without duplication");
+
+    // The separate research workspace is explicitly Experimental and
+    // groups archive navigation by maturity; it remains offline and isolated.
+    const labPage = await browser.newPage();
+    const labExternalRequests = [];
+    labPage.on("request", request => {
+      const url = new URL(request.url());
+      if (url.origin !== origin && !["data:", "blob:"].includes(url.protocol))
+        labExternalRequests.push(request.url());
+    });
+    await labPage.goto(origin + "/research/", { waitUntil: "networkidle" });
+    assert.match(await labPage.locator(".avx-lab-status").innerText(), /EXPERIMENTAL[\s\S]*isolated research archive/i);
+    assert.match(await labPage.locator("#lab-workspace-title").innerText(), /Research archive/);
+    const labLayers = await labPage.evaluate(() => ({
+      core: Array.from(document.querySelectorAll("#nav-desktop > a")).map(a => a.textContent.trim()),
+      advancedOpen: document.querySelector('#nav-desktop details[data-nav-layer="advanced"]').open,
+      experimentalOpen: document.querySelector('#nav-desktop details[data-nav-layer="experimental"]').open,
+      advanced: Array.from(document.querySelectorAll('#nav-desktop details[data-nav-layer="advanced"] a')).map(a => a.textContent.trim()),
+      experimental: Array.from(document.querySelectorAll('#nav-desktop details[data-nav-layer="experimental"] a')).map(a => a.textContent.trim())
+    }));
+    assert.deepStrictEqual(labLayers.core, ["Overview", "Milestones"]);
+    assert.strictEqual(labLayers.advancedOpen, false);
+    assert.strictEqual(labLayers.experimentalOpen, false);
+    assert.deepStrictEqual(labLayers.advanced, ["Timeline", "Lists", "Checklists", "Data"]);
+    assert.deepStrictEqual(labLayers.experimental, ["Compare"]);
+    await labPage.locator('#nav-desktop details[data-nav-layer="advanced"] > summary').focus();
+    await labPage.keyboard.press("Enter");
+    assert.strictEqual(await labPage.locator('#nav-desktop details[data-nav-layer="advanced"]').evaluate(el => el.open), true);
+    await labPage.locator('#nav-desktop details[data-nav-layer="experimental"] > summary').focus();
+    await labPage.keyboard.press("Enter");
+    assert.strictEqual(await labPage.locator('#nav-desktop details[data-nav-layer="experimental"]').evaluate(el => el.open), true);
+    await labPage.goto(origin + "/research/#/compare", { waitUntil: "networkidle" });
+    assert.strictEqual(await labPage.locator('#nav-desktop details[data-nav-layer="experimental"]').evaluate(el => el.open), true,
+      "direct navigation to an Experimental route opens its layer");
+    assert.deepStrictEqual(labExternalRequests, [],
+      "the isolated research workspace makes no external network requests");
 
     // Failure isolation: a deliberately damaged CLR copy in a fresh test
     // context must not stop canonical ALK capture. This context is ephemeral;
@@ -499,9 +1102,13 @@ async function main() {
         externalRequests.push(request.url());
     });
     await isolated.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    await isolated.locator("#advanced-layer > summary").click();
+    await isolated.locator("#experimental-layer > summary").click();
     await isolated.evaluate(() =>
       localStorage.setItem("apexvoidx-clr-ledger-v1", "{intentionally-corrupt"));
     await isolated.reload({ waitUntil: "networkidle" });
+    await isolated.locator("#advanced-layer > summary").click();
+    await isolated.locator("#experimental-layer > summary").click();
     await isolated.waitForFunction(() =>
       (document.querySelector("#clr-panel") || {}).textContent.includes("CLR operational ledger unavailable"));
     assert.match(await isolated.locator("#clr-panel").innerText(),
@@ -540,6 +1147,7 @@ async function main() {
         externalRequests.push(request.url());
     });
     await recoveryPage.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    await openExperimentalModules(recoveryPage);
     const damagedNativeStore = await recoveryPage.evaluate(() => {
       const record = window.ApexNativeStore.createRecord({
         title: "Browser recovery source",
@@ -552,6 +1160,7 @@ async function main() {
       return { key: window.ApexNativeStore.KEY, raw: raw, originalClaim: originalClaim };
     });
     await recoveryPage.reload({ waitUntil: "networkidle" });
+    await openExperimentalModules(recoveryPage);
     await recoveryPage.waitForFunction(() =>
       (document.querySelector("#native-store-output") || {}).textContent
         .includes("Native Store unavailable"));
@@ -651,6 +1260,7 @@ async function main() {
     await emptyRecoveryPage.setViewportSize({ width: 375, height: 812 });
     emptyRecoveryPage.on("pageerror", error => pageErrors.push(String(error.message || error)));
     await emptyRecoveryPage.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    await openExperimentalModules(emptyRecoveryPage);
     const emptySource = await emptyRecoveryPage.evaluate(() => {
       const record = window.ApexNativeStore.createRecord({
         title: "Empty-start source record",
@@ -662,6 +1272,7 @@ async function main() {
       return { key: window.ApexNativeStore.KEY, raw: raw };
     });
     await emptyRecoveryPage.reload({ waitUntil: "networkidle" });
+    await openExperimentalModules(emptyRecoveryPage);
     await emptyRecoveryPage.waitForFunction(() =>
       (document.querySelector("#native-store-output") || {}).textContent
         .includes("Native Store unavailable"));
@@ -701,13 +1312,436 @@ async function main() {
     assert.ok(emptyRecoveryResult.quarantine,
       "the damaged record remains in the quarantine archive after the explicit empty start");
     assert.strictEqual(emptyRecoveryResult.lock, null);
+    // Verify the Intelligence route and its local engine scripts are cached
+    // before testing an offline reopen.
+    await emptyRecoveryPage.evaluate(async () => {
+      const offline = window.ApexVoidXOfflineShell;
+      if (!offline || !offline.ready)
+        throw new Error("Offline shell registrar was not loaded on Intelligence.");
+      const registration = await offline.ready;
+      if (!registration || !registration.active)
+        throw new Error("Offline shell did not activate: " +
+          String(offline.state) + "; " + String(offline.reason || "no diagnostic"));
+      return true;
+    });
+    await emptyRecoveryPage.reload({ waitUntil: "networkidle" });
+    await emptyRecoveryPage.waitForFunction(() =>
+      !!navigator.serviceWorker.controller);
+    await emptyRecoveryPage.waitForFunction(async () => {
+      const cache = await caches.open("apexvoidx-static-shell-v1");
+      const page = await cache.match(location.href, { ignoreSearch: true });
+      const script = await cache.match(
+        new URL("../assets/intelligence.js", location.href).href);
+      const scanner = await cache.match(
+        new URL("../scanner/", location.href).href);
+      return !!page && !!script && !!scanner;
+    });
+    const offlineCacheAudit = await emptyRecoveryPage.evaluate(async () => {
+      const cache = await caches.open("apexvoidx-static-shell-v1");
+      const keys = await cache.keys();
+      return keys.map(key => key.url);
+    });
+    assert.ok(offlineCacheAudit.length > 0);
+    assert.ok(offlineCacheAudit.includes(new URL("../scanner/", emptyRecoveryPage.url()).href),
+      "the explicit Scanner entry route is cached for offline navigation");
+    assert.ok(offlineCacheAudit.every(url =>
+      new URL(url).origin === new URL(emptyRecoveryPage.url()).origin),
+      "offline cache contains same-origin resources only");
+    assert.ok(!offlineCacheAudit.some(url =>
+      url.includes("api.github.com") || url.includes("actions/runs")),
+      "external GitHub API responses are never cached");
+
+    // Exercise the portable recovery UI across two independent browser profiles.
+    // The target profile must save a pre-restore safety package and explicitly
+    // confirm before a merge; this must never upload either file.
+    const recoveryErrors = [];
+    const recoverySourceContext = await browser.newContext({
+      acceptDownloads: true, reducedMotion: "reduce"
+    });
+    const recoveryTargetContext = await browser.newContext({
+      acceptDownloads: true, reducedMotion: "reduce"
+    });
+    const recoverySourcePage = await recoverySourceContext.newPage();
+    const recoveryTargetPage = await recoveryTargetContext.newPage();
+    recoverySourcePage.on("pageerror", error =>
+      recoveryErrors.push("source: " + String(error.message || error)));
+    recoveryTargetPage.on("pageerror", error =>
+      recoveryErrors.push("target: " + String(error.message || error)));
+    try {
+      await recoverySourcePage.goto(origin + "/intelligence/", {waitUntil:"networkidle"});
+      await openAdvancedModules(recoverySourcePage);
+      await openExperimentalModules(recoverySourcePage);
+      await recoverySourcePage.waitForFunction(() =>
+        !!document.querySelector("#owner-recovery-export") &&
+        !!document.querySelector("#owner-recovery-export-raw") &&
+        !!window.ApexVoidXRecoveryPackage &&
+        !!window.ApexNativeBrowsing);
+      // Fail-closed browser acceptance: a failed quarantine write must not
+      // overwrite the damaged projection or mutate the canonical event journal.
+      const browserQuarantineFailure = await recoverySourcePage.evaluate(() => {
+        const api = window.ApexVaultEventStore;
+        if (!api || typeof api.createStore !== "function")
+          throw new Error("Vault event store API unavailable for quarantine failure acceptance.");
+        const store = api.createStore(localStorage);
+        const ready = store.ensure();
+        if (!ready.ok)
+          throw new Error("Vault event store could not be verified before failure injection: " + ready.reason);
+        const journalBefore = localStorage.getItem(store.EVENT_KEY);
+        const projectionBefore = localStorage.getItem(store.PROJECTION_KEY);
+        const damagedRecords = JSON.parse(projectionBefore);
+        damagedRecords.push({id:"browser-quarantine-failure",claim:"synthetic valid-JSON mismatch"});
+        const damagedRaw = JSON.stringify(damagedRecords);
+        localStorage.setItem(store.PROJECTION_KEY, damagedRaw);
+
+        const originalSetItem = Storage.prototype.setItem;
+        let injectedWrites = 0;
+        Storage.prototype.setItem = function (key, value) {
+          if (key.startsWith(store.EVENT_KEY + ".projection-quarantine.")) {
+            injectedWrites += 1;
+            throw new DOMException("Synthetic quarantine quota failure", "QuotaExceededError");
+          }
+          return originalSetItem.call(this, key, value);
+        };
+        let refused;
+        try {
+          refused = store.ensure();
+        } finally {
+          Storage.prototype.setItem = originalSetItem;
+        }
+
+        const journalAfter = localStorage.getItem(store.EVENT_KEY);
+        const projectionAfter = localStorage.getItem(store.PROJECTION_KEY);
+        let archiveCount = 0;
+        for (let index = 0; index < localStorage.length; index += 1) {
+          const key = localStorage.key(index);
+          if (key && key.startsWith(store.EVENT_KEY + ".projection-quarantine."))
+            archiveCount += 1;
+        }
+        // Restore the known-good fixture after capturing the refusal state so
+        // subsequent owner-recovery export tests start from a healthy profile.
+        localStorage.setItem(store.PROJECTION_KEY, projectionBefore);
+        return {
+          ok: refused.ok,
+          reason: refused.reason,
+          journalUnchanged: journalAfter === journalBefore,
+          damagedProjectionUnchanged: projectionAfter === damagedRaw,
+          archiveCount,
+          injectedWrites
+        };
+      });
+      assert.strictEqual(browserQuarantineFailure.ok, false,
+        "a browser quarantine quota failure must refuse projection repair");
+      assert.match(browserQuarantineFailure.reason, /could not be preserved/,
+        "the operation returns an explicit recoverable preservation error");
+      assert.strictEqual(browserQuarantineFailure.journalUnchanged, true,
+        "the canonical event journal remains untouched on quarantine failure");
+      assert.strictEqual(browserQuarantineFailure.damagedProjectionUnchanged, true,
+        "the original damaged projection remains available for recovery");
+      assert.strictEqual(browserQuarantineFailure.archiveCount, 0,
+        "no incomplete quarantine archive is reported as successful");
+      assert.strictEqual(browserQuarantineFailure.injectedWrites, 1,
+        "the browser failure injection hit the quarantine write exactly once");
+
+      // If quarantine succeeds but the projection rebuild fails, retain the
+      // archive and journal; a later ensure() must reuse that archive on retry.
+      const browserRebuildFailure = await recoverySourcePage.evaluate(() => {
+        const api = window.ApexVaultEventStore;
+        const store = api.createStore(localStorage);
+        const ready = store.ensure();
+        if (!ready.ok) throw new Error("Vault event store unavailable before rebuild failure injection.");
+        const journalBefore = localStorage.getItem(store.EVENT_KEY);
+        const canonicalProjection = localStorage.getItem(store.PROJECTION_KEY);
+        const damagedRecords = JSON.parse(canonicalProjection || "[]");
+        damagedRecords.push({id:"browser-projection-rebuild-failure",claim:"synthetic repair failure"});
+        const damagedRaw = JSON.stringify(damagedRecords);
+        localStorage.setItem(store.PROJECTION_KEY, damagedRaw);
+
+        const originalSetItem = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+          if (key === store.PROJECTION_KEY)
+            throw new Error("Synthetic projection rebuild failure");
+          return originalSetItem.call(this, key, value);
+        };
+        let refused;
+        try {
+          refused = store.ensure();
+        } finally {
+          Storage.prototype.setItem = originalSetItem;
+        }
+
+        const afterRefusal = {
+          ok: refused.ok,
+          reason: refused.reason,
+          journalUnchanged: localStorage.getItem(store.EVENT_KEY) === journalBefore,
+          projectionUnchanged: localStorage.getItem(store.PROJECTION_KEY) === damagedRaw,
+          archives: []
+        };
+        for (let index = 0; index < localStorage.length; index += 1) {
+          const key = localStorage.key(index);
+          if (key && key.startsWith(store.EVENT_KEY + ".projection-quarantine."))
+            afterRefusal.archives.push({key,raw:localStorage.getItem(key)});
+        }
+
+        const retried = store.ensure();
+        const finalArchives = [];
+        for (let index = 0; index < localStorage.length; index += 1) {
+          const key = localStorage.key(index);
+          if (key && key.startsWith(store.EVENT_KEY + ".projection-quarantine."))
+            finalArchives.push({key,raw:localStorage.getItem(key)});
+        }
+        const final = {
+          retryOk:retried.ok,
+          journalUnchanged:localStorage.getItem(store.EVENT_KEY) === journalBefore,
+          projectionRestored:localStorage.getItem(store.PROJECTION_KEY) === JSON.stringify(ready.projection),
+          archiveCount:finalArchives.length,
+          archiveRaw:finalArchives[0] && finalArchives[0].raw,
+          verified:store.verify().ok
+        };
+        return {afterRefusal,final,damagedRaw};
+      });
+      assert.strictEqual(browserRebuildFailure.afterRefusal.ok, false,
+        "a failed projection rebuild is surfaced as a recoverable error");
+      assert.match(browserRebuildFailure.afterRefusal.reason,
+        /projection rebuild could not be verified/i);
+      assert.strictEqual(browserRebuildFailure.afterRefusal.journalUnchanged, true);
+      assert.strictEqual(browserRebuildFailure.afterRefusal.projectionUnchanged, true);
+      assert.strictEqual(browserRebuildFailure.afterRefusal.archives.length, 1,
+        "the successful quarantine archive remains after repair fails");
+      assert.strictEqual(browserRebuildFailure.afterRefusal.archives[0].raw,
+        browserRebuildFailure.damagedRaw);
+      assert.strictEqual(browserRebuildFailure.final.retryOk, true);
+      assert.strictEqual(browserRebuildFailure.final.journalUnchanged, true);
+      assert.strictEqual(browserRebuildFailure.final.projectionRestored, true);
+      assert.strictEqual(browserRebuildFailure.final.archiveCount, 1,
+        "retry reuses the original archive without overwriting it");
+      assert.strictEqual(browserRebuildFailure.final.archiveRaw,
+        browserRebuildFailure.damagedRaw);
+      assert.strictEqual(browserRebuildFailure.final.verified, true);
+
+      const preservationSeeds = await recoverySourcePage.evaluate(() => {
+        const api = window.ApexVaultEventStore;
+        if (!api || typeof api.createStore !== "function")
+          throw new Error("Vault event store API unavailable in recovery source profile.");
+        const store = api.createStore(localStorage);
+        const ready = store.ensure();
+        if (!ready.ok) throw new Error("Vault event store could not be verified: " + ready.reason);
+        const eventLogRaw = localStorage.getItem(store.EVENT_KEY);
+        const quarantineKey = store.EVENT_KEY + ".projection-quarantine.20261229123456";
+        const quarantineRaw = "{exact-projection-quarantine-bytes";
+        localStorage.setItem(quarantineKey, quarantineRaw);
+        localStorage.setItem("unrelated-private-test-key", "must-not-be-exported");
+        localStorage.setItem("apexvoidx-native-browsing-v2-lease",
+          JSON.stringify({tabId:"source-tab",leaseOwnerInstanceId:"source-owner"}));
+        return {eventKey:store.EVENT_KEY,eventLogRaw,quarantineKey,quarantineRaw};
+      });
+      const rawDownload = await Promise.all([
+        recoverySourcePage.waitForEvent("download"),
+        recoverySourcePage.locator("#owner-recovery-export-raw").click()
+      ]).then(result => result[0]);
+      const rawRecoveryPath = path.join(responsiveArtifactDir,
+        "apexvoidx-managed-store-preservation-smoke.json");
+      await rawDownload.saveAs(rawRecoveryPath);
+      const rawPackage = JSON.parse(fs.readFileSync(rawRecoveryPath, "utf8"));
+      assert.strictEqual(rawPackage.format, "apexvoidx-managed-store-preservation-v1");
+      assert.strictEqual(rawPackage.checksumAlgorithm, "HODE-SHA-256");
+      assert.strictEqual(rawPackage.schemaVersion, 2,
+        "new raw-preservation exports use schema v2");
+      assert.ok(rawPackage.checksum);
+      assert.strictEqual(rawPackage.items.find(item =>
+        item.key === preservationSeeds.eventKey)?.raw, preservationSeeds.eventLogRaw,
+        "the canonical Vault event journal is preserved byte-for-byte");
+      assert.strictEqual(rawPackage.items.find(item =>
+        item.key === preservationSeeds.quarantineKey)?.raw, preservationSeeds.quarantineRaw,
+        "Vault projection-quarantine bytes are preserved byte-for-byte");
+      assert.ok(rawPackage.items.some(item =>
+        item.key === "apexvoidx-native-browsing-v2"));
+      assert.strictEqual(rawPackage.items.some(item =>
+        item.key === "apexvoidx-native-browsing-v2-lease"), false,
+        "portable preservation excludes separate cross-tab leases");
+      assert.strictEqual(rawPackage.items.some(item =>
+        item.key === "unrelated-private-test-key"), false,
+        "raw preservation does not enumerate arbitrary localStorage keys");
+      const recoveryExport = await Promise.all([
+        recoverySourcePage.waitForEvent("download"),
+        recoverySourcePage.locator("#owner-recovery-export").click()
+      ]).then(result => result[0]);
+      const recoveryBundlePath = path.join(responsiveArtifactDir,
+        "apexvoidx-owner-recovery-smoke.json");
+      await recoveryExport.saveAs(recoveryBundlePath);
+      const recoveryBundle = JSON.parse(fs.readFileSync(recoveryBundlePath, "utf8"));
+      assert.strictEqual(recoveryBundle.format, "apexvoidx-owner-recovery-package");
+      assert.strictEqual(recoveryBundle.checksumAlgorithm, "HODE-SHA-256");
+      assert.ok(recoveryBundle.checksum);
+      assert.ok(recoveryBundle.rawPreservation &&
+        recoveryBundle.rawPreservation.checksum,
+        "full package carries a separately checksummed raw preservation component");
+      assert.strictEqual(recoveryBundle.rawPreservation.schemaVersion, 2);
+      assert.strictEqual(recoveryBundle.rawPreservation.items.find(item =>
+        item.key === preservationSeeds.eventKey)?.raw, preservationSeeds.eventLogRaw,
+        "complete recovery also carries the exact canonical Vault event journal");
+      assert.strictEqual(recoveryBundle.rawPreservation.items.find(item =>
+        item.key === preservationSeeds.quarantineKey)?.raw, preservationSeeds.quarantineRaw,
+        "complete recovery also carries exact Vault projection-quarantine bytes");
+      assert.deepStrictEqual(Object.keys(recoveryBundle.components).sort(), [
+        "experienceBridge", "experienceIndex", "intelligenceSignals",
+        "lessonGovernance", "nativeBrowsing", "nativeStore",
+        "scannerHistory", "vault"
+      ].sort());
+
+      await recoveryTargetPage.goto(origin + "/intelligence/", {waitUntil:"networkidle"});
+      await openAdvancedModules(recoveryTargetPage);
+      await openExperimentalModules(recoveryTargetPage);
+      await recoveryTargetPage.waitForFunction(() =>
+        !!document.querySelector("#owner-recovery-import") &&
+        !!window.ApexVoidXRecoveryPackage &&
+        !!window.ApexNativeBrowsing);
+      await recoveryTargetPage.evaluate(() => {
+        localStorage.setItem("unrelated-private-target-key", "must-survive-restore");
+        localStorage.setItem("apexvoidx-native-browsing-v2-lease",
+          JSON.stringify({tabId:"target-tab",leaseOwnerInstanceId:"target-owner"}));
+      });
+      await recoveryTargetPage.locator("#owner-recovery-import")
+        .setInputFiles(rawRecoveryPath);
+      await recoveryTargetPage.waitForFunction(() =>
+        (document.querySelector("#owner-recovery-status") || {}).textContent
+          .includes("Raw preservation file validated"));
+      assert.strictEqual(await recoveryTargetPage.locator(
+        "#owner-recovery-commit").isDisabled(), true,
+        "raw preservation-only file can never enable automatic restore");
+      await recoveryTargetPage.locator("#owner-recovery-import")
+        .setInputFiles(recoveryBundlePath);
+      await recoveryTargetPage.waitForFunction(() =>
+        (document.querySelector("#owner-recovery-status") || {}).textContent
+          .includes("Package checksum and component preflight passed"));
+      assert.match(await recoveryTargetPage.locator("#owner-recovery-preview").innerText(),
+        /Experience Index events/);
+      const safetyDownload = await Promise.all([
+        recoveryTargetPage.waitForEvent("download"),
+        recoveryTargetPage.locator("#owner-recovery-prepare").click()
+      ]).then(result => result[0]);
+      const safetyPath = path.join(responsiveArtifactDir,
+        "apexvoidx-recovery-before-restore-smoke.json");
+      await safetyDownload.saveAs(safetyPath);
+      const safetyPackage = JSON.parse(fs.readFileSync(safetyPath, "utf8"));
+      assert.strictEqual(safetyPackage.format, "apexvoidx-owner-recovery-package");
+      const confirmation = recoveryTargetPage.locator("#owner-recovery-confirm");
+      assert.strictEqual(await confirmation.isEnabled(), true);
+      assert.strictEqual(await confirmation.isChecked(), false,
+        "the confirmation control starts unchecked after safety download");
+      await confirmation.check();
+      assert.strictEqual(await recoveryTargetPage.locator(
+        "#owner-recovery-commit").isEnabled(), true);
+      await recoveryTargetPage.locator("#owner-recovery-commit").click();
+      try {
+        await recoveryTargetPage.waitForFunction(() =>
+          (document.querySelector("#owner-recovery-status") || {}).textContent
+            .includes("Recovery merge completed"), null, { timeout: 10000 });
+      } catch (error) {
+        const recoveryDiagnostic = await recoveryTargetPage.evaluate(() => ({
+          status: (document.querySelector("#owner-recovery-status") || {}).textContent || "",
+          commitDisabled: !!(document.querySelector("#owner-recovery-commit") || {}).disabled,
+          reloadVisible: !!(document.querySelector("#owner-recovery-reload") &&
+            !document.querySelector("#owner-recovery-reload").hidden),
+          restored: !!(document.querySelector("#owner-recovery-restore") &&
+            document.querySelector("#owner-recovery-restore").dataset.restored === "true")
+        }));
+        throw new Error("Owner Recovery browser acceptance failed: " +
+          JSON.stringify(recoveryDiagnostic) + "; " + String(error && error.message || error));
+      }
+      const importedNative = await recoveryTargetPage.evaluate(() => {
+        const state = JSON.parse(localStorage.getItem(
+          "apexvoidx-native-browsing-v2") || "null");
+        return state && {
+          enabled:state.enabled,
+          autoInitiate:state.autoInitiate,
+          running:state.running,
+          lease:state.lease,
+          pendingIntent:state.pendingIntent
+        };
+      });
+      assert.ok(importedNative, "Native Browsing state is present after portable restore");
+      assert.strictEqual(importedNative.enabled, false);
+      assert.strictEqual(importedNative.autoInitiate, false);
+      assert.strictEqual(importedNative.running, false);
+      assert.strictEqual(importedNative.lease, null);
+      assert.strictEqual(importedNative.pendingIntent, null);
+      const leaseAfterRestore = await recoveryTargetPage.evaluate(() =>
+        localStorage.getItem("apexvoidx-native-browsing-v2-lease"));
+      assert.strictEqual(leaseAfterRestore, null,
+        "successful portable restore invalidates the target profile's separate lease");
+      const unrelatedAfterRestore = await recoveryTargetPage.evaluate(() =>
+        localStorage.getItem("unrelated-private-target-key"));
+      assert.strictEqual(unrelatedAfterRestore, "must-survive-restore",
+        "portable restore never touches unrelated browser storage");
+      await Promise.all([
+        recoverySourceContext.close(),
+        recoveryTargetContext.close()
+      ]);
+      assert.deepStrictEqual(recoveryErrors, [],
+        "portable recovery pages have no uncaught JavaScript errors");
+    } catch (error) {
+      await Promise.all([
+        recoverySourceContext.close(),
+        recoveryTargetContext.close()
+      ]);
+      throw error;
+    }
+
+    // Verify local operational capture remains usable without network.
+    // This is done last because offline mode intentionally blocks navigation.
+    const offlineGitHubRequests = [];
+    emptyRecoveryPage.on("request", request => {
+      if (request.url().startsWith("https://api.github.com/"))
+        offlineGitHubRequests.push(request.url());
+    });
+    await context.setOffline(true);
+    await emptyRecoveryPage.reload({ waitUntil: "networkidle" });
+    /* The importer and development form live inside the optional Advanced
+       disclosure. A page reload closes that disclosure by design, so reopen
+       it before asserting visibility or attempting the owner-triggered call.
+       The browser profile has already loaded these local assets earlier. */
+    await openAdvancedModules(emptyRecoveryPage);
+    await emptyRecoveryPage.waitForFunction(() =>
+      !!document.querySelector("#github-actions-import") &&
+      !!document.querySelector("#development-operation-form") &&
+      document.querySelector("#github-actions-import").getClientRects().length > 0);
+    await emptyRecoveryPage.locator("#github-actions-import").click();
+    await emptyRecoveryPage.waitForFunction(() =>
+      (document.querySelector("#github-actions-import-status") || {}).textContent
+        .includes("GitHub import incomplete"));
+    const offlineImportStatus = await emptyRecoveryPage.locator(
+      "#github-actions-import-status").innerText();
+    assert.match(offlineImportStatus, /GitHub import (?:incomplete|failed)/i,
+      "public CI importer reports a network failure without crashing");
+    assert.strictEqual(offlineGitHubRequests.length, 1,
+      "the only offline GitHub request was caused by the explicit user click");
+
+    await emptyRecoveryPage.locator("#development-task-type").selectOption("bug-scan");
+    await emptyRecoveryPage.locator("#development-task-status").selectOption("near-failure");
+    await emptyRecoveryPage.locator("#development-task-id").fill("offline-operations-demo-01");
+    await emptyRecoveryPage.locator("#development-tests-passed").fill("1");
+    await emptyRecoveryPage.locator("#development-tests-failed").fill("0");
+    await emptyRecoveryPage.locator("#development-component").fill("offline-runtime");
+    await emptyRecoveryPage.locator("#development-operation-form button[type='submit']").click();
+    await emptyRecoveryPage.waitForFunction(() =>
+      (document.querySelector("#development-operation-status") || {}).textContent
+        .includes("committed to the local APEXVOIDX experience index"));
+    const offlineCapture = await emptyRecoveryPage.evaluate(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return state && state.events.find(event =>
+        event.id === "development-task:offline-operations-demo-01");
+    });
+    assert.ok(offlineCapture,
+      "local operational observation commits to ALK with network disconnected");
+    assert.strictEqual(offlineCapture.outcome, "near-failure");
+    assert.strictEqual(offlineCapture.component, "offline-runtime");
     await emptyRecoveryPage.close();
 
 
     assert.deepStrictEqual(pageErrors, [], "no uncaught browser runtime errors");
     assert.deepStrictEqual(externalRequests, [],
       "smoke tests must not cause external data egress");
-    console.log("Browser smoke passed: main-vs-candidate 375px screenshots, keyboard-only mobile navigation and Scanner, learning reload, CLR-outage isolation, preservation-package repair, record-count warning, and confirmed Start empty.");
+    console.log("Browser smoke passed: Scanner, explicit tokenless GitHub CI summary import + repeat deduplication, offline app-shell reopen + local operational capture, ALK persistence/reload, native lesson proposal/validation/approval/application, owner correction + reload, owner retraction + guidance exclusion, legacy CLR application, CLR-outage isolation, preservation-package repair, record-count warning, and confirmed Start empty.");
   } finally {
     if (browser) await browser.close();
     if (baselineServer) await new Promise(resolve => baselineServer.close(resolve));
