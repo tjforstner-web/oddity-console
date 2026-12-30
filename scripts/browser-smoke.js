@@ -1554,9 +1554,15 @@ async function main() {
     });
     await context.setOffline(true);
     await emptyRecoveryPage.reload({ waitUntil: "networkidle" });
+    /* The importer and development form live inside the optional Advanced
+       disclosure. A page reload closes that disclosure by design, so reopen
+       it before asserting visibility or attempting the owner-triggered call.
+       The browser profile has already loaded these local assets earlier. */
+    await openAdvancedModules(emptyRecoveryPage);
     await emptyRecoveryPage.waitForFunction(() =>
       !!document.querySelector("#github-actions-import") &&
-      !!document.querySelector("#development-operation-form"));
+      !!document.querySelector("#development-operation-form") &&
+      document.querySelector("#github-actions-import").getClientRects().length > 0);
     await emptyRecoveryPage.locator("#github-actions-import").click();
     await emptyRecoveryPage.waitForFunction(() =>
       (document.querySelector("#github-actions-import-status") || {}).textContent
