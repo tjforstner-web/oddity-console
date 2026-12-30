@@ -72,6 +72,28 @@ var eyes=[
  {el:document.querySelector(".design-eyelid-left"),x:.612,y:.298,w:.036,h:.040},
  {el:document.querySelector(".design-eyelid-right"),x:.760,y:.260,w:.050,h:.042}
 ];
+var ornamentsRevealed=false,revealScheduled=false;
+function revealWhenStable(width,height){
+ if(ornamentsRevealed||revealScheduled)return;
+ revealScheduled=true;
+ var frames=0;
+ function check(){
+  var currentWidth=stage.clientWidth,currentHeight=stage.clientHeight;
+  if(currentWidth!==width||currentHeight!==height){
+   revealScheduled=false;
+   alignEyelids();
+   return;
+  }
+  if(++frames<2){window.requestAnimationFrame(check);return;}
+  revealScheduled=false;
+  ornamentsRevealed=true;
+  eyes.forEach(function(eye){if(eye.el)eye.el.style.visibility="visible";});
+  [].slice.call(stage.querySelectorAll(".design-orb")).forEach(function(orb){
+   orb.style.visibility="visible";
+  });
+ }
+ window.requestAnimationFrame(check);
+}
 function alignEyelids(){
  var w=stage.clientWidth,h=stage.clientHeight;
  var nw=cover.naturalWidth||1808,nh=cover.naturalHeight||946;
@@ -97,6 +119,7 @@ function alignEyelids(){
   orb.style.width=d+"px";
   orb.style.height=d+"px";
  });
+ revealWhenStable(w,h);
 }
 if(cover.complete)alignEyelids();else cover.addEventListener("load",alignEyelids,{once:true});
 if(window.ResizeObserver)new ResizeObserver(alignEyelids).observe(stage);

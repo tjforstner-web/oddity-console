@@ -662,6 +662,7 @@
       correctApplication: correctApplication,
       getLesson: getLesson, inventory: inventory, retrieve: retrieve,
       exportState: exportState, importState: importState,
+      verifyExport: verifyState,
       verify: function () {
         var opened = load();
         return opened.ok ? verifyState(opened.state) : opened;

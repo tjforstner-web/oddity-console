@@ -31,6 +31,11 @@ test("live background and casual blink are transform/opacity only", () => {
   assert.match(css, /animation:design-blink 8\.6s/);
   assert.match(js, /objectPosition/);
   assert.match(js, /ResizeObserver/);
+  assert.match(css, /\.design-orb\{[^}]*visibility:hidden/);
+  assert.match(css, /\.design-eyelid\{[^}]*visibility:hidden/);
+  assert.match(js, /revealWhenStable\(w,h\)/);
+  assert.match(js, /eye\.el\.style\.visibility="visible"/);
+  assert.match(js, /orb\.style\.visibility="visible"/);
 });
 
 test("reduced motion disables live background and blinking", () => {

@@ -439,6 +439,7 @@
         return opened.ok ? Object.assign({ ok: true }, verifyState(opened.state)) : opened;
       },
       exportState: exportState, importState: importState,
+      verifyExport: verifyState,
       createProviderAccess: createProviderAccess, status: status,
       keys: { state: KEY, quarantine: QUARANTINE, legacyV1: LEGACY_KEY } };
   }

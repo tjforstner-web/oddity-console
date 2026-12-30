@@ -1,0 +1,249 @@
+manifest: apexvoidx.release-gate.v1
+review_date: "2026-12-29"
+timezone: "America/Toronto"
+release: "APEXVOIDX v1 candidate — Scanner evidence capture and Vault recovery"
+decision: NOT_APPROVED
+decision_note: >-
+  Engineering and the bounded Vault integrity checks pass on the exact candidate
+  commit. Production release remains blocked on owner governance sign-off, the
+  independent five-minute demo review, provider-boundary review, and refreshing
+  the PR base branch before integration. No deployment is authorized.
+
+candidate:
+  repository: "tjforstner-web/oddity-console"
+  branch: "feature/scanner-source-evidence-2026-12-29"
+  commit: "a3ea84e79b2d1d89ad6f4620036bf57153f48187"
+  commit_url: "https://github.com/tjforstner-web/oddity-console/commit/a3ea84e79b2d1d89ad6f4620036bf57153f48187"
+  tested_tree_is_candidate: true
+  manifest_is_review_record_only: true
+
+pull_request:
+  number: 33
+  url: "https://github.com/tjforstner-web/oddity-console/pull/33"
+  state: open
+  draft: true
+  merged: false
+  base_branch: "feature/owner-recovery-package-2026-12-29"
+  base_sha_recorded_by_pr: "6bba9a8b52456772eec94470013c5b38911a1ca1"
+  current_base_branch_sha: "faf4c91530aef984162ec64cddc3ff751ba48ef7"
+  base_drift:
+    status: diverged
+    behind_by: 5
+    ahead_by: 153
+    merge_base: "6bba9a8b52456772eec94470013c5b38911a1ca1"
+    action: "Refresh/rebase the PR branch against the current base before merge; rerun checks on the refreshed head."
+
+scope:
+  pr_changed_file_count_before_gate_document: 34
+  pr_changed_file_count_at_candidate_snapshot: 35
+  manifest_documentation_path: "docs/release-gate-v1.yaml"
+  manifest_added_after_candidate_commit: "a3ea84e79b2d1d89ad6f4620036bf57153f48187"
+  manifest_creation_commit: "662572d5e4f90c80a7a248db590e7c480e376c8d"
+  manifest_commit_changes_runtime_code: false
+  pr_wide_scope_is_five_files: false
+  vault_recovery_continuation_paths:
+    - "site/assets/vault-event-store.js"
+    - "site/assets/recovery-package.js"
+    - "tests/vault-event-store.test.js"
+    - "tests/recovery-package.test.js"
+    - "scripts/browser-smoke.js"
+  note: >-
+    These five paths identify the incremental Vault/recovery work. They are
+    not the complete PR #33 diff. The tested candidate snapshot contained 34
+    changed files; this release-gate document is one additional documentation
+    path, making the current PR total 35 changed files.
+  grader:
+    file: "site/assets/grader.js"
+    candidate_blob_sha: "c73cb5ecac152f032af2a4453da88602fffc4c0f"
+    base_blob_sha: "c73cb5ecac152f032af2a4453da88602fffc4c0f"
+    unchanged: true
+  calibration:
+    qualification: >-
+      The existing click-outcome calibration and frozen grade are not replaced.
+      An additive owner-labelled claim-calibration projection reports Brier/ECE
+      only from unique graph-validated resolved records; it does not feed the
+      grader or mutate existing click-learning weights.
+    verification_test_file: "tests/claim-calibration.test.js"
+    tests:
+      - "claim calibration computes Brier and 10-bin ECE only from graph-validated resolved Vault entries"
+      - "claim calibration returns null metrics when no eligible labels exist"
+      - "claim calibration is recomputed and never mutates frozen grade, graph, or click-learning weights"
+    closure: >-
+      Qualification closed for this candidate: all three tests passed in the
+      366-test Node 22/24/26 suites on the candidate commit; the existing
+      site/assets/grader.js blob is identical to the PR base blob.
+
+ci_evidence:
+  commit: "a3ea84e79b2d1d89ad6f4620036bf57153f48187"
+  browser_acceptance:
+    status: PASS
+    run_id: 52654757206
+    run_url: "https://github.com/tjforstner-web/oddity-console/actions/runs/52654757206"
+    job_id: 162948478180
+    checks:
+      - "npm ci"
+      - "npm test"
+      - "npm run test:browser"
+      - "Vault projection quarantine-write failure injection"
+      - "Owner Recovery raw-preservation download byte-string assertions"
+    tests: 367
+    passed: 367
+    failed: 0
+    skipped: 0
+    job_log_sha256: "8704ca1f651c609c4c4442f25dc02ecbb05a8645249e3bf89c6cc601ec377343"
+    screenshot_artifact:
+      id: 18201056325
+      name: "apexvoidx-responsive-review"
+      size_bytes: 794005
+      sha256: "8dcacd1cb90b21bb372f04b04d0973308d208bf7961050cdadf7f09fbd8a8180"
+      expires_at_utc: "2027-01-13T01:29:48Z"
+  node_matrix_and_hash_manifest:
+    status: PASS
+    run_id: 52654757132
+    run_url: "https://github.com/tjforstner-web/oddity-console/actions/runs/52654757132"
+    jobs:
+      - runtime: "Node.js 22"
+        job_id: 162948478411
+        tests: 367
+        passed: 367
+        failed: 0
+        skipped: 0
+        job_log_sha256: "84f8a9b4d0c4738f1ccd84f1ac7683fe40329438006f8f55bca5591acde1e127"
+      - runtime: "Node.js 24"
+        job_id: 162948478081
+        tests: 367
+        passed: 367
+        failed: 0
+        skipped: 0
+        job_log_sha256: "ccf58d526db4316c1fa3e8f261947d40dc4cf9825673ad925ffd35a39eacd9d0"
+      - runtime: "Node.js 26"
+        job_id: 162948478599
+        tests: 367
+        passed: 367
+        failed: 0
+        skipped: 0
+        job_log_sha256: "63d7fd879b4149f0d738bf803db63d06e7d31498d34abecf78c71b934037be07"
+      - runtime: "Specialist source hash manifest"
+        job_id: 162948478391
+        status: PASS
+        job_log_sha256: "ae4838dda313373d03cab6e33917918d4c0292a28c96146d69321d3ad5deb41a"
+    run_log_note: "Each log hash is SHA-256 over the decoded GitHub Actions job-log text returned for that job."
+
+gates:
+  - id: engineering
+    owner: "APEXVOIDX engineering"
+    status: PASS
+    evidence:
+      - "CI browser_acceptance run 52654757206 on candidate 0d2056f"
+      - "CI Node.js 22/24/26 plus specialist hash manifest run 52654757132 on candidate 0d2056f"
+    acceptance: "All 366 tests pass on Node 22, 24 and 26; browser acceptance smoke succeeds."
+
+  - id: vault_integrity
+    owner: "APEXVOIDX engineering"
+    status: PASS_BOUNDED
+    evidence:
+      - "tests/vault-event-store.test.js: valid-JSON projection tampering is quarantined before replay repair"
+      - "tests/vault-event-store.test.js: malformed and non-array projections are quarantined before repair"
+      - "tests/vault-event-store.test.js: quarantine write failure refuses repair and preserves the damaged projection"
+      - "tests/vault-event-store.test.js: projection rebuild failure retains the exact quarantine and journal for a safe retry"
+      - "tests/vault-event-store.test.js: zero-length, BOM, CRLF and trailing-newline storage strings are preserved exactly"
+      - "scripts/browser-smoke.js: a successful quarantine remains intact when the subsequent projection rebuild fails; retry reuses that archive"
+      - "scripts/browser-smoke.js: browser-injected QuotaExceededError preserves the event journal and damaged projection"
+      - "scripts/browser-smoke.js: raw and complete Owner Recovery downloads retain the exact event-journal and quarantine strings"
+    assertion_method:
+      type: "JavaScript localStorage DOMString equality"
+      implementation: "The quarantine writer verifies getItem(key) === raw; tests assert archivedString === originalString."
+      encoding_scope: >-
+        This proves exact preservation of the localStorage string value, including
+        tested BOM and line-ending characters. It is not a Buffer comparison of
+        on-disk bytes or a claim about browser storage-engine serialization.
+    fail_closed_semantics:
+      behavior: >-
+        If the mismatch cannot be archived and read back, ensure() returns
+        {ok:false}, leaves the damaged projection untouched, and does not append
+        or rewrite the canonical event journal. The application remains open;
+        the graded result is not filed and the Scanner reports that Vault storage
+        failed. The owner can free storage/restore write availability and retry.
+      after_archive_repair_failure: >-
+        A successful quarantine archive is retained. If projection rebuild then
+        fails verification, ensure() returns an error; it does not delete the
+        quarantine copy. The next ensure() can retry from the canonical journal.
+    known_limits:
+      - "No compare-and-swap or cross-tab lock protects simultaneous localStorage writers; this gate is for a single-writer local browser workflow, not multi-tab or multi-user concurrency."
+      - "Only reachable browser-storage failure behavior was exercised. Filesystem parent-directory, POSIX permission, symlink, path-traversal and ENOSPC cases do not map directly to localStorage and are not claimed as tested."
+      - "A simultaneous multi-tab event append could race because the event journal is stored through ordinary localStorage read/modify/write; do not claim transactional multi-writer safety."
+
+  - id: recovery_schema
+    owner: "APEXVOIDX engineering"
+    status: PASS_BOUNDED
+    evidence:
+      - "tests/recovery-package.test.js: raw preservation v1 packages remain readable without a Vault event journal"
+      - "site/assets/recovery-package.js: current validator accepts raw-preservation schemaVersion 1 and 2"
+      - "PR base 6bba9a8: prior validator explicitly required schemaVersion === 1"
+    contract:
+      outer_owner_recovery_package: "Format/schema remains apexvoidx-owner-recovery-package v1."
+      nested_raw_preservation_payload: "New export schema v2 adds the canonical Vault event-log key and projection-quarantine archives."
+      v1_reader_to_v2_payload: "Expected rejection: the old v1 validator accepts schemaVersion 1 only."
+      v2_reader_to_v1_payload: "Accepted; fixture verifies legacy package import without misrepresenting event-journal preservation."
+      bidirectional_compatibility: false
+      downgrade_path: "None promised. A schema v2 raw-preservation package is not made readable by a v1 reader."
+
+  - id: security_sovereignty
+    owner: "Independent reviewer"
+    status: PENDING
+    evidence: "The provider-boundary branch is separate; no provider-independence or security certification is inferred from the Vault CI."
+    constraint: "Candidate tests and this manifest do not grant model-provider, credential, network or production authority."
+
+  - id: demo_ux
+    owner: "Independent acceptance agent"
+    status: PENDING
+    evidence: "Requested read-only acceptance/red-team review; no result is represented as received."
+    acceptance: "A new reviewer can complete Scanner claim capture, verify evidence and Vault persistence, and export/recover state in five minutes without undocumented assistance."
+
+  - id: governance
+    owner: "Tyson"
+    status: PENDING
+    evidence: "PR #33 is open and draft; no owner approval, merge, publication or deployment is recorded."
+    acceptance: "Explicit owner decision after all blocking gates and base-branch refresh."
+
+  - id: controls_and_audit
+    owner: "APEXVOIDX engineering plus independent reviewer"
+    status: PARTIAL
+    evidence:
+      - "Commit-bound workflow run IDs and SHA-256 job-log digests recorded above."
+      - "Responsive screenshot artifact is content-digested and has a stated expiry."
+      - "Current main ref observed at 51f88bb2677237900a4c957c3aa6ddccea1aa507."
+      - "Current gh-pages ref observed at dc01353a5c617ae98ab4ba8ed78247e050fd2539."
+      - "Separate agent/model-provider-boundary-audit ref observed at 094f6fa8ddafbd64c90aee7d6380102adf7625ce."
+    limitations:
+      - "The production SHA256SUMS verification is skipped by this workflow for a PR targeting a feature branch, as expected; no production deployment integrity check is claimed."
+      - "The repository's main, gh-pages and provider-audit refs were not modified by this Vault/recovery continuation."
+      - "The provider-boundary branch head is 094f6fa..., not the older fd05820... identifier; verify its current contents independently before relying on it."
+
+v1_done_definition:
+  - "Candidate commit has passing Node 22/24/26 regression suites and browser acceptance."
+  - "Vault journal is preserved; mismatched projection is quarantined before repair."
+  - "Quarantine failure is fail-closed and has browser-level failure injection."
+  - "Raw-preservation v1 reader path remains accepted by the v2 implementation."
+  - "Human review and release approval remain separate from engineering CI."
+
+parked_v1_1:
+  - item: "Cross-tab/multi-writer locking or transactional append coordination"
+    trigger: "Before enabling concurrent multi-tab or multi-user writes."
+  - item: "Exhaustive browser storage quota, readback and archive-slot exhaustion matrix"
+    trigger: "Before multi-user deployment or after a real quarantine-write incident."
+  - item: "Runtime fixture executing the exact legacy v1 reader against a v2 package"
+    trigger: "Before any external consumer relies on recovery package compatibility."
+  - item: "Full negative-control reproduction for the lazy-loading and offline-disclosure fixes"
+    trigger: "Before the next broad refactor of Advanced/Experimental module loading."
+  - item: "One-click quarantine restoration UX"
+    trigger: "Before non-technical external users are expected to recover without engineering assistance."
+
+change_boundary:
+  allowed_write_scope: "feature/scanner-source-evidence-2026-12-29"
+  merge: false
+  deploy: false
+  publish: false
+  production_refs_changed: false
+  frozen_grader_formula_changed: false
+  production_release_authorized: false

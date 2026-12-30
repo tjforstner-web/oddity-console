@@ -1,115 +1,93 @@
-# ApexVoidX — six-minute local demo
+# ApexVoidX — five-minute core-loop demo
 
-This demo exercises the existing browser application and its owner-governed experience loop. It uses local browser storage and synthetic task outcomes only. It does not prove that a lesson improves real-world performance, does not modify the production site, and does not alter the frozen 3.8/5 benchmark.
+This walkthrough demonstrates the local **Claim → Evidence → Grade → Vault** workflow in the browser. It uses one claim that the operator has actually inspected and an owner-entered source passage. The app records those inputs; it does not fetch or authenticate the source, prove that the passage is accurate, or establish that the claim is true.
 
-## 1. Start the app (about 1 minute)
+This is a local demonstration only. It does not publish anything, change the production site, change the frozen grading formula, or alter the frozen 3.8/5 benchmark. A grade is a probability estimate, not verified truth.
 
-From the repository root in PowerShell:
+## 1. Start the local app (about 1 minute)
+
+Use PowerShell from the repository root:
 
 ```powershell
 npm ci
-python -m http.server 8080 --directory site
+npm run dev
 ```
 
-Open http://localhost:8080/ in a private or dedicated browser profile. Keep this local server running. The repository requires Node.js 22 or newer.
+Open this address in a browser:
 
-Open the Intelligence workspace at http://localhost:8080/intelligence/. The browser-local status panels should report that the APEXVOIDX Learning Kernel and native lesson governance are available. No AI provider or API key is required. When online, click **Import latest public CI run summaries** once to capture up to 20 completed public GitHub Actions run summaries; the import is read-only, sends no token, and is never automatic. This public summary is stored as an operational observation, not independent proof of correctness. The rest of the demo works without this optional network step.
+`http://127.0.0.1:8080/#oddity-scanner-drawer`
 
-## 2. Record two operational observations (about 1 minute)
+The included Node server serves files from `site/`; it does not require Python or a separate server package. Keep the terminal running while you use the app. The repository requires Node.js 22 or newer.
 
-In **Record a development or audit operation**, enter the first event:
+## 2. Prepare one real, inspectable claim (about 2 minutes)
 
-- Operation type: **Bug scan**
-- Observed task outcome: **Failed**
-- Task reference: demo-scanner-failure-01
-- Component: scanner-demo
-- Tests passed / failed: 0 / 1
-- Leave the source reference and lesson application fields blank.
+In **Oddity Scanner**, choose **Claim check → Intelligence**.
 
-Click **Record local operation**.
+Enter a single, testable proposition in the claim/search field. Use a claim that you can compare with a source you have actually opened. Then complete the claim fields:
 
-Repeat with:
+- **Subject:** choose the closest subject category.
+- **Source type:** select your assessment of the source. This is an operator-reported, unverified classification.
+- **Source URL:** enter the public HTTP or HTTPS URL you inspected. Do not include embedded login credentials.
+- **Exact passage inspected:** paste the relevant passage from that source. It must contain at least 20 characters.
+- **Passage stance:** choose whether the passage supports, contradicts, or gives context for the claim.
+- **Source inspection confirmation:** tick the box only after you have opened the source and copied the passage.
+- **Source search query:** optional; enter the query you actually used if you searched for the source.
+- **Independent corroborations:** leave this at **None — one source only** unless you have genuinely checked additional sources. This count is operator-asserted, not independently verified.
+- **Extraordinary claim** and **risk flags:** choose only what your assessment supports.
 
-- Observed task outcome: **Near-failure / recovered**
-- Task reference: demo-scanner-failure-02
-- Component: scanner-demo
-- Tests passed / failed: 1 / 1
+The contradictory-source section is optional. Leave it unchecked unless you actually searched for evidence against the claim. When you mark that search as performed, enter the query you used. If you add a contradictory source, provide both its URL and exact passage; do not enter one without the other.
 
-The two redacted operational observations should now appear in the lesson proposal source selector. Their content is local metadata; do not enter source code, claim text, private logs, secrets, URLs, or personal data.
+Do not use a made-up URL or passage, and do not confirm source inspection unless you performed it. The minimum-claim, URL, passage and confirmation checks are deliberate.
 
-## 3. Propose and evaluate a lesson (about 2 minutes)
+## 3. Run the claim check and inspect the result (about 1 minute)
 
-In **APEXVOIDX native learning lifecycle**, select both scanner-demo observations and enter:
+Click **Run scan**.
 
-- Candidate lesson ID: demo-scanner-persistence-check
-- Title: Verify Scanner persistence before retry
-- Observed root cause: The save result was not verified before retry.
-- Correction applied: Read back the durable record before retrying.
-- Proposed prevention: Verify persistence integrity before retry.
-- Tags: scanner-demo,storage,retry
+Review the returned grade, checks, evidence state, and provenance limitations. The result explicitly distinguishes a saved Vault record from an unsaved grade:
 
-Click **Save as proposed lesson**.
+- **Vault: SAVED to this browser.** The claim and its evidence record were committed to this browser's local Vault.
+- **Vault: NOT SAVED.** No Vault record exists for that result. Do not describe it as filed or completed; resolve the storage problem and retry.
 
-In the validation form, select the new lesson and paste this JSON:
+The source role, passage interpretation, inspection confirmation, search activity and corroboration count are owner-reported. ApexVoidX does not remotely authenticate the source or establish source independence.
 
-```json
-{
-  "treatment": [
-    {"caseId":"demo-treatment-01","success":true},
-    {"caseId":"demo-treatment-02","success":true},
-    {"caseId":"demo-treatment-03","success":true},
-    {"caseId":"demo-treatment-04","success":true},
-    {"caseId":"demo-treatment-05","success":true},
-    {"caseId":"demo-treatment-06","success":true},
-    {"caseId":"demo-treatment-07","success":true},
-    {"caseId":"demo-treatment-08","success":true}
-  ],
-  "control": [
-    {"caseId":"demo-control-01","success":true},
-    {"caseId":"demo-control-02","success":true},
-    {"caseId":"demo-control-03","success":true},
-    {"caseId":"demo-control-04","success":true},
-    {"caseId":"demo-control-05","success":false},
-    {"caseId":"demo-control-06","success":false},
-    {"caseId":"demo-control-07","success":false},
-    {"caseId":"demo-control-08","success":false}
-  ]
-}
-```
+## 4. Verify the Vault record (about 1 minute)
 
-Click **Record validation attempt**. The app recomputes the raw outcomes and reports an internal comparison pass. The inputs are caller-supplied demonstration data, not independent held-out evidence; do not use this result to assert genuine effectiveness.
+In the same browser profile, open:
 
-## 4. Approve, apply, correct, and retract (about 2 minutes)
+`http://127.0.0.1:8080/intelligence/`
 
-Select the validated lesson in **Explicit owner approval**, tick the confirmation checkbox, and submit. Approval makes it eligible as advisory operational guidance; it is not permission to deploy or change production.
+Find **Verdict Vault**. The new unresolved claim should appear there with its grade and evidence record. The Vault is local to this browser profile; it is not automatically synchronized to another browser or device.
 
-In the development/audit form, record a resolved task:
+Use **Export vault JSON** to make an owner-controlled backup when needed. Treat exported records as potentially sensitive. Do not clear browser storage as a reset method if the records matter.
 
-- Operation type: **Bug fix**
-- Observed task outcome: **Completed successfully**
-- Task reference: demo-scanner-fix-01
-- Component: scanner-demo
-- Validated lesson ID: demo-scanner-persistence-check
-- Tick **I confirm that I applied this validated lesson to the recorded task**.
+## What this demo does and does not demonstrate
 
-Submit. The application record should appear in native governance history.
+It demonstrates the local Scanner evidence-capture path, fixed grading, Vault persistence, and visible fail-closed messaging. It does not demonstrate factual correctness, external source authentication, independently verified corroboration, causal learning, held-out learning transfer, or autonomous self-improvement. Outcomes should be recorded only when reality resolves the claim; do not invent a resolution just to complete a demo.
 
-In **Correct a recorded lesson application outcome**, select the application, choose **Failure** as the corrected outcome, enter reason: Demo correction: the task result was deliberately misclassified., tick the confirmation, and submit. The original success outcome remains in the audit history and the correction is appended separately.
+The optional Advanced panels contain broader research and governance workflows. They are not required for this five-minute core path.
 
-Finally, in **Retract reusable guidance**, select the lesson, enter reason: Demo complete; withdraw the demonstration lesson., tick the confirmation, and submit. The lesson becomes **retracted** and disappears from guidance retrieval. Its proposal, validation, approval, application, and correction history remains preserved.
+## Optional offline-shell check
 
-## 5. Run the verification suite
+The service worker caches a bounded set of same-origin static application files; it does not cache user records or external API responses. Open the homepage and Intelligence page while online at least once, allow the service worker to register, then use browser developer tools to switch the network to **Offline** and reload. The static app shell should reopen from the cache; external network features will not be available. Local records remain in the same browser profile.
 
-Stop the local server with Ctrl+C, then run:
+This is a bounded app-shell check, not cross-profile recovery or synchronization. For a new profile/device, use the owner recovery/export workflow and follow its restore ordering and warnings.
+
+## Developer test commands (not required for the five-minute demo)
+
+Run these commands only from the repository root. `npm ci` installs the project's declared development dependencies, including Playwright:
 
 ```powershell
+npm ci
 npm test
+```
+
+To run the automated Chromium smoke test locally, install the browser after `npm ci`, then run:
+
+```powershell
 npx playwright install chromium
 npm run test:browser
 ```
 
-The Node suite covers the store, governance, recovery, scanner, and integration contracts. The Playwright smoke uses a disposable browser context and synthetic fixtures. Passing tests are evidence for the paths exercised, not proof of real-world learning transfer, complete device compatibility, or production deployment.
+The browser installation downloads a separate Chromium browser and can be several hundred megabytes. Do not run `npx playwright install chromium` from an arbitrary folder such as your Windows user-home directory: it does not run the project tests or install this repository's dependencies. The GitHub Actions browser workflow runs the browser smoke in CI; a local browser installation is needed only when you specifically intend to run that browser test on your own machine.
 
-## Resetting the demo
-
-Use a fresh private/dedicated browser profile for a clean run. Do not clear or overwrite an existing browser profile's ApexVoidX storage just to reset a demo; export any data that matters first. The demo does not need a production account, AI provider, API key, cloud service, or network-connected model.
+Passing automated tests are evidence for the paths exercised, not proof of complete device compatibility, real-world learning transfer, or production deployment.
