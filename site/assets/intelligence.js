@@ -1911,12 +1911,12 @@
         ownerConfirmed: !!(confirmation && confirmation.checked)
       });
       if (!result || result.ok !== true) {
-        status.textContent = "Owner approval not recorded: " +
+        status.textContent = "Owner assertion not recorded (local, not authenticated): " +
           String(result && result.reason || "approval refused").slice(0, 200);
         return;
       }
       var approvalMessage = "Lesson " + result.lesson.id +
-        " is now OWNER-APPROVED for operational guidance. This does not authorize production changes, deployment, or publication.";
+        " has a local owner-approval assertion recorded. This is not authenticated identity and does not authorize production changes, deployment, or publication.";
       approvalForm.reset();
       refresh();
       status.textContent = approvalMessage;
@@ -1932,7 +1932,7 @@
         ownerConfirmed: !!(confirmation && confirmation.checked)
       });
       if (!result || result.ok !== true) {
-        status.textContent = "Lesson retraction not recorded: " +
+        status.textContent = "Local owner retraction assertion not recorded: " +
           String(result && result.reason || "retraction refused").slice(0, 220);
         return;
       }
@@ -1968,7 +1968,7 @@
         ownerConfirmed: !!(confirmation && confirmation.checked)
       });
       if (!result || result.ok !== true) {
-        status.textContent = "Application correction not recorded: " +
+        status.textContent = "Local owner outcome-correction assertion not recorded: " +
           String(result && result.reason || "correction refused").slice(0, 220);
         return;
       }
