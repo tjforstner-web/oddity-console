@@ -53,9 +53,11 @@ test("claim calibration computes Brier and 10-bin ECE only from graph-validated 
   tampered.claimRecord.evidenceGraph.edges[0].relation = "supports";
   const invalidGrade = makeEntry("invalid-grade", "primary", true);
   invalidGrade.score = Math.max(2, invalidGrade.score - 1);
+  const invalidOutcome = makeEntry("invalid-outcome", "primary", "true");
   const duplicate = { ...high };
 
-  const entries = [high, low, unresolved, legacy, tampered, invalidGrade, duplicate];
+  const entries = [high, low, unresolved, legacy, tampered,
+    invalidGrade, invalidOutcome, duplicate];
   const metrics = learning.claimCalibration(entries);
   assert.equal(metrics.maturity, "Production");
   assert.equal(metrics.sampleN, 2);
@@ -79,8 +81,10 @@ test("claim calibration computes Brier and 10-bin ECE only from graph-validated 
 
   assert.equal(metrics.excluded.unresolved, 1);
   assert.equal(metrics.excluded.legacyWithoutEvidenceGraph, 1);
-  assert.equal(metrics.excluded.invalidEvidence, 1);
-  assert.equal(metrics.excluded.invalidGradeOrOutcome, 1);
+  assert.equal(metrics.excluded.invalidEvidence, 1,
+    "tampered Evidence Graph is classified as invalid evidence");
+  assert.equal(metrics.excluded.invalidGradeOrOutcome, 2,
+    "invalid frozen score and malformed non-boolean outcome are both classified as grade/outcome failures");
   assert.equal(metrics.excluded.duplicateId, 1);
 });
 
