@@ -864,6 +864,31 @@ test("experience bridge: ODI/PEL/ACS/IME memory commits project metadata only", 
     /PRIVATE STRATEGY CLAIM|PRIVATE STRATEGY EVIDENCE|strategy-private\.example|PRIVATE STORAGE ERROR|TOKEN/);
 });
 
+test("experience bridge: Native Store projection omits slug IDs and free-form provenance", () => {
+  const storage = memoryStorage();
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
+    resilience, hode, CustomEvent: CustomEventMock });
+  const result = bridge.handleNativeStoreRecord({ detail: {
+    recordId: "private-claim-title-abcdef123456",
+    source: "PRIVATE SOURCE URL https://secret.example/document",
+    createdAt: "2026-12-30T12:00:00Z",
+    origin: "native-core", aiUsed: false,
+    claim: "PRIVATE CLAIM"
+  } });
+  assert.strictEqual(result.ok, true);
+  const state = JSON.parse(storage.getItem("apexvoidx-learning-kernel-v2"));
+  const event = state.events.find(item => item.component === "native-store");
+  assert.ok(event);
+  assert.match(event.detail, /Record identifiers, title, claim, source, locator and evidence content remain/);
+  assert.doesNotMatch(JSON.stringify(event),
+    /private-claim-title|PRIVATE SOURCE|secret\.example|PRIVATE CLAIM/);
+  assert.strictEqual(bridge.handleComponentFailure({ detail: {
+    component: "aci", phase: "failure-phase",
+    failureClass: "module-exception",
+    mode: "PRIVATE-MODE-https://secret.example"
+  } }).ok, false, "free-form mode text is rejected");
+});
+
 test("experience bridge: component failure event rejects unknown components/classes", () => {
   const storage = memoryStorage();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
