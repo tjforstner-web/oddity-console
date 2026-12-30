@@ -27,6 +27,11 @@
     queue: "apexvoidx-experience-bridge-v1",
     queueQuarantine: "apexvoidx-experience-bridge-v1-quarantine"
   });
+  var ALK_CATEGORIES = Object.freeze(["scan", "investigation", "development",
+    "bug", "bug-fix", "security-audit", "performance", "failure", "success",
+    "user-correction", "evaluation", "audio", "offline", "near-failure",
+    "recovery", "operation"]);
+  var ALK_OUTCOMES = Object.freeze(["success", "failure", "near-failure", "neutral"]);
   var VAULT_TYPES = [
     "vault.initialized", "vault.legacy-baseline-imported", "claim-filed",
     "outcome-recorded", "regrade-recorded", "vault.import-committed",
@@ -210,20 +215,25 @@
     var alkLast = alkEvents && alkEvents.length ? alkEvents[alkEvents.length - 1] : null;
     report.stores.learningKernel = {
       state: alkState,
-      schemaVersion: isObject(alk.value) && typeof alk.value.version === "string"
-        ? alk.value.version : (alk.state === "present" ? "unknown" : null),
+      schemaVersion: isObject(alk.value) && alk.value.version === "alk-v2"
+        ? "alk-v2" : (alk.state === "present" ? "unknown" : null),
       eventCount: alkEvents ? alkEvents.length : null,
       chain: alkVerified === null ? "not-verified"
         : (alkVerified.ok === true ? "valid" : "invalid"),
       quarantinePresent: readRaw(storage, KEYS.alkQuarantine).state === "present"
     };
-    if (isObject(alkLast) && typeof alkLast.outcome === "string" &&
-        typeof alkLast.category === "string" && typeof alkLast.at === "string") {
+    /* Never echo caller-controlled strings from local storage into diagnostics.
+       Include the last event only after chain verification and strict enum/date
+       normalization; damaged JSON metadata is treated as untrusted input. */
+    if (alkVerified && alkVerified.ok === true && isObject(alkLast) &&
+        ALK_OUTCOMES.indexOf(alkLast.outcome) >= 0 &&
+        ALK_CATEGORIES.indexOf(alkLast.category) >= 0 &&
+        typeof alkLast.at === "string" && Number.isFinite(Date.parse(alkLast.at))) {
       report.lastLocalOperation = {
         state: "recorded",
         category: alkLast.category,
         outcome: alkLast.outcome,
-        at: alkLast.at
+        at: new Date(alkLast.at).toISOString()
       };
     }
 
@@ -257,8 +267,9 @@
     var projection = parseStored(projectionRaw);
     report.stores.vaultJournal = {
       state: normalizedStoreState(vaultRaw, vault),
-      schemaVersion: isObject(vault.value) && typeof vault.value.version === "string"
-        ? vault.value.version : (vault.state === "present" ? "unknown" : null),
+      schemaVersion: isObject(vault.value) && vault.value.version === 1 &&
+        vault.value.schema === "apexvoidx-vault-event-log" ? "v1"
+        : (vault.state === "present" ? "unknown" : null),
       eventCount: vaultEvents ? vaultEvents.length : null,
       chain: vault.state !== "present" ? "not-present"
         : (vaultChain === null ? "not-verified" : (vaultChain ? "valid" : "invalid")),
@@ -287,8 +298,8 @@
       ? Object.keys(clr.value.lessons).length : null;
     report.stores.operationalLedger = {
       state: normalizedStoreState(clrRaw, clr),
-      schemaVersion: isObject(clr.value) && typeof clr.value.version === "string"
-        ? clr.value.version : (clr.state === "present" ? "unknown" : null),
+      schemaVersion: isObject(clr.value) && clr.value.version === "clr-v1"
+        ? "clr-v1" : (clr.state === "present" ? "unknown" : null),
       eventCount: clrEvents ? clrEvents.length : null,
       lessonCount: lessons,
       chain: clr.state !== "present" ? "not-present"
@@ -305,8 +316,8 @@
       ? queue.value.events : null;
     report.stores.experienceQueue = {
       state: normalizedStoreState(queueRaw, queue),
-      schemaVersion: isObject(queue.value) && typeof queue.value.version === "string"
-        ? queue.value.version : (queue.state === "present" ? "unknown" : null),
+      schemaVersion: isObject(queue.value) && queue.value.version === "seb-v2"
+        ? "seb-v2" : (queue.state === "present" ? "unknown" : null),
       pendingEventCount: queueEvents ? queueEvents.length : null,
       quarantinePresent: readRaw(storage, KEYS.queueQuarantine).state === "present"
     };
