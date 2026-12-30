@@ -383,7 +383,7 @@ development_learning_acceptance:
   chromium_run: 52734906472
   result: "Node 22/24/26, candidate/released specialist hashes, and Chromium PASS."
   provenance: "Development task data and test counts remain capture:owner-entered; tests prove ALK-first persistence, CLR projection, CLR-unavailable retention, retry, and retrieval by the next ALK preflight only."
-  latest_candidate_head: "f99dcbc0bafe0ff71dabbd217a1c8da4769cfe7c"
+  latest_candidate_head: "36ae1b74ddbd2a7ce500bbaf2d9c8a80a35bbaab"
   latest_candidate_node_hash_run: 52744708357
   latest_candidate_chromium_run: 52744708347
   process_learning_tests:
@@ -406,7 +406,7 @@ netlify_gate_verification_request:
     Continuous deployment, report the exact configured production branch and confirm
     the connected repository. In Deploys, inspect production deploy history covering
     the merges of PRs #6 and #29–#34 through 2026-12-30, and inspect any branch deploys
-    associated with release/v1.0-closeout-evidence-2026-12-30. Report whether no
+    associated with release/v1.0-closeout-evidence-2026-12-30 and the separate v1.2 candidate branch. Report whether no
     production deploy occurred, a production deploy occurred (with deploy URL, timestamp,
     and deployed commit SHA), or a rollback is required. Distinguish production deploys
     from branch deploys. Do not change settings, trigger a deploy, publish, or roll back.
@@ -420,12 +420,12 @@ netlify_gate_verification_request:
 post_merge_candidate_validation:
   candidate_branch: "release/v1.0-closeout-evidence-2026-12-30"
   candidate_head: "f99dcbc0bafe0ff71dabbd217a1c8da4769cfe7c"
-  integrated_test_prs: [43, 44]
-  integration_commits: ["032bc2b8e5ef1be0cd8b70746c284c24be5fc80f", "bf90757957ebfeb83129656ca834290f7f6ecb2d"]
+  integrated_test_prs: [43]
+  integration_commits: ["032bc2b8e5ef1be0cd8b70746c284c24be5fc80f"]
   node_and_candidate_hash_workflow:
-    run_id: 52744708357
+    run_id: 52745514433
     result: PASS
-    node_22: "394 total; 388 passed; 0 failed; 6 intentional out-of-scope TODO"
+    node_22: "382 total; 376 passed; 0 failed; 6 intentional out-of-scope TODO"
     node_24: PASS
     node_26: PASS
     candidate_specialist_source_manifest: PASS
@@ -436,10 +436,10 @@ post_merge_candidate_validation:
       result: PASS
       coverage: "Chromium acceptance including the new browser-entered development task -> canonical ALK assertion, existing Scanner, recovery, offline, governance, responsive and keyboard checks."
     post_merge_candidate_head:
-      run_id: 52744708347
+      run_id: 52745514519
       result: PASS
       browser_completion_note: "Final candidate browser smoke completed successfully."
-      disposition: "PASS on exact final candidate head after PR #43 and PR #44 were integrated into the isolated release candidate."
+      disposition: "PASS on exact final v1.0 candidate head after PR #43 was integrated; the v1.2-only M1-M7 scaffold is kept separately."
   protected_invariants:
     main_unchanged: true
     gh_pages_unchanged: true
@@ -461,7 +461,7 @@ external_acceptance_blockers:
       - "Complete keyboard-only and screen-reader/assistive-technology walkthrough on a real device/browser combination."
     ready_to_send_request: >-
       Please perform the three checks above on the current release-candidate branch
-      f99dcbc0bafe0ff71dabbd217a1c8da4769cfe7c, record browser/device and assistive
+      36ae1b74ddbd2a7ce500bbaf2d9c8a80a35bbaab, record browser/device and assistive
       technology versions, attach screenshots or a concise step/result log, and report
       PASS/FAIL for each. Do not publish or deploy.
   independent_learning_evaluation:
@@ -478,3 +478,23 @@ external_acceptance_blockers:
       improvement or NOT_COMPUTABLE. Until those inputs exist, keep every independent
       learning result at N=0 / NOT VERIFIED and do not calculate ECE from owner-entered
       outcomes.
+
+separate_v1_2_candidate:
+  branch: "release/v1.2-honest-metric-backbone-2026-12-30"
+  exact_head: "f6fa5022dad2bedc9774495e153116a85cb253af"
+  origin_pr: 44
+  status: "PRESERVED_SEPARATELY_NOT_IN_V1.0_CANDIDATE"
+  node_hash_run: 52743770049
+  chromium_run: 52743769922
+  evidence: "Node 22 392 total / 386 passed / 0 failed / 6 intentional TODO; Node 24/26 PASS; candidate and released specialist hash manifests PASS; Chromium PASS."
+  backbone:
+    M1: "NOT_COMPUTABLE — no independent observed outcomes."
+    M2: "NOT_COMPUTABLE — no independent observed outcomes."
+    M3: "SCAFFOLDED_ONLY — fixture protocol and leakage falsification."
+    M4: "SCAFFOLDED_ONLY — no eligible temporal dataset or paired estimates."
+    M5: "SCAFFOLDED_ONLY — synthetic graph fixtures; mined rules remain hypotheses."
+    M6: "SCAFFOLDED_ONLY — owner-reviewable contradiction fixture only."
+    M7: "SCAFFOLDED_ONLY — no shared-condition external benchmark."
+  independent_learning: "N=0 / NOT VERIFIED"
+  separation_reason: "M1-M7 are v1.2-only additions and are excluded from the frozen v1.0 release candidate; the frozen v1 grader, Native Store format and 3.8/5 benchmark remain unchanged."
+  production_deployment: "NOT INITIATED; external Netlify branch/deploy state remains unknown."
