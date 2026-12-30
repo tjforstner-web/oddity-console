@@ -1124,12 +1124,11 @@
   }
 
   /* Universal Runtime + ApexVoice (ur-v1) control centre.
-     Native core always on; AI opt-in per grant. Browser speech
-     recognition and remote synthesis voices may use a vendor
-     cloud in some browsers, so Native/Private Offline disable
-     both (no local engine is declared by this page; synthesis
-     locality comes from the voice the browser reports)
-     reports. No external calls: CSP connect-src 'self' holds. */
+     The browser recognition engine is not locally attestable here:
+     microphone audio is denied by default and needs both general and
+     voice-specific egress consent. Remote synthesis needs separate
+     text-egress consent; only a browser-reported local voice is allowed
+     without vendor egress. The UI does not itself add any network endpoint. */
   var urPermissions = null;
   var urSession = null;
   var urRecognition = null;
@@ -1146,7 +1145,9 @@
     var eff = window.ApexRuntime.effectivePermissions(urPermissions);
     return "Mode " + eff.mode + ". AI " + (eff.aiEnabled ? "enabled" : "disabled") +
       ". Providers granted: " + (eff.providers.join(", ") || "none") +
-      ". Egress " + (eff.dataEgress ? "granted" : "denied") +
+      ". Data egress " + (eff.dataEgress ? "granted" : "denied") +
+      ". Recognition vendor egress " + (eff.voiceRecognitionEgress ? "granted" : "denied") +
+      ". Synthesis vendor egress " + (eff.voiceSynthesisEgress ? "granted" : "denied") +
       ". Audio retention " + eff.audioRetention + ".";
   }
   function renderRuntime() {
@@ -1167,10 +1168,7 @@
     el.appendChild(textElement("p", "signal-observation", urSummaryText()));
     el.appendChild(textElement("p", "signal-observation",
       "Speech recognition: " + (caps.speechRecognition
-        ? "available in this browser" +
-          (caps.recognitionMayUseVendorCloud
-            ? " (may use a vendor cloud; disabled in Private Offline)"
-            : " (local engine declared)")
+        ? "available in this browser; local processing cannot be attested and audio may go to the vendor"
         : "not available in this browser — push-to-talk will say so honestly") +
       ". Speech synthesis: " + (caps.speechSynthesis
         ? "available, " + caps.voices.length + " voice(s) reported by this browser"
@@ -1185,7 +1183,9 @@
     if (modeSelect) modeSelect.value = urPermissions.mode;
     [["ur-egress", "dataEgress"], ["ur-ai-actions", "aiActions"],
      ["ur-ai-learning", "aiLearning"],
-     ["ur-online-fallback", "onlineFallback"]].forEach(function (pair) {
+     ["ur-online-fallback", "onlineFallback"],
+     ["ur-voice-recognition-egress", "voiceRecognitionEgress"],
+     ["ur-voice-synthesis-egress", "voiceSynthesisEgress"]].forEach(function (pair) {
       var box = document.getElementById(pair[0]);
       if (box) box.checked = urPermissions[pair[1]] === true;
     });
@@ -1206,12 +1206,17 @@
       /* Mode/retention changes bite immediately in the panel:
          cloud recognition aborts in native/private-offline and
          a retention-none transcript is cleared, not kept. */
-      if (urPermissions.mode === "private-offline" ||
-            urPermissions.mode === "native") {
-        if (urRecognition) {
-          try { urRecognition.abort(); } catch (e) { /* already ended */ }
-          urRecognition = null;
-        }
+      var recognitionDecision = window.ApexRuntime.authorize(
+        urPermissions, { action: "voice-recognition" });
+      if (!recognitionDecision.allowed && urRecognition) {
+        try { urRecognition.abort(); } catch (e) { /* already ended */ }
+        urRecognition = null;
+      }
+      var synthDecision = window.ApexRuntime.authorize(urPermissions, {
+        action: "voice-synthesis",
+        voiceName: urSession && urSession.settings().voice || ""
+      });
+      if (!synthDecision.allowed) {
         if (window.speechSynthesis) window.speechSynthesis.cancel();
         if (urSession && urSession.state() === "speaking")
           urSession.finishSpeaking();
@@ -1307,7 +1312,7 @@
           "no transcript can be captured here. Nothing was sent anywhere.");
         return;
       }
-      var started = urSession.startListening({ localEngine: false });
+      var started = urSession.startListening();
       if (!started.ok) { urStatus("Refused: " + started.reason); return; }
       urRecognition = new Recognition();
       urRecognition.lang = urSession.settings().language;
@@ -1332,7 +1337,7 @@
       };
       urRecognition.onerror = function (event) {
         urStatus("Recognition error: " + event.error +
-          ". No transcript captured.");
+          ". No transcript captured; the browser service may already have processed microphone audio.");
       };
       urRecognition.onend = function () {
         urRecognition = null;
@@ -1342,7 +1347,7 @@
         }
       };
       urStatus("Listening (push-to-talk, " +
-        urSession.settings().language + ")…");
+        urSession.settings().language + "). Microphone audio may be sent to the browser's speech vendor under the explicit permissions above.");
       urRecognition.start();
     });
     document.getElementById("ur-speak").addEventListener("click", function () {
@@ -1359,7 +1364,7 @@
       /* Locality from the voice the browser itself reports; the
          browser-default voice is unknown, hence not local. */
       var spoken = urSession.speak(summary,
-        { localVoice: !!(match && match.localService === true) });
+        { voiceName: settings.voice || "" });
       if (!spoken.ok) { urStatus("Refused: " + spoken.reason +
         " Pick a local voice or switch to Assisted/Hybrid."); return; }
       var utterance = new window.SpeechSynthesisUtterance(summary);
@@ -1376,7 +1381,7 @@
     });
     document.getElementById("ur-interrupt").addEventListener("click", function () {
       if (window.speechSynthesis) window.speechSynthesis.cancel();
-      var result = urSession.interrupt({ localEngine: false });
+      var result = urSession.interrupt();
       urStatus(result.ok
         ? "Speech interrupted; now listening (barge-in). Push to talk to capture."
         : (result.cancelledSpeech

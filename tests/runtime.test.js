@@ -35,6 +35,8 @@ t('SPEC: advisory, dual intelligence, five modes, defaults AI off', () => {
   assert.strictEqual(p.mode, 'native');
   assert.deepStrictEqual(p.providers, []);
   assert.strictEqual(p.dataEgress, false);
+  assert.strictEqual(p.voiceRecognitionEgress, false);
+  assert.strictEqual(p.voiceSynthesisEgress, false);
   assert.strictEqual(p.audioRetention, 'none');
 });
 
@@ -176,7 +178,8 @@ t('ACCEPTANCE private-offline: no egress, no flush, no cloud recognition', () =>
   assert.strictEqual(rt.authorize(priv.state,
     { action: 'voice-recognition' }).allowed, false);
   assert.strictEqual(rt.authorize(priv.state,
-    { action: 'voice-recognition', localEngine: true }).allowed, true);
+    { action: 'voice-recognition', localEngine: true }).allowed, false,
+    'caller localEngine booleans must never attest local recognition');
   assert.strictEqual(rt.authorize(priv.state,
     { action: 'voice-recognition', localEngine: 'yes' }).allowed, false);
   const q = rt.createSyncQueue();
@@ -206,38 +209,42 @@ t('voice capability detection is honest about the environment', () => {
   assert.strictEqual(webkit.recognitionVendorPrefixed, true);
   assert.strictEqual(webkit.recognitionMayUseVendorCloud, true);
   assert.strictEqual(webkit.localVoices.length, 1);
-  const local = rt.detectVoiceCapabilities({
+  const callerFlag = rt.detectVoiceCapabilities({
     SpeechRecognition: function () {}, localSpeechRecognition: true });
-  assert.strictEqual(local.recognitionMayUseVendorCloud, false);
+  assert.strictEqual(callerFlag.recognitionLocalDeclared, false);
+  assert.strictEqual(callerFlag.recognitionMayUseVendorCloud, true,
+    'caller-controlled locality hints cannot certify browser recognition');
 });
 
-t('ACCEPTANCE offline audio simulated session + interrupt barge-in', () => {
-  let p = rt.setMode(rt.defaultPermissions(), 'private-offline').state;
-  const s = rt.createVoiceSession({ permissions: p });
-  assert.strictEqual(s.state(), 'idle');
-  assert.strictEqual(s.isContinuous(), false); // push-to-talk default
-  assert.strictEqual(s.enableContinuous('yes').ok, false);
-  /* Cloud recognition refused offline; declared local engine works. */
-  assert.strictEqual(s.startListening().ok, false);
-  assert.strictEqual(s.startListening({ localEngine: true }).ok, true);
-  assert.strictEqual(s.state(), 'listening');
-  const tr = s.addTranscript({ text: 'Check the north gate sensor' });
-  assert.strictEqual(tr.ok, true);
-  assert.strictEqual(tr.retained, false); // retention none
-  assert.strictEqual(s.transcripts().length, 0);
-  assert.strictEqual(s.stopListening().ok, true);
-  assert.strictEqual(s.state(), 'processing');
-  assert.strictEqual(s.finishProcessing().ok, true);
-  /* Remote synthesis voice denied offline; declared local works. */
-  assert.strictEqual(s.speak('Summary ready').ok, false);
-  assert.strictEqual(s.speak('Summary ready', { localVoice: true }).ok, true);
-  assert.strictEqual(s.state(), 'speaking');
-  const barge = s.interrupt({ localEngine: true });
-  assert.strictEqual(barge.ok, true);
-  assert.strictEqual(barge.cancelledSpeech, true);
-  assert.strictEqual(s.state(), 'listening'); // barge-in -> listening
-  assert.ok(s.events().some(e => e.type === 'interrupted'));
-  assert.strictEqual(s.interrupt().ok, false); // nothing to interrupt now
+t('ACCEPTANCE offline audio: recognition fails closed; browser-reported local synthesis works', () => {
+  const originalSpeechSynthesis = globalThis.speechSynthesis;
+  globalThis.speechSynthesis = {
+    getVoices: () => [{ name: 'Local Voice', localService: true },
+      { name: 'Remote Voice', localService: false }]
+  };
+  try {
+    let p = rt.setMode(rt.defaultPermissions(), 'private-offline').state;
+    const s = rt.createVoiceSession({ permissions: p });
+    assert.strictEqual(s.state(), 'idle');
+    assert.strictEqual(s.isContinuous(), false);
+    assert.strictEqual(s.enableContinuous('yes').ok, false);
+    assert.strictEqual(s.startListening().ok, false);
+    assert.strictEqual(s.startListening({ localEngine: true }).ok, false);
+    assert.strictEqual(s.state(), 'idle');
+    assert.strictEqual(s.speak('Summary ready').ok, false,
+      'browser default voice is unknown and requires vendor egress consent');
+    assert.strictEqual(s.speak('Summary ready', { localVoice: true }).ok, false,
+      'a caller flag cannot assert local synthesis');
+    assert.strictEqual(s.speak('Summary ready', { voiceName: 'Remote Voice' }).ok, false);
+    assert.strictEqual(s.speak('Summary ready', { voiceName: 'Local Voice' }).ok, true);
+    assert.strictEqual(s.state(), 'speaking');
+    assert.strictEqual(s.interrupt({ localEngine: true }).ok, false,
+      'interrupt cannot transition into unapproved cloud recognition');
+    assert.strictEqual(s.state(), 'idle');
+  } finally {
+    if (originalSpeechSynthesis === undefined) delete globalThis.speechSynthesis;
+    else globalThis.speechSynthesis = originalSpeechSynthesis;
+  }
 });
 
 t('voice settings validated/clamped; language switch', () => {
@@ -736,4 +743,55 @@ Promise.all(pending).then(() => {
 }).catch(err => {
   console.error(err);
   process.exitCode = 1;
+});
+
+
+t('ApexVoice requires separate, explicit general + recognition/synthesis egress consent', () => {
+  const originalSpeechSynthesis = globalThis.speechSynthesis;
+  globalThis.speechSynthesis = {
+    getVoices: () => [{ name: 'Local Voice', localService: true },
+      { name: 'Remote Voice', localService: false }]
+  };
+  try {
+    let p = rt.setMode(rt.defaultPermissions(), 'assisted').state;
+    assert.strictEqual(rt.authorize(p, { action: 'voice-recognition' }).allowed, false);
+    assert.strictEqual(rt.authorize(p, {
+      action: 'voice-recognition', localEngine: true }).allowed, false);
+    p = rt.grant(p, { kind: 'dataEgress' }).state;
+    assert.strictEqual(rt.authorize(p, { action: 'voice-recognition' }).allowed, false,
+      'general egress alone does not grant microphone transfer');
+    p = rt.grant(p, { kind: 'voiceRecognitionEgress' }).state;
+    assert.strictEqual(rt.authorize(p, { action: 'voice-recognition' }).allowed, true);
+    const session = rt.createVoiceSession({ permissions: p });
+    assert.strictEqual(session.startListening().ok, true);
+    const revoked = rt.revoke(p, { kind: 'voiceRecognitionEgress' }).state;
+    const applied = session.setPermissions(revoked);
+    assert.strictEqual(applied.stoppedListening, true);
+    assert.strictEqual(session.state(), 'idle');
+
+    const priv = rt.setMode(revoked, 'private-offline').state;
+    assert.strictEqual(rt.authorize(priv, {
+      action: 'voice-synthesis', voiceName: 'Local Voice' }).allowed, true);
+    assert.strictEqual(rt.authorize(priv, {
+      action: 'voice-synthesis', voiceName: 'Remote Voice', localVoice: true }).allowed, false);
+
+    let assisted = rt.setMode(priv, 'assisted').state;
+    assisted = rt.grant(assisted, { kind: 'dataEgress' }).state;
+    assert.strictEqual(rt.authorize(assisted, {
+      action: 'voice-synthesis', voiceName: 'Remote Voice' }).allowed, false,
+      'general egress alone does not grant summary-text transfer');
+    assisted = rt.grant(assisted, { kind: 'voiceSynthesisEgress' }).state;
+    assert.strictEqual(rt.authorize(assisted, {
+      action: 'voice-synthesis', voiceName: 'Remote Voice' }).allowed, true);
+    const speaking = rt.createVoiceSession({ permissions: assisted });
+    assert.strictEqual(speaking.speak('Private summary', {
+      voiceName: 'Remote Voice' }).ok, true);
+    const noSynthesis = rt.revoke(assisted, {
+      kind: 'voiceSynthesisEgress' }).state;
+    assert.strictEqual(speaking.setPermissions(noSynthesis).stoppedSpeaking, true);
+    assert.strictEqual(speaking.state(), 'idle');
+  } finally {
+    if (originalSpeechSynthesis === undefined) delete globalThis.speechSynthesis;
+    else globalThis.speechSynthesis = originalSpeechSynthesis;
+  }
 });

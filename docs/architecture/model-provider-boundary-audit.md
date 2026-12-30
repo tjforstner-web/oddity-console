@@ -236,3 +236,8 @@ ApexVoidX owns its intelligence, memory, and learning today because nothing
 external participates. The deliverable that protects that property is the
 contract + pinned invariants above, adopted **before** any provider is
 connected — not a refactor after.
+
+
+## Addendum — ApexVoice privacy and egress hardening (2026-12-30)
+
+- ApexVoice privacy hardening: browser recognition has no trusted local attestation and is denied unless both general data egress and separate voice-recognition egress are explicitly granted in Assisted/Hybrid/Autonomous mode. Remote synthesis needs general egress plus separate synthesis egress. Only an exact selected voice reported by the browser as `localService=true` is allowed without vendor egress. These grants default false, are cleared when entering Native or Private Offline, and revoke live recognition/synthesis.

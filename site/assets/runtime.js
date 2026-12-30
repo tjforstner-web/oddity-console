@@ -755,8 +755,16 @@
     var opts = isObj(clone(options)) ? clone(options) : {};
     var cleaned = cleanVoiceSettings(opts.settings);
     var settings = cleaned.settings;
-    var permissions = validPermissionState(clone(opts.permissions))
+    var candidatePermissions = isObj(clone(opts.permissions))
       ? clone(opts.permissions) : defaultPermissions();
+    /* Old ur-v1 permission snapshots gain explicit false-only speech
+       consent fields; historical state never implies permission to egress. */
+    if (candidatePermissions.voiceRecognitionEgress === undefined)
+      candidatePermissions.voiceRecognitionEgress = false;
+    if (candidatePermissions.voiceSynthesisEgress === undefined)
+      candidatePermissions.voiceSynthesisEgress = false;
+    var permissions = validPermissionState(candidatePermissions)
+      ? candidatePermissions : defaultPermissions();
     var state = "idle";
     var continuous = false;
     var listeningLocal = false;
@@ -843,7 +851,7 @@
         var auth = authorize(permissions, { action: "voice-recognition" });
         if (!auth.allowed) return result(false, { reason: auth.reason });
         state = "listening";
-        listeningLocal = raw.localEngine === true;
+        listeningLocal = false;
         log("listen-start", raw.at);
         return result(true, { mode: continuous ? "continuous" : "push-to-talk",
           language: settings.language });
@@ -900,7 +908,7 @@
             note: "Speech cancelled; listening denied." });
         }
         state = "listening";
-        listeningLocal = rawIn.localEngine === true;
+        listeningLocal = false;
         log("listen-start", rawIn.at);
         return result(true, { cancelledSpeech: true,
           cancelledText: cancelled,

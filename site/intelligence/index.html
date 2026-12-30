@@ -436,7 +436,7 @@
       <div class="signal-group-heading">
         <h3 id="ur-title">Universal Runtime + ApexVoice — dual intelligence, owner-governed</h3><span class="maturity-tag maturity-experimental">EXPERIMENTAL</span>
       </div>
-      <p class="field-help">Universal Runtime (ur-v1): the native core is always on; AI extensions are opt-in per provider/agent grant, tagged ai:&lt;provider&gt; against native work under one evidence standard. Five modes (native, assisted, hybrid, autonomous, private-offline); revocation is immediate and nothing is inherited between agents. ApexVoice is push-to-talk by default. Honest limits: browser speech recognition and remote text-to-speech voices may use a vendor cloud in some browsers, so in Native and Private Offline modes both are disabled unless a local engine/voice is declared; text-to-speech uses only voices this browser reports. Transcripts are drafts with provenance, never proof, retained only as the retention permission allows. Advisory only — never a score, confidence or publication change, and not AGI/ASI.</p>
+      <p class="field-help">Universal Runtime (ur-v1): the native core is always on; AI extensions are opt-in per provider/agent grant, tagged ai:&lt;provider&gt; against native work under one evidence standard. Five modes (native, assisted, hybrid, autonomous, private-offline); revocation is immediate and nothing is inherited between agents. ApexVoice is push-to-talk by default. Browser recognition locality cannot be attested by this app: microphone audio may be sent to a speech vendor. Recognition therefore requires both general Data egress and its separate recognition consent. Remote synthesis requires general Data egress and a separate text-to-speech consent; a selected voice is considered local only when this browser reports <code>localService=true</code>. Native and Private Offline deny cloud speech; only a browser-reported local synthesis voice remains allowed. Transcripts are drafts with provenance, never proof, retained only as the retention permission allows. Advisory only — never a score, confidence or publication change, and not AGI/ASI.</p>
       <div id="ur-panel"><p class="field-help">Loading runtime…</p></div>
       <div class="signal-form" id="ur-controls">
         <label for="ur-mode">Mode</label>
@@ -453,7 +453,10 @@
           <button type="button" class="button button-secondary" id="ur-grant-provider">Grant provider</button>
           <button type="button" class="button button-secondary" id="ur-revoke-provider">Revoke provider</button>
         </div>
-        <label><input type="checkbox" id="ur-egress"> Data egress</label>
+        <label><input type="checkbox" id="ur-egress"> General data egress</label>
+        <label><input type="checkbox" id="ur-voice-recognition-egress"> Allow microphone audio to leave this device for browser speech recognition</label>
+        <label><input type="checkbox" id="ur-voice-synthesis-egress"> Allow summary text to leave this device for remote speech synthesis</label>
+        <p class="signal-storage-note">Both speech permissions are off by default and each also requires General data egress. Recognition is not enabled in Native or Private Offline modes. Browser-reported local synthesis does not require vendor egress.</p>
         <label><input type="checkbox" id="ur-ai-actions"> AI actions</label>
         <label><input type="checkbox" id="ur-ai-learning"> AI learning</label>
         <label><input type="checkbox" id="ur-online-fallback"> Online fallback</label>
@@ -483,7 +486,7 @@
           <button type="button" class="button button-secondary" id="ur-interrupt">Interrupt speech</button>
           <button type="button" class="button button-secondary" id="ur-convert">Convert transcript to Draft investigation</button>
         </div>
-        <p id="ur-voice-status" class="signal-storage-note" role="status" aria-live="polite">Voice idle.</p>
+        <p id="ur-voice-status" class="signal-storage-note" role="status" aria-live="polite">Voice idle. Microphone and summary-text vendor egress are disabled until separately authorized.</p>
         <p id="ur-transcript" class="signal-observation" aria-live="polite"></p>
       </div>
     </section>
