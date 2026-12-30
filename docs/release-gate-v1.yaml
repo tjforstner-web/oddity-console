@@ -374,19 +374,19 @@ development_learning_acceptance_candidate:
 v1_2_algorithmic_backbone:
   pull_request: 44
   branch: "feature/v1.2-honest-metric-backbone-2026-12-30"
-  exact_head: "c7e30ab33b361a238081cf3d7fc3d1397f8c66a1"
+  exact_head: "f6fa5022dad2bedc9774495e153116a85cb253af"
   status: "READY_FOR_REVIEW_NOT_MERGED"
   node_and_hash:
-    run_id: 52743361189
-    url: "https://github.com/tjforstner-web/oddity-console/actions/runs/52743361189"
+    run_id: 52743770049
+    url: "https://github.com/tjforstner-web/oddity-console/actions/runs/52743770049"
     node_22: "392 total; 386 passed; 0 failed; 6 intentional provider-adapter TODO"
     node_24: "PASS"
     node_26: "PASS"
     candidate_specialist_hashes: "PASS"
     released_gh_pages_specialist_hashes: "PASS"
   chromium:
-    run_id: 52743361162
-    url: "https://github.com/tjforstner-web/oddity-console/actions/runs/52743361162"
+    run_id: 52743769922
+    url: "https://github.com/tjforstner-web/oddity-console/actions/runs/52743769922"
     status: "PASS"
   backbone:
     M1:
