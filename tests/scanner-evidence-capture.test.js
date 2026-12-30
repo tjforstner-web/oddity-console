@@ -5,6 +5,9 @@ global.ApexEvidenceFoundation = require("../site/assets/evidence-foundation.js")
 global.ApexHODE = require("../site/assets/hode.js");
 global.ApexVoidXEvidenceGraph = require("../site/assets/evidence-graph.js");
 const capture = require("../site/assets/scanner-evidence-capture.js");
+const fs = require("node:fs");
+const path = require("node:path");
+const scannerMarkup = fs.readFileSync(path.join(__dirname, "../site/index.html"), "utf8");
 
 const base = {
   claim: "The agency confirmed the measured value exceeded the stated threshold in 2026.",
@@ -18,6 +21,11 @@ const base = {
   counterQuery: "agency measured value did not exceed threshold evidence",
   assertedCorroboration: 0
 };
+
+test("Scanner source-inspection confirmation is visibly mandatory and required", () => {
+  assert.match(scannerMarkup, /<input id="claim-source-inspected" type="checkbox" required>/);
+  assert.match(scannerMarkup, /I inspected this source and copied the passage above \(required\)\./);
+});
 
 test("Scanner capture creates a validated passage-level evidence record", () => {
   const record = capture.capture(base);
