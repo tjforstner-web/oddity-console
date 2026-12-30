@@ -324,7 +324,7 @@
 
         <form id="clr-lesson-approval-form">
           <h5>3. Explicit owner approval</h5>
-          <label for="clr-lesson-approval-id">Internally validated lesson</label>
+          <label for="clr-lesson-approval-id">Lesson that passed the internal caller-supplied comparison gate</label>
           <select id="clr-lesson-approval-id" name="lessonId" required></select>
           <label class="field-help" for="clr-lesson-owner-confirmation">
             <input id="clr-lesson-owner-confirmation" name="ownerConfirmed" type="checkbox">
@@ -334,7 +334,7 @@
         </form>
         <form id="clr-lesson-retraction-form">
           <h5>4. Retract reusable guidance</h5>
-          <label for="clr-lesson-retraction-id">Proposed, validated or approved lesson</label>
+          <label for="clr-lesson-retraction-id">Proposed, internal-gate-passed or owner-approved lesson</label>
           <select id="clr-lesson-retraction-id" name="lessonId" required></select>
           <label for="clr-lesson-retraction-reason">Why this lesson is being withdrawn</label>
           <textarea id="clr-lesson-retraction-reason" name="reason" rows="2" maxlength="500" required></textarea>
