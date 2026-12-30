@@ -141,3 +141,47 @@ test("auditor regressions: self-criticism confidence bounds, future evidence, om
   assert.ok(omitted.downgradeSteps >= 2);
   assert.throws(() => S.selfCriticize({ confidence: 0.5 }, { now: NOW, maxEvidenceAgeDays: NaN }), /finite/);
 });
+
+
+test("AVX-06/G-05: backup refuses common credential-shaped values in ordinary fields without echoing values", () => {
+  const fixtures = [
+    ["meetingNotes", "ghp_" + "A".repeat(36)],
+    ["supportText", "github_pat_" + "B".repeat(35)],
+    ["importDetails", "AKIAIOSFODNN7EXAMPLE"],
+    ["docsText", "AIza" + "C".repeat(35)],
+    ["chatTranscript", "xoxb-" + "1234567890-abcdefghijklmnop"],
+    ["deploymentMemo", "sk_live_" + "D".repeat(24)],
+    ["encodedValue", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0." + "E".repeat(24)],
+    ["keyMaterial", "-----BEGIN RSA PRIVATE KEY-----\\nsynthetic test bytes"]
+  ];
+  for (const [field, value] of fixtures) {
+    assert.throws(() => S.createBackup({ notes: [{ [field]: value }] }, { now: NOW }),
+      error => {
+        assert.match(error.message, /secret-like|credential-shaped/i);
+        assert.ok(error.message.includes(field), "diagnostic should name the field path");
+        assert.equal(error.message.includes(value), false,
+          "diagnostic must never echo the credential-shaped value");
+        return true;
+      });
+  }
+});
+
+test("AVX-06/G-05: ordinary prose with credential terminology is not automatically blocked", () => {
+  const backup = S.createBackup({
+    notes: [{
+      title: "Credential-handling design discussion",
+      body: "The API key is stored outside this report. Token formats and JWT parsing are discussed conceptually."
+    }]
+  }, { now: NOW });
+  assert.equal(S.verifyBackup(backup).ok, true);
+});
+
+test("AVX-06/G-05: backup verification reports credential-shaped content without exposing it", () => {
+  const backup = S.createBackup({ notes: [{ body: "ordinary note" }] }, { now: NOW });
+  const synthetic = "ghp_" + "F".repeat(36);
+  backup.stores.notes[0].body = synthetic;
+  const result = S.verifyBackup(backup);
+  assert.equal(result.ok, false);
+  assert.match(result.problems.join(" "), /credential-shaped|secret-like/i);
+  assert.equal(result.problems.join(" ").includes(synthetic), false);
+});

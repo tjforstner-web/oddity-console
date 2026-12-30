@@ -74,11 +74,13 @@ test("grader runs deterministically with zero provider/network", () => {
   assert.ok(a.score >= 2 && a.score <= 98);
 });
 
-test("stewardship blocks credential-like field names but is not an arbitrary secret-value scanner", () => {
+test("AVX-06/G-05: stewardship checks sensitive field names and common credential value shapes heuristically", () => {
   const stewardship = read("site/assets/stewardship.js");
-  // New base: secret refusal is name-based (api key/token/etc.), no sk- shape scan.
   assert.match(stewardship, /api\[\\s_-\]\?key/);
-  assert.match(stewardship, /Secret-field refusal is name-based/);
+  assert.match(stewardship, /SECRET_VALUE_PATTERNS/);
+  assert.match(stewardship, /GitHub fine-grained personal access token/);
+  assert.match(stewardship, /credential pattern/);
+  assert.match(stewardship, /cannot detect every credential or secret/);
 });
 
 /* Proposed adapter contract — no adapter exists; these must not fake-pass.
