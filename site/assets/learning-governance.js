@@ -3,7 +3,9 @@
    of specialist CLR and all external AI providers.
    Source observations remain ALK-authoritative. Validation cases are
    caller-supplied operational evidence, recomputed here, not signed or
-   independently sourced ground truth. Owner approval is separate.
+   independently sourced ground truth. Owner approval is a local, same-profile
+   UI assertion only, not authentication or a trusted authorization boundary.
+   The historical ownerConfirmed payload key is retained for compatibility.
    No policy is applied to production and no autonomous promotion exists. */
 (function (root) {
   "use strict";
@@ -469,10 +471,10 @@
         note: "Outcome rates were recomputed from caller-supplied cases. Case provenance is not independently verified."
       });
     }
-    function approve(id, ownerConfirmed) {
+    function approve(id, ownerAssertion) {
       id = cleanText(id, 120);
-      if (!id || ownerConfirmed !== true)
-        return refuse("lesson approval requires explicit owner confirmation");
+      if (!id || ownerAssertion !== true)
+        return refuse("lesson approval requires an explicit local owner assertion (not authenticated)");
       var opened = load();
       if (!opened.ok) return opened;
       var lesson = opened.lessons[id];
@@ -482,11 +484,11 @@
         ownerConfirmed: true
       });
     }
-    function retract(id, reason, ownerConfirmed) {
+    function retract(id, reason, ownerAssertion) {
       id = cleanText(id, 120);
       reason = cleanText(reason, 500);
-      if (!id || !reason || ownerConfirmed !== true)
-        return refuse("lesson retraction requires a valid lesson ID, reason and explicit owner confirmation");
+      if (!id || !reason || ownerAssertion !== true)
+        return refuse("lesson retraction requires a valid lesson ID, reason and explicit local owner assertion (not authenticated)");
       var opened = load();
       if (!opened.ok) return opened;
       var lesson = opened.lessons[id];
@@ -506,7 +508,7 @@
           !/^[A-Za-z0-9._:-]{1,120}$/.test(taskId) ||
           ["success", "failure"].indexOf(outcome) < 0 ||
           raw.ownerConfirmed !== true)
-        return refuse("lesson application requires lesson/task IDs, matching component, resolved success/failure outcome, and explicit owner confirmation");
+        return refuse("lesson application requires lesson/task IDs, matching component, resolved success/failure outcome, and an explicit local owner assertion (not authenticated)");
       var opened = load();
       if (!opened.ok) return opened;
       var lesson = opened.lessons[id];
