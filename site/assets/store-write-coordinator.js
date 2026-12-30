@@ -82,11 +82,26 @@
     function read(storeName, callback) {
       if (typeof storeName !== "string" || !storeName || typeof callback !== "function")
         return Promise.reject(fail("read requires a store name and callback"));
-      return recover().then(function () {
-        return request("shared", function () {
-          return callback({
-            get: function (key) { return storage.getItem(key); }
-          });
+      function readUnderSharedLock() {
+        return callback({
+          get: function (key) { return storage.getItem(key); }
+        });
+      }
+      // The common no-journal read path takes only a shared lock, so readers
+      // can proceed concurrently. If a WAL is present, release shared mode,
+      // recover under exclusive mode, then retry the read.
+      return request("shared", function () {
+        var pending = storage.getItem(journalKey);
+        if (pending !== null && pending !== undefined)
+          return { coordinatorRecoveryRequired: true };
+        return Promise.resolve(readUnderSharedLock()).then(function (value) {
+          return { coordinatorReadValue: value };
+        });
+      }).then(function (result) {
+        if (!result || result.coordinatorRecoveryRequired !== true)
+          return result && result.coordinatorReadValue;
+        return recover().then(function () {
+          return request("shared", readUnderSharedLock);
         });
       });
     }
