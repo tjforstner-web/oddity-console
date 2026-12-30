@@ -111,7 +111,7 @@ test("experience loop wiring: filed Vault claims are indexed only after the even
   const vaultCommitAt = scanner.indexOf('if (!commit.ok)', appendAt);
   assert.ok(appendAt >= 0 && vaultCommitAt > appendAt && captureAt > vaultCommitAt);
   const projection = scanner.slice(captureAt, scanner.indexOf("AVX-003", captureAt));
-  assert.match(projection, /id: "vault-claim-filed:" \\+ entry\\.id/);
+  assert.match(projection, /id: "vault-claim-filed:" \+ entry\.id/);
   assert.match(projection, /category: "investigation"/);
   assert.match(projection, /outcome: "neutral"/);
   assert.match(projection, /Vault claim committed; content remains in Vault/);
