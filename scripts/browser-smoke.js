@@ -81,6 +81,19 @@ async function openExperimentalModules(page) {
   });
 }
 
+async function openAdvancedModules(page) {
+  await page.locator("#advanced-layer > summary").click();
+  await page.waitForFunction(() => {
+    const loader = window.ApexVoidXIntelligenceModuleLoader;
+    if (!loader || typeof loader.status !== "function") return false;
+    const loaded = loader.status().loadedFiles || [];
+    return loader.status().advanced === true &&
+      loaded.includes("recovery-package.js") &&
+      window.ApexVoidXRecoveryPackage &&
+      typeof window.ApexVoidXRecoveryPackage.createManager === "function";
+  });
+}
+
 async function main() {
   const { server, origin } = await startStaticServer();
   let browser;
@@ -1356,6 +1369,7 @@ async function main() {
       recoveryErrors.push("target: " + String(error.message || error)));
     try {
       await recoverySourcePage.goto(origin + "/intelligence/", {waitUntil:"networkidle"});
+      await openAdvancedModules(recoverySourcePage);
       await recoverySourcePage.waitForFunction(() =>
         !!document.querySelector("#owner-recovery-export") &&
         !!document.querySelector("#owner-recovery-export-raw") &&
@@ -1405,6 +1419,7 @@ async function main() {
       ].sort());
 
       await recoveryTargetPage.goto(origin + "/intelligence/", {waitUntil:"networkidle"});
+      await openAdvancedModules(recoveryTargetPage);
       await recoveryTargetPage.waitForFunction(() =>
         !!document.querySelector("#owner-recovery-import") &&
         !!window.ApexVoidXRecoveryPackage);
