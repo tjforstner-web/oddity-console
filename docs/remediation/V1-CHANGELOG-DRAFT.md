@@ -52,6 +52,9 @@ The following are GitHub Actions results on exact PR heads, not local runs and n
 | WP-09 | e65816dea2a09a815462d66517c35e34fa9bc553 | PASS | PASS | PASS |
 
 Red-before regression evidence:
+- WP-04 baseline-only branch verification/wp-04-csp-red-before-20261230, commit ef18e8783efc86f4346c287eccd681418d537f1a: Node 22/24/26 failed two CSP-intersection assertions; Node22 382 tests / 374 pass / 2 fail / 6 TODO.
+- WP-05 baseline-only branch verification/wp-05-provider-locality-red-before-20261230, commit 21a04771710e05430dc9ddd22d7c765c125ffa12: Node 22/24/26 failed five locality/egress assertions; Node22 383 tests / 372 pass / 5 fail / 6 TODO.
+- WP-06 baseline-only branch verification/wp-06-secret-values-red-before-20261230, commit 39d8b90f09e12c224853ef29050994ba6a6b2916: Node 22/24/26 failed three credential-value scanning assertions; Node22 384 tests / 375 pass / 3 fail / 6 TODO.
 - WP-07 initial baseline-only branch 43be7d04f340bb21a46e994f154df0808c23126: Node 22/24/26 failed the first lesson-owner disclosure test. Node 22: 382 tests / 375 passed / 1 failed / 6 TODO.
 - WP-07 expanded baseline-only branch c78efa9560ffae307db357bee03177744d719f55: Node 22/24/26 failed three added recovery/Native Store/signal-promotion disclosure tests. Node 22: 384 tests / 375 passed / 3 failed / 6 TODO. Expanded implementation head 6a78ff011984c1a509bc7169a86b85857ad7cad2 passed Node22/24/26, ACI and Chromium.
 - WP-08 baseline-only branch 5b65b9703fdf95e00966e7e76652201a11d2b64f: Node 22/24/26 failed the new evaluation qualification test. Node 22: 381 tests / 374 passed / 1 failed / 6 TODO.
