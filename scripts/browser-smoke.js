@@ -1828,6 +1828,8 @@ async function main() {
       }, null, { timeout: 5000 });
       assert.match(await recoveryTargetPage.locator("#owner-recovery-preview").innerText(),
         /Experience Index events/);
+      const alkBeforeSafetyCopy = await recoveryTargetPage.evaluate(() =>
+        localStorage.getItem("apexvoidx-learning-kernel-v2"));
       const safetyDownload = await Promise.all([
         recoveryTargetPage.waitForEvent("download"),
         recoveryTargetPage.locator("#owner-recovery-prepare").click()
@@ -1842,6 +1844,8 @@ async function main() {
         localStorage.getItem("apexvoidx-learning-kernel-v2"));
       assert.ok(preparedAlkState,
         "safety snapshot prepared without mutating the current ALK state");
+      assert.strictEqual(preparedAlkState, alkBeforeSafetyCopy,
+        "safety-copy preparation does not append to or rewrite the ALK ledger");
       assert.strictEqual(safetyPackage.format, "apexvoidx-owner-recovery-package");
       const confirmation = recoveryTargetPage.locator("#owner-recovery-confirm");
       assert.strictEqual(await confirmation.isEnabled(), true);
