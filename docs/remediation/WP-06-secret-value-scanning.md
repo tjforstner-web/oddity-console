@@ -1,7 +1,7 @@
 # WP-06 — Secret value-pattern detection
 
 **Findings:** AVX-06, G-05  
-**Status:** Heuristic value scanner and regression tests submitted in draft PR #51; automated conclusions pending.  
+**Status:** Heuristic value scanner and regression tests pass on draft PR #51 head 63a41cb06fcd4772d5cbcddeacb7e43c641dbab6.  
 **Named verification owner:** ApexVoidX remediation agent.
 
 ## Change submitted
@@ -16,7 +16,7 @@ Pattern matching is heuristic. Ordinary text and identifiers that do not match t
 
 ## Regression evidence
 
-Added `tests/stewardship-secret-values.test.js` covering ordinary field names, nested values, synthetic credential patterns, value non-disclosure in errors, benign examples, and the explicit heuristic limitation. Fail-before and pass-after GitHub Actions conclusions are pending; no local test pass is claimed.
+Added tests/stewardship-secret-values.test.js and updated the existing stewardship/model-boundary tests. Coverage includes GitHub classic and fine-grained PATs, AWS access-key IDs, Google API keys, Slack tokens, Stripe keys, JWT-like values, bearer credentials, PEM private-key headers, nested values, non-disclosure in errors, benign examples, and the explicit heuristic limitation. Fail-before evidence: test-only commit f51558d9622d5e52f43e13c26d9715b9b8ee87da failed Node 22/24/26 because ordinary-field credential values were not detected. Pass-after evidence: PR head 63a41cb06fcd4772d5cbcddeacb7e43c641dbab6 passed Node 22, Node 24, Node 26, asset-hash verification, and Chromium browser acceptance. Node 22 log: 387 tests, 381 pass, 0 fail, 6 todo. No local test pass is claimed.
 
 ---
 
