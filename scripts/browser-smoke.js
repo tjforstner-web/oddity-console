@@ -212,6 +212,38 @@ async function main() {
         })
       }));
 
+    // Two real Chromium tabs in one isolated context share localStorage.
+    // The injected error occurs after the value changes; no real quota is consumed.
+    const raceContext = await browser.newContext();
+    try {
+      const [tabA, tabB] = await Promise.all([raceContext.newPage(), raceContext.newPage()]);
+      await Promise.all([tabA.goto(origin + "/", {waitUntil:"domcontentloaded"}),tabB.goto(origin + "/", {waitUntil:"domcontentloaded"})]);
+      await Promise.all([tabA.addScriptTag({url:origin+"/assets/native-store.js"}),tabB.addScriptTag({url:origin+"/assets/native-store.js"})]);
+      const locksAvailable=await Promise.all([tabA.evaluate(()=>!!(navigator.locks&&navigator.locks.request)),tabB.evaluate(()=>!!(navigator.locks&&navigator.locks.request))]);
+      assert.deepStrictEqual(locksAvailable,[true,true],"Chromium tabs expose Web Locks");
+      await tabA.evaluate(key=>{localStorage.removeItem(key);localStorage.removeItem(key+".quarantine-lock.v1");},"apexvoidx.native-store.v1");
+      const records=await Promise.all([
+        tabA.evaluate(()=>window.ApexNativeStore.createRecord({title:"Concurrent browser tab A",claim:"The first Chromium tab adds an independent Native Store record."})),
+        tabB.evaluate(()=>window.ApexNativeStore.createRecord({title:"Concurrent browser tab B",claim:"The second Chromium tab adds an independent Native Store record."}))]);
+      await Promise.all([
+        tabA.evaluate(async r=>{const a=window.ApexNativeStore.storageAdapter(localStorage);await a.writeExclusive(()=>a.save(a.load().concat([r])));},records[0]),
+        tabB.evaluate(async r=>{const a=window.ApexNativeStore.storageAdapter(localStorage);await a.writeExclusive(()=>a.save(a.load().concat([r])));},records[1])]);
+      const committed=await tabA.evaluate(()=>window.ApexNativeStore.storageAdapter(localStorage).load().map(r=>r.title).sort());
+      assert.deepStrictEqual(committed,["Concurrent browser tab A","Concurrent browser tab B"],"simultaneous tab writers must not lose either committed record");
+      const rollback=await tabA.evaluate(async()=>{
+        const key=window.ApexNativeStore.KEY,before=localStorage.getItem(key);let throwOnce=true;
+        const faulty={getItem:name=>localStorage.getItem(name),setItem(name,value){localStorage.setItem(name,value);if(name===key&&throwOnce){throwOnce=false;throw new Error("simulated write-through quota failure");}},removeItem:name=>localStorage.removeItem(name)};
+        const a=window.ApexNativeStore.storageAdapter(faulty);
+        const extra=window.ApexNativeStore.createRecord({title:"Partial mutation rollback",claim:"The injected exception occurs after localStorage has changed."});
+        let error="";try{await a.writeExclusive(()=>a.save(a.load().concat([extra])));}catch(e){error=String(e&&e.message||e);}
+        return{error,before,after:localStorage.getItem(key),count:window.ApexNativeStore.storageAdapter(localStorage).load().length};
+      });
+      assert.match(rollback.error,/exact pre-write bytes were restored and verified/i);
+      assert.strictEqual(rollback.after,rollback.before);assert.strictEqual(rollback.count,2);
+      console.log("Native Store multi-tab/partial-write acceptance:",JSON.stringify({tabs:2,simultaneousWrites:committed.length,exactRollback:true}));
+      await Promise.all([tabA.close(),tabB.close()]);
+    } finally {await raceContext.close();}
+
     const responsiveArtifactDir = path.join(process.cwd(), "artifacts");
     fs.mkdirSync(responsiveArtifactDir, { recursive: true });
     assert.ok(fs.existsSync(path.join(BASELINE_SITE, "index.html")),
