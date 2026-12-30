@@ -212,10 +212,13 @@ async function main() {
         })
       }));
 
-    // Two real Chromium tabs in one isolated context share localStorage.
-    // The injected error occurs after the value changes; no real quota is consumed.
-    const raceContext = await browser.newContext();
+    // Use a disk-backed, disposable Chromium user-data profile. This tests
+    // actual browser-profile persistence across a process restart without
+    // touching the developer's installed Chrome/Edge profile.
+    const profileDir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "apexvoidx-native-profile-"));
+    let raceContext = null;
     try {
+      raceContext = await chromium.launchPersistentContext(profileDir, { headless: true });
       const [tabA, tabB] = await Promise.all([raceContext.newPage(), raceContext.newPage()]);
       await Promise.all([tabA.goto(origin + "/", {waitUntil:"domcontentloaded"}),tabB.goto(origin + "/", {waitUntil:"domcontentloaded"})]);
       await Promise.all([tabA.addScriptTag({url:origin+"/assets/native-store.js"}),tabB.addScriptTag({url:origin+"/assets/native-store.js"})]);
@@ -242,7 +245,30 @@ async function main() {
       assert.strictEqual(rollback.after,rollback.before);assert.strictEqual(rollback.count,2);
       console.log("Native Store multi-tab/partial-write acceptance:",JSON.stringify({tabs:2,simultaneousWrites:committed.length,exactRollback:true}));
       await Promise.all([tabA.close(),tabB.close()]);
-    } finally {await raceContext.close();}
+      await raceContext.close();
+      raceContext = null;
+
+      // Close and reopen the actual on-disk profile; Native Store records
+      // must survive a browser-process restart, not just a page reload.
+      const reopenedContext = await chromium.launchPersistentContext(profileDir, { headless: true });
+      try {
+        const reopenedPage = await reopenedContext.newPage();
+        await reopenedPage.goto(origin + "/", { waitUntil: "domcontentloaded" });
+        await reopenedPage.addScriptTag({ url: origin + "/assets/native-store.js" });
+        const reopenedRecords = await reopenedPage.evaluate(() =>
+          window.ApexNativeStore.storageAdapter(localStorage).load().map(r => r.title).sort());
+        assert.deepStrictEqual(reopenedRecords,
+          ["Concurrent browser tab A", "Concurrent browser tab B"],
+          "disk-backed profile data must survive closing and reopening Chromium");
+        console.log("Native Store persistent-profile restart acceptance:",
+          JSON.stringify({ records: reopenedRecords.length, restartPersistence: true }));
+      } finally {
+        await reopenedContext.close();
+      }
+    } finally {
+      if (raceContext) await raceContext.close();
+      fs.rmSync(profileDir, { recursive: true, force: true });
+    }
 
     const responsiveArtifactDir = path.join(process.cwd(), "artifacts");
     fs.mkdirSync(responsiveArtifactDir, { recursive: true });
