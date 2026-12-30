@@ -16,15 +16,16 @@ const HOME = path.join(SITE, "index.html");
  */
 const BUDGET = Object.freeze({
   html: 35_000,
-  javascript: 545_000,
+  javascript: 565_000,
   css: 28_000,
-  combined: 608_000
+  combined: 628_000
 });
 
 const CORE_SCRIPTS = Object.freeze([
   "assets/grader.js",
   "assets/evidence-foundation.js",
   "assets/hode.js",
+  "assets/vault-event-store.js",
   "assets/evidence-graph.js",
   "assets/scanner-evidence-capture.js",
   "assets/bayesian-evidence.js",
