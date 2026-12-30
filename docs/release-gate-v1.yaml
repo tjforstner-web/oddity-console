@@ -249,3 +249,85 @@ change_boundary:
   frozen_grader_formula_changed: false
   frozen_3_8_benchmark_changed: false
   production_release_authorized: false
+
+
+v1_0_closeout_checkpoint:
+  date: "2026-12-30"
+  owner_authorization:
+    scope: "Drive APEXVOIDX v1.0 engineering completion, evidence reconciliation and governed development-experience capture."
+    frozen_contract_overridden: false
+    production_deployment_authorized_by_this_checkpoint: false
+  disposition: "ENGINEERING_ACCEPTANCE_PASS_BOUNDED; PRODUCTION_RELEASE_BLOCKED"
+  current_main:
+    sha: "ecbc6ef934981420a669d932a615f73c8cb05bd4"
+    relationship_to_provider_audit_merge: "Four documentation-only commits after 6809d13749d55d1a20734b429b052b47a18af9b0; no application or test source changes."
+  native_store_v1:
+    version: "native-store-v1-2026-12-26"
+    source_blob_sha: "071cd5e625a76b60d4c11d97c547c2872d7e1777"
+    integrity: "Existing FNV-1a v1 format retained; non-cryptographic and not authenticity."
+    hash_migration: false
+    recovery: "Fail-closed preservation, export confirmation, owner-reviewed repair and separately confirmed Start Empty remain in scope."
+    merged_pr: 6
+    merge_commit: "51f88bb2677237900a4c957c3aa6ddccea1aa507"
+  frozen_scoring:
+    grader_blob_sha: "c73cb5ecac152f032af2a4453da88602fffc4c0f"
+    matches_frozen_contract: true
+    internal_benchmark: "3.8/5 — unchanged"
+  automated_verification:
+    current_main_node_and_asset_workflow:
+      run_id: 52662444133
+      url: "https://github.com/tjforstner-web/oddity-console/actions/runs/52662444133"
+      node_22: "380 total; 374 passed; 0 failed; 6 intentional TODO"
+      node_24: "PASS"
+      node_26: "PASS"
+      candidate_source_manifest: "PASS"
+      released_gh_pages_manifest: "PASS"
+    browser_acceptance:
+      run_id: 52661551361
+      url: "https://github.com/tjforstner-web/oddity-console/actions/runs/52661551361"
+      reviewed_code_head: "25f39cdf60062c664e00222661a4bef3dfa99461"
+      merged_code_lineage: "6809d13749d55d1a20734b429b052b47a18af9b0"
+      current_main_code_delta: "Documentation-only after the browser-tested code lineage."
+      result: "PASS"
+      coverage:
+        - "375px responsive layout and keyboard-only navigation"
+        - "Scanner and claim/evidence workflow"
+        - "Native Store preservation, damaged-record repair and explicit Start Empty"
+        - "Offline shell reopen and local ALK persistence/reload"
+        - "Native lesson proposal, validation, approval, application, correction and retraction"
+        - "Owner-triggered public GitHub CI summary import and repeat deduplication"
+        - "CLR outage isolation and preservation-package recovery"
+  development_learning:
+    status: "WIRED_WITHIN_FROZEN_V1_SCOPE"
+    canonical_owner: "APEXVOIDX Learning Kernel (browser-local ALK v2)"
+    flow: "Owner-entered development/bug/audit/performance task metadata -> ALK canonical experience record -> secondary CLR projection or retry queue."
+    source_fields: "Bounded task ID/type/status, component, test counts and optional commit/PR/issue reference; no source code, raw logs, credentials, personal data or claim passages."
+    evidence_class: "Owner-reported; test counts are not CI-attested."
+    ci_feedback: "Owner-click, tokenless import of public GitHub Actions run summaries; no private CI, raw logs, artifacts, comments or source files."
+    learning_claim: "Operational memory capture and governed lesson workflow demonstrated; independent real-world learning transfer is not established."
+    real_held_out_cohort_n: 0
+    independent_learning_verdict: "NOT_VERIFIED"
+  gates:
+    v1_core_experience: "PASS_AUTOMATED"
+    native_store_recovery: "PASS_BOUNDED"
+    frozen_v1_integrity_format: "PASS"
+    node_matrix: "PASS"
+    chromium_acceptance: "PASS"
+    specialist_asset_hashes: "PASS"
+    development_learning_capture: "PASS_WITH_OWNER_REPORTED_PROVENANCE"
+    independent_learning_transfer: "OUT_OF_SCOPE_NOT_VERIFIED"
+    measured_efficiency_or_roi: "OUT_OF_SCOPE_NOT_MEASURED"
+    netlify_production_branch: "NOT_VERIFIED_EXTERNALLY"
+    production_release: "NOT_APPROVED"
+  production_boundary:
+    gh_pages_sha: "dc01353a5c617ae98ab4ba8ed78247e050fd2539"
+    gh_pages_changed: false
+    deployment_or_publication_performed: false
+    blocker: "The Netlify site's configured production branch is external control-plane state unavailable to this repository connection. The frozen v1 contract forbids a release/deployment-triggering action until that branch is independently confirmed."
+    alternative: "Keep v1's tested source in main, preserve gh-pages, and use a separately verified deployment target only after the owner explicitly approves a contract-compliant release path."
+  scope_exclusions_preserved:
+    - "No Native Store v2 migration in v1."
+    - "No grader or benchmark changes."
+    - "No connected AI provider or provider activation."
+    - "No claim of independently proven learning transfer, intelligence superiority or measured ROI."
+    - "PR #41 remains a separate future hardening candidate and is not part of this v1.0 acceptance."
