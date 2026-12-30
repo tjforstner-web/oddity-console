@@ -28,6 +28,7 @@
   <script defer src="../assets/learning-governance.js"></script>
   <script defer src="../assets/experience-bridge.js"></script>
   <script defer src="../assets/intelligence.js"></script>
+  <script defer src="../assets/local-diagnostics.js"></script>
   <script defer src="../assets/intelligence-module-loader.js"></script>
   <script defer src="../assets/offline-shell.js"></script>
 </head>
@@ -583,7 +584,16 @@
 <h3>Stewardship safeguards (AVX-ASC-01)</h3><span class="maturity-tag maturity-beta">BETA</span>
 <p>Autonomy expands only with demonstrated reliability: verified backups with tested restore, corruption detection, self-criticism that can only downgrade, least-privilege authority, resource budgets, reversibility and incident fail-safe. Deploy, publish, spend and credentials can never be delegated.</p>
 <p class="ce-actions"><button type="button" class="button button-secondary" id="stewardship-check">Run backup + restore test</button></p>
-<pre id="stewardship-output" role="status" aria-live="polite">Stewardship check loading…</pre></section>
+<pre id="stewardship-output" role="status" aria-live="polite">Stewardship check loading…</pre>
+<h3>Local diagnostics · G-10</h3>
+<p>Generate an owner-triggered, on-device health snapshot. The preview contains allowlisted app/store metadata, counts, integrity states and normalized operation status only. It does not include claim text, evidence, source URLs, credentials, raw records or storage bytes.</p>
+<p class="risk-notice">Read-only by design: diagnostics do not repair, migrate, quarantine, test-write, transmit or publish anything. Storage write capability is not probed. Vault projection replay is not run because the existing verifier may repair a projection.</p>
+<p class="ce-actions"><button type="button" class="button button-secondary" id="local-diagnostics-generate">Generate privacy-safe report preview</button></p>
+<pre id="local-diagnostics-preview" role="status" aria-live="polite">No report generated. Nothing is collected until you request a preview.</pre>
+<label><input type="checkbox" id="local-diagnostics-consent"> I reviewed this preview and explicitly authorize exporting this redacted diagnostics report.</label>
+<p class="ce-actions"><button type="button" class="button button-secondary" id="local-diagnostics-export" disabled>Export redacted diagnostics JSON</button></p>
+<p id="local-diagnostics-status" class="signal-storage-note" role="status" aria-live="polite">No diagnostics have been generated or exported.</p>
+</section>
       </div>
     </details>
 
