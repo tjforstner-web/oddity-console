@@ -84,3 +84,8 @@ ultimate ownership and authority over protected decisions.
 
 PROTECT WHAT YOU BUILD. CHALLENGE WHAT YOU BELIEVE. RECOVER WHAT
 FAILS. EARN EVERY INCREASE IN AUTHORITY.
+
+
+## V1 owner-assertion boundary
+
+The stewardship and recovery APIs are browser-local. The legacy ownerApproved option passed to restoreBackup is a local workflow assertion only, not authenticated identity. A local boolean cannot distinguish the repository owner from another person or script able to operate the same browser profile. Backup verification and restore integrity checks do not authenticate the operator. V1 therefore labels these controls as “Owner assertion (local, not authenticated)” and makes no trusted authorization claim. A future authenticated identity boundary would require a separate design and review.
