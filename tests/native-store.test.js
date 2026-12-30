@@ -957,3 +957,32 @@ test("Native Store quarantine archive-slot exhaustion leaves the original bytes 
   assert.strictEqual(Object.keys(backing).filter(key =>
     key === ns.QUARANTINE_KEY || key.indexOf(ns.QUARANTINE_KEY + ".") === 0).length, 1000);
 });
+
+
+test("Native Store refuses backdated investigation steps, outcomes and corrections", () => {
+  const record=ns.createRecord({title:"Chronological event boundary",claim:"New events must never be inserted before the latest recorded event."},{now:"2026-12-30T12:00:00Z"});
+  const step=ns.addInvestigationStep(record,"First chronological evidence review",{now:"2026-12-30T12:05:00Z"});
+  assert.throws(()=>ns.addInvestigationStep(step,"Backdated investigation evidence",{now:"2026-12-30T12:04:59Z"}),/cannot predate the latest recorded event/i);
+  assert.throws(()=>ns.recordOutcome(step,{result:"supported",evidence:"A substantive evidence note for chronological outcome testing"},{now:"2026-12-30T12:04:59Z"}),/cannot predate the latest recorded event/i);
+  const first=ns.recordOutcome(step,{result:"supported",evidence:"Initial source evidence supports the provisional conclusion."},{now:"2026-12-30T12:06:00Z"});
+  assert.throws(()=>ns.recordOutcome(first,{result:"contradicted",evidence:"Later obtained independent evidence contradicts the first result.",correctionReason:"A primary source was discovered after the first assessment."},{now:"2026-12-30T12:05:59Z"}),/cannot predate the latest recorded event/i);
+  const corrected=ns.recordOutcome(first,{result:"contradicted",evidence:"Later obtained independent evidence contradicts the first result.",correctionReason:"A primary source was discovered after the first assessment."},{now:"2026-12-30T12:07:00Z"});
+  assert.equal(corrected.outcomes.length,2);assert.equal(ns.verifyRecord(corrected),true);
+});
+
+test("owner-reviewed recovery upgrades weak legacy records to full-record v2 and records uncertainty", () => {
+  const source=ns.createRecord({title:"Legacy integrity migration challenge",claim:"Legacy fields omitted by v1 must not be treated as fully authenticated."},{now:"2026-12-30T13:00:00Z"});
+  const legacy=JSON.parse(JSON.stringify(source));delete legacy.integrityVersion;
+  legacy.integrity=ns.hash([legacy.id,legacy.title,legacy.claim,legacy.createdAt,legacy.origin,legacy.provenance.source,legacy.provenance.locator,legacy.provenance.capturedAt].join("|"));
+  const altered=JSON.parse(JSON.stringify(legacy));altered.history[0].note="changed without changing the v1 partial digest";
+  assert.equal(ns.verifyRecord(altered),true,"v1 digest excludes the mutable history payload");
+  const adapter=ns.storageAdapter({getItem(){return null;},setItem(){},removeItem(){}});
+  const prepared=adapter.prepareRecoveryRecords([altered],{ownerReviewed:true,reviewNote:"Reviewed the source and explicitly accepted uncertainty in the legacy history.",now:"2026-12-30T13:10:00Z"});
+  assert.equal(prepared.records[0].integrityVersion,2);assert.equal(prepared.records[0].recoveryReview.sourceIntegrityVersion,1);
+  assert.match(prepared.records[0].recoveryReview.legacyCoverage,/prior tampering status unknown/i);
+  assert.equal(ns.verifyRecord(prepared.records[0]),true);
+  const tampered=JSON.parse(JSON.stringify(prepared.records[0]));tampered.recoveryReview.reviewNote="rewritten";assert.equal(ns.verifyRecord(tampered),false);
+  assert.throws(()=>adapter.prepareRecoveryRecords([legacy],{ownerReviewed:true,reviewNote:"Reviewed source evidence and accepted residual uncertainty.",now:"2026-02-30T12:00:00Z"}),/valid RFC 3339/i);
+  const future=JSON.parse(JSON.stringify(source));future.integrityVersion=99;
+  assert.throws(()=>adapter.prepareRecoveryRecords([future],{ownerReviewed:true,reviewNote:"Unsupported future format remains preserved.",now:"2026-12-30T13:10:00Z"}),/unsupported integrity version/i);
+});
