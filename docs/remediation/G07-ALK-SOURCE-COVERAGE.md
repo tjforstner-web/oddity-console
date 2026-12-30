@@ -18,7 +18,7 @@ The specialist store or authoritative module remains the source of truth. ALK re
 
 | Source / operation | Projection path | Outcome / boundaries |
 |---|---|---|
-| Scanner claim/scan operation | console.js → apexvoidx-scanner-operation-recorded → Experience Bridge | Neutral operational observation with mode, timestamp and result count; no query or result text. |
+| Scanner claim/scan operation | console.js → apexvoidx-scanner-operation-recorded → `alk-specialist-bridge.js` → active Experience Bridge capture | Neutral operational observation with mode, timestamp and result count; no query or result text. |
 | Scanner history import/export/clear | console.js → apexvoidx-specialist-operation-recorded (scanner-history) | Success/failure/aborted plus counts; history records remain in Scanner storage. |
 | Native Store create | native-store-ui.js → apexvoidx-native-store-recorded → handleNativeStoreRecord | Neutral. Native Store ID (which contains a title slug) and free-form provenance source are intentionally omitted from ALK. |
 | Native Store backup and recovery | native-store-ui.js → specialist operation events (native-store) | Export, raw preservation, recovery confirmation, package validation, restore preparation/commit, and start-empty are represented with counts/status only. |
@@ -26,7 +26,7 @@ The specialist store or authoritative module remains the source of truth. ALK re
 | Vault import/export | intelligence.js → specialist operation events (vault-store) | Verified export and import success/failure plus counts. Projection replay is not duplicated into ALK. |
 | ACI investigation/outcome | Scanner → apexvoidx-aci-investigation-recorded / apexvoidx-aci-outcome-recorded | Action labels, counts and owner-entered outcome status only; ACI remains authoritative for claim-learning semantics. |
 | HODE decision trace | Scanner → apexvoidx-hode-decision-recorded | Only verified trace/status metadata; original claim and evidence remain in their owner store. |
-| Development, bug, audit, evaluation and operational tasks | Intelligence development/audit capture → Experience Bridge | Owner-entered task metadata is bounded and redacted; this is not automatic ingestion of arbitrary source code, CI logs or credentials. |
+| Development, bug, audit, evaluation and operational tasks | Intelligence development/audit capture → `alk-specialist-bridge.js` → active Experience Bridge capture | Owner-entered task metadata is bounded and redacted; this is not automatic ingestion of arbitrary source code, CI logs or credentials. |
 | Component/module failures | Module loader, Native Browsing, Native Store and GitHub CI importer → apexvoidx-component-failure | Fixed component/phase/failure-class vocabulary; raw exception text and stack traces are excluded. Lazy Advanced/Experimental load failures now pass the bridge allowlist. |
 | Native Browsing task completion/refusal/runner failure | native-browsing.js → apexvoidx-native-browsing-finalized and component-failure events | Final task status, action/evidence counts and normalized stop reason only; task content, evidence and URLs remain in Native Browsing. |
 | Owner recovery-package operations | recovery-package.js → apexvoidx-recovery-operation-recorded | Fixed operation/status and bounded component/record counts; raw packages and recovery data remain local. |
