@@ -6,13 +6,17 @@ release: "APEXVOIDX v1 — stacked governance, CI import, offline shell, recover
 decision: NOT_APPROVED
 decision_scope: production_release
 decision_note: >-
-  The owner has authorized integration of stacked PRs #29 through #33 into
-  main after exact-head regression, hash-manifest and Chromium checks pass.
-  That authorization is for repository code integration only. It does not
-  authorize publication, deployment to gh-pages, or activation of a connected
-  model-provider adapter. Production release remains NOT_APPROVED pending
-  independent provider-boundary review, hands-on profile/recovery acceptance,
-  and separate release approval.
+  The owner authorized v1 engineering completion on 2026-12-30. The v1 code
+  is integrated into main and the current-main Node/hash matrix plus the
+  browser-tested code lineage pass. This authorization does not override the
+  frozen deployment-safety condition. The connected Netlify site's production
+  branch remains external and unverified; because earlier PR merges already
+  reached main, an automatic Netlify deployment may have occurred if main was
+  configured as production. The repository evidence cannot confirm that state.
+  Keep production_release NOT_APPROVED and do not change gh-pages until the
+  Netlify control-plane setting and actual deployment state are independently
+  established. Provider activation and real-learning claims remain outside
+  v1 and are not required to satisfy the frozen v1 feature scope.
 
 integration:
   pull_request_stack:
@@ -220,7 +224,7 @@ gates:
   engineering: PASS
   vault_integrity: PASS_BOUNDED
   recovery_schema: PASS_BOUNDED
-  demo_ux: PARTIAL
+  demo_ux: PASS_AUTOMATED_MANUAL_PROFILE_ACCEPTANCE_PENDING
   provider_boundary_security: PASS_BOUNDED_ABSENCE_ONLY
   owner_stack_merge_authorization: COMPLETE — owner-authorized stack merged into main
   provider_audit_merge: COMPLETE — audit-only PR #34 merged; no provider adapter activated
@@ -319,10 +323,16 @@ v1_0_closeout_checkpoint:
     measured_efficiency_or_roi: "OUT_OF_SCOPE_NOT_MEASURED"
     netlify_production_branch: "NOT_VERIFIED_EXTERNALLY"
     production_release: "NOT_APPROVED"
+  historical_procedural_deviation:
+    frozen_contract_instruction: "Keep PR #6 open until Netlify production branch is independently confirmed."
+    repository_fact: "PR #6 is merged into main via 51f88bb2677237900a4c957c3aa6ddccea1aa507."
+    prior_netlify_branch_confirmation: "NOT_PRESENT_IN_REPOSITORY_EVIDENCE"
+    consequence: "Do not represent the historical deployment-safety condition as proven. The merge may have triggered an external Netlify deployment if main was configured as production; that status cannot be established here."
   production_boundary:
     gh_pages_sha: "dc01353a5c617ae98ab4ba8ed78247e050fd2539"
     gh_pages_changed: false
-    deployment_or_publication_performed: false
+    deployment_action_taken_by_this_closeout: false
+    netlify_automatic_deployment_status: "UNKNOWN_NOT_ACCESSIBLE"
     blocker: "The Netlify site's configured production branch is external control-plane state unavailable to this repository connection. The frozen v1 contract forbids a release/deployment-triggering action until that branch is independently confirmed."
     alternative: "Keep v1's tested source in main, preserve gh-pages, and use a separately verified deployment target only after the owner explicitly approves a contract-compliant release path."
   scope_exclusions_preserved:
