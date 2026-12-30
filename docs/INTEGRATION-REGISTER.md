@@ -261,7 +261,7 @@ A preregistered paired-arm evaluator requires candidate, fixed and sham results 
 
 ## Exact-head provider and hardening verification — 2026-12-30
 
-- Draft PR #41 hardening head `ced01e7f4379513e4fb75de0100ecdcc03e434ef` is verified by GitHub Actions run [52712857704](https://github.com/tjforstner-web/oddity-console/actions/runs/52712857704): Node.js 22, 24 and 26 each report **415 tests, 414 passed, 0 failed, 1 intentional TODO**; candidate/source hash-manifest verification PASS.
-- Chromium browser acceptance run [52712857572](https://github.com/tjforstner-web/oddity-console/actions/runs/52712857572) PASS. The smoke includes the lazy Experimental runtime, Runtime NullAdapter default, browser evaluator verifier boundary, recognition/synthesis consent, local/remote voice classification, active remote-speech revocation and no outbound calls.
+- Draft PR #41 current head `c847230784c192904f83d25ef4a638eef449a408` is verified by GitHub Actions run [52713808953](https://github.com/tjforstner-web/oddity-console/actions/runs/52713808953): Node.js 22, 24 and 26 each report **415 tests, 414 passed, 0 failed, 1 intentional TODO**; candidate/source hash-manifest verification PASS.
+- Chromium browser acceptance run [52713808987](https://github.com/tjforstner-web/oddity-console/actions/runs/52713808987) PASS. The smoke includes the lazy Experimental runtime, Runtime NullAdapter default, browser evaluator verifier boundary, recognition/synthesis consent, local/remote voice classification, active remote-speech revocation and no outbound calls.
 - The sole TODO is real-provider substitution across concrete external and trusted local adapters. No provider has been approved or connected. This is a stated unverified capability, not a failed test.
 - `main` and `gh-pages` remain unchanged; no deploy, publication, provider activation, grader change or frozen benchmark change. Release remains NOT_APPROVED.

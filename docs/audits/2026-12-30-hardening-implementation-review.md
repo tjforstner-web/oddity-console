@@ -2,7 +2,7 @@
 
 **Review date:** 2026-12-30  
 **Candidate branch:** `hardening/ten-package-completion-2026-12-30`  
-**Verified head:** `9de31a4c94f31cc6a8807f80e79082a1cd6d1b8d`  
+**Verified head:** `c847230784c192904f83d25ef4a638eef449a408`  
 **Pull request:** #41 — open draft  
 **Review classification:** implementation/self-review with exact-head automated evidence; **not an independent third-party audit**.
 
@@ -29,10 +29,10 @@ The isolated hardening branch implements and regression-tests the majority of th
 
 ## Exact-head verification evidence
 
-Latest verified branch head: `9de31a4c94f31cc6a8807f80e79082a1cd6d1b8d`.
+Latest verified branch head: `c847230784c192904f83d25ef4a638eef449a408`.
 
-- Node/hash workflow [52713357142](https://github.com/tjforstner-web/oddity-console/actions/runs/52713357142): Node.js 22, 24 and 26 regression jobs PASS; candidate and released specialist hash-manifest job PASS. Latest code-bearing result immediately below it was 415 total, 414 passed, 0 failed and 1 intentional TODO per runtime on `ced01e7f4379513e4fb75de0100ecdcc03e434ef`; the subsequent `9de31a4` update was documentation-only and its own exact-head Node/hash workflow also passed.
-- Chromium acceptance [52713357155](https://github.com/tjforstner-web/oddity-console/actions/runs/52713357155): PASS on `9de31a4`, including the complete product smoke and the ApexVoice/evaluator privacy smoke.
+- Node/hash workflow [52713808953](https://github.com/tjforstner-web/oddity-console/actions/runs/52713808953): Node.js 22, 24 and 26 each report **415 total, 414 passed, 0 failed, 1 intentional TODO**; candidate and released specialist hash-manifest job PASS on this exact head.
+- Chromium acceptance [52713808987](https://github.com/tjforstner-web/oddity-console/actions/runs/52713808987): PASS on this exact head, including the complete product smoke and ApexVoice/evaluator/provider-default privacy smoke.
 - The sole provider TODO is actual substitution between a concrete external provider and a trusted local runtime. No provider has been approved or connected; this is intentionally unverified, not a fabricated pass.
 
 ## Protected production boundaries

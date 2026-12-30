@@ -20,7 +20,7 @@ These limitations must remain visible in v1.0 documentation and release claims. 
 
 ## Hardening candidate status — 2026-12-30
 
-The isolated hardening branch has passing exact-head regression and browser acceptance evidence: Node 22/24/26 each 415 total, 414 passed, 0 failed and 1 intentional TODO; Chromium browser acceptance and candidate source hash-manifest PASS on head `ced01e7f4379513e4fb75de0100ecdcc03e434ef`. These are regression/mechanism results only. Independent evaluator verifier/key and real held-out cohort remain absent (N=0), real workflow efficiency/ROI is unmeasured, and the documented manual device/profile/accessibility/quota gates remain open. Draft PR #41 is not production release approval.
+The isolated hardening branch has passing exact-head regression and browser acceptance evidence: Node 22/24/26 each 415 total, 414 passed, 0 failed and 1 intentional TODO; Chromium browser acceptance and candidate source hash-manifest PASS on head `c847230784c192904f83d25ef4a638eef449a408` (Node/hash run 52713808953; browser run 52713808987). These are regression/mechanism results only. Independent evaluator verifier/key and real held-out cohort remain absent (N=0), real workflow efficiency/ROI is unmeasured, and the documented manual device/profile/accessibility/quota gates remain open. Draft PR #41 is not production release approval.
 
 
 ## Provider adapter implementation update — 2026-12-30

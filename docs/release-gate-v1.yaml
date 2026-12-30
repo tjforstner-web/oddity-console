@@ -272,41 +272,41 @@ hardening_candidate:
   branch: "hardening/ten-package-completion-2026-12-30"
   pull_request: 41
   state: "OPEN_DRAFT"
-  verified_head: "ced01e7f4379513e4fb75de0100ecdcc03e434ef"
+  verified_head: "c847230784c192904f83d25ef4a638eef449a408"
   verification:
     node_22:
       status: PASS
-      workflow_run: 52712857704
+      workflow_run: 52713808953
       tests: 415
       passed: 414
       failed: 0
       todo: 1
     node_24:
       status: PASS
-      workflow_run: 52712857704
+      workflow_run: 52713808953
       tests: 415
       passed: 414
       failed: 0
       todo: 1
     node_26:
       status: PASS
-      workflow_run: 52712857704
+      workflow_run: 52713808953
       tests: 415
       passed: 414
       failed: 0
       todo: 1
     candidate_source_hash_manifest:
       status: PASS
-      workflow_run: 52712857704
+      workflow_run: 52713808953
     chromium_browser_acceptance:
       status: PASS
-      workflow_run: 52712857572
+      workflow_run: 52713808987
       checks:
         - "Existing Scanner/Claim/Vault and owner-governed learning lifecycle"
-        - "Owner-triggered tokenless CI summary import and repeat deduplication"
+        - "Tokenless owner-triggered CI summary import and repeat deduplication"
         - "Offline shell reopen, local capture and ALK persistence"
-        - "Native lesson proposal, validation, owner approval, application, correction and retraction"
-        - "Recovery preservation, record-count warning and confirmed Start empty"
+        - "Native lesson proposal, validation, approval, application, correction and retraction"
+        - "Recovery preservation, record-count warning and explicit Start empty"
         - "Experimental lazy layer and actual Runtime NullAdapter default"
         - "Browser evaluator rejects injected verifier callback"
         - "Voice egress controls, exact browser voice identity and Native-mode reset"
