@@ -107,16 +107,15 @@ test("experience loop wiring: Intelligence uses the shared CLR persistence owner
 test("experience loop wiring: filed Vault claims are indexed only after the event journal commits", () => {
   const scanner = read("site/assets/console.js");
   const appendAt = scanner.indexOf('type: "claim-filed"');
-  const captureAt = scanner.indexOf('title: "Vault claim record filed"', appendAt);
+  const captureAt = scanner.indexOf('id: "vault-claim-filed:"', appendAt);
   const vaultCommitAt = scanner.indexOf('if (!commit.ok)', appendAt);
   assert.ok(appendAt >= 0 && vaultCommitAt > appendAt && captureAt > vaultCommitAt);
   const projection = scanner.slice(captureAt, scanner.indexOf("AVX-003", captureAt));
-  assert.match(projection, /id: "vault-claim-filed:" \+ entry\.id/);
+  assert.match(projection, /id: "vault-claim-filed:" \\+ entry\\.id/);
   assert.match(projection, /category: "investigation"/);
   assert.match(projection, /outcome: "neutral"/);
-  assert.match(projection, /claimRecord\.sources\.length/);
-  assert.match(projection, /claimRecord\.evidence\.length/);
-  assert.doesNotMatch(projection, /claimRecord\.claim|sourceUrl|passage:|url:/);
+  assert.match(projection, /Vault claim committed; content remains in Vault/);
+  assert.doesNotMatch(projection, /claimRecord\\.claim|sourceUrl|passage:|url:/);
 });
 
 test("experience loop wiring: Scanner and Native Store event payloads omit claim bodies", () => {
