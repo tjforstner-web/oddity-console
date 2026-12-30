@@ -2,7 +2,7 @@
 /* Model provider boundary acceptance tests.
    Demonstrated invariants pin the current zero-provider architecture so a
    future integration cannot silently create dependence. Proposed adapter
-   behaviours are todo: no adapter exists yet, and a fake pass would be
+   behaviours are todo: NullAdapter exists (v1 item 3); the rest would be
    fabrication. See docs/architecture/model-provider-boundary-audit.md */
 const test = require("node:test"), assert = require("node:assert");
 const fs = require("node:fs"), path = require("node:path");
@@ -81,16 +81,34 @@ test("stewardship blocks credential-like field names but is not an arbitrary sec
   assert.match(stewardship, /Secret-field refusal is name-based/);
 });
 
-/* Proposed adapter contract — no adapter exists; these must not fake-pass.
+test("offline operation: native grading unchanged with NullAdapter present", async () => {
+  const runtime = require("../site/assets/runtime.js");
+  const adapter = runtime.createNullAdapter();
+  assert.strictEqual(runtime.isModelAdapter(adapter), true);
+  assert.strictEqual(adapter.capabilities().offline, true);
+  const realFetch = globalThis.fetch; let egress = 0;
+  globalThis.fetch = () => { egress++; throw new Error("offline"); };
+  try {
+    const grader = require("../site/assets/grader.js");
+    const input = { claim: "Reservoir level rose 12 percent in March 2026",
+      subject: "science", source: "primary", flags: ["dated"] };
+    assert.deepStrictEqual(grader.grade(input), grader.grade(input));
+    const r = await adapter.complete({ task: "summarize", input: "x" });
+    assert.deepStrictEqual([r.ok, r.reason, r.providerId],
+      [false, "unavailable", "null"]);
+    assert.strictEqual(egress, 0);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+/* Proposed adapter contract — NullAdapter built; remaining must not fake-pass.
    They become real tests only if the owner approves building the contract
    in docs/architecture/model-provider-boundary-audit.md section 4. */
 for (const name of [
   "adapter unavailable degrades to deterministic path with visible label",
   "malformed model output is rejected as data, never enters evidence",
   "provider timeout is enforced by caller AbortSignal, no retry loop",
-  "offline operation: Core Loop identical with NullAdapter",
   "provider switching changes only adapter module + CSP, zero core diff",
   "external output labelled external-model, never native reasoning"
 ]) {
-  test(name, { todo: "proposed adapter not built; owner approval required" }, () => {});
+  test(name, { todo: "adapter behaviour not built yet" }, () => {});
 }

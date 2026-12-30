@@ -1663,6 +1663,41 @@
     return registry;
   }
 
+  /* ModelAdapter contract (v1 item 3): the only surface a
+     provider may touch. NullAdapter is the default: native
+     operation needs no provider, network, or key, and a
+     completion request resolves as data, never throws and
+     never fabricates model output. */
+  /* Structural shape check only, not authenticity/trust. */
+  function isModelAdapter(a) {
+    try {
+      return isObj(a) && validId(a.id) &&
+        ["none", "local", "external"].indexOf(a.kind) >= 0 &&
+        typeof a.capabilities === "function" &&
+        typeof a.complete === "function";
+    } catch (e) { return false; }
+  }
+  function createNullAdapter() {
+    return Object.freeze({
+      id: "null", kind: "none",
+      capabilities: function () {
+        return Object.freeze({ tasks: Object.freeze([]),
+          maxInputChars: 0, offline: true,
+          providerRequired: false, networkRequired: false,
+          keyRequired: false });
+      },
+      complete: function (request) {
+        var raw = isObj(clone(request)) ? clone(request) : {};
+        var reason = typeof raw.task === "string" && raw.task &&
+          typeof raw.input === "string" ? "unavailable" : "refused";
+        return Promise.resolve(Object.freeze({ ok: false,
+          reason: reason, providerId: "null",
+          reasoningClass: "none",
+          label: "no provider configured; native operation only" }));
+      }
+    });
+  }
+
   function advise(input) {
     var raw = isObj(clone(input)) ? clone(input) : {};
     var perms = validPermissionState(clone(raw.permissions))
@@ -1695,6 +1730,8 @@
     reconcileRecord: reconcileRecord, createSyncQueue: createSyncQueue,
     seal: seal, unseal: unseal,
     createRegistry: createRegistry,
+    createNullAdapter: createNullAdapter,
+    isModelAdapter: isModelAdapter,
     classifyEndpointLocality: classifyEndpointLocality,
     advise: advise, hash: hash, stableStringify: stable };
   root.ApexRuntime = api;
