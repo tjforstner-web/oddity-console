@@ -622,9 +622,56 @@ async function main() {
       "Experimental load failure never hides the Core Vault");
     await moduleFailureContext.close();
 
+    // G-10 diagnostics are on-demand, privacy-minimized and read-only.
+    // Use the main acceptance page's own browser profile after opening Intelligence.
+    await page.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    // Preview generation must not write storage or cause network egress.
+    const diagnosticsEgressBefore = externalRequests.length;
+    const diagnosticsGitHubBefore = githubRequests.length;
+    const diagnosticsStorageBefore = await page.evaluate(() =>
+      JSON.stringify(Array.from({ length: localStorage.length }, (_, index) => {
+        const key = localStorage.key(index);
+        return [key, localStorage.getItem(key)];
+      }).sort((a, b) => a[0].localeCompare(b[0]))));
+    await page.locator("#local-diagnostics-generate").click();
+    await page.waitForFunction(() =>
+      document.querySelector("#local-diagnostics-status").textContent
+        .includes("Preview generated locally"));
+    const diagnosticsPreview = await page.locator(
+      "#local-diagnostics-preview").innerText();
+    assert.match(diagnosticsPreview, /apexvoidx-local-diagnostics/);
+    assert.strictEqual(diagnosticsPreview.includes(claimText), false,
+      "default report never includes raw claim text");
+    assert.strictEqual(await page.locator("#local-diagnostics-export").isDisabled(), true,
+      "export stays disabled until the report preview is explicitly approved");
+    assert.strictEqual(await page.evaluate(() =>
+      document.querySelectorAll("#local-diagnostics-preview a[download]").length), 0,
+      "preview generation creates no download action");
+    const diagnosticsStorageAfter = await page.evaluate(() =>
+      JSON.stringify(Array.from({ length: localStorage.length }, (_, index) => {
+        const key = localStorage.key(index);
+        return [key, localStorage.getItem(key)];
+      }).sort((a, b) => a[0].localeCompare(b[0]))));
+    assert.strictEqual(diagnosticsStorageAfter, diagnosticsStorageBefore,
+      "diagnostics preview does not mutate browser storage");
+    assert.strictEqual(externalRequests.length, diagnosticsEgressBefore,
+      "diagnostics preview causes no external network requests");
+    assert.strictEqual(githubRequests.length, diagnosticsGitHubBefore,
+      "diagnostics preview does not call GitHub");
+
+    await page.locator("#local-diagnostics-consent").check();
+    assert.strictEqual(await page.locator("#local-diagnostics-export").isDisabled(), false);
+    const [diagnosticsDownload] = await Promise.all([
+      page.waitForEvent("download"),
+      page.locator("#local-diagnostics-export").click()
+    ]);
+    assert.strictEqual(diagnosticsDownload.suggestedFilename(),
+      "apexvoidx-local-diagnostics.json");
+    assert.match(await page.locator("#local-diagnostics-status").innerText(),
+      /handed to the browser download flow/i);
+
     // Vault display must not visually promote source-host clusters into
     // authenticated independence or conceal the owner-reported provenance.
-    await page.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
     await page.waitForFunction(text => Array.from(
       document.querySelectorAll("#vault-results .signal-card")
     ).some(card => card.textContent.includes(text)), claimText);
