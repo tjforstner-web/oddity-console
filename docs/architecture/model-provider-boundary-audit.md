@@ -1,9 +1,12 @@
 # Model Provider Boundary Audit — ApexVoidX
 
-Audit branch `agent/model-provider-boundary-audit`, base `integrate/a28-a29-b13`
-@ `094f6fa8ddafbd64c90aee7d6380102adf7625ce`, 2026-12-29. Read-only audit;
-proposal only. Nothing here is merged, deployed, or authorized for the active
-development branch. Frozen grader and 3.8/5 benchmark untouched.
+Audit branch `agent/model-provider-boundary-audit`, prepared as audit-only PR #34.
+The source snapshot is pinned to base `143182ba2c70dff7b1faca760c494481e72a6136`;
+the PR adds audit evidence, documentation and tests only, not shipped `site/`
+runtime code. This is an assessment of the present source tree, not a provider
+security certification or permission to activate a provider. The separate #29–#33
+product stack has since been merged into `main`; `gh-pages` remains unchanged.
+The frozen grader formula and 3.8/5 benchmark remain untouched.
 
 ## Headline finding (demonstrated)
 
@@ -26,8 +29,10 @@ the dependence this audit is meant to prevent.
   regexes: `site/assets/native-browsing.js:171,517-519` (redaction of
   token/api-key/bearer strings) and `site/assets/stewardship.js:21,25`
   (secret scan refusing export/import of key-like material, incl. `sk-…`).
-- No `package.json`, no dependency tree, no SDK. All shipped JS is
-  dependency-free IIFE modules (`site/assets/*.js`, 50+ files).
+- The repository has a `package.json` and locked development tooling (including
+  Playwright for browser tests), but no AI-provider SDK dependency or model client.
+  Shipped application modules are dependency-free IIFEs (`site/assets/*.js`,
+  50+ files); no provider endpoint or inference call is present.
 
 ### Network egress (complete list)
 Five `fetch` occurrences exist in shipped code: three application fetch
@@ -45,9 +50,10 @@ Native Browsing allowlist (`site/assets/native-browsing.js:38-49`), six
 public read-only APIs: HN Algolia, OpenAlex, Crossref, USGS, Wikipedia,
 DexScreener. No credentials sent; owner-enabled, budget-capped, recorded-only
 (per charter/register). CSP enforces the same boundary in the browser:
-`site/intelligence/index.html:7` `connect-src 'self'` + exactly those six
-origins; `site/index.html:7`, `site/scanner/index.html:7` and other pages
-`connect-src 'self'` only, `form-action 'none'`, `object-src 'none'`.
+`site/intelligence/index.html:7` `connect-src 'self'` + those six Native Browsing origins +
+`https://api.github.com` for the separate owner-triggered, tokenless public CI
+summary import. `site/index.html:7`, `site/scanner/index.html:7` and other pages
+use `connect-src 'self'` only; `form-action 'none'`, `object-src 'none'`.
 No WebSocket/EventSource/sendBeacon anywhere in `site/`.
 
 Residual egress: outbound **links** (x.com, solscan, pump.fun — user-clicked,
@@ -71,16 +77,18 @@ reasoning labelled distinctly.
 
 Demonstrated on this base:
 - Discovery (Native Browsing capture), Investigation (Scanner claim-check),
-  grading (`site/assets/grader.js` — pure deterministic logic, no DOM, no
-  network, CommonJS-exportable for tests), memory/evidence preservation
-  (local stores), Core Loop: all run with zero provider because no provider
-  code exists. Full suite 630/630 on base (coordinator-verified 2026-12-29);
-  audit tests in `tests/model-provider-boundary.test.js` pin the
-  no-provider/no-egress invariants so a future integration cannot silently
-  break them.
+  grading (`site/assets/grader.js` — deterministic logic, no DOM or network),
+  and memory/evidence preservation (local stores) operate without a model
+  provider. On the rebased audit snapshot, the complete Node suite reports
+  374 pass, 0 fail and 6 intentional TODOs (380 total). The six TODOs are
+  proposed adapter behaviours, not successful tests. The demonstrated tests
+  pin the current no-provider/no-inference-egress source invariants.
 - Offline: same-origin data fetches fail closed to local state; grading and
-  Vault operations are local. (Browser offline behaviour itself UNVERIFIED —
-  Chromium environment block; Node-level only.)
+  Vault operations are local. This audit agent's own manual browser-runtime
+  verification was UNVERIFIED because Chromium startup was blocked. That is
+  distinct from the product's separate GitHub Actions Chromium acceptance,
+  which passed on the integrated main candidate; CI smoke is not manual
+  cross-profile restore or provider-adapter runtime verification.
 
 Unverified / absent:
 - No adapter interface exists, so "replaceable" is **proposed, not
@@ -88,6 +96,18 @@ Unverified / absent:
   no code path to test — marked todo in the test file, never fake-passed.
 - Distinct labelling of reasoning classes is charter text; with no model
   output in the product, there is nothing yet to label in UI.
+- A policy-only provider-access surface already exists in
+  `site/assets/learning-kernel.js:293` (`createProviderAccess`) and
+  `site/assets/runtime.js:1438-1470` (provider registry). It is not connected
+  to a model adapter and this absence audit does not certify it as a hardened
+  security boundary. `cleanProvider` accepts `local: true` from the supplied
+  registry descriptor (`runtime.js:1444`); `createProviderAccess` trusts the
+  registered descriptor's `local` flag (`learning-kernel.js:322`) and skips
+  the external-egress authorization branch when it is true (`:343`). No
+  provider currently calls this path, but a future adapter must never be
+  allowed to self-assert that it is local. Registration and local-runtime
+  attestation must be controlled by trusted host code, with explicit negative
+  tests. That trust owner is not independently established by this audit.
 
 ## 3. Architecture (current, demonstrated)
 
