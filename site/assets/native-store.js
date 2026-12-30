@@ -329,15 +329,14 @@
         return Promise.reject(fail("Native Store writes are disabled because this browser does not expose the Web Locks API; use a supported browser to protect cross-tab storage integrity"));
       return locks.request(WRITE_LOCK_NAME, { mode: "exclusive" }, function () {
         writerLockDepth++;
-        var value;
-        try { value = operation(); }
-        catch (e) {
+        try {
+          var value = operation();
+          if (value && typeof value.then === "function")
+            throw fail("Native Store writer callbacks must be synchronous; asynchronous work cannot hold the localStorage write lock safely");
+          return value;
+        } finally {
           writerLockDepth--;
-          throw e;
         }
-        return Promise.resolve(value).finally(function () {
-          writerLockDepth--;
-        });
       });
     }
     function stableValue(value) {

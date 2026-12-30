@@ -855,12 +855,11 @@ test("Native Store refuses writes outside the Web Locks writer and serializes mu
   assert.throws(() => browserAdapter.save([]), /exclusive writer lock/i);
   const order = [];
   await Promise.all([
-    browserAdapter.writeExclusive(async () => {
+    browserAdapter.writeExclusive(() => {
       order.push("first-start");
-      await new Promise(resolve => setTimeout(resolve, 8));
       order.push("first-end");
     }),
-    browserAdapter.writeExclusive(async () => {
+    browserAdapter.writeExclusive(() => {
       order.push("second-start");
       order.push("second-end");
     })
@@ -868,6 +867,11 @@ test("Native Store refuses writes outside the Web Locks writer and serializes mu
   assert.strictEqual(maxActive, 1);
   assert.deepStrictEqual(calls.map(c => c.options.mode), ["exclusive", "exclusive"]);
   assert.deepStrictEqual(order, ["first-start", "first-end", "second-start", "second-end"]);
+  await assert.rejects(
+    browserAdapter.writeExclusive(async () => "late result"),
+    /writer callbacks must be synchronous/i,
+    "async writer callbacks must be rejected so a global lock flag cannot leak across awaits"
+  );
 });
 
 test("Native Store quarantine archive-slot exhaustion leaves the original bytes untouched", () => {
