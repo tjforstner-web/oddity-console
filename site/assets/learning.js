@@ -265,10 +265,6 @@
         excluded.legacyWithoutEvidenceGraph++;
         return;
       }
-      if (validateEntry(entry, 0)) {
-        excluded.invalidGradeOrOutcome++;
-        return;
-      }
       if (!captureApi || typeof captureApi.validateRecord !== "function" ||
           !graphApi || typeof graphApi.validateGraph !== "function") {
         excluded.invalidEvidence++;
@@ -279,6 +275,12 @@
       if (!captureCheck || captureCheck.ok !== true ||
           !graphCheck || graphCheck.ok !== true) {
         excluded.invalidEvidence++;
+        return;
+      }
+      /* Full Vault validation follows the explicit evidence checks so a
+         tampered graph is counted as invalid evidence, not as a grade error. */
+      if (validateEntry(entry, 0)) {
+        excluded.invalidGradeOrOutcome++;
         return;
       }
       sample.push({
