@@ -181,6 +181,38 @@ test("privacy: report includes counts and state, never private record values", (
   assert.equal(report.stores.vaultJournal.quarantineCount, 1);
 });
 
+test("tampered free-form store metadata is never echoed into the report", () => {
+  const h = helpers();
+  const alk = {
+    version: SECRET, length: 1, head: SECRET,
+    events: [{
+      seq: 1, at: SECRET, category: SECRET, outcome: SECRET,
+      title: SECRET, detail: SECRET, component: SECRET, tags: [SECRET]
+    }]
+  };
+  const clr = {
+    version: SECRET, length: 0, head: SECRET, events: [], lessons: {}
+  };
+  const queue = { version: SECRET, events: [{ detail: SECRET }] };
+  const vault = {
+    schema: SECRET, version: 1, length: 0, head: SECRET, events: []
+  };
+  const storage = new MemoryStorage({
+    [KEYS.alk]: JSON.stringify(alk),
+    [KEYS.native]: JSON.stringify([]),
+    [KEYS.vaultLog]: JSON.stringify(vault),
+    [KEYS.clr]: JSON.stringify(clr),
+    [KEYS.queue]: JSON.stringify(queue)
+  });
+  const report = diagnostics.createReport({ storage, ...h });
+  const serialized = JSON.stringify(report);
+  assert.equal(serialized.includes(SECRET), false);
+  assert.equal(report.lastLocalOperation.state, "not-available");
+  assert.equal(report.stores.learningKernel.schemaVersion, "unknown");
+  assert.equal(report.stores.operationalLedger.schemaVersion, "unknown");
+  assert.equal(report.stores.experienceQueue.schemaVersion, "unknown");
+});
+
 test("read-only: generation performs no writes, removals, or key mutations", () => {
   const h = helpers();
   const initial = {
