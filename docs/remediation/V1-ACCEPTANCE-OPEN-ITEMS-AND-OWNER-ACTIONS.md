@@ -43,7 +43,7 @@ All listed PRs are draft-only and target main at the pinned baseline. PR #58 rec
 | AVX-08 evaluation semantics | OWNER DEFAULT APPLIED | Internal caller-supplied comparison only; baseline red / implementation green observed; independent holdout not built. Newest documentation tip CI is still running. |
 | AVX-09 outcome provenance | PASS ON CURRENT DRAFT HEAD | Node22/24/26, ACI hash and Chromium pass on latest doc-updated head e65816dea2a09a815462d66517c35e34fa9bc553. No evidence source is fetched/authenticated. |
 | AVX-10 visibility intent | OWNER DEFAULT APPLIED | Repository remains public. Owner intent is still unconfirmed; no visibility setting changed. |
-| G-01 through G-12 | PARTIAL / OPEN ITEMS VISIBLE | G-01, G-07, G-10 remain open; G-11 unverified; G-04/G-08/G-12 have explicit defaults; see gap map below. |
+| G-01 through G-12 | PARTIAL / OPEN ITEMS VISIBLE | G-01 remains open; G-07 and G-10 carry named scoped deferrals and closure plans; G-11 unverified; G-04/G-08/G-12 have explicit defaults; see gap map below. |
 | R-01 through R-05 | OWNER DEFAULT APPLIED | Retained with rationale; no branches/stores/routes deleted or consolidated. |
 | Reproducible full verification procedure | PARTIAL | Commands npm test and npm run test:browser established; CI logs are execution evidence. Not locally rerun in this environment. |
 | Version tag, changelog, release notes | NOT CREATED | Wait until final documentation and current exact-head CI; include this appendix and all still-open items. |
@@ -57,10 +57,10 @@ All listed PRs are draft-only and target main at the pinned baseline. PR #58 rec
 - **G-04:** OWNER DEFAULT APPLIED. V1 local single-user owner assertions; not authenticated. No trusted identity boundary claimed.
 - **G-05:** PASS ON WP-06 DRAFT BRANCH. Value-pattern heuristics and field-name scanning; false positives and false negatives remain possible.
 - **G-06:** PASS ON WP-09 TESTED IMPLEMENTATION HEAD. Owner assertion separated from source-reference metadata; source verification remains absent.
-- **G-07:** OPEN. Source-to-ALK matrix is initial, not exhaustive. Specialist transitions, external development events, failed/aborted tasks, owner decisions, backup/restore lifecycle and recovery must be traced to canonical ALK events with provenance and outcome coverage tests.
+- **G-07:** SCOPED DEFERRAL — coverage completeness not claimed. Named verification owner: ApexVoidX remediation agent. Closure plan: inventory every canonical operation entrypoint and ALK write path across Scanner, Vault, Native Browsing, ACI, HODE, CLR, governance, recovery, local development/audit capture, CI/connector import and backup/restore. For each path record source function, canonical owner, event type, provenance, result/negative outcome, retry/idempotence and any excluded path with rationale. Add deterministic success/failure/abort/recovery event tests and prove that raw user text and credentials are not copied. Run Node and Chromium tests on the exact branch.
 - **G-08:** OWNER DEFAULT APPLIED. Caller-supplied comparisons are internal gates only. Source-attested cases plus independent holdout evidence are required before stronger claims; neither is built in V1.
 - **G-09:** SCOPED LIMITATION. No claim of reasoning monitorability for disconnected models. Maintain a connected-adapter inventory; verify only actually connected adapter calls and attributed outputs. No provider adapter is currently connected.
-- **G-10:** OPEN. Owner-triggered local health report/diagnostic export is specified but not implemented. It must be local-only, omit secrets/raw user content by default, and never upload automatically.
+- **G-10:** SCOPED DEFERRAL — runtime health report/export not implemented. Named verification owner: ApexVoidX remediation agent. Closure plan: implement a user-triggered, local-only report containing app/store health, schema/version, counts, chain/quarantine state and normalized test/error status only. Exclude raw records, claim text, evidence content, source URLs that may expose private research, credentials, cookies, tokens and storage bytes by default. No fetch/XHR/sendBeacon/telemetry. Add a preview and explicit export action; do not create a file until the user invokes export. Privacy tests must seed synthetic credentials/private text in every store, assert the default report omits them, assert no egress, and exercise partial-store failure.
 - **G-11:** UNVERIFIED. Production /intelligence/ CSP headers and effective Netlify deploy-context configuration unavailable. OA-02/OA-05 below.
 - **G-12:** OWNER DEFAULT APPLIED. V1 remains local/single-user; no hosted multi-tenant architecture or tenant-isolation claim.
 
@@ -71,9 +71,9 @@ All listed PRs are draft-only and target main at the pinned baseline. PR #58 rec
 3. WP-04 live production headers are not observed; source config and CI are not deployment proof.
 4. WP-07 initial lesson-control disclosure has baseline red and implementation green evidence. Expanded recovery/strategy-control test branch c78efa9560ffae307db357bee03177744d719f55 and implementation tip 817a62c8c74b2821ef07f7bf7a1ed219fd744cfe are running exact-head CI; expanded work is not yet marked PASS.
 5. WP-08 baseline red and implementation green are recorded; latest doc-updated tip bd31739ee7eba7853cf02ec8088024b03a1c1a84 has Node 22/24/26, ACI hash and Chromium PASS. WP-09 latest documentation tip has passed its full CI matrix.
-6. G-07 ALK source-to-event coverage is partial and requires full source inventory.
+6. G-07 ALK source-to-event coverage carries a scoped deferral with a named verification owner and module-by-module closure plan; coverage is not claimed until the matrix and event tests are complete.
 7. G-09 monitorability of disconnected AI reasoning remains outside V1 and is not claimed.
-8. G-10 local health report/diagnostics are not implemented.
+8. G-10 local health report/diagnostics carry a scoped deferral with a named verification owner and privacy-preserving implementation/test plan; no report/export capability is claimed.
 9. G-11 live Netlify production headers and deploy-context settings remain unverified.
 10. Repository visibility intent is unconfirmed; public default is retained without changing settings.
 11. WP-02, WP-04–WP-09 are draft PRs; owner review and WP-01 gate precede any merge. PRs share the same frozen baseline and must be rebased/reconciled in dependency order before merge.
