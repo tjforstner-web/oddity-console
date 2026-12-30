@@ -1132,6 +1132,13 @@
      reports. No external calls: CSP connect-src 'self' holds. */
   var urPermissions = null;
   var urSession = null;
+  /* Model assist caller (v1 item 5): production holds the one
+     invokeAdapter call site, defaulting to NullAdapter (no
+     provider/network/key). Swapping in another adapter is a
+     setAdapter call here; assist call sites do not change.
+     Output would remain untrusted/attributable and never
+     affects native grading. No UI feature invokes it yet. */
+  var urAssist = null;
   var urRecognition = null;
   var urLastTranscript = "";
   var urLastTranscriptId = null;
@@ -1147,7 +1154,10 @@
     return "Mode " + eff.mode + ". AI " + (eff.aiEnabled ? "enabled" : "disabled") +
       ". Providers granted: " + (eff.providers.join(", ") || "none") +
       ". Egress " + (eff.dataEgress ? "granted" : "denied") +
-      ". Audio retention " + eff.audioRetention + ".";
+      ". Audio retention " + eff.audioRetention +
+      ". Model assist adapter: " +
+      (urAssist ? urAssist.adapterId() : "unavailable") +
+      " (untrusted, attributable; native grading unaffected).";
   }
   function renderRuntime() {
     var el = document.getElementById("ur-panel");
@@ -1162,6 +1172,9 @@
       urSession = window.ApexRuntime.createVoiceSession(
         { permissions: urPermissions });
     }
+    if (!urAssist &&
+        typeof window.ApexRuntime.createModelAssist === "function")
+      urAssist = window.ApexRuntime.createModelAssist();
     var caps = window.ApexRuntime.detectVoiceCapabilities(window);
     el.textContent = "";
     el.appendChild(textElement("p", "signal-observation", urSummaryText()));

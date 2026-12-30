@@ -2,8 +2,10 @@
 /* Model provider boundary acceptance tests.
    Demonstrated invariants pin the current zero-provider architecture so a
    future integration cannot silently create dependence. Proposed adapter
-   behaviours are todo: NullAdapter exists (v1 item 3); the rest would be
-   fabrication. See docs/architecture/model-provider-boundary-audit.md */
+   behaviours are todo: NullAdapter (v1 item 3), failure-as-data guard
+   (item 4) and Null/Mock substitution via the production caller
+   (item 5) exist; real-provider behaviours would be fabrication.
+   See docs/architecture/model-provider-boundary-audit.md */
 const test = require("node:test"), assert = require("node:assert");
 const fs = require("node:fs"), path = require("node:path");
 const root = path.join(__dirname, "..");
@@ -100,7 +102,37 @@ test("offline operation: native grading unchanged with NullAdapter present", asy
   } finally { globalThis.fetch = realFetch; }
 });
 
-/* Proposed adapter contract — NullAdapter built; remaining must not fake-pass.
+test("provider substitution: Null/Mock swap at one production call site, untrusted+attributable", async () => {
+  const runtime = require("../site/assets/runtime.js");
+  /* Production wiring is present in shipped code: intelligence.js
+     holds the caller (Null default); runtime.js is the call site. */
+  const intel = read("site/assets/intelligence.js");
+  assert.match(intel, /createModelAssist\(\)/);
+  assert.match(read("site/assets/runtime.js"), /invokeAdapter\(current/);
+  const realFetch = globalThis.fetch; let egress = 0;
+  globalThis.fetch = () => { egress++; throw new Error("offline"); };
+  try {
+    const assist = runtime.createModelAssist();
+    const callSite = a => a.assist(
+      { task: "summarize", input: "claim text" }, { timeoutMs: 1000 });
+    const rNull = await callSite(assist);
+    assert.deepStrictEqual(
+      [rNull.ok, rNull.reason, rNull.providerId, rNull.untrusted],
+      [false, "unavailable", "null", true]);
+    assert.strictEqual(assist.setAdapter(runtime.createMockAdapter()).ok, true);
+    const rMock = await callSite(assist);
+    assert.strictEqual(rMock.ok, true);
+    assert.deepStrictEqual(
+      [rMock.providerId, rMock.untrusted, rMock.reasoningClass],
+      ["mock", true, "mock"]);
+    assert.strictEqual(assist.setAdapter(runtime.createNullAdapter()).ok, true);
+    assert.strictEqual((await callSite(assist)).providerId, "null");
+    assert.strictEqual(egress, 0, "substitution needs no network");
+  } finally { globalThis.fetch = realFetch; }
+});
+
+/* Proposed adapter contract — Null/Mock built; remaining (real
+   external provider, CSP change, AbortSignal timeout) must not fake-pass.
    They become real tests only if the owner approves building the contract
    in docs/architecture/model-provider-boundary-audit.md section 4. */
 for (const name of [

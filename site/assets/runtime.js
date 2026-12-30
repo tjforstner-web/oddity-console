@@ -1682,7 +1682,7 @@
       id: "null", kind: "none",
       capabilities: function () {
         return Object.freeze({ tasks: Object.freeze([]),
-          maxInputChars: 0, offline: true,
+          maxInputChars: 0, offline: true, transport: "none",
           providerRequired: false, networkRequired: false,
           keyRequired: false });
       },
@@ -1691,9 +1691,53 @@
         var reason = typeof raw.task === "string" && raw.task &&
           typeof raw.input === "string" ? "unavailable" : "refused";
         return Promise.resolve(Object.freeze({ ok: false,
-          reason: reason, providerId: "null",
+          reason: reason, providerId: "null", untrusted: true,
           reasoningClass: "none",
           label: "no provider configured; native operation only" }));
+      }
+    });
+  }
+
+  /* MockAdapter (v1 item 5): deterministic in-process stand-in
+     proving substitution. No model, no network, no key, and no
+     transport/endpoint at all; output is a pure hash of the
+     request (input is never echoed) and stays untrusted and
+     attributable to providerId "mock", reasoningClass "mock" —
+     never native reasoning.
+     Item 1 caveat trigger: kind "local" here asserts nothing
+     about endpoint locality and this adapter must not be read
+     as satisfying item 1. It needs no egress authorization only
+     because it has no transport. Adding any real transport
+     adapter (local or external, with an endpoint) triggers the
+     item 1 requirement first: host-classified locality via
+     classifyEndpointLocality plus egress authorization wired
+     before invocation — invokeAdapter alone does not grant
+     egress, and a self-asserted local flag never suffices. */
+  function createMockAdapter() {
+    return Object.freeze({
+      id: "mock", kind: "local",
+      capabilities: function () {
+        return Object.freeze({ tasks: Object.freeze(["summarize"]),
+          maxInputChars: 10000, offline: true, transport: "none",
+          providerRequired: false, networkRequired: false,
+          keyRequired: false });
+      },
+      complete: function (request) {
+        var raw = isObj(clone(request)) ? clone(request) : {};
+        if (raw.task !== "summarize" ||
+            typeof raw.input !== "string" || !raw.input ||
+            raw.input.length > 10000)
+          return Promise.resolve(Object.freeze({ ok: false,
+            reason: "refused", providerId: "mock", untrusted: true,
+            reasoningClass: "mock",
+            label: "deterministic mock; not model output" }));
+        return Promise.resolve(Object.freeze({ ok: true,
+          output: "mock summarize (deterministic; no model): fnv1a=" +
+            hash(raw.task + "\n" + raw.input) +
+            " inputChars=" + raw.input.length,
+          providerId: "mock", untrusted: true,
+          reasoningClass: "mock",
+          label: "deterministic mock; not model output" }));
       }
     });
   }
@@ -1808,13 +1852,58 @@
         if (typeof output !== "string" || !output ||
             output.length > MAX_PAYLOAD_CHARS)
           return done(adapterFailure("malformed", id));
+        /* Attribution is stamped here, never trusted from the
+           adapter: providerId is the invoked adapter's id,
+           untrusted is forced, and a claimed reasoningClass
+           inconsistent with the invoked adapter (e.g. "native",
+           or "mock" from a non-mock adapter) is downgraded to
+           "provider" so output can never label itself native
+           reasoning or another adapter's class. */
+        var classOk = rclass === "provider" ||
+          (rclass === "mock" && id === "mock" && kind === "local") ||
+          (rclass === "local-model" && kind === "local") ||
+          (rclass === "external-model" && kind === "external");
         done(Object.freeze({ ok: true, output: output,
           providerId: id, untrusted: true,
-          reasoningClass: typeof rclass === "string" && rclass
-            ? rclass.slice(0, 80) : "provider" }));
+          reasoningClass: classOk ? rclass : "provider" }));
       }, function (e) {
         done(adapterFailure(errorReason(e), id));
       });
+    });
+  }
+
+  /* Production caller (v1 item 5): the one shipped call site
+     for invokeAdapter. The adapter is held in closure and
+     swapped by construction or setAdapter; call sites keep
+     calling assist(request, options) unchanged whether the
+     current adapter is NullAdapter (default), MockAdapter, or
+     a future approved adapter. setAdapter refuses a
+     structurally invalid adapter and keeps the current one
+     (fail closed, no silent downgrade). Results are whatever
+     invokeAdapter stamps: untrusted and attributable, failure
+     as data. This caller grants no permission or egress; see
+     the item 1 caveat trigger on createMockAdapter before any
+     real transport adapter is swapped in. */
+  function createModelAssist(adapter) {
+    var current = adapter === undefined ? createNullAdapter() : adapter;
+    function currentId() {
+      try {
+        return isModelAdapter(current) ? current.id : "null";
+      } catch (e) { return "null"; }
+    }
+    return Object.freeze({
+      adapterId: currentId,
+      assist: function (request, options) {
+        return invokeAdapter(current, request, options);
+      },
+      setAdapter: function (next) {
+        if (!isModelAdapter(next))
+          return Object.freeze({ ok: false, reason: "refused",
+            providerId: currentId(), untrusted: true });
+        current = next;
+        return Object.freeze({ ok: true,
+          providerId: currentId(), untrusted: true });
+      }
     });
   }
 
@@ -1851,8 +1940,10 @@
     seal: seal, unseal: unseal,
     createRegistry: createRegistry,
     createNullAdapter: createNullAdapter,
+    createMockAdapter: createMockAdapter,
     isModelAdapter: isModelAdapter,
     invokeAdapter: invokeAdapter,
+    createModelAssist: createModelAssist,
     classifyEndpointLocality: classifyEndpointLocality,
     advise: advise, hash: hash, stableStringify: stable };
   root.ApexRuntime = api;

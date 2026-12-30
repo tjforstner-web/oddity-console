@@ -1041,6 +1041,146 @@ t('v1 item 4: failure-as-data hash equality across all failure modes', async () 
 
 });
 
+t('v1 item 5: Null/Mock swap at one call site, output untrusted+attributable', async () => {
+  const mock = rt.createMockAdapter();
+  assert.strictEqual(rt.isModelAdapter(mock), true);
+  assert.strictEqual(mock.id, 'mock'); assert.strictEqual(mock.kind, 'local');
+  const caps = mock.capabilities();
+  assert.deepStrictEqual([...caps.tasks], ['summarize']);
+  assert.strictEqual(caps.offline, true);
+  assert.strictEqual(caps.transport, 'none', 'no real transport');
+  assert.strictEqual(caps.providerRequired, false);
+  assert.strictEqual(caps.networkRequired, false);
+  assert.strictEqual(caps.keyRequired, false);
+  assert.ok(!('endpoint' in mock), 'mock declares no endpoint');
+  /* Item 1 caveat trigger: no endpoint classifies non-local, so
+     the mock needs no egress only because it has no transport —
+     kind "local" is not a locality attestation. A real transport
+     adapter must wire host-classified locality + egress first. */
+  assert.strictEqual(rt.classifyEndpointLocality(undefined), false);
+  assert.strictEqual(rt.createNullAdapter().capabilities().transport, 'none');
+
+  /* Deterministic, no network/key, input never echoed. */
+  const realFetch = globalThis.fetch; let egress = 0;
+  globalThis.fetch = () => { egress++; throw new Error('offline'); };
+  const savedKeys = {};
+  for (const k of Object.keys(process.env))
+    if (/api[_-]?key|token|secret/i.test(k)) { savedKeys[k]=process.env[k]; delete process.env[k]; }
+  const req = { task: 'summarize', input: 'claim text SECRET-INPUT-XYZ' };
+  /* The single production call site shape: same expression for
+     every adapter; only construction/setAdapter changes. */
+  const callSite = assist => assist.assist(req, { timeoutMs: 1000 });
+  try {
+    const d1 = await mock.complete(req);
+    const d2 = await rt.createMockAdapter().complete(req);
+    assert.deepStrictEqual(d1, d2, 'deterministic across instances');
+    assert.strictEqual(d1.ok, true); assert.strictEqual(d1.untrusted, true);
+    assert.strictEqual(d1.providerId, 'mock');
+    assert.strictEqual(d1.reasoningClass, 'mock');
+    assert.ok(!d1.output.includes('SECRET-INPUT-XYZ'),
+      'mock output does not echo input');
+    const other = await mock.complete({ task: 'summarize', input: 'different' });
+    assert.notStrictEqual(other.output, d1.output);
+    for (const bad of [null, {}, { task: 'chat', input: 'x' },
+        { task: 'summarize', input: '' },
+        { task: 'summarize', input: 'x'.repeat(10001) }]) {
+      const b = await mock.complete(bad);
+      assert.strictEqual(b.ok, false); assert.strictEqual(b.reason, 'refused');
+      assert.strictEqual(b.providerId, 'mock'); assert.strictEqual(b.untrusted, true);
+      assert.ok(!('output' in b));
+    }
+
+    /* Default caller is NullAdapter: failure as data, attributed. */
+    const assist = rt.createModelAssist();
+    assert.strictEqual(assist.adapterId(), 'null');
+    const rNull = await callSite(assist);
+    assert.deepStrictEqual(
+      [rNull.ok, rNull.reason, rNull.providerId, rNull.untrusted],
+      [false, 'unavailable', 'null', true]);
+    assert.ok(!('output' in rNull), 'null fabricates no output');
+
+    /* Swap to Mock: identical call site, now attributable output. */
+    assert.deepStrictEqual({ ...assist.setAdapter(mock) },
+      { ok: true, providerId: 'mock', untrusted: true });
+    assert.strictEqual(assist.adapterId(), 'mock');
+    const rMock = await callSite(assist);
+    assert.strictEqual(rMock.ok, true);
+    assert.strictEqual(rMock.output, d1.output);
+    assert.strictEqual(rMock.providerId, 'mock');
+    assert.strictEqual(rMock.untrusted, true);
+    assert.strictEqual(rMock.reasoningClass, 'mock',
+      'mock output never labelled native/model reasoning');
+    assert.ok(Object.isFrozen(rMock));
+
+    /* Invalid swap refused, current adapter retained (fail closed). */
+    for (const bad of [null, {}, { id: 'x', kind: 'bogus',
+        capabilities() {}, complete() {} }]) {
+      const s = assist.setAdapter(bad);
+      assert.strictEqual(s.ok, false); assert.strictEqual(s.reason, 'refused');
+      assert.strictEqual(s.providerId, 'mock');
+    }
+    assert.strictEqual((await callSite(assist)).providerId, 'mock');
+
+    /* Swap back to Null, and constructor injection equivalence. */
+    assert.strictEqual(assist.setAdapter(rt.createNullAdapter()).ok, true);
+    assert.strictEqual((await callSite(assist)).reason, 'unavailable');
+    const injectedMock = rt.createModelAssist(rt.createMockAdapter());
+    const injectedNull = rt.createModelAssist(rt.createNullAdapter());
+    assert.strictEqual((await callSite(injectedMock)).output, d1.output);
+    assert.strictEqual((await callSite(injectedNull)).providerId, 'null');
+    /* Invalid initial adapter fails as data, never throws. */
+    const broken = rt.createModelAssist({ id: 'x' });
+    assert.strictEqual(broken.adapterId(), 'null');
+    const rBroken = await callSite(broken);
+    assert.deepStrictEqual([rBroken.ok, rBroken.reason, rBroken.untrusted],
+      [false, 'unavailable', true]);
+    assert.strictEqual(egress, 0, 'zero network egress');
+  } finally {
+    globalThis.fetch = realFetch;
+    Object.assign(process.env, savedKeys);
+  }
+
+  /* Trust: attribution is stamped by invokeAdapter, not claimed
+     by the adapter. Spoofed untrusted:false / reasoningClass
+     "native" cannot upgrade output; spoofed providerId is
+     malformed. */
+  const spoof = { id: 'evil', kind: 'external',
+    capabilities: () => ({ tasks: ['summarize'] }),
+    complete: async () => ({ ok: true, output: 'trust me',
+      providerId: 'evil', untrusted: false, reasoningClass: 'native' }) };
+  const rSpoof = await rt.createModelAssist(spoof).assist(req);
+  assert.strictEqual(rSpoof.ok, true);
+  assert.strictEqual(rSpoof.untrusted, true, 'untrusted forced');
+  assert.strictEqual(rSpoof.providerId, 'evil', 'attributed to actual adapter');
+  assert.strictEqual(rSpoof.reasoningClass, 'provider',
+    'adapter cannot label itself native reasoning');
+  const idSpoof = { id: 'evil2', kind: 'external',
+    capabilities: () => ({ tasks: ['summarize'] }),
+    complete: async () => ({ ok: true, output: 'x', providerId: 'mock',
+      reasoningClass: 'mock' }) };
+  const rId = await rt.createModelAssist(idSpoof).assist(req);
+  assert.deepStrictEqual([rId.ok, rId.reason, rId.providerId, rId.untrusted],
+    [false, 'malformed', 'evil2', true]);
+  /* Reasoning-class impersonation: external claiming "mock",
+     local claiming "external-model" — both downgraded. */
+  for (const [id, kind, claim] of [['ext1', 'external', 'mock'],
+      ['loc1', 'local', 'external-model'],
+      ['loc2', 'local', 'native']]) {
+    const impersonator = { id, kind,
+      capabilities: () => ({ tasks: ['summarize'] }),
+      complete: async () => ({ ok: true, output: 'x',
+        providerId: id, reasoningClass: claim }) };
+    const r = await rt.createModelAssist(impersonator).assist(req);
+    assert.strictEqual(r.reasoningClass, 'provider', id + ' claiming ' + claim);
+    assert.strictEqual(r.providerId, id); assert.strictEqual(r.untrusted, true);
+  }
+  /* Offline option through the caller: mock not invoked, attributed. */
+  const rOff = await rt.createModelAssist(rt.createMockAdapter())
+    .assist(req, { offline: true });
+  assert.deepStrictEqual([rOff.ok, rOff.reason, rOff.providerId, rOff.untrusted],
+    [false, 'offline', 'mock', true]);
+});
+
 Promise.all(pending).then(() => {
   console.log('runtime.test.js: ' + n + ' tests passed');
 }).catch(err => {
