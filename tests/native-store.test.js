@@ -470,3 +470,107 @@ test("Native Store portable merge is append-only and rejects divergent duplicate
   assert.equal(backing[ns.KEY], beforeConflict,
     "a same-ID divergent import must not overwrite or partially mutate the store");
 });
+
+
+test("AVX-09/G-06: outcome without source references remains owner-reported", () => {
+  const record = ns.createRecord({
+    title: "Outcome provenance missing references",
+    claim: "An outcome assertion without traceable references must remain owner-reported."
+  }, { now: "2026-12-29T12:00:00.000Z" });
+  const outcome = ns.recordOutcome(record, {
+    result: "supported",
+    evidence: "Owner recorded that the cited event appears to support this claim.",
+    executedCheck: true
+  }, { now: "2026-12-30T12:00:00.000Z" }).outcome;
+  assert.equal(outcome.attribution, "owner-reported");
+  assert.equal(outcome.evidenceReferenceStatus, "none");
+  assert.deepEqual(outcome.evidenceReferences, []);
+  assert.equal(outcome.executionStatus, "owner-asserted-execution");
+  assert.equal(outcome.independentlyExecuted, false);
+  assert.equal(outcome.verificationStatus, "not-independently-verified");
+});
+
+test("AVX-09/G-06: traceable references retain source, capture time, stance and unverified status separately", () => {
+  const record = ns.createRecord({
+    title: "Outcome provenance source references",
+    claim: "Evidence references must remain separate from owner-entered outcome assertions."
+  }, { now: "2026-12-29T12:00:00.000Z" });
+  const next = ns.recordOutcome(record, {
+    result: "supported",
+    evidence: "Owner believes the source records a supporting observation.",
+    executedCheck: true,
+    evidenceRefs: [{
+      reference: "https://example.org/report/one",
+      source: "Example archive",
+      capturedAt: "2026-12-30T10:00:00.000Z",
+      stance: "supports",
+      verificationStatus: "independently-verified"
+    }]
+  }, { now: "2026-12-30T12:00:00.000Z" });
+  assert.equal(next.outcome.attribution, "owner-reported");
+  assert.equal(next.outcome.evidenceReferenceStatus, "owner-supplied-unverified");
+  assert.deepEqual(next.outcome.evidenceReferences, [{
+    reference: "https://example.org/report/one",
+    source: "Example archive",
+    capturedAt: "2026-12-30T10:00:00.000Z",
+    stance: "supports",
+    freshness: "within-configured-age",
+    verificationStatus: "owner-supplied-unverified"
+  }]);
+  assert.equal(next.outcome.verificationStatus, "not-independently-verified");
+  assert.equal(next.outcome.executionStatus, "owner-asserted-execution");
+  assert.equal(next.outcome.independentlyExecuted, false);
+});
+
+test("AVX-09/G-06: malformed, duplicate and future evidence references are refused", () => {
+  const record = ns.createRecord({
+    title: "Outcome provenance invalid references",
+    claim: "Malformed source pointers must not be presented as traceable evidence."
+  }, { now: "2026-12-29T12:00:00.000Z" });
+  const outcome = {
+    result: "unresolved",
+    evidence: "Owner recorded that source pointers could not be confirmed."
+  };
+  assert.throws(() => ns.recordOutcome(record, Object.assign({}, outcome, {
+    evidenceRefs: [{ reference: "javascript:alert(1)", source: "Bad", capturedAt: "2026-12-30T10:00:00Z", stance: "unclear" }]
+  }), { now: "2026-12-30T12:00:00Z" }), /invalid reference URI or ID/);
+  assert.throws(() => ns.recordOutcome(record, Object.assign({}, outcome, {
+    evidenceRefs: [{ reference: "https://example.org/a", source: "", capturedAt: "2026-12-30T10:00:00Z", stance: "unclear" }]
+  }), { now: "2026-12-30T12:00:00Z" }), /requires a source label/);
+  assert.throws(() => ns.recordOutcome(record, Object.assign({}, outcome, {
+    evidenceRefs: [{ reference: "https://example.org/a", source: "Example", capturedAt: "not-a-date", stance: "unclear" }]
+  }), { now: "2026-12-30T12:00:00Z" }), /ISO 8601/);
+  assert.throws(() => ns.recordOutcome(record, Object.assign({}, outcome, {
+    evidenceRefs: [{ reference: "https://example.org/a", source: "Example", capturedAt: "2026-12-31T10:00:00Z", stance: "unclear" }]
+  }), { now: "2026-12-30T12:00:00Z" }), /future-dated/);
+  assert.throws(() => ns.recordOutcome(record, Object.assign({}, outcome, {
+    evidenceRefs: [
+      { reference: "evidence:ref-1", source: "Example", capturedAt: "2026-12-30T10:00:00Z", stance: "supports" },
+      { reference: "evidence:ref-1", source: "Example", capturedAt: "2026-12-30T10:00:00Z", stance: "contradicts" }
+    ]
+  }), { now: "2026-12-30T12:00:00Z" }), /duplicate outcome evidence reference/);
+});
+
+test("AVX-09/G-06: stale and conflicting references are preserved and explicitly labelled", () => {
+  const record = ns.createRecord({
+    title: "Outcome provenance stale and conflicting refs",
+    claim: "Stale and conflicting evidence must remain visible instead of being silently discarded."
+  }, { now: "2026-12-29T12:00:00.000Z" });
+  const next = ns.recordOutcome(record, {
+    result: "unresolved",
+    evidence: "Owner recorded mixed source material and could not resolve the disagreement.",
+    evidenceRefs: [
+      { reference: "https://example.org/old", source: "Older archive", capturedAt: "2025-12-29T10:00:00Z", stance: "supports" },
+      { reference: "vault:contradictory-record-2", source: "Contradictory record", capturedAt: "2026-12-30T10:00:00Z", stance: "contradicts" }
+    ]
+  }, { now: "2026-12-30T12:00:00Z" });
+  assert.equal(next.outcome.evidenceReferenceStatus, "conflicting-and-stale");
+  assert.equal(next.outcome.evidenceReferences.length, 2);
+  assert.equal(next.outcome.evidenceReferences[0].freshness, "stale");
+  assert.equal(next.outcome.evidenceReferences[1].freshness, "within-configured-age");
+  assert.ok(next.outcome.evidenceReferences.every(ref =>
+    ref.verificationStatus === "owner-supplied-unverified"));
+  assert.equal(next.outcome.attribution, "owner-reported");
+  assert.equal(next.outcome.result, "unresolved",
+    "the owner assertion is not overwritten to manufacture agreement");
+});
