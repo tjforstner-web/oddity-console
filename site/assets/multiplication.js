@@ -683,7 +683,7 @@
       reasons.push("fewer than 8 unique case contents in minting or held-out set");
     if (sameContentMultiset(minting, held))
       reasons.push("held-out is an exact relabelled copy of the minting set");
-    if (ownerApproved !== true) reasons.push("owner approval required (no auto-promotion)");
+    if (ownerApproved !== true) reasons.push("local owner assertion required (not authenticated; no auto-promotion)");
     var measured = null;
     if (!reasons.length) {
       var test = testGenome(genome, minting, held);
