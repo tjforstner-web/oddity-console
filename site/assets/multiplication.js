@@ -654,6 +654,8 @@
      approval === true. Asserted accuracies/n/beatsBaseline in
      evidence are ignored. Success reaches only
      promotable-pending-owner-action — never production. */
+  /* ownerApproved is a legacy input name for a local workflow assertion;
+     it does not authenticate identity or create a trusted authorization boundary. */
   function promotionGate(genome, evidence, ownerApproved) {
     var reasons = [];
     evidence = isObj(evidence) ? evidence : {};
