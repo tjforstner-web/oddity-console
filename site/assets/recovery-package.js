@@ -801,7 +801,6 @@
       catch (managerError) {
         report("Portable recovery could not refresh its module dependencies: " +
           errorText(managerError) + ". No package was read or restored.");
-        recordRecoveryOperation("package-validation", "failure", 0, 0);
         importInput.value = "";
         return;
       }
@@ -831,8 +830,6 @@
           if (rawDownloadButton) rawDownloadButton.disabled = false;
           if (reloadButton) reloadButton.hidden = true;
           report("Raw preservation file validated. No writes were made. You may download another copy, but it cannot be automatically restored.");
-          recordRecoveryOperation("package-validation", "raw-only", 0,
-            payload.items.length);
           return;
         }
         try {
@@ -848,8 +845,6 @@
           if (reloadButton) reloadButton.hidden = true;
           report("Package checksum and component preflight passed (" +
             checked.components + " named components). No records have been written. Next step downloads a safety copy of this browser's current managed records.");
-          recordRecoveryOperation("package-validation", "success",
-            checked.components, 0);
         } catch (logicalError) {
           try {
             selectedRawPreservation = manager.rawPreservation(payload);
@@ -865,9 +860,6 @@
             if (prepareButton) prepareButton.disabled = true;
             if (commitButton) commitButton.disabled = true;
             report("Logical restore refused. Package checksum is valid and raw preservation bytes are available for a separate download. No records were changed.");
-            recordRecoveryOperation("package-validation", "refused",
-              payload && payload.components && typeof payload.components === "object"
-                ? Object.keys(payload.components).length : 0, 0);
           } catch (rawError) {
             throw new Error(errorText(logicalError) +
               "; raw preservation unavailable: " + errorText(rawError));
@@ -876,7 +868,6 @@
       } catch (error) {
         report("Recovery package refused: " + errorText(error) +
           ". Existing browser data was not changed.");
-        recordRecoveryOperation("package-validation", "failure", 0, 0);
       } finally {
         importInput.value = "";
       }
@@ -908,7 +899,6 @@
         if (commitButton) commitButton.disabled = true;
         report("Restore preparation refused: " + errorText(error) +
           ". Nothing was imported.");
-        recordRecoveryOperation("restore-prepared", "failure", 0, 0);
       }
     });
 
