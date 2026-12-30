@@ -63,7 +63,6 @@ test("AVX-07/G-04: local signal promotion uses an unauthenticated owner assertio
   assert.ok(src.includes('priorStatus: target.status'));
   assert.ok(src.includes('Promote locally (owner assertion, not authenticated)'));
 });
-});
 test("public data: only owner-confirmed sig-001..003; drafts removed from public JSON", () => {
   const data = require("../site/data/intelligence-signals.json");
   // Drafts (sig-004/005, nar-*, watch-*) must not ship publicly at
