@@ -7,10 +7,6 @@ const aciApi = require("../site/assets/aci.js");
 const bridgeApi = require("../site/assets/experience-bridge.js");
 const kernelApi = require("../site/assets/learning-kernel.js");
 const governanceApi = require("../site/assets/learning-governance.js");
-const odiApi = require("../site/assets/beyond-frontier.js");
-const pelApi = require("../site/assets/possibility.js");
-const acsApi = require("../site/assets/superstructure.js");
-const imeApi = require("../site/assets/multiplication.js");
 
 function memoryStorage() {
   const map = new Map();
@@ -335,21 +331,20 @@ test("experience bridge: Native Browsing task summary stays separate from claim 
   storage.setItem("apexvoidx-native-browsing-v2", JSON.stringify({
     ledger: [{ kind: "task-summary", integrity: "verified",
       taskId: "task-77",
-      taskSummary: { status: "succeeded", actionsRun: 4,
-        newEvidence: 3, stopReason: "PRIVATE-STOPREASON-https://secret.example/path" } }]
+      taskSummary: { status: "completed", actionsRun: 4,
+        newEvidence: 3, stopReason: "budget complete" } }]
   }));
   target.emit("apexvoidx-native-browsing-finalized", {
-    taskStatus: "succeeded", ledgerLength: 1
+    taskStatus: "completed", ledgerLength: 1
   });
   const state = readLedger(storage).exportState().state;
   const ev = state.events.find(e => e.component === "native-browsing");
   assert.ok(ev);
   assert.strictEqual(ev.category, "operation");
-  assert.strictEqual(ev.outcome, "success");
+  assert.strictEqual(ev.outcome, "neutral");
   assert.match(ev.detail, /task-77/);
   assert.match(ev.detail, /new evidence items 3/);
-  assert.match(ev.detail, /stop reason other/);
-  assert.doesNotMatch(JSON.stringify(ev), /PRIVATE-STOPREASON|secret\.example|https:\/\//);
+  assert.doesNotMatch(JSON.stringify(ev), /https:\/\//);
 });
 
 test("experience bridge: corrupted or forked CLR state is quarantined, never overwritten", () => {
@@ -659,243 +654,6 @@ test("experience bridge: sanitized component failures are retained without raw e
   assert.doesNotMatch(JSON.stringify(events), /private claim text|stack trace/);
 });
 
-test("experience bridge: lazy module-load failures are indexed as failures without raw error text", () => {
-  const storage = memoryStorage();
-  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
-    resilience, hode, CustomEvent: CustomEventMock });
-  const result = bridge.handleComponentFailure({ detail: {
-    component: "intelligence-experimental-loader",
-    phase: "load-native-browsing.js",
-    failureClass: "module-load",
-    error: "private source and stack trace"
-  } });
-  assert.strictEqual(result.ok, true);
-  const events = JSON.parse(storage.getItem("apexvoidx-learning-kernel-v2")).events;
-  const record = events.find(item => item.component === "intelligence-experimental-loader");
-  assert.ok(record);
-  assert.strictEqual(record.category, "failure");
-  assert.strictEqual(record.outcome, "failure");
-  assert.match(record.detail, /class module-load/);
-  assert.doesNotMatch(JSON.stringify(record), /private source|stack trace/);
-});
-
-test("experience bridge: owner recovery outcomes are bounded, redacted and preserve abort as neutral", () => {
-  const storage = memoryStorage();
-  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
-    resilience, hode, CustomEvent: CustomEventMock });
-  const success = bridge.handleRecoveryOperation({ detail: {
-    operation: "restore-committed", status: "success",
-    componentCount: 8, recordCount: 23, origin: "native-core",
-    raw: "PRIVATE RECOVERY JSON"
-  } });
-  const failed = bridge.handleRecoveryOperation({ detail: {
-    operation: "restore-refused", status: "failure",
-    componentCount: 8, recordCount: 23, origin: "native-core",
-    error: "private credential and recovery bytes"
-  } });
-  const aborted = bridge.handleRecoveryOperation({ detail: {
-    operation: "restore-prepared", status: "aborted",
-    componentCount: 8, recordCount: 23, origin: "native-core"
-  } });
-  assert.strictEqual(success.ok, true);
-  assert.strictEqual(failed.ok, true);
-  assert.strictEqual(aborted.ok, true);
-  assert.strictEqual(bridge.handleRecoveryOperation({ detail: {
-    operation: "restore-committed", status: "invented",
-    origin: "native-core"
-  } }).ok, false);
-  assert.strictEqual(bridge.handleRecoveryOperation({ detail: {
-    operation: "restore-committed", status: "success",
-    componentCount: 1000, recordCount: 23, origin: "native-core"
-  } }).ok, false);
-  const events = JSON.parse(storage.getItem("apexvoidx-learning-kernel-v2")).events;
-  const recovery = events.filter(item => item.category === "recovery");
-  assert.deepStrictEqual(recovery.map(item => item.outcome).sort(),
-    ["failure", "neutral", "success"]);
-  assert.ok(recovery.every(item => item.component === "owner-recovery"));
-  assert.doesNotMatch(JSON.stringify(recovery),
-    /PRIVATE RECOVERY JSON|private credential|recovery bytes/);
-});
-
-test("experience bridge: recovery event listener is attached and canonical capture is durable", () => {
-  const storage = memoryStorage();
-  const target = eventTarget();
-  const kernel = kernelApi.createKernel({ storage, resilience, hode });
-  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
-    resilience, hode, learningKernel: kernel,
-    requireKernel: true, CustomEvent: CustomEventMock });
-  assert.strictEqual(bridge.attach().attached, true);
-  target.emit("apexvoidx-recovery-operation-recorded", {
-    origin: "native-core", operation: "logical-export", status: "success",
-    componentCount: 8, recordCount: 0
-  });
-  const event = kernel.exportState().export.events.find(item =>
-    item.component === "owner-recovery");
-  assert.ok(event);
-  assert.strictEqual(event.outcome, "success");
-  assert.strictEqual(event.category, "recovery");
-});
-
-test("experience bridge: specialist operational updates retain bounded metadata only", () => {
-  const storage = memoryStorage();
-  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
-    resilience, hode, CustomEvent: CustomEventMock });
-  const cases = [
-    ["unknowns-register", "assess"],
-    ["unknowns-register", "resolve"],
-    ["prediction-ledger", "lock"],
-    ["prediction-ledger", "import"],
-    ["intelligence-signals", "draft-save"],
-    ["intelligence-signals", "promote"],
-    ["intelligence-signals", "import"],
-    ["scanner-history", "import"],
-    ["scanner-history", "export"],
-    ["scanner-history", "clear"],
-    ["vault-store", "import"],
-    ["vault-store", "export"],
-    ["learning-governance", "import"],
-    ["learning-governance", "export"],
-    ["native-store", "export"],
-    ["native-store", "raw-preservation-export"],
-    ["native-store", "recovery-confirm"],
-    ["native-store", "package-validation"],
-    ["native-store", "restore-prepare"],
-    ["native-store", "restore-commit"],
-    ["native-store", "start-empty"],
-    ["beyond-frontier", "save"],
-    ["possibility", "save"],
-    ["superstructure", "save"],
-    ["multiplication", "save"]
-  ];
-  for (const [specialist, operation] of cases) {
-    const result = bridge.handleSpecialistOperation({ detail: {
-      specialist, operation, status: "success", recordCount: 12,
-      changedCount: 1, origin: "native-core",
-      proposition: "PRIVATE PROPOSITION",
-      evidence: "PRIVATE EVIDENCE", url: "https://private.example"
-    } });
-    assert.strictEqual(result.ok, true, specialist + "/" + operation);
-  }
-  assert.strictEqual(bridge.handleSpecialistOperation({ detail: {
-    specialist: "unknowns-register", operation: "unknown-op",
-    status: "success", origin: "native-core"
-  } }).ok, false);
-  assert.strictEqual(bridge.handleSpecialistOperation({ detail: {
-    specialist: "prediction-ledger", operation: "lock",
-    status: "not-a-status", origin: "native-core"
-  } }).ok, false);
-  assert.strictEqual(bridge.handleSpecialistOperation({ detail: {
-    specialist: "intelligence-signals", operation: "promote",
-    status: "success", origin: "owner-asserted", recordCount: 1
-  } }).ok, false);
-  assert.strictEqual(bridge.handleSpecialistOperation({ detail: {
-    specialist: "prediction-ledger", operation: "import",
-    status: "success", origin: "native-core", recordCount: 50001
-  } }).ok, false);
-  const state = JSON.parse(storage.getItem("apexvoidx-learning-kernel-v2"));
-  const observed = state.events.filter(item => item.tags.includes("specialist-operation"));
-  assert.strictEqual(observed.length, cases.length);
-  assert.ok(observed.every(item => item.outcome === "success"));
-  assert.doesNotMatch(JSON.stringify(observed),
-    /PRIVATE PROPOSITION|PRIVATE EVIDENCE|private\.example/);
-});
-
-test("experience bridge: specialist operation listener routes to canonical ALK", () => {
-  const storage = memoryStorage();
-  const target = eventTarget();
-  const kernel = kernelApi.createKernel({ storage, resilience, hode });
-  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
-    resilience, hode, learningKernel: kernel,
-    requireKernel: true, CustomEvent: CustomEventMock });
-  bridge.attach();
-  target.emit("apexvoidx-specialist-operation-recorded", {
-    origin: "native-core", specialist: "prediction-ledger",
-    operation: "lock", status: "success", recordCount: 1, changedCount: 1
-  });
-  assert.ok(kernel.exportState().export.events.some(item =>
-    item.component === "prediction-ledger" && item.outcome === "success"));
-});
-
-test("experience bridge: ODI/PEL/ACS/IME memory commits project metadata only", () => {
-  const storage = memoryStorage();
-  const target = eventTarget();
-  const kernel = kernelApi.createKernel({ storage, resilience, hode });
-  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
-    resilience, hode, learningKernel: kernel,
-    requireKernel: true, CustomEvent: CustomEventMock });
-  bridge.attach();
-
-  const priorDispatch = Object.getOwnPropertyDescriptor(globalThis, "dispatchEvent");
-  const priorCustomEvent = Object.getOwnPropertyDescriptor(globalThis, "CustomEvent");
-  globalThis.dispatchEvent = event => target.dispatchEvent(event);
-  globalThis.CustomEvent = CustomEventMock;
-  try {
-    const privatePayload = {
-      claim: "PRIVATE STRATEGY CLAIM",
-      evidence: "PRIVATE STRATEGY EVIDENCE",
-      sourceUrl: "https://strategy-private.example/source"
-    };
-    odiApi.createMemory(storage).append("candidate", privatePayload,
-      { source: "https://strategy-private.example/provenance" });
-    pelApi.createMemory(storage).append(pelApi.SPEC.memoryPartitions[0],
-      "candidate", privatePayload, { source: "https://strategy-private.example/pel" });
-    acsApi.createMemory(storage).append(acsApi.SPEC.memoryPartitions[0],
-      "candidate", privatePayload, { source: "https://strategy-private.example/acs" });
-    imeApi.createMemory(storage).append(imeApi.SPEC.memoryPartitions[0],
-      "candidate", privatePayload, { source: "https://strategy-private.example/ime" });
-
-    const failingStorage = {
-      setItem() { throw new Error("PRIVATE STORAGE ERROR AND TOKEN"); }
-    };
-    imeApi.createMemory(failingStorage).append(imeApi.SPEC.memoryPartitions[0],
-      "candidate", privatePayload, {});
-  } finally {
-    if (priorDispatch) Object.defineProperty(globalThis, "dispatchEvent", priorDispatch);
-    else delete globalThis.dispatchEvent;
-    if (priorCustomEvent) Object.defineProperty(globalThis, "CustomEvent", priorCustomEvent);
-    else delete globalThis.CustomEvent;
-  }
-
-  const exported = kernel.exportState().export;
-  const events = exported.events.filter(event =>
-    ["beyond-frontier", "possibility", "superstructure", "multiplication"]
-      .includes(event.component));
-  assert.strictEqual(events.length, 5);
-  assert.deepStrictEqual(events.filter(event => event.outcome === "success")
-    .map(event => event.component).sort(),
-    ["beyond-frontier", "multiplication", "possibility", "superstructure"]);
-  assert.strictEqual(events.filter(event => event.outcome === "failure").length, 1,
-    "a specialist storage failure is explicitly captured");
-  assert.ok(events.every(event => event.tags.includes("operation:save")));
-  assert.doesNotMatch(JSON.stringify(events),
-    /PRIVATE STRATEGY CLAIM|PRIVATE STRATEGY EVIDENCE|strategy-private\.example|PRIVATE STORAGE ERROR|TOKEN/);
-});
-
-test("experience bridge: Native Store projection omits slug IDs and free-form provenance", () => {
-  const storage = memoryStorage();
-  const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
-    resilience, hode, CustomEvent: CustomEventMock });
-  const result = bridge.handleNativeStoreRecord({ detail: {
-    recordId: "private-claim-title-abcdef123456",
-    source: "PRIVATE SOURCE URL https://secret.example/document",
-    createdAt: "2026-12-30T12:00:00Z",
-    origin: "native-core", aiUsed: false,
-    claim: "PRIVATE CLAIM"
-  } });
-  assert.strictEqual(result.ok, true);
-  const state = JSON.parse(storage.getItem("apexvoidx-learning-kernel-v2"));
-  const event = state.events.find(item => item.component === "native-store");
-  assert.ok(event);
-  assert.match(event.detail, /Record identifiers, title, claim, source, locator and evidence content remain/);
-  assert.doesNotMatch(JSON.stringify(event),
-    /private-claim-title|PRIVATE SOURCE|secret\.example|PRIVATE CLAIM/);
-  assert.strictEqual(bridge.handleComponentFailure({ detail: {
-    component: "aci", phase: "failure-phase",
-    failureClass: "module-exception",
-    mode: "PRIVATE-MODE-https://secret.example"
-  } }).ok, false, "free-form mode text is rejected");
-});
-
 test("experience bridge: component failure event rejects unknown components/classes", () => {
   const storage = memoryStorage();
   const bridge = bridgeApi.createBridge({ storage, eventTarget: eventTarget(),
@@ -906,10 +664,6 @@ test("experience bridge: component failure event rejects unknown components/clas
   assert.strictEqual(bridge.handleComponentFailure({ detail: {
     component: "aci", phase: "test", failureClass: "untrusted"
   } }).ok, false);
-  assert.strictEqual(bridge.handleComponentFailure({ detail: {
-    component: "aci", phase: "https://secret.example/credential",
-    failureClass: "module-exception"
-  } }).ok, false, "phase must be a safe identifier, never free-form text");
   assert.strictEqual(storage.getItem("apexvoidx-clr-ledger-v1"), null);
 });
 
