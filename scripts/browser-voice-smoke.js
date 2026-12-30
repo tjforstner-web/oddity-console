@@ -66,7 +66,8 @@ function serve() {
       !!document.getElementById("ur-voice-synthesis-egress"),
       { timeout: 15000 }
     );
-    await page.addScriptTag({ url: "http://127.0.0.1:" + port + "/assets/native-evaluation.js" });
+    assert.ok(await page.evaluate(() => !!window.ApexNativeEvaluation),
+      "native evaluator must arrive through the actual Experimental module loader");
     const evaluatorBoundary = await page.evaluate(async () => {
       const api = window.ApexNativeEvaluation;
       const result = await api.createEvaluator({
