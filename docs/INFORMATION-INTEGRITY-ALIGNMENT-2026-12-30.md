@@ -35,3 +35,5 @@
 - Before publishing a canonical public URL, align canonical/social metadata with the chosen public address and decide whether GitHub Pages remains a separate public archive or is retired.
 - Freshen the status log and Intelligence Signals only when new source records are actually reviewed and approved; timestamps must describe source recency, not imply automated monitoring.
 - Independent learning transfer, real-world calibration, and measured efficiency/ROI remain unverified and require independent held-out evidence.
+
+6. **Netlify route compatibility.** Seven generated archive/portfolio routes still contained the GitHub Pages subpath `/oddity-console/`. Netlify serves the contents of `site/` at the domain root, so these references were rewritten to root-relative URLs in the Netlify source branch. The homepage's full-archive links now point to the directory routes. The separate `gh-pages` mirror was not changed.
