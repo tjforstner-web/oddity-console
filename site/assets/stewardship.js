@@ -12,17 +12,17 @@
     "permissions", "destroy-history", "change-frozen-scoring"];
   var GRANTABLE = ["investigate", "draft", "test", "backup",
     "restore-test", "monitor", "propose-improvement"];
-  var SECRET_KEY = /(secret|password|passwd|\\bpwd\\b|api[\\s_-]?key|private[\\s_-]?key|token|bearer|authorization|cookie|session|credential|seed|mnemonic)/i;
+  var SECRET_KEY = /(secret|password|passwd|\bpwd\b|api[\s_-]?key|private[\s_-]?key|token|bearer|authorization|cookie|session|credential|seed|mnemonic)/i;
   // Heuristic formats only. False positives are possible; no pattern set can
   // guarantee detection of every credential or secret.
   var SECRET_VALUE_PATTERNS = [
-    { name: "GitHub personal access token", re: /\\bgh[pousr]_[A-Za-z0-9]{20,}\\b/ },
-    { name: "AWS access key ID", re: /\\bAKIA[0-9A-Z]{16}\\b/ },
-    { name: "Google API key", re: /\\bAIza[0-9A-Za-z_-]{35}\\b/ },
-    { name: "Slack token", re: /\\bxox[baprs]-[A-Za-z0-9-]{10,}\\b/ },
-    { name: "Stripe secret key", re: /\\bsk_(?:live|test)_[A-Za-z0-9]{16,}\\b/ },
-    { name: "JWT-like token", re: /\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\b/ },
-    { name: "Bearer credential", re: /\\bBearer\\s+[A-Za-z0-9._~+\\/-]{16,}={0,2}\\b/i },
+    { name: "GitHub personal access token", re: /\bgh[pousr]_[A-Za-z0-9]{20,}\b/ },
+    { name: "AWS access key ID", re: /\bAKIA[0-9A-Z]{16}\b/ },
+    { name: "Google API key", re: /\bAIza[0-9A-Za-z_-]{35}\b/ },
+    { name: "Slack token", re: /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/ },
+    { name: "Stripe secret key", re: /\bsk_(?:live|test)_[A-Za-z0-9]{16,}\b/ },
+    { name: "JWT-like token", re: /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/ },
+    { name: "Bearer credential", re: /\bBearer\s+[A-Za-z0-9._~+\/-]{16,}={0,2}\b/i },
     { name: "PEM private key", re: /-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----/ }
   ];
 
