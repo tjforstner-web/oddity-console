@@ -769,8 +769,12 @@ async function main() {
         event.component === "intelligence-experimental-loader" &&
         event.tags.includes("class:module-load"));
     });
-    assert.doesNotMatch(JSON.stringify(loaderFailure), /possibility\.js.*error|stack trace/i,
-      "lazy-module ALK observation contains no raw error text");
+    assert.match(JSON.stringify(loaderFailure),
+      /"phase":"load-possibility\.js"/,
+      "lazy-module ALK event retains only the bounded failing-asset identifier");
+    assert.match(JSON.stringify(loaderFailure), /class:module-load/);
+    assert.doesNotMatch(JSON.stringify(loaderFailure), /Error:|stack trace|PRIVATE/,
+      "lazy-module ALK observation contains no raw error details");
     await moduleFailureContext.close();
 
     // Vault display must not visually promote source-host clusters into
