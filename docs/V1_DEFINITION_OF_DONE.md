@@ -2,6 +2,7 @@
 
 **Status:** Adopted, frozen. This file is the authoritative v1.0 definition.
 **Scope:** Provider-boundary milestone only. Not a production-readiness declaration.
+**Note:** This file governs the provider-boundary milestone only and does not supersede or modify the 7-item release contract, which remains authoritative within its own scope.
 
 A v1.0 finding is classified against this file. Nothing outside the five
 acceptance conditions below reopens v1.0.
