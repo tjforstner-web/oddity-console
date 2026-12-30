@@ -533,10 +533,11 @@ async function main() {
     });
     await lazyPage.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
     const advancedFiles = [
-      "github-ci-import.js", "scanner-history-transfer.js", "native-browsing.js",
+      "github-ci-import.js", "scanner-history-transfer.js",
       "native-store.js", "recovery-package.js"
     ];
     const experimentalFiles = [
+      "native-browsing.js",
       "beyond-frontier.js", "superstructure.js", "multiplication.js",
       "possibility.js", "runtime.js", "competitive-engine.js",
       "unknowns-register.js", "competitive-engine-ui.js", "prediction-ledger.js",
