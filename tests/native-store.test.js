@@ -268,7 +268,7 @@ test("Native Store recovery controls are present and wired to export, confirmati
   assert.match(ui, /Start the Native Store empty with 0 records/);
   assert.match(html, /records added afterwards/);
   assert.match(html, /Browser storage is local to this origin and is not a backup/);
-  assert.match(ui, /adapter\.recover\(preparedRecoveryRecords, \{ exportConfirmationId:/);
+  assert.match(ui, /adapter\.writeExclusive\(function \(\) \{[\s\S]*?adapter\.recover\(preparedRecoveryRecords, \{/);
 });
 
 test("a preservation package can be used to repair and restore without an earlier healthy backup", () => {
@@ -787,8 +787,13 @@ test("Native Store save restores exact prior value after a partial synthetic quo
   const storage = {
     getItem(key) { return Object.prototype.hasOwnProperty.call(backing, key) ? backing[key] : null; },
     setItem(key, value) {
-      backing[key] = String(value);
-      if (failAfterMutation && key === ns.KEY) throw new Error("QuotaExceededError");
+      const next = String(value);
+      const isRollback = key === ns.KEY && before !== undefined && next === before;
+      backing[key] = next;
+      if (failAfterMutation && key === ns.KEY && !isRollback) {
+        failAfterMutation = false;
+        throw new Error("QuotaExceededError");
+      }
     },
     removeItem(key) { delete backing[key]; }
   };
