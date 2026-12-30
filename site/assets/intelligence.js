@@ -937,7 +937,7 @@
       el.appendChild(textElement("p", "signal-observation",
         "Kernel plan: " + (plan.ok ? plan.steps.map(function(x){return x.system;}).join(" → ") : "abstained") +
         ". Adversarial Lab challenges on empty evidence: " + adv.challenges.length +
-        ". Capability Factory: candidates only, owner approval required. Agency: bounded, never publishes."));
+        ". Capability Factory: candidates only; local owner assertion required (not authenticated). Agency: bounded, never publishes."));
     } catch (error) { el.textContent = "ACS advisory unavailable: " + error.message; }
   }
 
