@@ -246,7 +246,7 @@
     if (!Number.isFinite(evidence.heldOutAccuracy) || !Number.isFinite(evidence.baselineAccuracy)
         || evidence.heldOutAccuracy <= evidence.baselineAccuracy)
       reasons.push("held-out accuracy does not beat frozen baseline");
-    if (ownerApproved !== true) reasons.push("owner approval required (no auto-promotion)");
+    if (ownerApproved !== true) reasons.push("local owner assertion required (not authenticated; no auto-promotion)");
     return { promotable: reasons.length === 0, reasons: reasons,
       status: reasons.length === 0 ? "promotable-pending-owner-action" : "candidate" };
   }
