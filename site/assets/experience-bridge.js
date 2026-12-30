@@ -1079,15 +1079,17 @@
       var phase = boundedText(d.phase, 60);
       var failureClass = boundedText(d.failureClass, 40);
       var allowedComponents = ["oddity-scanner", "oddity-vault",
-        "evidence-foundation", "aci", "hode", "native-store"];
+        "evidence-foundation", "aci", "hode", "native-store",
+        "native-browsing", "owner-recovery",
+        "intelligence-advanced-loader", "intelligence-experimental-loader"];
       var allowedClasses = ["input-validation", "dependency-unavailable",
-        "execution-error", "module-exception", "storage-write"];
+        "execution-error", "module-exception", "storage-write", "module-load"];
       if (allowedComponents.indexOf(component) < 0 ||
           !phase || allowedClasses.indexOf(failureClass) < 0)
         return { ok: false, reason: "invalid component failure event" };
       var mode = boundedText(d.mode, 40);
-      var outcome = ["execution-error", "module-exception", "storage-write"]
-        .indexOf(failureClass) >= 0 ? "failure" : "neutral";
+      var outcome = ["execution-error", "module-exception", "storage-write",
+        "module-load"].indexOf(failureClass) >= 0 ? "failure" : "neutral";
       return capture({
         id: "component-failure:" + component + ":" + phase + ":" +
           Date.now().toString(36),
@@ -1100,6 +1102,45 @@
         component: component,
         tags: ["component-failure", "phase:" + phase,
           "class:" + failureClass],
+        outcome: outcome
+      });
+    }
+
+    /* Owner Recovery emits only bounded operation/result counts.
+       Raw packages, record content, IDs and exception text never enter ALK. */
+    function handleRecoveryOperation(event) {
+      var d = isObject(event && event.detail) ? event.detail : {};
+      var operation = boundedText(d.operation, 40);
+      var status = boundedText(d.status, 24);
+      var operations = ["logical-export", "raw-preservation-export",
+        "package-validation", "restore-prepared", "restore-committed",
+        "restore-refused", "preservation-export", "native-store-preservation"];
+      var statuses = ["success", "failure", "aborted", "raw-only", "refused"];
+      if (operations.indexOf(operation) < 0 ||
+          statuses.indexOf(status) < 0 ||
+          d.origin !== "native-core")
+        return { ok: false, reason: "invalid owner recovery operation event" };
+      var componentCount = d.componentCount === undefined ? 0
+        : boundedCount(d.componentCount);
+      var recordCount = d.recordCount === undefined ? 0
+        : boundedCount(d.recordCount);
+      if (componentCount === null || recordCount === null ||
+          componentCount > 100 || recordCount > 50000)
+        return { ok: false, reason: "recovery operation counts exceed bounded metadata limits" };
+      var outcome = status === "success" ? "success"
+        : status === "failure" || status === "refused" ? "failure" : "neutral";
+      return capture({
+        id: "owner-recovery:" + operation + ":" + Date.now().toString(36) +
+          ":" + Math.random().toString(36).slice(2, 7),
+        category: "recovery",
+        title: "Owner recovery operation recorded: " + operation,
+        detail: "Operation " + operation + "; status " + status +
+          "; named component count " + componentCount +
+          "; record/entry count " + recordCount +
+          ". Package contents, record identifiers, raw bytes and error text are not copied.",
+        component: "owner-recovery",
+        tags: ["owner-recovery", "operation:" + operation,
+          "status:" + status],
         outcome: outcome
       });
     }
@@ -1422,6 +1463,7 @@
         return { attached: attached };
       target.addEventListener("apexvoidx-development-task-recorded", handleDevelopmentTask);
       target.addEventListener("apexvoidx-component-failure", handleComponentFailure);
+      target.addEventListener("apexvoidx-recovery-operation-recorded", handleRecoveryOperation);
       target.addEventListener("apexvoidx-native-store-recorded", handleNativeStoreRecord);
       target.addEventListener("apexvoidx-scanner-operation-recorded", handleScannerOperation);
       target.addEventListener("apexvoidx-vault-outcome-recorded", handleVaultOutcome);
@@ -1437,6 +1479,7 @@
       prepareOperation: prepareOperation, initializeSession: initializeSession,
       capture: capture, drain: drainQueue, status: status,
       handleDevelopmentTask: handleDevelopmentTask,
+      handleRecoveryOperation: handleRecoveryOperation,
       recordValidatedLessonApplication: recordValidatedLessonApplication,
       lessonInventory: lessonInventory,
       learningGovernance: learningGovernance,
