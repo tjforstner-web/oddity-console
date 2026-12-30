@@ -145,3 +145,43 @@ This appendix does not authorize deployment, publication, production promotion, 
 ---
 
 AI-authored working appendix. Substantive human owner review required before merge or release.
+
+## Turn N+3 addendum — 2026-12-30
+
+This addendum supersedes earlier WP-03 concurrency wording and records the new evidence without changing the frozen benchmark or production branches.
+
+### OWNER ACTION LIST — current
+
+- **OA-01 — GitHub release gate:** WP-01 remains **BLOCKED — RULESET NOT VERIFIED**. An owner-ready ruleset JSON is prepared at `docs/remediation/WP-01-ruleset.json` on PR #58's branch, with a repository-wide `.github/CODEOWNERS`. It targets `main` and `gh-pages`; requires `Node.js 22 regression suite`, `Node.js 24 regression suite`, `Node.js 26 regression suite`, `aci-hash`, and `browser-smoke`; dismisses stale approvals; requires approval of the most recent reviewable push and Code Owner review; blocks force-push and deletion; and has no bypass actors. Do not apply until the owner has reviewed the exact ruleset and admin access is available.
+- **OA-02 — Netlify production evidence:** obtain the deployed `/intelligence/` response headers and verify the effective CSP and deploy-context settings. Source tests do not prove live deployment.
+- **OA-03 — WP-02 owner review:** review PR #47 and its explicit v1-accepts/v2-rejects AVX-01 demonstrations. FNV-1a 32-bit remains the V1 integrity primitive; no SHA-256 migration.
+- **OA-04 — WP-03:** review the selected Design A decision record. Multi-tab concurrent writes are deliberately unsupported in V1; every non-writer tab must be read-only. Do not accept WP-03 until the complete writer/caller inventory is converted and all deterministic and persistent-profile Chromium tests pass on one exact head.
+- **OA-05 — AVX-11:** retain as SUSPECTED S2; no action or severity change in this turn.
+- **OA-06 — release/tag:** only after all work-package integration, WP-01 verification, and owner acceptance; no tag or release is authorized by this addendum.
+
+### OPEN ITEMS APPENDIX — current
+
+1. **WP-01:** ruleset prepared, not applied. The repository rulesets read returned an empty list. The gate remains blocked.
+2. **WP-02:** both requested AVX-01 red/green demonstration tests are present in `tests/native-store-integrity-v2.test.js` on PR #47. They use the same `outcome.evidence` field: v1 verification remains VALID after tampering; migrated v2 verification becomes INVALID after the same tampering. PR #47 reports exact-head Node 22/24/26, ACI and Chromium PASS. Owner review remains pending.
+3. **WP-03 residual risk:** “This design was chosen as the V1 concurrency model. It does not claim full safety under every browser configuration. Where navigator.locks is unavailable, writes fail closed and the UI surfaces read-only mode. This is recorded as a residual risk, not a solved problem. Any future claim of concurrency safety must cite the design and the tested browser matrix.” Design A is selected; implementation remains OPEN. The earlier shared-read/exclusive-transaction coordinator is not the selected runtime model.
+4. **WP-04:** CSP test now checks the intersection of the Netlify response-header policy and Intelligence meta policy and cites W3C CSP Level 3 §8.1. Exact-head CI is pending at this addendum; live production headers remain unverified.
+5. **WP-06:** secret-scanning documentation now cites OWASP ASVS 5.0 V8.2.2 Level 2. Pattern scanning remains heuristic and incomplete; exact-head CI is pending at this addendum.
+6. **AVX-11:** unchanged — SUSPECTED S2, site-wide CSP allowlist scope expansion; no exploit observed. Retain the existing PR #59 record and least-privilege review requirement.
+7. **G-07/G-10:** PRs #61/#60 remain draft candidates with scoped implementation boundaries; they do not close their respective work packages until owner review and exact-head acceptance.
+
+### Updated acceptance checklist
+
+| Condition | Turn N+3 status |
+|---|---|
+| WP-01 ruleset JSON + CODEOWNERS prepared | PREPARED; not applied; gate BLOCKED |
+| WP-02 AVX-01 red-before/fix-after demonstrations | PRESENT; exact-head CI previously PASS; owner review pending |
+| WP-03 Design A decision record | SELECTED; implementation NOT COMPLETE |
+| WP-03 complete writer/caller conversion | OPEN |
+| WP-03 deterministic tests | NOT ACCEPTED for Design A |
+| WP-03 persistent-profile Chromium tests | NOT ACCEPTED for Design A |
+| WP-04 normative CSP3 intersection test | COMMITTED; exact-head CI pending |
+| WP-06 ASVS 5.0 V8.2.2 citation | COMMITTED; exact-head CI pending |
+| AVX-11 | SUSPECTED S2; unchanged |
+| Merge/deploy/publish/migrate/tag | NOT AUTHORIZED |
+
+No Version 1 completion claim is made.
