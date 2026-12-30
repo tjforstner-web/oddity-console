@@ -58,8 +58,14 @@
       catch (error) { throw new Error(key + " is corrupt JSON; original bytes were not modified."); }
     }
     function writeRawVerified(key, raw) {
-      storage.setItem(key, raw);
-      return storage.getItem(key) === raw;
+      try {
+        storage.setItem(key, raw);
+        return storage.getItem(key) === raw;
+      } catch (error) {
+        /* Convert quota/security exceptions into an ordinary failed write so
+           commitBatch executes its snapshot rollback before returning. */
+        return false;
+      }
     }
     function snapshot(keys) {
       return keys.map(function (key) {
