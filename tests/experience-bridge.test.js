@@ -7,6 +7,10 @@ const aciApi = require("../site/assets/aci.js");
 const bridgeApi = require("../site/assets/experience-bridge.js");
 const kernelApi = require("../site/assets/learning-kernel.js");
 const governanceApi = require("../site/assets/learning-governance.js");
+const odiApi = require("../site/assets/beyond-frontier.js");
+const pelApi = require("../site/assets/possibility.js");
+const acsApi = require("../site/assets/superstructure.js");
+const imeApi = require("../site/assets/multiplication.js");
 
 function memoryStorage() {
   const map = new Map();
@@ -799,6 +803,61 @@ test("experience bridge: specialist operation listener routes to canonical ALK",
   });
   assert.ok(kernel.exportState().export.events.some(item =>
     item.component === "prediction-ledger" && item.outcome === "success"));
+});
+
+test("experience bridge: ODI/PEL/ACS/IME memory commits project metadata only", () => {
+  const storage = memoryStorage();
+  const target = eventTarget();
+  const kernel = kernelApi.createKernel({ storage, resilience, hode });
+  const bridge = bridgeApi.createBridge({ storage, eventTarget: target,
+    resilience, hode, learningKernel: kernel,
+    requireKernel: true, CustomEvent: CustomEventMock });
+  bridge.attach();
+
+  const priorDispatch = Object.getOwnPropertyDescriptor(globalThis, "dispatchEvent");
+  const priorCustomEvent = Object.getOwnPropertyDescriptor(globalThis, "CustomEvent");
+  globalThis.dispatchEvent = event => target.dispatchEvent(event);
+  globalThis.CustomEvent = CustomEventMock;
+  try {
+    const privatePayload = {
+      claim: "PRIVATE STRATEGY CLAIM",
+      evidence: "PRIVATE STRATEGY EVIDENCE",
+      sourceUrl: "https://strategy-private.example/source"
+    };
+    odiApi.createMemory(storage).append("candidate", privatePayload,
+      { source: "https://strategy-private.example/provenance" });
+    pelApi.createMemory(storage).append(pelApi.SPEC.memoryPartitions[0],
+      "candidate", privatePayload, { source: "https://strategy-private.example/pel" });
+    acsApi.createMemory(storage).append(acsApi.SPEC.memoryPartitions[0],
+      "candidate", privatePayload, { source: "https://strategy-private.example/acs" });
+    imeApi.createMemory(storage).append(imeApi.SPEC.memoryPartitions[0],
+      "candidate", privatePayload, { source: "https://strategy-private.example/ime" });
+
+    const failingStorage = {
+      setItem() { throw new Error("PRIVATE STORAGE ERROR AND TOKEN"); }
+    };
+    imeApi.createMemory(failingStorage).append(imeApi.SPEC.memoryPartitions[0],
+      "candidate", privatePayload, {});
+  } finally {
+    if (priorDispatch) Object.defineProperty(globalThis, "dispatchEvent", priorDispatch);
+    else delete globalThis.dispatchEvent;
+    if (priorCustomEvent) Object.defineProperty(globalThis, "CustomEvent", priorCustomEvent);
+    else delete globalThis.CustomEvent;
+  }
+
+  const exported = kernel.exportState().export;
+  const events = exported.events.filter(event =>
+    ["beyond-frontier", "possibility", "superstructure", "multiplication"]
+      .includes(event.component));
+  assert.strictEqual(events.length, 5);
+  assert.deepStrictEqual(events.filter(event => event.outcome === "success")
+    .map(event => event.component).sort(),
+    ["beyond-frontier", "multiplication", "possibility", "superstructure"]);
+  assert.strictEqual(events.filter(event => event.outcome === "failure").length, 1,
+    "a specialist storage failure is explicitly captured");
+  assert.ok(events.every(event => event.tags.includes("operation:save")));
+  assert.doesNotMatch(JSON.stringify(events),
+    /PRIVATE STRATEGY CLAIM|PRIVATE STRATEGY EVIDENCE|strategy-private\.example|PRIVATE STORAGE ERROR|TOKEN/);
 });
 
 test("experience bridge: component failure event rejects unknown components/classes", () => {
