@@ -266,7 +266,7 @@
     });
     if (!replaced) nextSignals = [promoted].concat(nextSignals);
     if (persistLocal(nextSignals)) {
-      storageNote.textContent = "Promoted locally with owner approval record (" +
+      storageNote.textContent = "Promoted locally with an owner-assertion record (not authenticated) (" +
         approval.at + "). Export JSON and update the published data file to make it public.";
     }
   }
