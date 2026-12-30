@@ -235,7 +235,7 @@ async function main() {
       assert.deepStrictEqual(committed,["Concurrent browser tab A","Concurrent browser tab B"],"simultaneous tab writers must not lose either committed record");
       const rollback=await tabA.evaluate(async()=>{
         const key=window.ApexNativeStore.KEY,before=localStorage.getItem(key);let throwOnce=true;
-        const faulty={getItem:name=>localStorage.getItem(name),setItem(name,value){localStorage.setItem(name,value);if(name===key&&throwOnce){throwOnce=false;throw new Error("simulated write-through quota failure");}},removeItem:name=>localStorage.removeItem(name)};
+        const faulty={getItem:name=>localStorage.getItem(name),setItem(name,value){localStorage.setItem(name,value);if(name===key&&throwOnce){throwOnce=false;throw new DOMException("simulated localStorage quota exceeded","QuotaExceededError");}},removeItem:name=>localStorage.removeItem(name)};
         const a=window.ApexNativeStore.storageAdapter(faulty);
         const extra=window.ApexNativeStore.createRecord({title:"Partial mutation rollback",claim:"The injected exception occurs after localStorage has changed."});
         let error="";try{await a.writeExclusive(()=>a.save(a.load().concat([extra])));}catch(e){error=String(e&&e.message||e);}
