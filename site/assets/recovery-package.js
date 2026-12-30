@@ -112,7 +112,7 @@
       if (!nativeBrowsing || typeof nativeBrowsing.migrateState !== "function" ||
           typeof nativeBrowsing.chainValid !== "function" ||
           typeof nativeBrowsing.createState !== "function")
-        throw new Error("Native Browsing migration/chain verifier is unavailable.");
+        throw new Error("Native Browsing migration/chain verifier is not loaded. Open the Experimental layer, then retry the complete recovery operation.");
       if (!nativeStoreAdapter || typeof nativeStoreAdapter.exportRecoveryPackage !== "function" ||
           typeof nativeStoreAdapter.importJson !== "function" ||
           typeof nativeStoreAdapter.merge !== "function")
@@ -706,6 +706,14 @@
         scannerTransfer:root.ApexVoidXScannerHistoryTransfer
       });
     }
+    /* Module loading is intentionally layered. Recovery UI can be created
+       from Advanced before Native Browsing is loaded by Experimental, so
+       rebuild the manager at full export/import time to bind the currently
+       available, verified module APIs rather than retaining an early null. */
+    function refreshManager() {
+      manager = makeManager();
+      return manager;
+    }
     function packageSummary(bundle) {
       var c = bundle.components;
       return [
@@ -741,6 +749,7 @@
 
     exportButton.addEventListener("click", function () {
       try {
+        refreshManager();
         var bundle = manager.exportBundle();
         downloadJson("apexvoidx-owner-recovery-v1.json", bundle);
         report("Complete recovery package download requested (" +
@@ -765,6 +774,13 @@
     importInput.addEventListener("change", async function () {
       var file = importInput.files && importInput.files[0];
       if (!file) return;
+      try { refreshManager(); }
+      catch (managerError) {
+        report("Portable recovery could not refresh its module dependencies: " +
+          errorText(managerError) + ". No package was read or restored.");
+        importInput.value = "";
+        return;
+      }
       selectedBundle = null;
       selectedRawPreservation = null;
       safetyPrepared = false;
