@@ -1,31 +1,31 @@
-# WP-02 — Native Store canonical integrity remediation
-
 # WP-02 — Native Store canonical integrity
 
 **Findings:** AVX-01, G-02  
-**Status:** DEFERRED — no executable code changed.  
+**Status:** Implementation submitted in draft PR #47; GitHub Actions regression runs pending at this revision.  
 **Named verification owner:** ApexVoidX remediation agent.  
-**Baseline:** main 4c48b184315cb4ec7e65391bbd6368bd4ff16e3a; Native Store blob 071cd5e625a76b60d4c11d97c547c2872d7e1777.
+**Baseline:** main 4c48b184315cb4ec7e65391bbd6368bd4ff16e3a; original Native Store blob 071cd5e625a76b60d4c11d97c547c2872d7e1777.
 
-## Required remediation
+## Implemented on the PR branch
 
-Implement a versioned record-integrity envelope covering id, title, claim, createdAt, origin, full provenance including evidenceRefs, investigation, outcome, and history. Prefer RFC 8785 JCS plus SHA-256. If synchronous browser call sites prevent WebCrypto, do not silently substitute a weak hash; design and test an explicitly scoped primitive or convert verification call sites coherently.
+- New records use integrity representation version 2.
+- The deterministic serialized representation includes every record field except the integrity value itself, including nested provenance/evidenceRefs, investigation, outcome, history, and recovery review metadata.
+- Legacy v1 records remain readable under the exact old field subset so no existing record is rewritten on load.
+- Added explicit preview/apply/rollback migration APIs. Apply requires an explicit owner confirmation and substantive review note; it saves the exact original serialized bytes in a separate local backup key, verifies the migrated bytes, and compensates by restoring the original bytes on write failure. Rollback is allowed only while the current store exactly matches the migration output.
+- Added field-by-field tamper tests and migration preview/idempotence/rollback tests.
 
-Add an explicit migration preview/apply/rollback (or compensating restore), preserve original serialized records, make apply idempotent, and never rewrite records on load. Add field-by-field and nested tamper tests for every listed field.
+## Integrity guarantee and limitation
 
-## Why deferred
+The retained primitive is FNV-1a 32-bit over a stable, recursively key-sorted JSON representation. It detects many accidental mutations across covered fields, but it is **not cryptographic**, collision-resistant, an authenticity signature, or protection against an actor who can edit both the record and its tag. The implementation does not claim RFC 8785 conformance or adversarial tamper resistance. Stronger authenticity requires a cryptographic digest/signature design and trusted key or verifier boundary; that is outside this implementation's guarantee.
 
-The repository cannot be cloned from this execution environment (DNS resolution for github.com failed); the GitHub connector can read/write repository files but does not provide a local working tree. No trustworthy local test execution is therefore possible. Submitting an unexecuted cryptographic implementation or migration against a large stateful store would risk corrupting canonical user records.
+## Verification
 
-## Verification plan
+- Added `tests/native-store-integrity-v2.test.js`.
+- GitHub Actions on PR head `68c2e852bed27297f2d7553136abcdf312703ea8` had Node 22/24/26 suites in progress when this record was written; exact final conclusions are still pending.
+- Local execution of `npm test` and `npm run test:browser` was not possible because the runtime cannot resolve github.com for cloning and has no local checkout. No local test pass is claimed.
 
-1. Obtain a runnable checkout pinned to the baseline commit.
-2. Add regression tests demonstrating current omitted-field tampering passes before the fix.
-3. Implement versioned canonical representation and SHA-256; verify all material-field tampering fails.
-4. Test legacy preview, idempotent apply, rollback/compensation, and byte-for-byte preservation of originals.
-5. Run npm test and npm run test:browser locally and on the PR head; attach exact logs.
+## Remaining acceptance
 
-**Tests in this PR:** none; documentation-only deferral. AVX-01/G-02 remain OPEN, not fixed.
+This work package is not closed until all Node suites and browser acceptance complete successfully on the PR head, the exact results are recorded, and the migration/rollback behavior has been reviewed. No production merge or data migration has occurred.
 
 ---
 
