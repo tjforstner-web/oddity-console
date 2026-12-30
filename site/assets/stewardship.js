@@ -12,7 +12,19 @@
     "permissions", "destroy-history", "change-frozen-scoring"];
   var GRANTABLE = ["investigate", "draft", "test", "backup",
     "restore-test", "monitor", "propose-improvement"];
-  var SECRET_KEY = /(secret|password|passwd|\bpwd\b|api[\s_-]?key|private[\s_-]?key|token|bearer|authorization|cookie|session|credential|seed|mnemonic)/i;
+  var SECRET_KEY = /(secret|password|passwd|\\bpwd\\b|api[\\s_-]?key|private[\\s_-]?key|token|bearer|authorization|cookie|session|credential|seed|mnemonic)/i;
+  // Heuristic formats only. False positives are possible; no pattern set can
+  // guarantee detection of every credential or secret.
+  var SECRET_VALUE_PATTERNS = [
+    { name: "GitHub personal access token", re: /\\bgh[pousr]_[A-Za-z0-9]{20,}\\b/ },
+    { name: "AWS access key ID", re: /\\bAKIA[0-9A-Z]{16}\\b/ },
+    { name: "Google API key", re: /\\bAIza[0-9A-Za-z_-]{35}\\b/ },
+    { name: "Slack token", re: /\\bxox[baprs]-[A-Za-z0-9-]{10,}\\b/ },
+    { name: "Stripe secret key", re: /\\bsk_(?:live|test)_[A-Za-z0-9]{16,}\\b/ },
+    { name: "JWT-like token", re: /\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\b/ },
+    { name: "Bearer credential", re: /\\bBearer\\s+[A-Za-z0-9._~+\\/-]{16,}={0,2}\\b/i },
+    { name: "PEM private key", re: /-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----/ }
+  ];
 
   function text(v) { return String(v == null ? "" : v).trim(); }
   function clone(v) { return JSON.parse(JSON.stringify(v)); }
@@ -56,12 +68,27 @@
     h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
     return (h2 >>> 0).toString(16).padStart(8, "0") + (h1 >>> 0).toString(16).padStart(8, "0");
   }
+  function secretValuePattern(value) {
+    if (typeof value !== "string") return null;
+    for (var i = 0; i < SECRET_VALUE_PATTERNS.length; i++) {
+      if (SECRET_VALUE_PATTERNS[i].re.test(value))
+        return SECRET_VALUE_PATTERNS[i].name;
+    }
+    return null;
+  }
   function findSecretKeys(v, path, found) {
+    if (typeof v === "string") {
+      var pattern = secretValuePattern(v);
+      if (pattern) found.push(path + " [credential pattern: " + pattern + "]");
+      return found;
+    }
     if (!v || typeof v !== "object") return found;
     Object.keys(v).forEach(function (k) {
       var p = path ? path + "." + k : k;
-      if (SECRET_KEY.test(k) && text(v[k])) found.push(p);
-      else findSecretKeys(v[k], p, found);
+      if (SECRET_KEY.test(k) && text(v[k]))
+        found.push(p + " [sensitive field name]");
+      else
+        findSecretKeys(v[k], p, found);
     });
     return found;
   }
@@ -351,7 +378,7 @@
     grantableScopes: Object.freeze(GRANTABLE.slice()),
     honestLimits: Object.freeze([
       "Hashes are tamper-evidence, not cryptography or external anchoring.",
-      "Secret-field refusal is name-based; it cannot detect every secret.",
+      "Backup secret scanning checks sensitive field names and common credential-shaped values; it is heuristic, may produce false positives, and cannot detect every secret.",
       "Authority records are local and self-asserted until externally anchored.",
       "Self-criticism downgrades only; surviving it is not proof of correctness.",
       "Acceptance VERIFIED requires a genuinely independent auditor; identity here is self-asserted."
