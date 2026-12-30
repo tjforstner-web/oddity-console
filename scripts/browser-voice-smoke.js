@@ -121,12 +121,29 @@ function serve() {
       const result = await api.createEvaluator({
         verifyAttestation: () => true
       }).evaluate({});
+      const adapter = window.ApexRuntime.modelAdapter;
+      const adapterResult = adapter && await adapter.complete({
+        task: "summarize", input: "A short public excerpt", scope: "public"
+      });
       return {
         testFactoryVisible: typeof api.createTestEvaluator !== "undefined",
         forgedVerifierAccepted: result.ok === true,
-        reason: result.reason
+        reason: result.reason,
+        runtimeNullAdapter: !!adapter && adapter.id === "null",
+        adapterHasNoNetwork: !!adapter && adapter.capabilities.network === false,
+        adapterHasNoMemoryAccess: !!adapter && adapter.capabilities.memoryAccess === false,
+        adapterReturnsUnavailable: !!adapterResult && adapterResult.code === "unavailable",
+        adapterTrustedEvidence: !!adapterResult && adapterResult.trustedEvidence === true
       };
     });
+    assert.equal(evaluatorBoundary.runtimeNullAdapter, true,
+      "Universal Runtime must expose its actual NullAdapter as the provider default");
+    assert.equal(evaluatorBoundary.adapterHasNoNetwork, true);
+    assert.equal(evaluatorBoundary.adapterHasNoMemoryAccess, true);
+    assert.equal(evaluatorBoundary.adapterReturnsUnavailable, true,
+      "NullAdapter returns failure-as-data when no provider is configured");
+    assert.equal(evaluatorBoundary.adapterTrustedEvidence, false,
+      "NullAdapter never returns trusted evidence");
     assert.equal(evaluatorBoundary.testFactoryVisible, false,
       "the browser global must never expose the synthetic Node test verifier");
     assert.equal(evaluatorBoundary.forgedVerifierAccepted, false,

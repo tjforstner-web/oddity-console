@@ -1,4 +1,5 @@
 const assert = require('assert');
+const modelAdapters = require('../site/assets/model-adapter.js');
 const rt = require('../site/assets/runtime.js');
 let n = 0;
 const pending = [];
@@ -21,6 +22,13 @@ function assistedWithProvider() {
   p = rt.grant(p, { kind: 'provider', provider: 'prov-a' }).state;
   return p;
 }
+
+t('Universal Runtime exposes NullAdapter as its offline provider default', () => {
+  assert.strictEqual(rt.modelAdapter, modelAdapters.defaultAdapter);
+  assert.strictEqual(rt.modelAdapter.id, 'null');
+  assert.strictEqual(rt.modelAdapter.capabilities.network, false);
+  assert.strictEqual(rt.modelAdapter.capabilities.memoryAccess, false);
+});
 
 t('SPEC: advisory, dual intelligence, five modes, defaults AI off', () => {
   assert.strictEqual(rt.SPEC.version, 'ur-v1');

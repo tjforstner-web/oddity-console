@@ -1645,6 +1645,10 @@
     reconcileRecord: reconcileRecord, createSyncQueue: createSyncQueue,
     seal: seal, unseal: unseal,
     createRegistry: createRegistry,
+    /* model-adapter.js is loaded before this lazy Experimental runtime script.
+       Its NullAdapter is the runtime default; no provider/driver is connected. */
+    modelAdapter: root && root.ApexModelAdapter
+      ? root.ApexModelAdapter.defaultAdapter : null,
     advise: advise, hash: hash, stableStringify: stable };
   root.ApexRuntime = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
