@@ -41,7 +41,7 @@ All listed PRs are draft-only and target main at the pinned baseline. PR #58 rec
 | AVX-05 provider locality | PASS ON DRAFT BRANCH | Caller-controlled locality flags no longer bypass egress. No provider adapter exists or is claimed. |
 | AVX-06 secret value scan | PASS ON DRAFT BRANCH | Heuristic scanner and synthetic tests pass; cannot detect all secrets. |
 | AVX-07 owner authorization | OWNER DEFAULT APPLIED; IMPLEMENTATION PASS | Lesson, recovery, Native Store start-empty, stewardship restore, local signal promotion and strategy gates are labelled as unauthenticated local assertions. Expanded exact implementation head passed Node22/24/26, ACI and Chromium; latest doc-only tip 6a78ff011984c1a509bc7169a86b85857ad7cad2 also passed Node22/24/26, ACI and Chromium. |
-| AVX-08 evaluation semantics | OWNER DEFAULT APPLIED | Internal caller-supplied comparison only; baseline red / implementation green observed; independent holdout not built. Newest documentation tip CI is still running. |
+| AVX-08 evaluation semantics | OWNER DEFAULT APPLIED | Internal caller-supplied comparison only; independent holdout not built. Baseline-only red test failed as expected; exact implementation/documentation head bd31739ee7eba7853cf02ec8088024b03a1c1a84 passed Node22/24/26, ACI and Chromium. |
 | AVX-09 outcome provenance | PASS ON CURRENT DRAFT HEAD | Node22/24/26, ACI hash and Chromium pass on latest doc-updated head e65816dea2a09a815462d66517c35e34fa9bc553. No evidence source is fetched/authenticated. |
 | AVX-10 visibility intent | OWNER DEFAULT APPLIED | Repository remains public. Owner intent is still unconfirmed; no visibility setting changed. |
 | G-01 through G-12 | PARTIAL / OPEN ITEMS VISIBLE | G-01 remains open; G-07 and G-10 carry named scoped deferrals and closure plans; G-11 unverified; G-04/G-08/G-12 have explicit defaults; see gap map below. |
@@ -50,6 +50,8 @@ All listed PRs are draft-only and target main at the pinned baseline. PR #58 rec
 | Version tag, changelog, release notes | NOT CREATED | Changelog/release-note drafts exist, but no integrated final commit or V1 tag exists; OA-06 identifies the owner tag/release action after WP-01 and PR integration. |
 | Protected production branch passes full CI | BLOCKED | WP-01 has not passed; main and gh-pages remain unprotected. No merge to production is allowed. |
 | AVX-11 wildcard CSP scope | OPEN — SUSPECTED S2 | Site-wide `/*` response CSP permits api.github.com for all covered pages; no exploit observed. Needs least-privilege review and live validation (PR #59). |
+| All S0–S2 findings remediated or formally decided | OPEN / PARTIAL | AVX-02 is deferred, AVX-03 is blocked, AVX-04 has live deployment evidence outstanding, and new AVX-11 remains suspected/open. No S0–S2 item is hidden or downgraded. |
+| Every UNVERIFIED item visible with named owner and plan | PASS — DOCUMENTED | See open-items appendix and OWNER ACTION LIST; live Netlify headers, deploy contexts, cross-context concurrency, ALK coverage and health-report implementation remain explicitly open/deferred. |
 
 ## Gap register status
 
