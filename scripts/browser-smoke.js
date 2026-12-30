@@ -1320,6 +1320,11 @@ async function main() {
     ]);
     assert.strictEqual(recoveryDownload.suggestedFilename(),
       "apexvoidx-native-store-recovery.json");
+    await recoveryPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!state && state.events.some(event => event.component === "native-store" &&
+        event.tags.includes("operation:raw-preservation-export") && event.outcome === "success");
+    }, null, { timeout: 5000 });
     const recoveryStream = await recoveryDownload.createReadStream();
     const recoveryChunks = [];
     for await (const chunk of recoveryStream) recoveryChunks.push(chunk);
@@ -1351,6 +1356,11 @@ async function main() {
     await recoveryPage.waitForFunction(() =>
       (document.querySelector("#native-store-recovery-preview") || {}).textContent
         .includes("1 record(s) preserved"));
+    await recoveryPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!state && state.events.some(event => event.component === "native-store" &&
+        event.tags.includes("operation:package-validation") && event.outcome === "success");
+    }, null, { timeout: 5000 });
     const packageRecordPreview = await recoveryPage.locator("#native-store-recovery-preview").innerText();
     assert.match(packageRecordPreview, /1 record\(s\) preserved/);
     assert.match(packageRecordPreview, /1 require manual review/);
@@ -1366,12 +1376,22 @@ async function main() {
     await recoveryPage.waitForFunction(() =>
       (document.querySelector("#native-store-recovery-note") || {}).textContent
         .includes("Records prepared"));
+    await recoveryPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!state && state.events.some(event => event.component === "native-store" &&
+        event.tags.includes("operation:restore-prepare") && event.outcome === "success");
+    }, null, { timeout: 5000 });
 
     recoveryPage.once("dialog", dialog => dialog.accept());
     await recoveryPage.locator("#native-store-recovery-confirm").click();
     await recoveryPage.waitForFunction(() =>
       (document.querySelector("#native-store-recovery-note") || {}).textContent
         .includes("Export confirmed"));
+    await recoveryPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!state && state.events.some(event => event.component === "native-store" &&
+        event.tags.includes("operation:recovery-confirm") && event.outcome === "success");
+    }, null, { timeout: 5000 });
     let restoreCountWarning = "";
     recoveryPage.once("dialog", dialog => {
       restoreCountWarning = dialog.message();
@@ -1381,6 +1401,11 @@ async function main() {
     await recoveryPage.waitForFunction(() =>
       (document.querySelector("#native-store-recovery-note") || {}).textContent
         .includes("Recovery completed"));
+    await recoveryPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!state && state.events.some(event => event.component === "native-store" &&
+        event.tags.includes("operation:restore-commit") && event.outcome === "success");
+    }, null, { timeout: 5000 });
     assert.match(restoreCountWarning, /Restore 1 record\(s\)/);
     assert.match(restoreCountWarning, /records added after this backup/i);
     const restoredNativeStore = await recoveryPage.evaluate(key => ({
@@ -1452,6 +1477,11 @@ async function main() {
     await emptyRecoveryPage.waitForFunction(() =>
       (document.querySelector("#native-store-recovery-note") || {}).textContent
         .includes("started empty with 0 records"));
+    await emptyRecoveryPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!state && state.events.some(event => event.component === "native-store" &&
+        event.tags.includes("operation:start-empty") && event.outcome === "success");
+    }, null, { timeout: 5000 });
     assert.match(emptyCountWarning, /0 records/);
     const emptyRecoveryResult = await emptyRecoveryPage.evaluate(key => ({
       raw: localStorage.getItem(key),
