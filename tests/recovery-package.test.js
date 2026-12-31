@@ -1,6 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
+globalThis.ApexVoidXTransactionWAL = require("../site/assets/transaction-wal.js");
 const recoveryApi = require("../site/assets/recovery-package.js");
 const hode = require("../site/assets/hode.js");
 const writerApi = require("../site/assets/single-writer-election.js");
