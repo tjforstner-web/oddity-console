@@ -75,7 +75,6 @@
           });
           instancePatched.push(method);
         });
-        fencedStoragePrototypes.add(prototype);
         fencedStorageTargets.set(storage, function (method, key) {
           if (method === "setItem" && key === CHANGE_KEY) return;
           if (method === "clear")
