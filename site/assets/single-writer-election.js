@@ -36,9 +36,7 @@
         originals[method] = Object.getOwnPropertyDescriptor(prototype, method);
         var wrapped = function () {
           var guard = fencedStorageTargets.get(this);
-          if (guard) guard(method,
-            arguments.length ? String(arguments[0]) : null,
-            arguments.length > 1 ? arguments[1] : undefined);
+          if (guard) guard(method, arguments.length ? String(arguments[0]) : null);
           return original.apply(this, arguments);
         };
         Object.defineProperty(prototype, method, {
@@ -72,9 +70,7 @@
               ? instanceOriginals[method].enumerable : false,
             writable:true,
             value:function () {
-              checker(method,
-                arguments.length ? String(arguments[0]) : null,
-                arguments.length > 1 ? arguments[1] : undefined);
+              checker(method, arguments.length ? String(arguments[0]) : null);
               return original.apply(storage, arguments);
             }
           });
@@ -124,7 +120,6 @@
     var listeners = new Set();
     var activeOperations = 0;
     var recoveryTransactionDepth = 0;
-    var recoveryWriteObserver = null;
     var recoveryStorage = null;
     var recoveryStorageUnavailable = false;
     var RECOVERY_TRANSACTION_KEY = "apexvoidx-owner-recovery-transaction-v1";
@@ -333,34 +328,17 @@
         if (recoveryOperation) assertWritable();
         else assertCanMutate();
         activeOperations++;
-        var previousObserver = recoveryWriteObserver;
         if (recoveryOperation) recoveryTransactionDepth++;
-        var recoveryScope = {
-          setWriteObserver: function (observer) {
-            if (recoveryTransactionDepth < 1)
-              throw error("RecoveryScopeUnavailableError",
-                "write-image observer can only be installed inside an elected recovery transaction");
-            if (observer !== null && typeof observer !== "function")
-              throw new TypeError("recovery write observer must be a function or null");
-            recoveryWriteObserver = observer;
-          }
-        };
         var result;
-        try { result = recoveryOperation ? callback(recoveryScope) : callback(); }
+        try { result = callback(); }
         catch (e) {
-          if (recoveryOperation) {
-            recoveryWriteObserver = previousObserver;
-            recoveryTransactionDepth--;
-          }
+          if (recoveryOperation) recoveryTransactionDepth--;
           activeOperations--;
           releaseHoldWhenIdle();
           throw e;
         }
         return Promise.resolve(result).finally(function () {
-          if (recoveryOperation) {
-            recoveryWriteObserver = previousObserver;
-            recoveryTransactionDepth--;
-          }
+          if (recoveryOperation) recoveryTransactionDepth--;
           activeOperations--;
           releaseHoldWhenIdle();
         });
@@ -385,10 +363,6 @@
           throw error("RecoveryJournalReservedError",
             "the owner recovery journal is reserved for writer-authorized recovery.");
         assertCanMutate();
-        if (recoveryTransactionDepth > 0 && recoveryWriteObserver &&
-            key !== RECOVERY_TRANSACTION_KEY) {
-          recoveryWriteObserver(method, key, method === "setItem" ? String(value) : null);
-        }
       });
     var storageFenceFailure = !!(win && win.document &&
       (recoveryStorageUnavailable || (recoveryStorage && !storageFence.installed)));
