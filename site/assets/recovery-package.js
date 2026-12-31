@@ -69,7 +69,8 @@
     return MANAGED_BASES.some(function (base) {
       return key === base || key.indexOf(base + ".quarantine") === 0 ||
         key.indexOf(base + "-quarantine") === 0 ||
-        key.indexOf(base + ".projection-quarantine.") === 0;
+        key.indexOf(base + ".projection-quarantine.") === 0 ||
+        key === base + ".corrupt-backup";
     });
   }
 
