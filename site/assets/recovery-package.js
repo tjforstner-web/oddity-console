@@ -709,6 +709,7 @@
         return {ok:false,recovered:false,reason:errorText(error) +
           ". The journal and managed store bytes were left untouched."};
       }
+      recoveryScope.requireReloadBeforeWrites();
       if (journal.state === "committed") {
         if (journal.schemaVersion === 2) {
           var replay = await recoveryScope.withWriter(function () {
@@ -716,12 +717,12 @@
           });
           if (!replay.ok)
             return Object.assign({recovered:false,committed:true,rolledBack:false,
-              transactionId:journal.transactionId}, replay);
+              refreshRequired:true,transactionId:journal.transactionId}, replay);
         }
         try {
           await recoveryScope.withWriter(function () { return clearTransactionJournal(); });
           return {ok:true,recovered:true,committed:true,rolledBack:false,
-            transactionId:journal.transactionId,
+            refreshRequired:true,transactionId:journal.transactionId,
             afterImagesVerified:journal.schemaVersion === 2,
             rolledForward:journal.schemaVersion === 2,
             reason:journal.schemaVersion === 2
@@ -729,7 +730,7 @@
               : "The legacy committed restore was finalized; its completed journal was safely cleared."};
         } catch (error) {
           return {ok:false,recovered:false,committed:true,rolledBack:false,
-            transactionId:journal.transactionId,
+            refreshRequired:true,transactionId:journal.transactionId,
             reason:"The restore was committed, but journal cleanup is still required: " + errorText(error)};
         }
       }
@@ -738,17 +739,17 @@
       });
       if (rollbackErrors.length)
         return {ok:false,recovered:false,committed:false,rolledBack:false,
-          transactionId:journal.transactionId,rollbackErrors:rollbackErrors,
+          refreshRequired:true,transactionId:journal.transactionId,rollbackErrors:rollbackErrors,
           reason:"Interrupted restore rollback is incomplete. The prepared journal remains for a safe retry."};
       try {
         await recoveryScope.withWriter(function () { return clearTransactionJournal(); });
       } catch (error) {
         return {ok:false,recovered:false,committed:false,rolledBack:true,
-          journalRetained:true,transactionId:journal.transactionId,
+          refreshRequired:true,journalRetained:true,transactionId:journal.transactionId,
           reason:"Original managed bytes were restored and verified, but the prepared journal could not be cleared: " + errorText(error)};
       }
       return {ok:true,recovered:true,committed:false,rolledBack:true,
-        transactionId:journal.transactionId,
+        refreshRequired:true,transactionId:journal.transactionId,
         reason:"Interrupted restore was rolled back to its exact pre-restore managed bytes."};
     }
 
@@ -801,8 +802,8 @@
           var reconciled = await recoverInterruptedRestoreAsWriter(recoveryScope);
           if (!reconciled.ok) return reconciled;
           pendingRestore = null;
-          return {ok:false,recoveredInterruptedRestore:true,
-            reason:"An interrupted owner recovery transaction was reconciled. Review the current profile and prepare a fresh restore before attempting another commit."};
+          return {ok:false,recoveredInterruptedRestore:true,refreshRequired:true,
+            reason:"An interrupted owner recovery transaction was reconciled. Reload this page to refresh every browser-local module, review the current profile, then prepare a fresh restore if one is still required."};
         }
         return commitRestoreAsWriter(ownerConfirmed,recoveryScope);
       }).catch(function (error) {
@@ -826,13 +827,17 @@
         pendingRestore = null;
         return {ok:false, reason:"Local records changed after the safety copy was prepared. Prepare a new safety copy; nothing was restored."};
       }
+      /* Quiesce same-tab async modules after restore. They may have started
+         before the journal and must not write stale state after it closes.
+         The owner explicitly reloads to refresh every module's view. */
+      recoveryScope.requireReloadBeforeWrites();
       var transactionJournal;
       try {
         transactionJournal = await recoveryScope.withWriter(function () {
           return writeTransactionJournal(createTransactionJournal(pending.snapshot));
         });
       } catch (journalError) {
-        return {ok:false,reason:"The before-image transaction journal could not be durably written and verified; no managed restore writes were started: " + errorText(journalError)};
+        return {ok:false,refreshRequired:true,reason:"The before-image transaction journal could not be durably written and verified; no managed restore writes were started: " + errorText(journalError)};
       }
       var c = pending.bundle.components;
       var result = {
@@ -962,7 +967,7 @@
           });
           pendingRestore = null;
           if (!durableReplay.ok)
-            return {ok:false,reason:errorText(error),
+            return {ok:false,refreshRequired:true,reason:errorText(error),
               committed:true,rolledBack:false,journalRetained:true,
               recoveryAdvice:"A committed journal is durable but its after-images could not yet be reconciled. Do not write to this profile; the next elected writer must retry recovery.",
               recoveryFailure:durableReplay};
@@ -989,7 +994,7 @@
           catch (cleanupError) { journalCleanupError = errorText(cleanupError); }
         }
         pendingRestore = null;
-        return {ok:false, reason:errorText(error),
+        return {ok:false,refreshRequired:true, reason:errorText(error),
           rolledBack:rollbackErrors.length === 0,
           rollbackErrors:rollbackErrors,
           journalRetained:rollbackErrors.length > 0 || !!journalCleanupError,
