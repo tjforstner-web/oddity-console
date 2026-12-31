@@ -353,6 +353,7 @@
       storageFence: function () {
         return { installed:storageFence.installed,
           applicable:storageFence.applicable,
+          mode:storageFence.mode || (storageFence.installed ? "prototype" : "unavailable"),
           reason:storageFence.reason || null };
       }
     };
