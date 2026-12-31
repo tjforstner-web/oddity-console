@@ -115,7 +115,14 @@
                   String(key) + ". The write was refused before storage changed.");
             });
           }
-          return callback(scope);
+          return Promise.resolve(callback(scope)).then(function (result) {
+            if (result && result.refreshRequired === true) {
+              if (!scope || typeof scope.requireReloadBeforeWrites !== "function")
+                throw new Error("Recovery completed but the elected writer cannot enforce a reload before further writes.");
+              scope.requireReloadBeforeWrites();
+            }
+            return result;
+          });
         });
       return Promise.reject(new Error(
         "Shared Design A recovery scope is unavailable; restore mutations are disabled."));
