@@ -194,6 +194,11 @@
   store.addWindow = function (w) { store.state.windows.push(w); store.save(); };
   store.updateWindow = function (id, patch) { store.state.windows.forEach(function (w) { if (w.id === id) Object.keys(patch).forEach(function (k) { w[k] = patch[k]; }); }); store.save(); };
   store.delWindow = function (id) { store.state.windows = store.state.windows.filter(function (w) { return w.id !== id; }); store.save(); };
+  store.setCompareWindow = function (which, id) {
+    var key = which === "a" ? "a" : "b";
+    store.state.compare[key] = String(id || "");
+    store.save();
+  };
   store.allWindows = function () { return SEED.compare.windows.map(function (w) { return { id: w.id, label: w.label, kind: w.kind, milestone: w.milestone, metrics: w.metrics, seeded: true }; })
     .concat(store.state.windows.map(function (w) { return { id: w.id, label: w.label, kind: w.kind, milestone: w.milestone, metrics: w.metrics, seeded: false }; })); };
 
@@ -272,7 +277,7 @@
     "addListItem", "updateListItem", "deleteListItem", "resetSeededListItem",
     "setChecked", "resetChecklist", "resetAllChecklists", "addCheckItem",
     "delCheckItem", "addWindow", "updateWindow", "delWindow",
-    "applyImport", "resetAll"
+    "setCompareWindow", "applyImport", "resetAll"
   ].forEach(function (method) {
     var original = store[method];
     if (typeof original !== "function") return;
