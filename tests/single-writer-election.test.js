@@ -346,6 +346,7 @@ test("failing to interpose on the browser Storage prototype refuses application 
     clear() {}
   }
   const storage = new UnpatchableStorage();
+  Object.preventExtensions(storage);
   const original = Object.getOwnPropertyDescriptor(UnpatchableStorage.prototype,"setItem");
   Object.defineProperty(UnpatchableStorage.prototype,"setItem",{
     configurable:false,writable:false,value:original.value
@@ -357,6 +358,7 @@ test("failing to interpose on the browser Storage prototype refuses application 
   });
   assert.equal(election.storageFence().applicable,true);
   assert.equal(election.storageFence().installed,false);
+  assert.equal(election.start().state,"unsupported");
   assert.throws(() => election.assertCanMutate(),
-    {name:"RecoveryTransactionUnavailableError"});
+    {name:"WriterUnavailableError"});
 });
