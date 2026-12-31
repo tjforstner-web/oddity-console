@@ -84,12 +84,27 @@
   function createMemory(storage, key) {
     var records = [];
     var storeKey = key || "apexvoidx.odi.v1";
+    function assertMemoryWriter() {
+      if (root && root.document) {
+        var election = root.ApexVoidXWriterElectionInstance;
+        if (!election || typeof election.assertCanMutate !== "function")
+          throw new Error("Shared Design A writer election is unavailable; ODI memory writes are disabled.");
+        election.assertCanMutate();
+      }
+    }
     function persist() {
-      if (storage) { try { storage.setItem(storeKey, JSON.stringify(records)); } catch (e) {} }
+      if (!storage) return false;
+      assertMemoryWriter();
+      var serialized = JSON.stringify(records);
+      storage.setItem(storeKey, serialized);
+      if (typeof storage.getItem === "function" && storage.getItem(storeKey) !== serialized)
+        throw new Error("ODI memory did not verify after write");
+      return true;
     }
     var mem = {
       records: records,
       append: function (kind, payload, provenance) {
+        assertMemoryWriter();
         var prev = records.length ? records[records.length - 1].hash : "0";
         var rec = { seq: records.length, kind: String(kind),
           payload: clone(payload) || null,
@@ -134,6 +149,7 @@
       },
       /* Fail-closed import: chain must verify or nothing is adopted. */
       importState: function (text) {
+        assertMemoryWriter();
         var d = JSON.parse(text);
         if (!d || d.kind !== "apexvoidx-odi" || !Array.isArray(d.records))
           throw new Error("not an ODI export");
