@@ -139,6 +139,7 @@
     }
 
     function acknowledge(journal, participantId) {
+      validate(journal);
       var next = ownCopy(journal);
       if (next.state !== "prepared" || next.schemaVersion !== 3)
         throw new Error("participant acknowledgements require a prepared schema-v3 transaction WAL");
@@ -154,6 +155,7 @@
     }
 
     function commit(journal, afterSnapshot) {
+      validate(journal);
       var next = ownCopy(journal);
       if (next.state !== "prepared")
         throw new Error("only a prepared transaction WAL can be committed");
