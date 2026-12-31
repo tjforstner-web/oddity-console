@@ -193,3 +193,18 @@ test("homepage Scanner loads the shared election before its async history writer
   assert.match(consoleSource,/await election\.withWriter\(async function \(\) \{[\s\S]*?runMode\(mode, query, profile\)/);
   assert.match(consoleSource,/await recordScan\(mode, query/);
 });
+
+
+test("Intelligence local draft writes use the shared election and async recovery transfer", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const source = fs.readFileSync(path.join(__dirname,"../site/assets/intelligence.js"),"utf8");
+  const recovery = fs.readFileSync(path.join(__dirname,"../site/assets/recovery-package.js"),"utf8");
+  assert.match(source,/async function persistLocal\(/);
+  assert.match(source,/await election\.withWriter\(function \(\) \{[\s\S]*?localStorage\.setItem\(STORAGE_KEY/);
+  assert.match(source,/async function promoteSignal\(/);
+  assert.match(source,/async function saveDraft\(/);
+  assert.match(source,/await persistLocal\(result\.local\)/);
+  assert.match(source,/importState: async function \(payload\)/);
+  assert.match(recovery,/await signalsTransfer\.importState\(c\.intelligenceSignals\)/);
+});
