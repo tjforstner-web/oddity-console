@@ -141,6 +141,8 @@ test("Research workspace visibly disables mutation controls for readers but reta
   assert.match(app,/applyWriterControlState\(\)/);
   assert.match(app,/#content button\.avx-btn, #content input, #content textarea, #content select/);
   assert.match(app,/control\.disabled = disabled/);
+  assert.match(app,/var exportStale = writerState === "refreshing"/);
+  assert.match(app,/control\.disabled = exportStale/);
   assert.match(app,/new MutationObserver\(applyWriterControlState\)/);
   assert.match(views,/id: "btn-export"/);
   assert.match(views,/id: "btn-copy-export"/);
