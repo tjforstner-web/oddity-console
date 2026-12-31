@@ -279,9 +279,39 @@
         // first been read and verified from the authoritative store.
         inspectStored();
         validateRecords(records, "records to save");
+        var before;
+        try { before = storage.getItem(KEY); }
+        catch (snapshotError) {
+          throw fail("Native Store save refused because the original bytes could not be snapshotted", snapshotError);
+        }
         var serialized = JSON.stringify(records);
-        try { storage.setItem(KEY, serialized); }
-        catch (e) { throw fail("native store write failed; existing data was not intentionally replaced", e); }
+        try {
+          storage.setItem(KEY, serialized);
+          if (storage.getItem(KEY) !== serialized)
+            throw new Error("saved bytes did not verify after storage write");
+          validateRecords(JSON.parse(storage.getItem(KEY)), "post-save store");
+        } catch (writeError) {
+          var rollbackError = null;
+          try {
+            var current = storage.getItem(KEY);
+            if (current !== before) {
+              if (before === null || before === undefined) {
+                if (typeof storage.removeItem !== "function")
+                  throw new Error("storage adapter cannot remove a newly created value");
+                storage.removeItem(KEY);
+              } else {
+                storage.setItem(KEY, before);
+              }
+            }
+            if (storage.getItem(KEY) !== (before == null ? null : before))
+              throw new Error("original bytes did not verify after rollback");
+          } catch (restoreError) { rollbackError = restoreError; }
+          throw fail("Native Store save failed; " +
+            (rollbackError
+              ? "rollback incomplete: " + String(rollbackError.message || rollbackError)
+              : "original bytes were restored and verified") +
+            ". " + String(writeError.message || writeError), writeError);
+        }
         return records;
       },
       inspectRecoveryPackage: inspectRecoveryPackage,
