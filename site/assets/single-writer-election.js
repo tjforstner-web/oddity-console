@@ -54,9 +54,49 @@
             Object.defineProperty(prototype, method, originals[method]);
         } catch (_) {}
       });
+      /* Some host objects prevent prototype mutation but still permit an
+         own-method shadow on localStorage itself. Prefer that narrow fallback
+         over silently leaving a canonical write path unguarded. */
+      var instanceOriginals = {}, instancePatched = [];
+      try {
+        methods.forEach(function (method) {
+          var original = storage[method];
+          if (typeof original !== "function")
+            throw new Error("localStorage." + method + " is unavailable");
+          instanceOriginals[method] = Object.getOwnPropertyDescriptor(storage, method);
+          Object.defineProperty(storage, method, {
+            configurable:true, enumerable:instanceOriginals[method]
+              ? instanceOriginals[method].enumerable : false,
+            writable:true,
+            value:function () {
+              checker(method, arguments.length ? String(arguments[0]) : null);
+              return original.apply(storage, arguments);
+            }
+          });
+          instancePatched.push(method);
+        });
+        fencedStoragePrototypes.add(prototype);
+        fencedStorageTargets.set(storage, function (method, key) {
+          if (method === "setItem" && key === CHANGE_KEY) return;
+          if (method === "clear")
+            throw error("StorageClearForbiddenError",
+              "localStorage.clear() is disabled; named store deletion is not permitted.");
+          checker(method, key);
+        });
+        return { installed:true, applicable:true, mode:"instance-fallback" };
+      } catch (instanceError) {
+        instancePatched.reverse().forEach(function (method) {
+          try {
+            if (instanceOriginals[method])
+              Object.defineProperty(storage, method, instanceOriginals[method]);
+            else delete storage[method];
+          } catch (_) {}
+        });
+      }
       fencedStorageTargets.delete(storage);
       return { installed:false, applicable:true,
-        reason:String(patchError && patchError.message || patchError) };
+        reason:String(instanceError && instanceError.message ||
+          patchError && patchError.message || patchError) };
     }
   }
 
@@ -120,6 +160,10 @@
     }
     function acquire() {
       if (stopped || attempting || state === "writer") return;
+      if (storageFenceFailure) {
+        emit("unsupported");
+        return;
+      }
       if (!locks || typeof locks.request !== "function") {
         emit("unsupported"); return;
       }
