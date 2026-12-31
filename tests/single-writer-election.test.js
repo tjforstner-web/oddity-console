@@ -430,3 +430,54 @@ test("browser context without a Storage constructor does not become an unfenced 
   assert.equal(election.start().state,"unsupported");
   assert.equal(lockRequested,false);
 });
+
+
+test("a reader reloads after promotion before any stale in-memory state becomes writable", async () => {
+  class FakeStorage {
+    constructor() { this.values = new Map(); }
+    getItem(key) { return this.values.has(String(key)) ? this.values.get(String(key)) : null; }
+    setItem(key,value) { this.values.set(String(key),String(value)); }
+    removeItem(key) { this.values.delete(String(key)); }
+    clear() { this.values.clear(); }
+  }
+  const localStorage = new FakeStorage();
+  let otherTabOwnsLock = true;
+  let reloadCallback = null;
+  let reloadCount = 0;
+  const events = {};
+  const fakeWindow = {
+    Storage:FakeStorage,localStorage,document:{visibilityState:"visible"},
+    location:{reload(){reloadCount++;}},
+    setTimeout(fn){reloadCallback=fn;return 17;},
+    clearTimeout(){reloadCallback=null;},
+    addEventListener(name,fn){events[name]=fn;},
+    removeEventListener(name){delete events[name];},
+    dispatchEvent(){},CustomEvent:function(){}
+  };
+  const locks = {
+    request(name,options,callback) {
+      return Promise.resolve().then(() => {
+        if (otherTabOwnsLock) return callback(null);
+        return callback({name});
+      });
+    }
+  };
+  const election = api.createElection({
+    locks,navigator:{},window:fakeWindow,storage:localStorage,retryMs:2
+  });
+  assert.equal((await election.startAndWait()).state,"reader");
+  otherTabOwnsLock = false;
+  events.focus();
+  await new Promise(resolve => setTimeout(resolve,12));
+
+  assert.equal(election.snapshot().state,"refreshing");
+  assert.equal(election.snapshot().writable,false);
+  assert.throws(() => election.assertCanMutate(),{name:"WriterUnavailableError"});
+  assert.equal(reloadCount,0);
+  assert.equal(typeof reloadCallback,"function");
+
+  reloadCallback();
+  assert.equal(reloadCount,1,
+    "the reader must reload to rehydrate every browser-local component before writes are enabled");
+  election.stop();
+});
