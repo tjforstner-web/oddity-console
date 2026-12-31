@@ -39,7 +39,8 @@
       "#clr-lesson-validation-form input, #clr-lesson-validation-form textarea, #clr-lesson-validation-form select, #clr-lesson-validation-form button," +
       "#clr-lesson-approval-form input, #clr-lesson-approval-form textarea, #clr-lesson-approval-form select, #clr-lesson-approval-form button," +
       "#clr-lesson-retraction-form input, #clr-lesson-retraction-form textarea, #clr-lesson-retraction-form select, #clr-lesson-retraction-form button," +
-      "#clr-lesson-application-correction-form input, #clr-lesson-application-correction-form textarea, #clr-lesson-application-correction-form select, #clr-lesson-application-correction-form button"
+      "#clr-lesson-application-correction-form input, #clr-lesson-application-correction-form textarea, #clr-lesson-application-correction-form select, #clr-lesson-application-correction-form button," +
+      "#ur-controls input, #ur-controls select, #ur-controls button"
     ),function (control) {
       control.disabled = !writable;
     });
@@ -51,6 +52,13 @@
     ].forEach(function (id) {
       var control = document.getElementById(id);
       if (control) control.disabled = !writable;
+    });
+    ["native-lesson-import","learning-kernel-import"].forEach(function (id) {
+      var label = document.querySelector('label[for="' + id + '"]');
+      if (!label) return;
+      label.setAttribute("aria-disabled",String(!writable));
+      label.tabIndex = writable ? 0 : -1;
+      label.classList.toggle("writer-disabled",!writable);
     });
   }
 
