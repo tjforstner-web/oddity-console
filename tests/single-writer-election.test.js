@@ -95,3 +95,83 @@ test("offline shell pre-caches every script required by the Intelligence route",
       asset + " must be available when the Intelligence workspace opens offline");
   }
 });
+
+
+test("stop disables new writes but retains the exclusive lock until an in-flight async writer settles", async () => {
+  let lockHeld = false;
+  const locks = {
+    request(name, options, callback) {
+      return Promise.resolve().then(() => {
+        lockHeld = true;
+        return callback({name});
+      }).finally(() => { lockHeld = false; });
+    }
+  };
+  let releaseOperation;
+  let started;
+  const startedPromise = new Promise(resolve => { started = resolve; });
+  const operationGate = new Promise(resolve => { releaseOperation = resolve; });
+  const election = api.createElection({locks,navigator:{},window:null});
+  assert.equal((await election.startAndWait()).state,"writer");
+
+  const operation = election.withWriter(async () => {
+    started();
+    await operationGate;
+    return "finished";
+  });
+  await startedPromise;
+  assert.equal(lockHeld,true);
+
+  election.stop();
+  assert.equal(election.snapshot().state,"stopped");
+  assert.equal(lockHeld,true,
+    "stopping the tab must not release its cross-context lock while a writer is still mutating");
+  await assert.rejects(election.withWriter(() => "must not run"),
+    {name:"WriterUnavailableError"});
+
+  releaseOperation();
+  assert.equal(await operation,"finished");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(lockHeld,false,"the lifetime lock is released after the in-flight operation settles");
+});
+
+test("interrupted recovery journal fences ordinary elected writes but permits its recovery scope", async () => {
+  const journalKey = "apexvoidx-owner-recovery-transaction-v1";
+  const values = new Map([[journalKey,"prepared-journal"]]);
+  const storage = {
+    getItem(key) { return values.has(key) ? values.get(key) : null; },
+    setItem(key,value) { values.set(key,String(value)); },
+    removeItem(key) { values.delete(key); }
+  };
+  const locks = {
+    request(name, options, callback) {
+      return Promise.resolve(callback({name}));
+    }
+  };
+  const election = api.createElection({locks,navigator:{},window:null,storage});
+  assert.equal((await election.startAndWait()).state,"writer");
+
+  let ordinaryCalled = false;
+  await assert.rejects(election.withWriter(() => { ordinaryCalled = true; }),
+    {name:"RecoveryTransactionPendingError"});
+  assert.equal(ordinaryCalled,false);
+
+  let nestedWriterCalled = false;
+  const recovery = await election.withRecoveryTransaction(async () => {
+    await election.withWriter(() => { nestedWriterCalled = true; });
+    return "reconciled";
+  });
+  assert.equal(recovery,"reconciled");
+  assert.equal(nestedWriterCalled,true,
+    "component adapters may use nested writer calls inside the owner recovery scope");
+
+  await assert.rejects(election.withWriter(() => {}),
+    {name:"RecoveryTransactionPendingError"},
+    "the recovery scope cannot be used to re-enable ordinary writes while the journal still exists");
+
+  storage.removeItem(journalKey);
+  let resumed = false;
+  await election.withWriter(() => { resumed = true; });
+  assert.equal(resumed,true);
+  election.stop();
+});
