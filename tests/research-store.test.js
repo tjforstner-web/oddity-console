@@ -89,6 +89,9 @@ test("Research workspace mutators refuse a reader before altering the in-memory 
   }, "merge"), {name:"ReadOnlyWriterError"});
   assert.throws(() => store.setCompareWindow("a","window-1"),
     {name:"ReadOnlyWriterError"});
+  assert.throws(() => store.ensure(44),
+    {name:"ReadOnlyWriterError"},
+    "the public in-memory helper must not create reader-only local state");
   assert.equal(JSON.stringify(store.state),before);
   assert.equal(map.size,0);
   assert.equal(writes.length,0);
