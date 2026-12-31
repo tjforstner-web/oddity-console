@@ -268,3 +268,9 @@ main#content:focus{outline:none}
   border-color: rgba(196,122,90,.7);
   color: #e8b9a4;
 }
+
+label.writer-disabled {
+  opacity: .45;
+  cursor: not-allowed;
+  pointer-events: none;
+}
