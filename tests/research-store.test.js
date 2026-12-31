@@ -92,3 +92,20 @@ test("Research workspace mutators refuse a reader before altering the in-memory 
   assert.equal(writes.length,0);
   assert.match(messages.join("\n"),/read-only/i);
 });
+
+
+test("Research workspace visibly reports writer, reader, refreshing and unsupported states", () => {
+  const html = fs.readFileSync(
+    path.join(__dirname, "../site/research/index.html"), "utf8");
+  const app = fs.readFileSync(
+    path.join(__dirname, "../site/research/js/app.js"), "utf8");
+  const css = fs.readFileSync(
+    path.join(__dirname, "../site/research/css/workspace.css"), "utf8");
+  assert.match(html,/<div id="writer-status" class="avx-writer-status" role="status" aria-live="polite">/);
+  assert.match(app,/state\.state === "writer"/);
+  assert.match(app,/state\.state === "reader"/);
+  assert.match(app,/state\.state === "refreshing"/);
+  assert.match(app,/state\.state === "unsupported"/);
+  assert.match(app,/election\.subscribe\(updateWriterStatus\)/);
+  assert.match(css,/\.avx-writer-status\[data-writer-state="refreshing"\]/);
+});
