@@ -20,8 +20,10 @@
     );
     Array.prototype.forEach.call(controls,function (control) {
       if (control.id === "btn-export" || control.id === "btn-copy-export") {
-        control.disabled = false;
-        control.removeAttribute("aria-disabled");
+        var exportStale = writerState === "refreshing";
+        control.disabled = exportStale;
+        if (exportStale) control.setAttribute("aria-disabled","true");
+        else control.removeAttribute("aria-disabled");
         return;
       }
       if (!control.hasAttribute("data-writer-original-disabled"))
