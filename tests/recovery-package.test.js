@@ -41,6 +41,7 @@ function components(storage, flags) {
     verifyExport(payload) { return payload && payload.head === "genesis" ? {ok:true} : {ok:false}; },
     importState(payload) {
       storage.setItem("apexvoidx-learning-kernel-v2", JSON.stringify(payload));
+      if (typeof flags.onKernelImport === "function") flags.onKernelImport();
       return {ok:true,imported:payload.events.length};
     }
   };
@@ -113,6 +114,9 @@ function components(storage, flags) {
       }
       storage.setItem("apexvoidx.native-store.v1", JSON.stringify(records));
       return {records,added:records.length,duplicates:0,total:records.length};
+    },
+    mergeForRecovery(records) {
+      return this.merge(records);
     }
   };
   return {oddityLearning:vault,kernel,governance,bridge,nativeBrowsing,
@@ -123,7 +127,17 @@ function manager(storage, flags) {
   // must receive the application-owned Design A election; no implicit
   // unlocked fallback is provided by createManager.
   const testWriterElection = {
-    withWriter(callback) { return Promise.resolve().then(callback); }
+    withWriter(callback) { return Promise.resolve().then(callback); },
+    withRecoveryTransaction(callback) {
+      const scope = {
+        setWriteObserver() {},
+        withWriter(componentCallback) {
+          try { return Promise.resolve(componentCallback()); }
+          catch (error) { return Promise.reject(error); }
+        }
+      };
+      return Promise.resolve().then(() => callback(scope));
+    }
   };
   return recoveryApi.createManager(Object.assign({
     storage,hode,writerElection:testWriterElection
@@ -202,7 +216,15 @@ test("failed component import rolls back all managed keys and preserves unrelate
   const backup = makeBundle(memoryStorage());
   const target = recoveryApi.createManager(Object.assign({
     storage,hode,failNativeStoreMerge:true,
-    writerElection:{withWriter(callback) { return Promise.resolve().then(callback); }}
+    writerElection:{
+      withWriter(callback) { return Promise.resolve().then(callback); },
+      withRecoveryTransaction(callback) {
+        const scope = {setWriteObserver() {},withWriter(fn) {
+          try { return Promise.resolve(fn()); } catch (error) { return Promise.reject(error); }
+        }};
+        return Promise.resolve().then(() => callback(scope));
+      }
+    }
   },components(storage,{failNativeStoreMerge:true})));
   assert.equal(target.prepareRestore(backup).ok, true);
   const result = await target.commitRestore(true);
@@ -572,10 +594,12 @@ test("owner recovery journal permits nested elected Native Store merge while fen
   assert.equal((await election.startAndWait()).state,"writer");
 
   const parts = components(storage);
+  let scopedMerge = false;
   const nativeStore = parts.nativeStoreAdapter;
   parts.nativeStoreAdapter = Object.assign({},nativeStore,{
-    merge(records) {
-      return election.withWriter(() => nativeStore.merge(records));
+    mergeForRecovery(records) {
+      scopedMerge = true;
+      return nativeStore.mergeForRecovery(records);
     }
   });
   const target = recoveryApi.createManager(Object.assign({
@@ -587,7 +611,8 @@ test("owner recovery journal permits nested elected Native Store merge while fen
   let ordinaryWriteRan = false;
   const result = await target.commitRestore(true);
   assert.equal(result.ok,true,
-    "nested component writer calls must be allowed only inside the owner recovery transaction");
+    "component writers must use the explicit synchronous recovery scope");
+  assert.equal(scopedMerge,true);
   await assert.rejects(election.withWriter(() => { ordinaryWriteRan = true; }),
     {name:"RecoveryTransactionPendingError"});
   assert.equal(ordinaryWriteRan,false);
@@ -693,5 +718,60 @@ test("Recovery Package refuses out-of-scope localStorage writes before touching 
     storage.setItem("oddity-intelligence-vault-v1","subsequent-elected-write");
   });
   assert.equal(storage.getItem("oddity-intelligence-vault-v1"),"subsequent-elected-write");
+  election.stop();
+});
+
+
+test("unrelated writer operations and direct storage calls cannot borrow the active recovery permit", async () => {
+  class FencedStorage {
+    constructor(initial) { this.map = new Map(Object.entries(initial || {})); }
+    get length() { return this.map.size; }
+    key(index) { return Array.from(this.map.keys())[index] || null; }
+    getItem(key) { return this.map.has(String(key)) ? this.map.get(String(key)) : null; }
+    setItem(key,value) { this.map.set(String(key),String(value)); }
+    removeItem(key) { this.map.delete(String(key)); }
+    clear() { this.map.clear(); }
+  }
+  const storage = new FencedStorage();
+  const fakeWindow = {Storage:FencedStorage,localStorage:storage,
+    document:{visibilityState:"visible"},addEventListener(){},removeEventListener(){},
+    dispatchEvent(){},CustomEvent:function(){}};
+  const locks = {request(name,options,callback) {
+    return Promise.resolve().then(() => callback({name}));
+  }};
+  const election = writerApi.createElection({locks,navigator:{},window:fakeWindow,storage});
+  assert.equal((await election.startAndWait()).state,"writer");
+
+  let unrelatedWriterResult = null;
+  let directStorageError = null;
+  const flags = {
+    onKernelImport() {
+      queueMicrotask(async () => {
+        try {
+          await election.withWriter(() => {
+            storage.setItem("unrelated-private-data","unauthorized-writer");
+          });
+          unrelatedWriterResult = "unexpected-success";
+        } catch (error) { unrelatedWriterResult = error.name; }
+        try {
+          storage.setItem("unrelated-private-data","unauthorized-direct-write");
+        } catch (error) { directStorageError = error.name; }
+      });
+    }
+  };
+  const parts = components(storage,flags);
+  const target = recoveryApi.createManager(Object.assign({
+    storage,hode,writerElection:election
+  },parts));
+  assert.equal(target.prepareRestore(makeBundle(memoryStorage())).ok,true);
+  const committed = await target.commitRestore(true);
+  assert.equal(committed.ok,true);
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.equal(unrelatedWriterResult,"RecoveryWriteScopeRequiredError",
+    "an unrelated withWriter call must not inherit the recovery component permit");
+  assert.equal(directStorageError,"RecoveryWriteScopeRequiredError",
+    "a raw localStorage call outside the synchronous component permit must be refused");
+  assert.equal(storage.getItem("unrelated-private-data"),null);
   election.stop();
 });
