@@ -753,6 +753,7 @@ test("unrelated writer operations and direct storage calls cannot borrow the act
 
   let unrelatedWriterResult = null;
   let directStorageError = null;
+  let journalStorageError = null;
   const flags = {
     onKernelImport() {
       queueMicrotask(async () => {
@@ -765,6 +766,9 @@ test("unrelated writer operations and direct storage calls cannot borrow the act
         try {
           storage.setItem("unrelated-private-data","unauthorized-direct-write");
         } catch (error) { directStorageError = error.name; }
+        try {
+          storage.setItem(TRANSACTION_KEY,"tampered-journal");
+        } catch (error) { journalStorageError = error.name; }
       });
     }
   };
@@ -781,6 +785,10 @@ test("unrelated writer operations and direct storage calls cannot borrow the act
     "an unrelated withWriter call must not inherit the recovery component permit");
   assert.equal(directStorageError,"RecoveryWriteScopeRequiredError",
     "a raw localStorage call outside the synchronous component permit must be refused");
+  assert.equal(journalStorageError,"RecoveryWriteScopeRequiredError",
+    "the reserved WAL key must not be rewritten outside the explicit recovery scope");
+  assert.equal(storage.getItem(TRANSACTION_KEY),null,
+    "an unrelated callback cannot forge a recovery journal after commit");
   assert.equal(storage.getItem("unrelated-private-data"),null);
   election.stop();
 });
