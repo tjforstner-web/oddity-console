@@ -65,9 +65,35 @@
   var listeners = [];
   store.onChange = function (fn) { listeners.push(fn); };
   store.save = function () {
-    try { window.localStorage.setItem(KEY, JSON.stringify(store.state)); store.persisted = true; }
-    catch (e) { store.persisted = false; AVX.toast("Could not save in this browser (storage blocked or full). Use Export to keep your entries."); }
-    listeners.forEach(function (fn) { fn(); });
+    var election = window.ApexVoidXWriterElectionInstance;
+    if (!election || typeof election.withWriter !== "function") {
+      store.persisted = false;
+      store.error = "Shared Design A writer election is unavailable; this workspace is read-only.";
+      AVX.toast(store.error + " Use Export to keep your entries.");
+      listeners.forEach(function (fn) { fn(); });
+      return Promise.resolve(false);
+    }
+    return election.withWriter(function () {
+      var serialized = JSON.stringify(store.state);
+      window.localStorage.setItem(KEY, serialized);
+      if (window.localStorage.getItem(KEY) !== serialized)
+        throw new Error("Research workspace save did not verify after write.");
+    }).then(function () {
+      store.persisted = true;
+      store.error = "";
+      return true;
+    }).catch(function (e) {
+      store.persisted = false;
+      store.error = String(e && e.message || e);
+      AVX.toast((/read-only/i.test(store.error)
+        ? "This Research Workspace tab is read-only because another tab owns browser-local writes. "
+        : "Could not save in this browser (storage blocked or full). ") +
+        "Use Export to keep your entries.");
+      return false;
+    }).then(function (saved) {
+      listeners.forEach(function (fn) { fn(); });
+      return saved;
+    });
   };
   store.bytes = function () { try { return (window.localStorage.getItem(KEY) || "").length; } catch (e) { return 0; } };
 
