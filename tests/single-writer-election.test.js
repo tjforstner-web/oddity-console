@@ -698,3 +698,20 @@ test("a stale recovery scope cannot replace the observer in a later transaction"
   });
   election.stop();
 });
+
+
+test("owner recovery requires a full writer reload before canonical writes resume", async () => {
+  const storage = {getItem(){return null;},setItem(){},removeItem(){}};
+  const election = api.createElection({
+    locks:{request(name,options,callback){return Promise.resolve().then(()=>callback({name}));}},
+    navigator:{},window:null,storage
+  });
+  assert.equal((await election.startAndWait()).state,"writer");
+  await election.withRecoveryTransaction(async scope => {
+    assert.equal(scope.requireReloadBeforeWrites(),true);
+  });
+  assert.equal(election.snapshot().state,"refreshing");
+  await assert.rejects(election.withWriter(() => "must-not-write"),
+    {name:"WriterRefreshRequiredError"});
+  election.stop();
+});
