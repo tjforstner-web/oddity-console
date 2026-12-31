@@ -1,4 +1,4 @@
-name: WP-01 live protection detector
+name: WP-01 ruleset visibility advisory
 
 on:
   pull_request:
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   wp01-live-protection:
-    name: WP-01 live protection detector
+    name: WP-01 ruleset visibility advisory (credential-limited)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -22,7 +22,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: "22"
-      - name: Verify enforced repository ruleset
+      - name: Attempt ruleset visibility check (advisory; GITHUB_TOKEN lacks Administration: read)
+        continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
