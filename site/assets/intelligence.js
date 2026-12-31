@@ -14,6 +14,54 @@
   var results = document.getElementById("published-results");
   var drafts = document.getElementById("draft-results");
   var status = document.getElementById("intelligence-status");
+  var writerStatusElement = document.getElementById("workspace-writer-status");
+
+  function applyWorkspaceWriterState(state) {
+    var current = state && state.state || "unsupported";
+    var writable = current === "writer";
+    var messages = {
+      writer:"This tab is the active browser-local writer. Other same-origin tabs are read-only.",
+      reader:"This tab is read-only. Another tab is the active writer; edits and imports are disabled.",
+      refreshing:"Writer ownership changed. This tab is reloading to refresh saved state before editing is enabled.",
+      unsupported:"Safe writer election is unavailable. This workspace is read-only.",
+      pending:"Writer election is pending. Browser-local edits are disabled.",
+      stopped:"Writer election is stopped. Browser-local edits are disabled."
+    };
+    if (writerStatusElement) {
+      writerStatusElement.textContent = messages[current] || messages.unsupported;
+      writerStatusElement.setAttribute("data-writer-state",current);
+    }
+    document.body.setAttribute("data-avx-writer-state",current);
+    Array.prototype.forEach.call(document.querySelectorAll(
+      "#signal-form input, #signal-form textarea, #signal-form select, #signal-form button," +
+      "#development-operation-form input, #development-operation-form textarea, #development-operation-form select, #development-operation-form button," +
+      "#clr-lesson-proposal-form input, #clr-lesson-proposal-form textarea, #clr-lesson-proposal-form select, #clr-lesson-proposal-form button," +
+      "#clr-lesson-validation-form input, #clr-lesson-validation-form textarea, #clr-lesson-validation-form select, #clr-lesson-validation-form button," +
+      "#clr-lesson-approval-form input, #clr-lesson-approval-form textarea, #clr-lesson-approval-form select, #clr-lesson-approval-form button," +
+      "#clr-lesson-retraction-form input, #clr-lesson-retraction-form textarea, #clr-lesson-retraction-form select, #clr-lesson-retraction-form button," +
+      "#clr-lesson-application-correction-form input, #clr-lesson-application-correction-form textarea, #clr-lesson-application-correction-form select, #clr-lesson-application-correction-form button"
+    ),function (control) {
+      control.disabled = !writable;
+    });
+    [
+      "signals-import-button","signals-import-file",
+      "vault-import-button","vault-import-file",
+      "github-actions-import","owner-recovery-import"
+    ].forEach(function (id) {
+      var control = document.getElementById(id);
+      if (control) control.disabled = !writable;
+    });
+  }
+
+  var workspaceWriterElection = window.ApexVoidXWriterElectionInstance;
+  if (workspaceWriterElection && typeof workspaceWriterElection.subscribe === "function") {
+    workspaceWriterElection.subscribe(applyWorkspaceWriterState);
+    workspaceWriterElection.whenReady().then(applyWorkspaceWriterState).catch(function () {
+      applyWorkspaceWriterState({state:"unsupported"});
+    });
+  } else {
+    applyWorkspaceWriterState({state:"unsupported"});
+  }
   var count = document.getElementById("signal-count");
   var publishedCount = document.getElementById("published-count");
   var draftCount = document.getElementById("draft-count");
