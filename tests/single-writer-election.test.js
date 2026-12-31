@@ -774,3 +774,15 @@ test("recovery completion requires a full page reload before any stale same-tab 
     "the same JavaScript realm must not re-elect itself without a full page reload");
   election.stop();
 });
+
+
+test("Owner Recovery requires a manual reload and disables export/restore controls on this page", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const source = fs.readFileSync(path.join(__dirname,"../site/assets/recovery-package.js"),"utf8");
+  assert.match(source,/function requireOwnerReload\(message\)/);
+  assert.match(source,/exportButton\.disabled = true|\[exportButton,exportRawButton,importInput,prepareButton,[\s\S]*?\.forEach\(function \(control\)/);
+  assert.match(source,/reloadButton\.hidden = false/);
+  assert.match(source,/this tab is read-only until you reload and refresh every browser-local module/i);
+  assert.match(source,/recoveryScope\.requireReloadBeforeWrites\(\)/);
+});
