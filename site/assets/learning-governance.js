@@ -363,7 +363,11 @@
       var checked = verifyState(state);
       if (!checked.ok) return checked;
       try {
-        storage.setItem(KEY, JSON.stringify(state));
+        assertMutationAllowed();
+        var serialized = JSON.stringify(state);
+        storage.setItem(KEY, serialized);
+        if (storage.getItem(KEY) !== serialized)
+          throw new Error("learning-governance write did not verify");
         return { ok: true, head: state.head, length: state.length };
       } catch (e) {
         return refuse("learning-governance write failed; prior state retained");
