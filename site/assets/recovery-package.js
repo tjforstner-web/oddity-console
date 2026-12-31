@@ -96,7 +96,16 @@
     function runRecoveryAsWriter(callback) {
       if (!writerElection) return Promise.reject(new Error("Shared Design A writer election is unavailable."));
       if (typeof writerElection.withRecoveryTransaction === "function")
-        return writerElection.withRecoveryTransaction(callback);
+        return writerElection.withRecoveryTransaction(function (scope) {
+          if (scope && typeof scope.setWriteObserver === "function") {
+            scope.setWriteObserver(function (method, key) {
+              if (!isManagedKey(key) && key !== NATIVE_BROWSING_KEY + "-lease")
+                throw new Error("Owner recovery attempted to mutate an unmanaged browser key: " +
+                  String(key) + ". The write was refused before storage changed.");
+            });
+          }
+          return callback();
+        });
       if (typeof writerElection.withWriter === "function")
         return writerElection.withWriter(callback);
       return Promise.reject(new Error("Shared Design A writer election is unavailable."));
