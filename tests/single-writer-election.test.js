@@ -78,3 +78,10 @@ test("browser smoke has no dangling reference to the deleted transaction coordin
   const smoke = fs.readFileSync(require("node:path").join(__dirname, "../scripts/browser-smoke.js"), "utf8");
   assert.doesNotMatch(smoke, /verifyStoreWriteCoordinatorPersistentProfile/);
 });
+
+test("offline shell pre-caches the Design A writer election module", () => {
+  const fs = require("node:fs");
+  const serviceWorker = fs.readFileSync(require("node:path").join(__dirname, "../site/sw.js"), "utf8");
+  assert.match(serviceWorker, /"assets\\/single-writer-election\\.js"/,
+    "the writer election must be available when Intelligence opens offline");
+});
