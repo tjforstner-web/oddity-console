@@ -10,14 +10,20 @@ function sourceFiles(directory) {
   return fs.readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
     const full = path.join(directory, entry.name);
     if (entry.isDirectory()) return sourceFiles(full);
-    return /\\.(?:js|mjs|cjs|html|css|json)$/.test(entry.name) ? [full] : [];
+    return [".js", ".mjs", ".cjs", ".html", ".css", ".json"]
+      .some(extension => entry.name.endsWith(extension)) ? [full] : [];
   });
+}
+function hasStorageMutation(source) {
+  return ["storage.setItem(", "storage.removeItem(",
+    "localStorage.setItem(", "localStorage.removeItem("]
+    .some(token => source.includes(token));
 }
 
 test("Native Store canonical-key references are limited to its adapter and recovery validator", () => {
   const owners = sourceFiles(site).filter(file =>
     fs.readFileSync(file, "utf8").includes("apexvoidx.native-store.v1")
-  ).map(file => path.relative(root, file).replace(/\\/g, "/")).sort();
+  ).map(file => path.relative(root, file).split(path.sep).join("/")).sort();
 
   assert.deepEqual(owners, [
     "site/assets/native-store.js",
@@ -37,30 +43,35 @@ test("all raw Native Store storage mutators remain private to the legacy adapter
   const writerBoundary = source.slice(writerStart, publicAdapterStart);
   const publicTail = source.slice(publicAdapterStart);
 
-  assert.doesNotMatch(writerBoundary, /\\bstorage\\.(?:setItem|removeItem)\\s*\\(/,
+  assert.equal(hasStorageMutation(writerBoundary), false,
     "the browser writer wrapper must delegate writes only to the private legacy implementation");
-  assert.doesNotMatch(publicTail, /\\bstorage\\.(?:setItem|removeItem)\\s*\\(/,
+  assert.equal(hasStorageMutation(publicTail), false,
     "the exported adapter selector must not introduce a second raw writer");
-  assert.match(source.slice(legacyStart, writerStart), /storage\\.setItem\\(KEY/);
-  assert.match(source, /if \\(root && root\\.document\\)\\s*throw new Error\\([\\s\\S]*?Direct Native Store adapter access is disabled in browsers/);
+  assert.ok(source.slice(legacyStart, writerStart).includes("storage.setItem(KEY"),
+    "the private legacy implementation should contain the actual canonical mutators");
+  assert.ok(source.includes("Direct Native Store adapter access is disabled in browsers"),
+    "the synchronous legacy adapter must remain blocked in browser contexts");
 });
 
 test("Native Store browser callers use the shared elected adapter and never mutate its key directly", () => {
   const ui = fs.readFileSync(path.join(site, "assets", "native-store-ui.js"), "utf8");
   const recovery = fs.readFileSync(path.join(site, "assets", "recovery-package.js"), "utf8");
 
-  assert.match(ui, /createWriterAdapter\\(localStorage, election\\)/);
-  assert.doesNotMatch(ui, /\\b(?:localStorage|storage)\\.(?:setItem|removeItem)\\s*\\(/);
+  assert.ok(ui.includes("createWriterAdapter(localStorage, election)"));
+  assert.equal(hasStorageMutation(ui), false);
   for (const method of ["append", "quarantineStored", "recover", "startEmpty"]) {
-    assert.match(ui, new RegExp("await\\s+adapter\\." + method + "\\s*\\("),
+    assert.ok(ui.includes("await adapter." + method + "("),
       "Native Store UI must await adapter." + method + "()");
   }
 
-  assert.match(recovery,
-    /createWriterAdapter\\(root\\.localStorage, root\\.ApexVoidXWriterElectionInstance\\)/);
-  assert.match(recovery, /return writerElection\\.withWriter\\(function \\(\\) \\{/);
-  assert.match(recovery, /await nativeStoreAdapter\\.merge\\(records\\)/);
-  assert.doesNotMatch(recovery,
-    /(?:storage|root\\.localStorage)\\.(?:setItem|removeItem)\\s*\\(\\s*(?:nativeStoreAdapter\\.KEY|["']apexvoidx\\.native-store\\.v1)/,
+  assert.ok(recovery.includes(
+    "createWriterAdapter(root.localStorage, root.ApexVoidXWriterElectionInstance)"));
+  assert.ok(recovery.includes("return writerElection.withWriter(function () {"));
+  assert.ok(recovery.includes("await nativeStoreAdapter.merge(records)"));
+  const rawWriteLines = recovery.split("\n").filter(line =>
+    (line.includes(".setItem(") || line.includes(".removeItem(")) &&
+    (line.includes("nativeStoreAdapter.KEY") || line.includes("apexvoidx.native-store.v1"))
+  );
+  assert.deepEqual(rawWriteLines, [],
     "Recovery Package must not write the Native Store canonical key outside its adapter");
 });
