@@ -587,7 +587,10 @@
       var snapshotCopy = ownCopy(snapshot);
       var digest = snapshotHash(snapshotCopy);
       return transactionWal.createPrepared(snapshotCopy,
-        "rp-" + Date.now() + "-" + digest.slice(0, 16));
+        "rp-" + Date.now() + "-" + digest.slice(0, 16), [
+          "vault","experienceIndex","experienceBridge","lessonGovernance",
+          "nativeBrowsing","intelligenceSignals","scannerHistory","nativeStore"
+        ]);
     }
 
     function rollForwardCommittedAfterImage(journal) {
@@ -805,6 +808,11 @@
         intelligenceSignals:null, scannerHistory:null,
         nativeStore:null, manualNativeStore:false
       };
+      async function acknowledgeParticipant(participantId) {
+        transactionJournal = await recoveryScope.withWriter(function () {
+          return transactionWal.acknowledge(transactionJournal, participantId);
+        });
+      }
       try {
         assertSynchronousRecoveryMethod("Vault import",oddityLearning.importState);
         result.vault = await recoveryScope.withWriter(function () {
@@ -813,6 +821,7 @@
         if (!result.vault || result.vault.ok === false)
           throw new Error("Vault/ACI import refused: " +
             String(result.vault && result.vault.reason || "validator refused"));
+        await acknowledgeParticipant("vault");
 
         assertSynchronousRecoveryMethod("Learning Kernel import",kernel.importState);
         result.experienceIndex = await recoveryScope.withWriter(function () {
@@ -821,6 +830,7 @@
         if (!result.experienceIndex || result.experienceIndex.ok !== true)
           throw new Error("Learning Kernel import refused: " +
             String(result.experienceIndex && result.experienceIndex.reason || "validator refused"));
+        await acknowledgeParticipant("experienceIndex");
 
         assertSynchronousRecoveryMethod("Experience Bridge import",bridge.importState);
         result.experienceBridge = await recoveryScope.withWriter(function () {
@@ -829,6 +839,7 @@
         if (!result.experienceBridge || result.experienceBridge.ok !== true)
           throw new Error("Experience Bridge import refused: " +
             String(result.experienceBridge && result.experienceBridge.reason || "validator refused"));
+        await acknowledgeParticipant("experienceBridge");
 
         assertSynchronousRecoveryMethod("Lesson Governance import",governance.importState);
         result.lessonGovernance = await recoveryScope.withWriter(function () {
@@ -837,6 +848,7 @@
         if (!result.lessonGovernance || result.lessonGovernance.ok !== true)
           throw new Error("Lesson Governance import refused: " +
             String(result.lessonGovernance && result.lessonGovernance.reason || "validator refused"));
+        await acknowledgeParticipant("lessonGovernance");
 
         var nativePlan = prepareNativeBrowsingImport(
           storage.getItem(NATIVE_BROWSING_KEY), c.nativeBrowsing);
@@ -855,11 +867,13 @@
           ok:true, importedEntries:nativePlan.importedEntries,
           totalEntries:nativePlan.totalEntries, autoInitiate:false
         };
+        await acknowledgeParticipant("nativeBrowsing");
 
         result.intelligenceSignals = await signalsTransfer.importState(
           c.intelligenceSignals,recoveryScope);
         if (!result.intelligenceSignals || result.intelligenceSignals.ok !== true)
           throw new Error("Intelligence signals import refused");
+        await acknowledgeParticipant("intelligenceSignals");
 
         assertSynchronousRecoveryMethod("Scanner history import",scannerTransfer.importState);
         result.scannerHistory = await recoveryScope.withWriter(function () {
@@ -867,6 +881,7 @@
         });
         if (!result.scannerHistory || result.scannerHistory.ok !== true)
           throw new Error("Scanner history import refused");
+        await acknowledgeParticipant("scannerHistory");
 
         var storeNeedsManual = c.nativeStore.mode !== "healthy";
         try {
@@ -888,6 +903,7 @@
           });
           result.nativeStore.ok = true;
         }
+        await acknowledgeParticipant("nativeStore");
         /* The complete after-image is captured only after every component
            import and each store's own verification has succeeded. The
            committed marker is never written without a checksummed after-image. */
