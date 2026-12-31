@@ -431,13 +431,20 @@ assert.strictEqual(nb.planNext(s2, task).action, "Search");
 })();
 
 
-test("Native Browsing task and lease writes require the elected application writer", () => {
+test("Native Browsing pinned raw writes are covered by the centralized elected-writer fence", () => {
   const fs = require("node:fs");
   const path = require("node:path");
   const source = fs.readFileSync(path.join(__dirname,"../site/assets/native-browsing.js"),"utf8");
-  assert.match(source,/function assertApplicationWriter\(\)[\s\S]*?election\.assertCanMutate\(\)/);
-  assert.match(source,/function save\(\)[\s\S]*?assertApplicationWriter\(\)[\s\S]*?localStorage\.setItem\(KEY/);
-  assert.match(source,/function claimLease\(\)[\s\S]*?assertApplicationWriter\(\)[\s\S]*?localStorage\.setItem\(LEASE_KEY/);
-  assert.match(source,/function startHeartbeat\(\)[\s\S]*?assertApplicationWriter\(\)[\s\S]*?localStorage\.setItem\(LEASE_KEY/);
-  assert.match(source,/function runOnce\(\)[\s\S]*?election\.withWriter\(function \(\)[\s\S]*?runOnceAsWriter/);
+  const election = fs.readFileSync(path.join(__dirname,"../site/assets/single-writer-election.js"),"utf8");
+  const html = fs.readFileSync(path.join(__dirname,"../site/intelligence/index.html"),"utf8");
+  assert.match(source,/function save\(\)[\s\S]*?localStorage\.setItem\(KEY/,
+    "the specialist asset remains byte-pinned and retains its existing synchronous callsite");
+  assert.match(source,/function claimLease\(\)[\s\S]*?localStorage\.setItem\(LEASE_KEY/);
+  assert.match(source,/function startHeartbeat\(\)[\s\S]*?localStorage\.setItem\(LEASE_KEY/);
+  assert.match(election,/function installLocalStorageFence\(storage, StorageCtor, checker\)/);
+  assert.match(election,/var methods = \["setItem", "removeItem", "clear"\]/);
+  assert.match(election,/function assertCanMutate\(\)[\s\S]*?assertNoInterruptedRecoveryTransaction\(\)/);
+  assert.ok(html.indexOf('src="../assets/single-writer-election.js"') <
+    html.indexOf('src="../assets/intelligence-module-loader.js"'),
+    "the fence is installed before lazy Experimental Native Browsing loads");
 });
