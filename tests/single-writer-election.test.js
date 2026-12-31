@@ -215,3 +215,43 @@ test("Intelligence local draft writes use the shared election and async recovery
   assert.match(source,/async function \(\) \{[\s\S]*?await persistLocal\(\[entry\]\.concat\(localSignals\)\)/);
   assert.match(recovery,/await signalsTransfer\.importState\(c\.intelligenceSignals\)/);
 });
+
+
+test("synchronous canonical store writers fail closed without the shared elected writer", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const read = file => fs.readFileSync(path.join(__dirname,"..",file),"utf8");
+  const guarded = [
+    ["site/assets/aci.js",/function assertMutationAllowed\(\)[\s\S]*?election\.assertCanMutate\(\)[\s\S]*?function persist\(\)[\s\S]*?assertMutationAllowed\(\)/],
+    ["site/assets/learning.js",/function assertMutationAllowed\(\)[\s\S]*?election\.assertCanMutate\(\)[\s\S]*?function commitVaultEvents[\s\S]*?assertMutationAllowed\(\)/],
+    ["site/assets/vault-event-store.js",/function assertMutationAllowed\(\)[\s\S]*?election\.assertCanMutate\(\)[\s\S]*?function writeRawVerified[\s\S]*?assertMutationAllowed\(\)/],
+    ["site/assets/experience-bridge.js",/function assertMutationAllowed\(\)[\s\S]*?election\.assertCanMutate\(\)[\s\S]*?function setStored[\s\S]*?assertMutationAllowed\(\)/],
+    ["site/assets/learning-kernel.js",/function assertMutationAllowed\(\)[\s\S]*?election\.assertCanMutate\(\)[\s\S]*?function save\(state\)[\s\S]*?assertMutationAllowed\(\)/],
+    ["site/assets/learning-governance.js",/function assertMutationAllowed\(\)[\s\S]*?election\.assertCanMutate\(\)[\s\S]*?function save\(state\)[\s\S]*?assertMutationAllowed\(\)/],
+    ["site/assets/scanner-history-transfer.js",/function importState\(storage, payload\)[\s\S]*?election\.assertCanMutate\(\)/],
+    ["site/assets/prediction-ledger-ui.js",/function save\(records\)[\s\S]*?election\.assertCanMutate\(\)/],
+    ["site/assets/unknowns-register.js",/save: function \(register\)[\s\S]*?election\.assertCanMutate\(\)/],
+    ["site/assets/multiplication.js",/function assertMemoryWriter\(\)[\s\S]*?election\.assertCanMutate\(\)[\s\S]*?append: function[\s\S]*?assertMemoryWriter\(\)/],
+    ["site/assets/possibility.js",/function assertMemoryWriter\(\)[\s\S]*?election\.assertCanMutate\(\)[\s\S]*?append: function[\s\S]*?assertMemoryWriter\(\)/],
+    ["site/assets/beyond-frontier.js",/function assertMemoryWriter\(\)[\s\S]*?election\.assertCanMutate\(\)[\s\S]*?append: function[\s\S]*?assertMemoryWriter\(\)/],
+    ["site/assets/superstructure.js",/function assertMemoryWriter\(\)[\s\S]*?election\.assertCanMutate\(\)[\s\S]*?append: function[\s\S]*?assertMemoryWriter\(\)/]
+  ];
+  guarded.forEach(([file, pattern]) => {
+    assert.match(read(file),pattern,file + " must require the elected writer before storage mutation");
+  });
+});
+
+test("all browser mutator surfaces are loaded after and fenced by the one Design A election", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const home = fs.readFileSync(path.join(__dirname,"../site/index.html"),"utf8");
+  const intelligence = fs.readFileSync(path.join(__dirname,"../site/intelligence/index.html"),"utf8");
+  const native = fs.readFileSync(path.join(__dirname,"../site/assets/native-browsing.js"),"utf8");
+  const electionFile = 'src="../assets/single-writer-election.js"';
+  assert.ok(intelligence.indexOf(electionFile) < intelligence.indexOf('src="../assets/learning.js"'));
+  assert.ok(intelligence.includes('src="../assets/intelligence-module-loader.js"'));
+  assert.match(native,/function assertApplicationWriter\(\)[\s\S]*?election\.assertCanMutate\(\)/);
+  assert.match(native,/function runOnce\(\)[\s\S]*?return election\.withWriter\(function \(\) \{[\s\S]*?runOnceAsWriter\(\)/);
+  assert.match(native,/function claimLease\(\)[\s\S]*?assertApplicationWriter\(\)/);
+  assert.match(native,/function save\(\)[\s\S]*?assertApplicationWriter\(\)/);
+});
