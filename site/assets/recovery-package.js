@@ -673,7 +673,7 @@
       }
       recoveryScope.requireReloadBeforeWrites();
       if (journal.state === "committed") {
-        if (journal.schemaVersion === 2) {
+        if (journal.schemaVersion >= 2) {
           var replay = await recoveryScope.withWriter(function () {
             return rollForwardCommittedAfterImage(journal);
           });
@@ -685,9 +685,9 @@
           await recoveryScope.withWriter(function () { return clearTransactionJournal(); });
           return {ok:true,recovered:true,committed:true,rolledBack:false,
             refreshRequired:true,transactionId:journal.transactionId,
-            afterImagesVerified:journal.schemaVersion === 2,
-            rolledForward:journal.schemaVersion === 2,
-            reason:journal.schemaVersion === 2
+            afterImagesVerified:journal.schemaVersion >= 2,
+            rolledForward:journal.schemaVersion >= 2,
+            reason:journal.schemaVersion >= 2
               ? "The committed restore after-images were safely rolled forward, verified byte-for-byte, and its journal was cleared."
               : "The legacy committed restore was finalized; its completed journal was safely cleared."};
         } catch (error) {
