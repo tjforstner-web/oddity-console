@@ -24,6 +24,15 @@
       globalThis.ApexVaultEventStore = require("./vault-event-store.js");
   }
 
+  function assertMutationAllowed() {
+    if (typeof window !== "undefined" && window.document) {
+      var election = window.ApexVoidXWriterElectionInstance;
+      if (!election || typeof election.assertCanMutate !== "function")
+        throw new Error("Shared Design A writer election is unavailable; Vault learning writes are disabled.");
+      election.assertCanMutate();
+    }
+  }
+
   function read(key, fallback) {
     try {
       var raw = localStorage.getItem(key);
@@ -31,7 +40,11 @@
     } catch (error) { return fallback; }
   }
   function write(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+    try {
+      assertMutationAllowed();
+      var serialized = JSON.stringify(value);
+      localStorage.setItem(key, serialized);
+      return localStorage.getItem(key) === serialized;
     catch (error) { return false; }
   }
   var VAULT_EVENTS = null;
@@ -54,7 +67,10 @@
     }
   }
   function commitVaultEvents(events, extraWrites) {
-    try { return eventStore().commitBatch(events, extraWrites || []); }
+    try {
+      assertMutationAllowed();
+      return eventStore().commitBatch(events, extraWrites || []);
+    }
     catch (error) { return { ok: false, reason: String(error.message || error) }; }
   }
   function state() {
@@ -1501,6 +1517,7 @@
       return { count: n, warnAt: 450, cap: 500, warning: n >= 450, atCap: n >= 500 };
     },
     importState: function (payload) {
+      assertMutationAllowed();
       if (!payload || payload.schemaVersion !== 1 || !Array.isArray(payload.vault)) {
         throw new Error("Expected an Oddity vault export with schemaVersion 1 and a vault list.");
       }
