@@ -23,7 +23,7 @@ PR #61's exact-head acceptance record states Node 22/24/26 PASS, candidate sourc
 
 **Path B deferred to V1.1:** a repository secret backed by a fine-grained credential with repository Administration: read may enable automatic live verification. No new secret or token is requested in V1.
 
-WP-01 remains **BLOCKED — RULESET NOT VERIFIED** until owner screenshots establish Active enforcement, both target branches, all five required job contexts, and no bypass actors, and Netlify production publishing restrictions are separately evidenced. Owner evidence must be reviewed; a screenshot alone does not test enforcement behavior.
+WP-01 remains **BLOCKED — RULESET NOT VERIFIED** until owner screenshots establish Active enforcement, both target branches, all five required job contexts, and no bypass actors, and Netlify production publishing restrictions are separately evidenced. Owner evidence must be reviewed. Under the accepted V1 Path A, configuration-based manual verification from the requested screenshots plus separate Netlify evidence is the accepted closure route; the detector limitation remains explicitly documented as residual V1 risk.
 
 ## Current OWNER ACTION LIST
 
