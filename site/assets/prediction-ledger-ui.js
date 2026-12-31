@@ -10,7 +10,16 @@
       return Array.isArray(parsed) ? parsed : [];
     } catch (e) { return []; }
   }
-  function save(records) { localStorage.setItem(KEY, JSON.stringify(records)); }
+  function save(records) {
+    var election = window.ApexVoidXWriterElectionInstance;
+    if (!election || typeof election.assertCanMutate !== "function")
+      throw new Error("Shared Design A writer election is unavailable; prediction ledger writes are disabled.");
+    election.assertCanMutate();
+    var serialized = JSON.stringify(records);
+    localStorage.setItem(KEY, serialized);
+    if (localStorage.getItem(KEY) !== serialized)
+      throw new Error("Prediction ledger did not verify after write.");
+  }
   function value(id) { var el = document.getElementById(id); return el ? el.value.trim() : ""; }
   function render(message) {
     var records = load();
