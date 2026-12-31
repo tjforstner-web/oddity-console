@@ -84,7 +84,7 @@ test("offline shell pre-caches every script required by the Intelligence route",
   const path = require("node:path");
   const serviceWorker = fs.readFileSync(path.join(__dirname, "../site/sw.js"), "utf8");
   const intelligenceHtml = fs.readFileSync(path.join(__dirname, "../site/intelligence/index.html"), "utf8");
-  const assets = Array.from(intelligenceHtml.matchAll(/<script[^>]+src="\\.\\.\\/assets\\/([^"]+)"/g),
+  const assets = Array.from(intelligenceHtml.matchAll(/<script[^>]+src="\.\.\/assets\/([^"]+)"/g),
     match => "assets/" + match[1]);
   assert.ok(assets.includes("assets/single-writer-election.js"),
     "the shared Design A election must load before Intelligence stores");
