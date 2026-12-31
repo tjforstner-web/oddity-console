@@ -79,17 +79,19 @@ test("browser smoke has no dangling reference to the deleted transaction coordin
   assert.doesNotMatch(smoke, /verifyStoreWriteCoordinatorPersistentProfile/);
 });
 
-test("offline shell pre-caches the Design A writer election module", () => {
+test("offline shell pre-caches every script required by the Intelligence route", () => {
   const fs = require("node:fs");
-  const serviceWorker = fs.readFileSync(require("node:path").join(__dirname, "../site/sw.js"), "utf8");
-  [
-    "assets/single-writer-election.js",
-    "assets/scanner-history-transfer.js",
-    "assets/native-store.js",
-    "assets/recovery-package.js",
-    "assets/native-store-ui.js"
-  ].forEach(asset => {
+  const path = require("node:path");
+  const serviceWorker = fs.readFileSync(path.join(__dirname, "../site/sw.js"), "utf8");
+  const intelligenceHtml = fs.readFileSync(path.join(__dirname, "../site/intelligence/index.html"), "utf8");
+  const assets = Array.from(intelligenceHtml.matchAll(/<script[^>]+src="\\.\\.\\/assets\\/([^"]+)"/g),
+    match => "assets/" + match[1]);
+  assert.ok(assets.includes("assets/single-writer-election.js"),
+    "the shared Design A election must load before Intelligence stores");
+  assert.ok(assets.includes("assets/intelligence-module-loader.js"),
+    "the optional module loader must remain available offline");
+  for (const asset of assets) {
     assert.ok(serviceWorker.includes('"' + asset + '"'),
       asset + " must be available when the Intelligence workspace opens offline");
-  });
+  }
 });
