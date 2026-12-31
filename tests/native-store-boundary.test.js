@@ -59,6 +59,7 @@ test("Native Store browser callers use the shared elected adapter and never muta
   const recovery = fs.readFileSync(path.join(site, "assets", "recovery-package.js"), "utf8");
 
   assert.ok(ui.includes("createWriterAdapter(localStorage, election)"));
+  assert.ok(ui.includes("quarantineResult.quarantineFailed"));
   assert.equal(hasStorageMutation(ui), false);
   for (const method of ["append", "quarantineStored", "recover", "startEmpty"]) {
     assert.ok(ui.includes("await adapter." + method + "("),
@@ -112,4 +113,52 @@ test("Native Store save detects a silent write failure and preserves the exact p
     /original bytes were restored and verified/.test(error.message));
   assert.equal(storage.getItem(ns.KEY), before);
   assert.deepEqual(adapter.load(), [existing]);
+});
+
+test("Native Store quarantine verifies both archive and lock writes before reporting success", async () => {
+  for (const blockedWrite of [ns.QUARANTINE_KEY, ns.KEY + ".quarantine-lock.v1"]) {
+    const backing = {};
+    const original = "{damaged Native Store bytes}";
+    backing[ns.KEY] = original;
+    const storage = {
+      get length() { return Object.keys(backing).length; },
+      key(index) { return Object.keys(backing)[index] || null; },
+      getItem(key) {
+        return Object.prototype.hasOwnProperty.call(backing, key) ? backing[key] : null;
+      },
+      setItem(key, value) {
+        if (key === blockedWrite) return;
+        backing[key] = String(value);
+      },
+      removeItem(key) { delete backing[key]; }
+    };
+    const election = {
+      snapshot() { return { state: "writer" }; },
+      withWriter(callback) { return Promise.resolve().then(callback); }
+    };
+    const adapter = ns.createWriterAdapter(storage, election);
+    const result = await adapter.quarantineStored();
+
+    assert.equal(result.quarantineFailed, true,
+      "a missing or unverifiable archive/lock must never be reported as successful quarantine");
+    assert.equal(result.quarantined, false);
+    assert.equal(storage.getItem(ns.KEY), original,
+      "the canonical damaged bytes remain the source of truth when quarantine is incomplete");
+    assert.equal(storage.getItem(ns.KEY + ".quarantine-lock.v1"), null,
+      "an unverified quarantine lock must not be reported as installed");
+    if (blockedWrite === ns.QUARANTINE_KEY) {
+      assert.equal(storage.getItem(ns.QUARANTINE_KEY), null,
+        "the archive write must be read back and verified");
+    } else {
+      const archive = JSON.parse(storage.getItem(ns.QUARANTINE_KEY));
+      assert.equal(archive.raw, original,
+        "a verified archive remains available even when lock verification fails");
+    }
+    const valid = ns.createRecord({
+      title: "Quarantine write refusal",
+      claim: "No canonical mutation may proceed after quarantine verification fails"
+    });
+    await assert.rejects(adapter.save([valid]), /quarantine could not be written/i);
+    assert.equal(storage.getItem(ns.KEY), original);
+  }
 });
