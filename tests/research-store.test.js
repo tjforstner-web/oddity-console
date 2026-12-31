@@ -21,6 +21,14 @@ function loadWorkspaceStore(writerAvailable) {
     AVX_SEED: { milestones: [], lists: {}, compare: { windows: [] } },
     localStorage: storage,
     ApexVoidXWriterElectionInstance: {
+      assertCanMutate() {
+        if (!writerAvailable) {
+          const error = new Error("This tab is read-only. Another tab is the active writer.");
+          error.name = "ReadOnlyWriterError";
+          throw error;
+        }
+        return true;
+      },
       withWriter(callback) {
         if (!writerAvailable) {
           const error = new Error("This tab is read-only. Another tab is the active writer.");
@@ -66,4 +74,21 @@ test("Research workspace loads the shared writer election before its local store
   const seedAt = html.indexOf('src="data/seed.js"');
   const storeAt = html.indexOf('src="js/store.js"');
   assert.ok(electionAt >= 0 && electionAt < seedAt && seedAt < storeAt);
+});
+
+
+test("Research workspace mutators refuse a reader before altering the in-memory view", () => {
+  const { store, map, writes, messages } = loadWorkspaceStore(false);
+  const before = JSON.stringify(store.state);
+  assert.throws(() => store.addMilestone({
+    n: 45, title: "reader-only mutation", written: "today", question: "test"
+  }), {name:"ReadOnlyWriterError"});
+  assert.throws(() => store.applyImport({
+    custom:[{n:46,title:"reader import"}], ms:{}, lists:{}, checks:{},
+    extraChecks:{}, windows:[]
+  }, "merge"), {name:"ReadOnlyWriterError"});
+  assert.equal(JSON.stringify(store.state),before);
+  assert.equal(map.size,0);
+  assert.equal(writes.length,0);
+  assert.match(messages.join("\n"),/read-only/i);
 });
