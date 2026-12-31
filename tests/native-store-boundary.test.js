@@ -3,6 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const ns = require("../site/assets/native-store.js");
 
 const root = path.resolve(__dirname, "..");
 const site = path.join(root, "site");
@@ -74,4 +75,41 @@ test("Native Store browser callers use the shared elected adapter and never muta
   );
   assert.deepEqual(rawWriteLines, [],
     "Recovery Package must not write the Native Store canonical key outside its adapter");
+});
+
+test("Native Store save detects a silent write failure and preserves the exact prior bytes", () => {
+  const backing = {};
+  let suppressNextWrite = false;
+  const storage = {
+    getItem(key) {
+      return Object.prototype.hasOwnProperty.call(backing, key) ? backing[key] : null;
+    },
+    setItem(key, value) {
+      if (key === ns.KEY && suppressNextWrite) {
+        suppressNextWrite = false;
+        return;
+      }
+      backing[key] = String(value);
+    },
+    removeItem(key) { delete backing[key]; }
+  };
+  const adapter = ns.storageAdapter(storage);
+  const existing = ns.createRecord({
+    title: "Verified original record",
+    claim: "Original record must survive a silent storage write failure"
+  }, { now: "2026-12-30T20:00:00.000Z" });
+  const replacement = ns.createRecord({
+    title: "Replacement record",
+    claim: "Replacement must not be reported saved when storage ignores the write"
+  }, { now: "2026-12-30T20:01:00.000Z" });
+
+  adapter.save([existing]);
+  const before = storage.getItem(ns.KEY);
+  suppressNextWrite = true;
+
+  assert.throws(() => adapter.save([replacement]), error =>
+    /Native Store save failed/.test(error.message) &&
+    /original bytes were restored and verified/.test(error.message));
+  assert.equal(storage.getItem(ns.KEY), before);
+  assert.deepEqual(adapter.load(), [existing]);
 });
