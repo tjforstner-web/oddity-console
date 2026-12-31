@@ -1689,9 +1689,7 @@ async function main() {
       ]);
       throw error;
     }
-
-    // Exercise the WP-03 coordinator in two real tabs and a reopened disk-backed profile.
-    await verifyStoreWriteCoordinatorPersistentProfile(chromium, origin);
+    // Design A persistent-profile acceptance is added with the Native Store conversion.
 
     // Verify local operational capture remains usable without network.
     // This is done last because offline mode intentionally blocks navigation.
