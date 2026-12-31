@@ -527,7 +527,7 @@
       try { journal = typeof raw === "string" ? JSON.parse(raw) : raw; }
       catch (error) { throw new Error("recovery transaction journal is corrupt JSON; managed stores were not changed"); }
       if (!isObject(journal) || journal.format !== TRANSACTION_FORMAT ||
-          journal.schemaVersion !== 1 ||
+          [1, 2].indexOf(journal.schemaVersion) < 0 ||
           ["prepared", "committed"].indexOf(journal.state) < 0 ||
           typeof journal.transactionId !== "string" || !journal.transactionId ||
           typeof journal.preparedAt !== "string" ||
@@ -539,7 +539,19 @@
         throw new Error("recovery transaction journal envelope is invalid; managed stores were not changed");
       validateTransactionSnapshot(journal.snapshot);
       if (snapshotHash(journal.snapshot) !== journal.snapshotHash)
-        throw new Error("recovery transaction snapshot hash mismatch; managed stores were not changed");
+        throw new Error("recovery transaction before-image hash mismatch; managed stores were not changed");
+      if (journal.schemaVersion === 2) {
+        if (journal.state === "committed") {
+          validateTransactionSnapshot(journal.afterSnapshot);
+          if (typeof journal.afterSnapshotHash !== "string" ||
+              !/^[a-f0-9]{64}$/.test(journal.afterSnapshotHash) ||
+              snapshotHash(journal.afterSnapshot) !== journal.afterSnapshotHash)
+            throw new Error("recovery transaction after-image hash mismatch; managed stores were not changed");
+        } else if (journal.afterSnapshot !== undefined ||
+                   journal.afterSnapshotHash !== undefined) {
+          throw new Error("prepared recovery transaction must not contain committed after-images");
+        }
+      }
       if (checksum(withoutChecksum(journal)) !== journal.checksum)
         throw new Error("recovery transaction journal checksum mismatch; managed stores were not changed");
       if (journal.state === "committed" &&
@@ -584,7 +596,7 @@
       var digest = snapshotHash(snapshotCopy);
       return {
         format:TRANSACTION_FORMAT,
-        schemaVersion:1,
+        schemaVersion:2,
         transactionId:"rp-" + Date.now() + "-" + digest.slice(0, 16),
         state:"prepared",
         preparedAt:new Date().toISOString(),
@@ -608,11 +620,28 @@
           ". The journal and managed store bytes were left untouched."};
       }
       if (journal.state === "committed") {
+        if (journal.schemaVersion === 2) {
+          var currentAfterHash;
+          try { currentAfterHash = snapshotHash(captureSnapshot(true)); }
+          catch (readError) {
+            return {ok:false,recovered:false,committed:true,rolledBack:false,
+              transactionId:journal.transactionId,
+              reason:"Committed restore after-images could not be read; the journal remains: " + errorText(readError)};
+          }
+          if (currentAfterHash !== journal.afterSnapshotHash) {
+            return {ok:false,recovered:false,committed:true,rolledBack:false,
+              transactionId:journal.transactionId,
+              reason:"Committed restore bytes differ from the verified after-image. The journal remains and no managed bytes were changed."};
+          }
+        }
         try {
           clearTransactionJournal();
           return {ok:true,recovered:true,committed:true,rolledBack:false,
             transactionId:journal.transactionId,
-            reason:"The restore was durably committed; its completed journal was safely cleared."};
+            afterImagesVerified:journal.schemaVersion === 2,
+            reason:journal.schemaVersion === 2
+              ? "The committed restore after-images were verified byte-for-byte and its completed journal was safely cleared."
+              : "The legacy committed restore was finalized; its completed journal was safely cleared."};
         } catch (error) {
           return {ok:false,recovered:false,committed:true,rolledBack:false,
             transactionId:journal.transactionId,
@@ -783,6 +812,11 @@
           result.nativeStore = await nativeStoreAdapter.merge(records);
           result.nativeStore.ok = true;
         }
+        /* The complete after-image is captured only after every component
+           import and each store's own verification has succeeded. The
+           committed marker is never written without a checksummed after-image. */
+        transactionJournal.afterSnapshot = captureSnapshot(true);
+        transactionJournal.afterSnapshotHash = snapshotHash(transactionJournal.afterSnapshot);
         transactionJournal.state = "committed";
         transactionJournal.committedAt = new Date().toISOString();
         writeTransactionJournal(transactionJournal);
