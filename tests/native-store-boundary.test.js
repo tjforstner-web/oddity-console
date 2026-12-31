@@ -168,3 +168,87 @@ test("Native Store quarantine verifies both archive and lock writes before repor
     assert.equal(storage.getItem(ns.KEY), original);
   }
 });
+
+test("Native Store recovery rolls back canonical bytes when quarantine-lock removal silently fails", async () => {
+  const backing = {};
+  const storage = {
+    get length() { return Object.keys(backing).length; },
+    key(index) { return Object.keys(backing)[index] || null; },
+    getItem(key) {
+      return Object.prototype.hasOwnProperty.call(backing, key) ? backing[key] : null;
+    },
+    setItem(key, value) { backing[key] = String(value); },
+    removeItem(key) {
+      if (key !== ns.KEY + ".quarantine-lock.v1") delete backing[key];
+    }
+  };
+  const election = {
+    snapshot() { return { state: "writer" }; },
+    withWriter(callback) { return Promise.resolve().then(callback); }
+  };
+  const adapter = ns.createWriterAdapter(storage, election);
+  const source = ns.createRecord({
+    title: "Recoverable source record",
+    claim: "A healthy record is used to test recovery commit rollback"
+  }, { now: "2026-12-30T21:00:00.000Z" });
+  await adapter.save([source]);
+  const damaged = "{damaged original Native Store bytes}";
+  storage.setItem(ns.KEY, damaged);
+  const quarantine = await adapter.quarantineStored();
+  assert.equal(quarantine.quarantined, true);
+  const lockBefore = storage.getItem(ns.KEY + ".quarantine-lock.v1");
+  const archiveBefore = storage.getItem(ns.QUARANTINE_KEY);
+  const recoveryExport = adapter.exportRecoveryPackage();
+  adapter.noteRecoveryExportStarted(recoveryExport.id);
+  adapter.confirmRecoveryExport(recoveryExport.id);
+
+  await assert.rejects(adapter.recover([source], {
+    exportConfirmationId: recoveryExport.id
+  }), error =>
+    /original canonical and quarantine-lock bytes were restored and verified/.test(error.message));
+  assert.equal(storage.getItem(ns.KEY), damaged);
+  assert.equal(storage.getItem(ns.KEY + ".quarantine-lock.v1"), lockBefore);
+  assert.equal(storage.getItem(ns.QUARANTINE_KEY), archiveBefore);
+});
+
+test("Native Store start-empty rolls back canonical bytes when quarantine-lock removal silently fails", async () => {
+  const backing = {};
+  const storage = {
+    get length() { return Object.keys(backing).length; },
+    key(index) { return Object.keys(backing)[index] || null; },
+    getItem(key) {
+      return Object.prototype.hasOwnProperty.call(backing, key) ? backing[key] : null;
+    },
+    setItem(key, value) { backing[key] = String(value); },
+    removeItem(key) {
+      if (key !== ns.KEY + ".quarantine-lock.v1") delete backing[key];
+    }
+  };
+  const election = {
+    snapshot() { return { state: "writer" }; },
+    withWriter(callback) { return Promise.resolve().then(callback); }
+  };
+  const adapter = ns.createWriterAdapter(storage, election);
+  const source = ns.createRecord({
+    title: "Start-empty preservation record",
+    claim: "The damaged source remains byte-for-byte available after refusal"
+  }, { now: "2026-12-30T21:05:00.000Z" });
+  await adapter.save([source]);
+  const damaged = "{damaged bytes retained before start-empty}";
+  storage.setItem(ns.KEY, damaged);
+  assert.equal((await adapter.quarantineStored()).quarantined, true);
+  const lockBefore = storage.getItem(ns.KEY + ".quarantine-lock.v1");
+  const archiveBefore = storage.getItem(ns.QUARANTINE_KEY);
+  const recoveryExport = adapter.exportRecoveryPackage();
+  adapter.noteRecoveryExportStarted(recoveryExport.id);
+  adapter.confirmRecoveryExport(recoveryExport.id);
+
+  await assert.rejects(adapter.startEmpty({
+    exportConfirmationId: recoveryExport.id,
+    ownerConfirmedEmpty: true
+  }), error =>
+    /original canonical and quarantine-lock bytes were restored and verified/.test(error.message));
+  assert.equal(storage.getItem(ns.KEY), damaged);
+  assert.equal(storage.getItem(ns.KEY + ".quarantine-lock.v1"), lockBefore);
+  assert.equal(storage.getItem(ns.QUARANTINE_KEY), archiveBefore);
+});
