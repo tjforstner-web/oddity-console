@@ -122,6 +122,28 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
       window.ApexVoidXWriterElectionInstance &&
       window.ApexVoidXWriterElectionInstance.snapshot().state === "reader");
 
+    const homeReaderPage = await persistent.newPage();
+    await homeReaderPage.goto(origin + "/", { waitUntil:"networkidle" });
+    await homeReaderPage.waitForFunction(() =>
+      window.ApexVoidXWriterElectionInstance &&
+      window.ApexVoidXWriterElectionInstance.snapshot().state === "reader");
+    const homeReaderUi = await homeReaderPage.evaluate(() => ({
+      status:document.getElementById("writer-status").textContent,
+      state:document.getElementById("writer-status").getAttribute("data-writer-state"),
+      runDisabled:document.getElementById("scanner-run-button").disabled,
+      importDisabled:document.getElementById("history-import-button").disabled,
+      clearDisabled:document.getElementById("history-clear-button").disabled,
+      exportDisabled:document.getElementById("history-export-button").disabled
+    }));
+    assert.equal(homeReaderUi.state,"reader");
+    assert.match(homeReaderUi.status,/read-only/i);
+    assert.equal(homeReaderUi.runDisabled,true);
+    assert.equal(homeReaderUi.importDisabled,true);
+    assert.equal(homeReaderUi.clearDisabled,true);
+    assert.equal(homeReaderUi.exportDisabled,false,
+      "a reader keeps non-mutating export available");
+    await homeReaderPage.close();
+
     await writerPage.locator("#native-title-input").fill("Design A persistent writer record");
     await writerPage.locator("#native-claim-input").fill(
       "The elected writer stores one verified record in the shared browser profile");
