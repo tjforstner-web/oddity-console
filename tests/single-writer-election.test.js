@@ -648,3 +648,35 @@ test("Owner Recovery UI discloses committed-but-pending journal cleanup", () => 
   assert.match(source,/Ordinary browser-local writes remain fenced until the next elected writer reloads/);
   assert.match(source,/result\.journalCleanupReason/);
 });
+
+
+test("only one owner recovery transaction can hold the explicit component scope", async () => {
+  const storage = {
+    getItem() { return null; },
+    setItem() {},
+    removeItem() {}
+  };
+  const election = api.createElection({
+    locks:{request(name,options,callback){return Promise.resolve().then(()=>callback({name}));}},
+    navigator:{},window:null,storage
+  });
+  assert.equal((await election.startAndWait()).state,"writer");
+
+  let release;
+  let entered;
+  const enteredPromise = new Promise(resolve => { entered = resolve; });
+  const gate = new Promise(resolve => { release = resolve; });
+  const first = election.withRecoveryTransaction(async scope => {
+    entered();
+    await gate;
+    await scope.withWriter(() => "first-scope-only");
+    return "first-complete";
+  });
+  await enteredPromise;
+  await assert.rejects(
+    election.withRecoveryTransaction(() => "second-scope-must-not-run"),
+    {name:"RecoveryTransactionAlreadyActiveError"});
+  release();
+  assert.equal(await first,"first-complete");
+  election.stop();
+});
