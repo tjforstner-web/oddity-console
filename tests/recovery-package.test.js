@@ -591,3 +591,37 @@ test("owner recovery journal permits nested elected Native Store merge while fen
 
   election.stop();
 });
+
+
+test("a durable committed journal is never rolled back when its first read-back acknowledgement fails", async () => {
+  const storage = memoryStorage();
+  const baseSetItem = storage.setItem.bind(storage);
+  const baseGetItem = storage.getItem.bind(storage);
+  let failCommitReadbackOnce = false;
+  storage.setItem = function (key,value) {
+    baseSetItem(key,value);
+    if (key === TRANSACTION_KEY) {
+      try {
+        if (JSON.parse(String(value)).state === "committed")
+          failCommitReadbackOnce = true;
+      } catch (_) {}
+    }
+  };
+  storage.getItem = function (key) {
+    if (key === TRANSACTION_KEY && failCommitReadbackOnce) {
+      failCommitReadbackOnce = false;
+      return "synthetic-readback-mismatch";
+    }
+    return baseGetItem(key);
+  };
+
+  const target = manager(storage);
+  assert.equal(target.prepareRestore(makeBundle(memoryStorage())).ok,true);
+  const result = await target.commitRestore(true);
+  assert.equal(result.ok,true,
+    "the persisted commit marker and after-image must take precedence over a transient acknowledgement error");
+  assert.equal(result.committed,true);
+  assert.equal(result.rolledBack,false);
+  assert.equal(storage.getItem(TRANSACTION_KEY),null);
+  assert.ok(JSON.parse(storage.getItem("oddity-intelligence-vault-v1")).length >= 0);
+});
