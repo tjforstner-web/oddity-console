@@ -311,7 +311,9 @@ test("Recovery Package fails closed when no Design A writer election is supplied
   },components(current)));
   assert.equal(target.prepareRestore(backup).ok,true);
   const before = Array.from(current.map.entries()).sort();
-  await assert.rejects(target.commitRestore(true),/writer election is unavailable/i);
+  const refused = await target.commitRestore(true);
+  assert.equal(refused.ok,false);
+  assert.match(refused.reason,/writer election is unavailable/i);
   assert.deepEqual(Array.from(current.map.entries()).sort(),before,
     "missing writer election must refuse before changing any managed or unrelated bytes");
 });
