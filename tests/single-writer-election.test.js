@@ -382,6 +382,7 @@ test("failing to interpose on the browser Storage prototype refuses application 
   assert.equal(election.start().state,"unsupported");
   assert.throws(() => election.assertCanMutate(),
     {name:"WriterUnavailableError"});
+  election.stop();
 });
 
 
@@ -429,6 +430,7 @@ test("browser context without a Storage constructor does not become an unfenced 
   assert.equal(election.storageFence().installed,false);
   assert.equal(election.start().state,"unsupported");
   assert.equal(lockRequested,false);
+  election.stop();
 });
 
 
