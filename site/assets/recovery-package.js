@@ -672,6 +672,13 @@
     var selectedBundle = null;
     var selectedRawPreservation = null;
     var safetyPrepared = false;
+    var writerElection = root.ApexVoidXWriterElectionInstance;
+
+    function updateCommitAvailability() {
+      if (commitButton)
+        commitButton.disabled = !(safetyPrepared && confirmInput && confirmInput.checked &&
+          writerElection && writerElection.snapshot().state === "writer");
+    }
 
     function report(message) {
       status.textContent = String(message || "");
@@ -879,21 +886,21 @@
           confirmInput.disabled = false;
           confirmInput.checked = false;
         }
-        if (commitButton) commitButton.disabled = true;
+        updateCommitAvailability();
         report("Pre-restore safety-copy download requested. Verify the file exists outside this browser. Only then check the confirmation and commit the merge. No imported records have been written yet.");
       } catch (error) {
         safetyPrepared = false;
         if (confirmInput) confirmInput.disabled = true;
-        if (commitButton) commitButton.disabled = true;
+        updateCommitAvailability();
         report("Restore preparation refused: " + errorText(error) +
           ". Nothing was imported.");
       }
     });
 
-    if (confirmInput) confirmInput.addEventListener("change", function () {
-      if (commitButton)
-        commitButton.disabled = !(safetyPrepared && confirmInput.checked);
-    });
+    if (confirmInput) confirmInput.addEventListener("change", updateCommitAvailability);
+    if (writerElection && typeof writerElection.subscribe === "function")
+      writerElection.subscribe(updateCommitAvailability);
+    if (commitButton) commitButton.disabled = true;
 
     if (rawDownloadButton) rawDownloadButton.addEventListener("click", function () {
       try {
@@ -922,6 +929,11 @@
     });
 
     if (commitButton) commitButton.addEventListener("click", async function () {
+      if (!writerElection || writerElection.snapshot().state !== "writer") {
+        report("Recovery commit refused: this tab is not the elected Native Store writer.");
+        updateCommitAvailability();
+        return;
+      }
       if (!safetyPrepared || !confirmInput || !confirmInput.checked) {
         report("Save the pre-restore safety file and confirm before merging.");
         return;
@@ -947,6 +959,7 @@
         panel.dataset.restored = "true";
         if (confirmInput) { confirmInput.checked = false; confirmInput.disabled = true; }
         safetyPrepared = false;
+        updateCommitAvailability();
       } catch (error) {
         report("Recovery merge failed: " + errorText(error) +
           ". Check the pre-restore safety package before further writes.");
