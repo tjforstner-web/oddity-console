@@ -584,5 +584,8 @@ test("Intelligence workspace exposes writer state and disables local mutation fo
   assert.match(source,/"signals-import-button","signals-import-file"/);
   assert.match(source,/"vault-import-button","vault-import-file"/);
   assert.match(source,/"native-lesson-import","learning-kernel-import"/);
+  assert.match(source,/#ur-controls input, #ur-controls select, #ur-controls button/);
+  assert.match(source,/label\.setAttribute\("aria-disabled",String\(!writable\)\)/);
+  assert.match(source,/label\.classList\.toggle\("writer-disabled",!writable\)/);
   assert.match(source,/document\.body\.setAttribute\("data-avx-writer-state",current\)/);
 });
