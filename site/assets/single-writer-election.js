@@ -1,6 +1,6 @@
 /* ApexVoidX Design A writer election.
- * This module owns tab election only. Canonical stores must still route every
- * write through assertWritable/withWriter and must be converted explicitly.
+ * One exclusive origin-wide writer lock is held for the lifetime of the writer tab.
+ * Store adapters must receive this shared election instance explicitly.
  */
 (function (root) {
   "use strict";
@@ -34,7 +34,8 @@
       return { state: state, writable: state === "writer",
         supported: !!(locks && typeof locks.request === "function"),
         message: state === "reader" ? READ_ONLY_MESSAGE :
-          state === "unsupported" ? "This browser cannot safely elect a writer. Canonical writes are disabled." : "" };
+          state === "unsupported" ? "This browser cannot safely elect a writer. Canonical writes are disabled." :
+          state === "pending" ? "Writer election is pending. Canonical writes are disabled." : "" };
     }
     function emit(next) {
       state = next;
@@ -84,6 +85,7 @@
     function start() {
       if (state !== "stopped") return snapshot();
       stopped = false;
+      emit("pending");
       if (!locks || typeof locks.request !== "function") {
         emit("unsupported"); return snapshot();
       }
@@ -121,9 +123,40 @@
       storageListener = visibilityListener = focusListener = null;
       emit("stopped");
     }
+    function isReady(value) {
+      return value.state === "writer" || value.state === "reader" || value.state === "unsupported";
+    }
+    function whenReady() {
+      var current = snapshot();
+      if (isReady(current)) return Promise.resolve(current);
+      return new Promise(function (resolve) {
+        var unsubscribe = null;
+        var settled = false;
+        function check(value) {
+          if (settled || !isReady(value)) return;
+          settled = true;
+          if (unsubscribe) unsubscribe();
+          resolve(value);
+        }
+        unsubscribe = subscribe(check);
+        check(snapshot());
+      });
+    }
+    function startAndWait() {
+      start();
+      return whenReady();
+    }
+    function subscribe(fn) {
+      if (typeof fn !== "function") throw new TypeError("listener must be a function");
+      listeners.add(fn); fn(snapshot());
+      return function () { listeners.delete(fn); };
+    }
     function assertWritable() {
-      if (state === "unsupported")
-        throw error("WriterUnavailableError", snapshot().message);
+      if (state === "unsupported" || state === "pending" || state === "stopped")
+        throw error("WriterUnavailableError",
+          state === "pending" ? "writer election has not completed; canonical writes are disabled" :
+          state === "stopped" ? "writer election is stopped; canonical writes are disabled" :
+          snapshot().message);
       if (state !== "writer")
         throw error("ReadOnlyWriterError", READ_ONLY_MESSAGE);
       return true;
@@ -139,17 +172,19 @@
     return {
       LOCK_NAME: LOCK_NAME,
       start: start,
+      startAndWait: startAndWait,
+      whenReady: whenReady,
       stop: stop,
       snapshot: snapshot,
-      subscribe: function (fn) {
-        if (typeof fn !== "function") throw new TypeError("listener must be a function");
-        listeners.add(fn); fn(snapshot());
-        return function () { listeners.delete(fn); };
-      },
+      subscribe: subscribe,
       assertWritable: assertWritable,
       withWriter: withWriter
     };
   }
   root.ApexVoidXWriterElection = { LOCK_NAME: LOCK_NAME, createElection: createElection };
+  if (root && root.document && !root.ApexVoidXWriterElectionInstance) {
+    root.ApexVoidXWriterElectionInstance = createElection({ window: root });
+    root.ApexVoidXWriterElectionInstance.start();
+  }
   if (typeof module !== "undefined" && module.exports) module.exports = root.ApexVoidXWriterElection;
 })(typeof window !== "undefined" ? window : globalThis);
