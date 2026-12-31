@@ -105,14 +105,20 @@
           suffix++;
           archiveKey = QUARANTINE_KEY + "." + suffix;
         }
-        storage.setItem(archiveKey, JSON.stringify({
+        var archiveJson = JSON.stringify({
           version: 1, quarantinedAt: new Date().toISOString(),
           reason: reason, raw: raw
-        }));
-        storage.setItem(LOCK_KEY, JSON.stringify({
+        });
+        storage.setItem(archiveKey, archiveJson);
+        if (storage.getItem(archiveKey) !== archiveJson)
+          throw new Error("quarantine archive did not verify after storage write");
+        var lockJson = JSON.stringify({
           quarantineKey: archiveKey, reason: reason,
           quarantinedAt: new Date().toISOString()
-        }));
+        });
+        storage.setItem(LOCK_KEY, lockJson);
+        if (storage.getItem(LOCK_KEY) !== lockJson)
+          throw new Error("quarantine lock did not verify after storage write");
       } catch (e) {
         // The original KEY has not been modified. Export it before recovery.
         throw fail("native store corruption detected; original bytes remain in place, " +
@@ -532,9 +538,18 @@
           legacy.load();
           return { quarantined: false, alreadyHealthy: true };
         } catch (e) {
-          if (/corruption detected|quarantined/i.test(String(e && e.message || "")))
-            return { quarantined: /quarantined at/.test(String(e.message || "")),
-              reason: String(e.message || "Native Store recovery required") };
+          var message = String(e && e.message || "Native Store recovery required");
+          if (/corruption detected|quarantined/i.test(message)) {
+            var alreadyQuarantined = /native store is quarantined/i.test(message);
+            var archiveVerified = /original bytes quarantined at/.test(message);
+            var quarantineFailed = /quarantine could not be written/i.test(message);
+            return {
+              quarantined: alreadyQuarantined || archiveVerified,
+              alreadyQuarantined: alreadyQuarantined,
+              quarantineFailed: quarantineFailed,
+              reason: message
+            };
+          }
           throw e;
         }
       });
