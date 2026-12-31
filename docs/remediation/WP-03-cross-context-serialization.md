@@ -61,7 +61,7 @@ Additional source observations: `native-intelligence.js`, `prediction-ledger.js`
 | Recovery package | PARTIAL — owner restore/rollback commit is writer-gated; other store writers remain unconverted | Complete direct-write and participant inventory; shared transaction contract and journal/recovery proof |
 | Native Browsing | NOT CONVERTED | State and lease writes/heartbeat/release; session tab ID excluded |
 | Prediction Ledger | NOT CONVERTED | UI save and every import/update caller |
-| Research store | NOT CONVERTED | Save and all same-origin research callers |
+| Research store | PARTIAL — async elected-writer save, synchronous reader refusal before public mutator changes, comparison-selection API fenced, and persistent writer UI | Complete public state encapsulation and full mutation/caller audit |
 | Scanner history | NOT CONVERTED | Save/clear/import and scanner transfer callers |
 | Intelligence signals | NOT CONVERTED | persistLocal and signal UI callers |
 | ODI / PEL / ACS / IME specialist memories | NOT CONVERTED | All four persist paths and their mutation callers |
@@ -163,3 +163,19 @@ The browser smoke also passed the Native Store preservation-package repair flow,
 **New regression coverage:** single-writer-election.test.js covers the Storage fence, direct prototype invocation, fail-closed unsupported storage setup, active-operation stop behavior, stale-reader reload, and entry-page bootstrap; research-store.test.js checks Research write refusal before in-memory mutation and visible writer state; recovery-package.test.js checks before/after journal hashes, divergence refusal, partial committed roll-forward failure and idempotent retry; the Chromium persistent-profile routine now attempts direct set/remove/prototype writes against 23 named canonical/recovery keys from a reader tab and verifies all bytes remain unchanged.
 
 **Remaining gates:** exact latest-head Node 22/24/26, ACI hash-manifest, and Chromium results; prepared-stage roll-forward; full writer/caller coverage including import/restore and any future schema migration; and independent human review. WP-03 stays OPEN, PR #48 stays draft, and no merge/deploy/release action is authorized.
+
+
+## TURN N+11 — Main and Intelligence writer-state UX; recovery key completeness (2026-12-31)
+
+**Implementation head at the time of this update:** latest branch commits include `290e312`, `8d4155a`, `a357ced`, and `9af7df1`.
+
+- The home page now presents the Design A writer state in a persistent accessible status region. Scanner run, history import, import-file and clear controls are disabled unless the page is the elected writer. History export remains available in reader tabs.
+- The Intelligence page now presents writer, reader, refreshing, unsupported and pending status. Its signal, development-operation and native lesson governance forms, plus signal/Vault/GitHub/recovery imports, are disabled outside writer state. Verified exports remain available. Native Store controls continue to use their own explicit writer-state UI and gating.
+- The Research workspace remains a partial conversion: saves use the same election asynchronously, public mutation methods assert synchronously before changing the in-memory model, comparison-window selection was moved behind that API, and reader/unsupported/refreshing state is visible. Full public-state encapsulation and every consumer's write graph are still open.
+- Owner Recovery Package now has a scoped write observer inside the elected recovery transaction. While a restore is active, any attempted localStorage write outside the exact managed-key set (including the Native Browsing lease) is refused before storage changes. The observer is cleared when the scope exits. A deterministic integration test injects an unrelated-key write from a component importer and verifies rollback, journal cleanup, and subsequent ordinary writer use.
+- Raw managed-store preservation and transaction snapshots now include the ACI corruption backup key `apexvoidx.aci.v1.corrupt-backup`; a regression checks its original bytes are preserved.
+- The home and Intelligence UI changes do not alter the frozen grader, benchmark, specialist hash-pinned engine files, publication gate, deployment state or production branch.
+
+**Verification:** exact-head CI for latest head `9af7df1b7d970fa5c84b4b17f8602d0c437dc7f2` has been triggered. The ACI/hash-manifest job and Node 22/24/26 plus persistent-profile Chromium jobs had not yet completed when this entry was written. No pass is claimed here.
+
+**Remaining blockers:** prepared-stage roll-forward by re-running a validated restore bundle remains unimplemented; the transaction journal still applies only to Owner Recovery Package restore, not all ordinary multi-store writes. Most canonical writer API/caller groups remain unconverted, though the central localStorage fence blocks cross-tab localStorage mutation bypasses on entry pages that install it. Service-worker, direct storage object aliases and external APIs remain subject to the open complete caller audit. WP-03, AVX-02 and G-01 remain OPEN. PR #48 remains open and draft. No merge, production deploy, publication, schema migration, benchmark change, or V1-complete declaration is authorized.
