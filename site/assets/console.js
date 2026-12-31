@@ -965,6 +965,8 @@
   function boot() {
     elements = {
       drawer: byId("oddity-scanner-drawer"),
+      writerStatus: byId("writer-status"),
+      runButton: byId("scanner-run-button"),
       scannerButton: byId("scanner-nav-button"),
       searchButton: byId("search-nav-button"),
       heroButton: byId("hero-scanner-button"),
@@ -1010,6 +1012,34 @@
     };
     if (Object.keys(elements).some(function (key) { return !elements[key]; })) {
       throw new Error("Oddity Console is missing required scanner markup.");
+    }
+    function updateWriterStatus(state) {
+      var writable = !!state && state.state === "writer";
+      var messages = {
+        writer:"This tab is the active browser-local writer. Other same-origin tabs are read-only.",
+        reader:"This tab is read-only. Another tab is the active writer; scanner writes are disabled.",
+        refreshing:"Writer ownership changed. This tab is reloading to refresh saved state before writes are enabled.",
+        unsupported:"Safe writer election is unavailable. Scanner writes are disabled.",
+        pending:"Writer election is pending. Scanner writes are disabled.",
+        stopped:"Writer election is stopped. Scanner writes are disabled."
+      };
+      var current = state && state.state || "unsupported";
+      elements.writerStatus.textContent = messages[current] || messages.unsupported;
+      elements.writerStatus.setAttribute("data-writer-state",current);
+      elements.runButton.disabled = !writable;
+      elements.importButton.disabled = !writable;
+      elements.importFile.disabled = !writable;
+      elements.clearButton.disabled = !writable;
+      elements.exportButton.disabled = false;
+    }
+    var writerElection = window.ApexVoidXWriterElectionInstance;
+    if (writerElection && typeof writerElection.subscribe === "function") {
+      writerElection.subscribe(updateWriterStatus);
+      writerElection.whenReady().then(updateWriterStatus).catch(function () {
+        updateWriterStatus({state:"unsupported"});
+      });
+    } else {
+      updateWriterStatus({state:"unsupported"});
     }
     var isMobileNav = window.matchMedia && window.matchMedia("(max-width: 760px)").matches;
     elements.nav.setAttribute("aria-hidden", isMobileNav ? "true" : "false");
