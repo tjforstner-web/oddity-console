@@ -34,6 +34,11 @@
       writerStatusElement.setAttribute("data-writer-state",current);
     }
     document.body.setAttribute("data-avx-writer-state",current);
+    Array.prototype.forEach.call(document.querySelectorAll("button.signal-promote"),function (button) {
+      button.disabled = !writable;
+      if (!writable) button.setAttribute("aria-disabled","true");
+      else button.removeAttribute("aria-disabled");
+    });
     Array.prototype.forEach.call(document.querySelectorAll(
       "#signal-form input, #signal-form textarea, #signal-form select, #signal-form button," +
       "#development-operation-form input, #development-operation-form textarea, #development-operation-form select, #development-operation-form button," +
