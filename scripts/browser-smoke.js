@@ -173,6 +173,44 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
       "a reader keeps non-mutating export available");
     await homeReaderPage.close();
 
+    const researchReaderPage = await persistent.newPage();
+    await researchReaderPage.goto(origin + "/research/#/milestones", { waitUntil:"networkidle" });
+    await researchReaderPage.waitForFunction(() =>
+      window.ApexVoidXWriterElectionInstance &&
+      window.ApexVoidXWriterElectionInstance.snapshot().state === "reader");
+    await researchReaderPage.waitForFunction(() =>
+      document.getElementById("writer-status") &&
+      document.getElementById("writer-status").getAttribute("data-writer-state") === "reader");
+    const researchMutationUi = await researchReaderPage.evaluate(() => ({
+      state:document.getElementById("writer-status").getAttribute("data-writer-state"),
+      disabledActions:Array.from(document.querySelectorAll("#content button.avx-btn")).every(el => el.disabled),
+      disabledInputs:Array.from(document.querySelectorAll("#content input, #content textarea, #content select")).every(el => el.disabled)
+    }));
+    assert.equal(researchMutationUi.state,"reader");
+    assert.equal(researchMutationUi.disabledActions,true);
+    assert.equal(researchMutationUi.disabledInputs,true);
+
+    await researchReaderPage.evaluate(() => { location.hash = "#/data"; });
+    await researchReaderPage.waitForFunction(() => document.getElementById("btn-export") &&
+      document.getElementById("btn-copy-export") && document.getElementById("btn-import-text"));
+    const researchBackupUi = await researchReaderPage.evaluate(() => ({
+      exportEnabled:!document.getElementById("btn-export").disabled,
+      copyEnabled:!document.getElementById("btn-copy-export").disabled,
+      importFileDisabled:document.getElementById("imp-file").disabled,
+      importTextDisabled:document.getElementById("imp-text").disabled,
+      importButtonDisabled:document.getElementById("btn-import-text").disabled,
+      destructiveDisabled:Array.from(document.querySelectorAll("#content button.avx-btn")).filter(el =>
+        el.id !== "btn-export" && el.id !== "btn-copy-export").every(el => el.disabled)
+    }));
+    assert.equal(researchBackupUi.exportEnabled,true);
+    assert.equal(researchBackupUi.copyEnabled,true);
+    assert.equal(researchBackupUi.importFileDisabled,true);
+    assert.equal(researchBackupUi.importTextDisabled,true);
+    assert.equal(researchBackupUi.importButtonDisabled,true);
+    assert.equal(researchBackupUi.destructiveDisabled,true,
+      "read-only Research tabs retain export/copy but cannot import or clear local entries");
+    await researchReaderPage.close();
+
     await writerPage.locator("#native-title-input").fill("Design A persistent writer record");
     await writerPage.locator("#native-claim-input").fill(
       "The elected writer stores one verified record in the shared browser profile");
