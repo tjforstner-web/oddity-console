@@ -5,15 +5,27 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-function loadWorkspaceStore(writerAvailable) {
+function loadWorkspaceStore(writerAvailable, failReadbackOnce) {
   const map = new Map();
+  let failNextReadback = false;
   const writes = [];
   const messages = [];
   const storage = {
-    getItem(key) { return map.has(key) ? map.get(key) : null; },
+    getItem(key) {
+      if (failNextReadback && key === "avx-workspace-v1") {
+        failNextReadback = false;
+        return "synthetic-readback-mismatch";
+      }
+      return map.has(key) ? map.get(key) : null;
+    },
     setItem(key, value) {
       writes.push([String(key), String(value)]);
       map.set(String(key), String(value));
+      if (failReadbackOnce && key === "avx-workspace-v1") failNextReadback = true;
+    },
+    removeItem(key) {
+      writes.push([String(key), null]);
+      map.delete(String(key));
     }
   };
   const window = {
@@ -128,4 +140,32 @@ test("Research workspace visibly disables mutation controls for readers but reta
   assert.match(app,/new MutationObserver\(applyWriterControlState\)/);
   assert.match(views,/id: "btn-export"/);
   assert.match(views,/id: "btn-copy-export"/);
+});
+
+
+test("Research workspace rolls back and verifies original bytes after a failed save read-back", async () => {
+  const { store, map, writes } = loadWorkspaceStore(true,true);
+  store.state.custom.push({ n: 45, title: "failed unacknowledged save" });
+  assert.equal(await store.save(),false);
+  assert.equal(store.persisted,false);
+  assert.equal(map.has("avx-workspace-v1"),false,
+    "the unacknowledged new value is removed when the prior value was absent");
+  assert.deepEqual(writes.map(write => write[0]),["avx-workspace-v1","avx-workspace-v1"]);
+  assert.match(store.error,/prior bytes were restored and verified/);
+});
+
+test("Research store mutation guards enumerate every public state-changing method", () => {
+  const source = fs.readFileSync(
+    path.join(__dirname, "../site/research/js/store.js"), "utf8");
+  [
+    "ensure","addMilestone","updateCustom","deleteCustom",
+    "setField","setMsProp","addEntry","editEntry","delEntry",
+    "addListItem","updateListItem","deleteListItem","resetSeededListItem",
+    "setChecked","resetChecklist","resetAllChecklists","addCheckItem",
+    "delCheckItem","addWindow","updateWindow","delWindow",
+    "setCompareWindow","applyImport","resetAll"
+  ].forEach(method => {
+    assert.ok(source.includes('"' + method + '"'),
+      method + " must remain behind the synchronous writer assertion");
+  });
 });
