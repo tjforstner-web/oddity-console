@@ -37,7 +37,7 @@ test("WAL persists a checksummed prepared before-image and verifies exact read-b
   const storage = memoryStorage();
   const wal = makeWal(storage);
   const before = [{key:"store-a",raw:"before-a"},{key:"store-b",raw:null}];
-  const prepared = wal.prepare(before,"tx-prepared-1");
+  const prepared = wal.prepare(before,"tx-prepared-1",["store-a","store-b"]);
   assert.equal(prepared.state,"prepared");
   assert.equal(prepared.snapshotHash,checksum(before));
   assert.deepEqual(wal.read(),prepared);
@@ -47,8 +47,12 @@ test("WAL persists a checksummed prepared before-image and verifies exact read-b
 test("WAL commits only after a checksummed after-image is supplied", () => {
   const storage = memoryStorage();
   const wal = makeWal(storage);
-  const prepared = wal.prepare([{key:"a",raw:"old"}],"tx-commit-1");
-  const committed = wal.commit(prepared,[{key:"a",raw:"new"}]);
+  const prepared = wal.prepare([{key:"a",raw:"old"}],"tx-commit-1",["store-a","store-b"]);
+  assert.throws(() => wal.commit(prepared,[{key:"a",raw:"new"}]),/every participant/);
+  const firstAck = wal.acknowledge(prepared,"store-a");
+  assert.deepEqual(firstAck.acknowledgedParticipants,["store-a"]);
+  const allAck = wal.acknowledge(firstAck,"store-b");
+  const committed = wal.commit(allAck,[{key:"a",raw:"new"}]);
   assert.equal(committed.state,"committed");
   assert.equal(committed.snapshot[0].raw,"old");
   assert.equal(committed.afterSnapshot[0].raw,"new");
@@ -60,10 +64,11 @@ test("WAL commits only after a checksummed after-image is supplied", () => {
 test("WAL refuses altered before-images, after-images, and checksums", () => {
   const storage = memoryStorage();
   const wal = makeWal(storage);
-  const prepared = wal.prepare([{key:"a",raw:"old"}],"tx-tamper-1");
+  let prepared = wal.prepare([{key:"a",raw:"old"}],"tx-tamper-1",["store-a"]);
   const changedBefore = JSON.parse(JSON.stringify(prepared));
   changedBefore.snapshot[0].raw = "forged";
   assert.throws(() => wal.validate(changedBefore),/before-image hash mismatch|checksum mismatch/);
+  prepared = wal.acknowledge(prepared,"store-a");
   const committed = wal.commit(prepared,[{key:"a",raw:"new"}]);
   const changedAfter = JSON.parse(JSON.stringify(committed));
   changedAfter.afterSnapshot[0].raw = "forged";
@@ -84,21 +89,21 @@ test("WAL refuses a failed read-back and retains the durable journal for recover
     return baseGet(key);
   };
   const wal = makeWal(storage);
-  assert.throws(() => wal.prepare([{key:"a",raw:"before"}],"tx-readback-1"),/read-back verification failed/);
+  assert.throws(() => wal.prepare([{key:"a",raw:"before"}],"tx-readback-1",["store-a"]),/read-back verification failed/);
   assert.ok(baseGet("apexvoidx-test-wal"),"the WAL bytes remain present even though acknowledgement failed");
 });
 
 test("WAL enforces a byte limit before storing an oversized journal", () => {
   const storage = memoryStorage();
   const wal = makeWal(storage,80);
-  assert.throws(() => wal.prepare([{key:"a",raw:"x".repeat(500)}],"tx-large-1"),/size limit/);
+  assert.throws(() => wal.prepare([{key:"a",raw:"x".repeat(500)}],"tx-large-1",["store-a"]),/size limit/);
   assert.equal(storage.getItem("apexvoidx-test-wal"),null);
 });
 
 test("WAL clear verifies journal removal", () => {
   const storage = memoryStorage();
   const wal = makeWal(storage);
-  wal.prepare([{key:"a",raw:"before"}],"tx-clear-1");
+  wal.prepare([{key:"a",raw:"before"}],"tx-clear-1",["store-a"]);
   assert.equal(wal.clear(),true);
   assert.equal(wal.read(),null);
 });
