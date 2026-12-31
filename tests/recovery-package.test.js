@@ -594,7 +594,7 @@ test("an invalid recovery transaction journal blocks exports and remains byte-fo
 });
 
 
-test("owner recovery journal permits nested elected Native Store merge while fencing ordinary writers", async () => {
+test("owner recovery commit requires a page reload before any stale same-tab module can write", async () => {
   const storage = memoryStorage();
   const locks = {
     request(name, options, callback) {
@@ -626,13 +626,13 @@ test("owner recovery journal permits nested elected Native Store merge while fen
   assert.equal(scopedMerge,true);
   assert.equal(storage.getItem(TRANSACTION_KEY),null,
     "successful recovery clears the completed journal");
-  await election.withWriter(() => {
-    ordinaryWriteRan = true;
-    storage.setItem("oddity-intelligence-vault-v1","post-recovery-elected-write");
-  });
-  assert.equal(ordinaryWriteRan,true,
-    "ordinary writer operations resume after the recovery scope and journal have both closed");
-  assert.equal(storage.getItem("oddity-intelligence-vault-v1"),"post-recovery-elected-write");
+  assert.equal(result.refreshRequired,true);
+  assert.equal(election.snapshot().state,"refreshing",
+    "a completed owner restore leaves this same page read-only until every local module is rehydrated");
+  await assert.rejects(election.withWriter(() => { ordinaryWriteRan = true; }),
+    {name:"WriterRefreshRequiredError"});
+  assert.equal(ordinaryWriteRan,false);
+  assert.equal(storage.getItem("oddity-intelligence-vault-v1"),"[]");
   assert.equal(storage.getItem("apexvoidx.native-store.v1"),"[]");
 
   election.stop();
