@@ -736,9 +736,9 @@
     }
 
     function recoverInterruptedRestore() {
-      if (!writerElection || typeof writerElection.withWriter !== "function")
+      if (!writerElection || typeof writerElection.withRecoveryTransaction !== "function")
         return Promise.resolve({ok:false,recovered:false,
-          reason:"Shared Design A writer election is unavailable; interrupted recovery is read-only."});
+          reason:"Shared Design A recovery writer scope is unavailable; interrupted recovery is read-only."});
       return runRecoveryAsWriter(function (recoveryScope) {
         return recoverInterruptedRestoreAsWriter(recoveryScope);
       }).catch(function (error) {
@@ -772,8 +772,8 @@
     }
 
     function commitRestore(ownerConfirmed) {
-      if (!writerElection || typeof writerElection.withWriter !== "function")
-        return Promise.resolve({ok:false,reason:"Shared Design A writer election is unavailable; recovery writes are disabled."});
+      if (!writerElection || typeof writerElection.withRecoveryTransaction !== "function")
+        return Promise.resolve({ok:false,reason:"Shared Design A recovery writer scope is unavailable; recovery writes are disabled."});
       return runRecoveryAsWriter(function (recoveryScope) {
         var transactionRaw;
         try { transactionRaw = storage.getItem(TRANSACTION_KEY); }
