@@ -370,6 +370,8 @@
         ? "This tab is the active Native Store writer."
         : state.state === "reader"
           ? "This tab is read-only. Another tab is the active writer."
+          : state.state === "refreshing"
+          ? "Writer ownership changed. This tab is reloading before writes are enabled."
           : state.state === "unsupported"
             ? "Safe writer election is unavailable. Canonical writes are disabled."
             : "Writer election is pending. Canonical writes are disabled.";
