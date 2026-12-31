@@ -296,9 +296,13 @@ test("raw preservation can be downloaded even when logical validators are unavai
 test("Design A Recovery Package refuses a reader before any managed storage write", async () => {
   const storage = memoryStorage({
     "oddity-intelligence-vault-v1":"original-vault",
-    "apexvoidx-native-browsing-v2":"original-browsing",
+    "apexvoidx-native-browsing-v2":JSON.stringify({
+      enabled:false, autoInitiate:false, running:false, lease:null,
+      pendingIntent:null, ledger:[], task:null
+    }),
     "unrelated-private-data":"untouched"
   });
+  const backup = makeBundle(memoryStorage());
   const election = {
     withWriter() {
       const error = new Error("This tab is read-only. Another tab is the active writer.");
@@ -309,6 +313,8 @@ test("Design A Recovery Package refuses a reader before any managed storage writ
   const target = recoveryApi.createManager(Object.assign({
     storage, hode, writerElection:election
   }, components(storage)));
+  assert.equal(target.prepareRestore(backup).ok, true,
+    "a valid backup and healthy target state must prepare before the ownership refusal is tested");
   const before = {
     vault:storage.getItem("oddity-intelligence-vault-v1"),
     browsing:storage.getItem("apexvoidx-native-browsing-v2"),
