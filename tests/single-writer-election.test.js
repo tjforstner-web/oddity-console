@@ -190,5 +190,6 @@ test("homepage Scanner loads the shared election before its async history writer
   assert.match(consoleSource,/await election\.withWriter\(function \(\) \{[\s\S]*?localStorage\.setItem\(HISTORY_KEY/);
   assert.match(consoleSource,/await election\.withWriter\(function \(\) \{[\s\S]*?localStorage\.removeItem\(HISTORY_KEY/);
   assert.match(consoleSource,/async function executeScan\(/);
+  assert.match(consoleSource,/await election\.withWriter\(async function \(\) \{[\s\S]*?runMode\(mode, query, profile\)/);
   assert.match(consoleSource,/await recordScan\(mode, query/);
 });
