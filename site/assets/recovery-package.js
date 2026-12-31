@@ -338,6 +338,7 @@
         throw new Error("Browser storage adapter is unavailable.");
       if (!hode || typeof hode.sha256Hex !== "function")
         throw new Error("HODE SHA-256 verifier unavailable.");
+      assertNoPendingTransaction();
       var pkg = {
         format:"apexvoidx-managed-store-preservation-v1",
         schemaVersion:2,
@@ -666,6 +667,18 @@
       if (!writerElection || typeof writerElection.withWriter !== "function")
         return Promise.resolve({ok:false,reason:"Shared Design A writer election is unavailable; recovery writes are disabled."});
       return writerElection.withWriter(function () {
+        var transactionRaw;
+        try { transactionRaw = storage.getItem(TRANSACTION_KEY); }
+        catch (error) {
+          return {ok:false,reason:"Recovery transaction journal cannot be inspected; no restore was attempted."};
+        }
+        if (transactionRaw !== null && transactionRaw !== undefined) {
+          var reconciled = recoverInterruptedRestoreAsWriter();
+          if (!reconciled.ok) return reconciled;
+          pendingRestore = null;
+          return {ok:false,recoveredInterruptedRestore:true,
+            reason:"An interrupted owner recovery transaction was reconciled. Review the current profile and prepare a fresh restore before attempting another commit."};
+        }
         return commitRestoreAsWriter(ownerConfirmed);
       }).catch(function (error) {
         return {ok:false,reason:String(error && error.message || error)};
@@ -687,6 +700,12 @@
       if (currentHash !== pending.snapshotHash) {
         pendingRestore = null;
         return {ok:false, reason:"Local records changed after the safety copy was prepared. Prepare a new safety copy; nothing was restored."};
+      }
+      var transactionJournal;
+      try {
+        transactionJournal = writeTransactionJournal(createTransactionJournal(pending.snapshot));
+      } catch (journalError) {
+        return {ok:false,reason:"The before-image transaction journal could not be durably written and verified; no managed restore writes were started: " + errorText(journalError)};
       }
       var c = pending.bundle.components;
       var result = {
@@ -755,20 +774,40 @@
           result.nativeStore = await nativeStoreAdapter.merge(records);
           result.nativeStore.ok = true;
         }
+        transactionJournal.state = "committed";
+        transactionJournal.committedAt = new Date().toISOString();
+        writeTransactionJournal(transactionJournal);
+        var journalCleanupPending = false, journalCleanupReason = null;
+        try { clearTransactionJournal(); }
+        catch (cleanupError) {
+          journalCleanupPending = true;
+          journalCleanupReason = errorText(cleanupError);
+        }
         pendingRestore = null;
         return {ok:true, results:result,
           note:"Existing append-only histories were retained. Imported Native Browsing is disabled until the owner explicitly reviews and restarts it.",
           nativeStorePreservationAvailable:true,
+          journalCleanupPending:journalCleanupPending,
+          journalCleanupReason:journalCleanupReason,
           refreshRequired:true};
       } catch (error) {
         var rollbackErrors = restoreSnapshot(pending.snapshot);
+        var journalCleanupError = null;
+        if (!rollbackErrors.length) {
+          try { clearTransactionJournal(); }
+          catch (cleanupError) { journalCleanupError = errorText(cleanupError); }
+        }
         pendingRestore = null;
         return {ok:false, reason:errorText(error),
           rolledBack:rollbackErrors.length === 0,
           rollbackErrors:rollbackErrors,
+          journalRetained:rollbackErrors.length > 0 || !!journalCleanupError,
+          journalCleanupError:journalCleanupError,
           recoveryAdvice:rollbackErrors.length
-            ? "Rollback was incomplete. Use the pre-restore safety package and component-specific recovery controls; do not continue writing to this browser profile."
-            : "The exact pre-restore bytes were restored and verified. Existing data remains unchanged."};
+            ? "Rollback was incomplete. The prepared transaction journal remains for a writer-authorized recovery retry; do not continue writing to this browser profile."
+            : journalCleanupError
+              ? "The exact pre-restore bytes were restored and verified, but the recovery journal remains and must be cleared by recoverInterruptedRestore before continuing."
+              : "The exact pre-restore bytes were restored and verified. Existing data remains unchanged."};
       }
     }
 
@@ -788,6 +827,10 @@
       VERSION: VERSION, FORMAT: FORMAT, MAX_BYTES: MAX_BYTES,
       exportBundle: exportBundle, validateBundle: validateBundle,
       prepareRestore: prepareRestore, commitRestore: commitRestore,
+      recoverInterruptedRestore: recoverInterruptedRestore,
+      hasInterruptedRestore: function () {
+        return storage.getItem(TRANSACTION_KEY) !== null;
+      },
       exportRawPreservation: exportRawPreservation,
       validateRawPreservation: validateRawPreservationPackage,
       rawPreservation: extractRawPreservation,
