@@ -49,7 +49,7 @@
       try { journal = typeof raw === "string" ? JSON.parse(raw) : raw; }
       catch (error) { throw new Error("transaction WAL is corrupt JSON; participant stores were not changed"); }
       if (!isObject(journal) || journal.format !== format ||
-          [1, 2].indexOf(journal.schemaVersion) < 0 ||
+          [1, 2, 3].indexOf(journal.schemaVersion) < 0 ||
           ["prepared", "committed"].indexOf(journal.state) < 0 ||
           typeof journal.transactionId !== "string" || !journal.transactionId ||
           typeof journal.preparedAt !== "string" ||
@@ -74,6 +74,27 @@
           throw new Error("prepared transaction WAL must not contain committed after-images");
         }
       }
+      if (journal.schemaVersion === 3) {
+        if (!Array.isArray(journal.participants) || journal.participants.length === 0 ||
+            !Array.isArray(journal.acknowledgedParticipants))
+          throw new Error("transaction WAL participant ledger is missing or invalid");
+        var participantIds = new Set();
+        journal.participants.forEach(function (participant) {
+          if (typeof participant !== "string" || !participant ||
+              participantIds.has(participant))
+            throw new Error("transaction WAL participant list contains an invalid or duplicate id");
+          participantIds.add(participant);
+        });
+        var acknowledgedIds = new Set();
+        journal.acknowledgedParticipants.forEach(function (participant) {
+          if (typeof participant !== "string" || !participant ||
+              !participantIds.has(participant) || acknowledgedIds.has(participant))
+            throw new Error("transaction WAL acknowledgement list contains an unknown or duplicate participant");
+          acknowledgedIds.add(participant);
+        });
+        if (journal.state === "committed" && acknowledgedIds.size !== participantIds.size)
+          throw new Error("transaction WAL cannot commit before every participant acknowledges completion");
+      }
       if (checksum(withoutChecksum(journal)) !== journal.checksum)
         throw new Error("transaction WAL checksum mismatch; participant stores were not changed");
       if (journal.state === "committed" &&
@@ -96,18 +117,36 @@
       return validate(serialized);
     }
 
-    function createPrepared(snapshot, transactionId) {
+    function createPrepared(snapshot, transactionId, participants) {
       var copy = ownCopy(snapshot);
       var digest = snapshotHash(copy);
+      if (!Array.isArray(participants) || !participants.length ||
+          participants.some(function (participant) {
+            return typeof participant !== "string" || !participant;
+          }) || new Set(participants).size !== participants.length)
+        throw new Error("a prepared transaction WAL requires a unique, non-empty participant list");
       return {
         format:format,
-        schemaVersion:2,
+        schemaVersion:3,
         transactionId:transactionId || ("wal-" + Date.now() + "-" + digest.slice(0, 16)),
         state:"prepared",
         preparedAt:new Date().toISOString(),
         snapshotHash:digest,
-        snapshot:copy
+        snapshot:copy,
+        participants:participants.slice(),
+        acknowledgedParticipants:[]
       };
+    }
+
+    function acknowledge(journal, participantId) {
+      var next = ownCopy(journal);
+      if (next.state !== "prepared" || next.schemaVersion !== 3)
+        throw new Error("participant acknowledgements require a prepared schema-v3 transaction WAL");
+      if (next.participants.indexOf(participantId) < 0)
+        throw new Error("unknown transaction WAL participant: " + String(participantId));
+      if (next.acknowledgedParticipants.indexOf(participantId) < 0)
+        next.acknowledgedParticipants.push(participantId);
+      return write(next);
     }
 
     function prepare(snapshot, transactionId) {
@@ -118,6 +157,9 @@
       var next = ownCopy(journal);
       if (next.state !== "prepared")
         throw new Error("only a prepared transaction WAL can be committed");
+      if (next.schemaVersion === 3 &&
+          next.acknowledgedParticipants.length !== next.participants.length)
+        throw new Error("transaction WAL cannot commit until every participant acknowledges completion");
       next.afterSnapshot = ownCopy(afterSnapshot);
       next.afterSnapshotHash = snapshotHash(next.afterSnapshot);
       next.state = "committed";
@@ -140,6 +182,7 @@
     return Object.freeze({
       key:key,
       createPrepared:createPrepared,
+      acknowledge:acknowledge,
       prepare:prepare,
       commit:commit,
       write:write,
