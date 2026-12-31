@@ -370,3 +370,50 @@ test("failing to interpose on the browser Storage prototype refuses application 
   assert.throws(() => election.assertCanMutate(),
     {name:"WriterUnavailableError"});
 });
+
+
+test("Storage instance fallback remains fenced when the browser prototype cannot be patched", async () => {
+  class LockedPrototypeStorage {
+    constructor() { this.values = new Map(); }
+    getItem(key) { return this.values.has(String(key)) ? this.values.get(String(key)) : null; }
+    setItem(key,value) { this.values.set(String(key),String(value)); }
+    removeItem(key) { this.values.delete(String(key)); }
+    clear() { this.values.clear(); }
+  }
+  const original = Object.getOwnPropertyDescriptor(LockedPrototypeStorage.prototype,"setItem");
+  Object.defineProperty(LockedPrototypeStorage.prototype,"setItem",{
+    configurable:false,writable:false,value:original.value
+  });
+  const storage = new LockedPrototypeStorage();
+  const fakeWindow = {
+    Storage:LockedPrototypeStorage, localStorage:storage,
+    document:{visibilityState:"visible"},
+    addEventListener(){},removeEventListener(){},
+    dispatchEvent(){},CustomEvent:function(){}
+  };
+  const election = api.createElection({
+    locks:{request(name,options,callback) { return Promise.resolve(callback({name})); }},
+    navigator:{},window:fakeWindow,storage
+  });
+  assert.equal(election.storageFence().installed,true);
+  assert.equal(election.storageFence().mode,"instance-fallback");
+  await election.startAndWait();
+  assert.equal(election.snapshot().state,"writer");
+  storage.setItem("fallback-writer","allowed");
+  assert.equal(storage.getItem("fallback-writer"),"allowed");
+  election.stop();
+});
+
+test("browser context without a Storage constructor does not become an unfenced writer", () => {
+  const storage = {getItem(){return null;},setItem(){},removeItem(){},clear(){}};
+  let lockRequested = false;
+  const election = api.createElection({
+    locks:{request(){lockRequested=true;return Promise.resolve();}},
+    navigator:{},
+    window:{document:{},localStorage:storage},
+    storage
+  });
+  assert.equal(election.storageFence().installed,false);
+  assert.equal(election.start().state,"unsupported");
+  assert.equal(lockRequested,false);
+});
