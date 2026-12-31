@@ -66,3 +66,18 @@ Before the Native Store category can close:
 7. Deterministic red-before/green-after tests and persistent-profile Chromium acceptance must pass on the exact final head.
 
 **WP-03 remains OPEN. AVX-02/G-01 remain OPEN. PR #48 remains draft. No merge, deployment, publication, migration, benchmark change or V1-complete claim is authorized.**
+
+
+## 7. Native Store conversion — first implementation slice committed
+
+The conversion has now moved beyond the election primitive:
+
+- `native-store.js` adds `createWriterAdapter(storage, election)`. It requires the shared election instance. Its `load()` is inspection-only and does not quarantine corrupt data. `append()` encloses the complete load/append/save read-modify-write sequence inside the writer boundary. Save, merge, recover, start-empty and quarantine are writer-gated.
+- Browser use of the legacy synchronous `storageAdapter(storage)` without an election now throws. The legacy synchronous adapter remains available to Node regression fixtures only; browser application callers are directed to the elected adapter.
+- `native-store-ui.js` now uses the elected adapter, awaits append/recovery/start-empty operations, and disables canonical mutation controls outside writer state. Corrupt-store inspection is read-only; only the elected writer may create quarantine archives.
+- The Intelligence page displays a persistent accessible writer-status region and loads the election before store modules.
+- `recovery-package.js` uses the shared election, gates the full restore commit and rollback path before any managed write, awaits the Native Store merge, and disables its commit control outside writer state.
+- Added deterministic tests for reader refusal, no storage mutation during corrupt inspection, writer-only quarantine, and Recovery Package refusal before any managed writes.
+
+**Remaining in this first slice:** full Node/Chromium exact-head CI is pending. The Native Store multi-key recovery paths are writer-gated but do not yet have an integrated WAL journal. The Recovery Package still spans other stores whose ordinary writer paths are not converted. The complete direct-write/caller inventory and persistent-profile two-tab acceptance remain open. This is a partial conversion, not a safety certification.
+
