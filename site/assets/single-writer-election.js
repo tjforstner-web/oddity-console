@@ -331,12 +331,20 @@
     function runWriterOperation(callback, recoveryOperation) {
       if (typeof callback !== "function") return Promise.reject(new TypeError("writer operation requires a callback"));
       try {
-        if (recoveryOperation) assertWritable();
-        else assertCanMutate();
+        if (recoveryOperation) {
+          assertWritable();
+          if (recoveryTransactionDepth > 0)
+            throw error("RecoveryTransactionAlreadyActiveError",
+              "another owner recovery transaction already holds the recovery scope");
+        } else assertCanMutate();
       } catch (e) { return Promise.reject(e); }
       return Promise.resolve().then(function () {
-        if (recoveryOperation) assertWritable();
-        else assertCanMutate();
+        if (recoveryOperation) {
+          assertWritable();
+          if (recoveryTransactionDepth > 0)
+            throw error("RecoveryTransactionAlreadyActiveError",
+              "another owner recovery transaction already holds the recovery scope");
+        } else assertCanMutate();
         activeOperations++;
         var previousObserver = recoveryWriteObserver;
         if (recoveryOperation) recoveryTransactionDepth++;
