@@ -623,5 +623,7 @@ test("a durable committed journal is never rolled back when its first read-back 
   assert.equal(result.committed,true);
   assert.equal(result.rolledBack,false);
   assert.equal(storage.getItem(TRANSACTION_KEY),null);
-  assert.ok(JSON.parse(storage.getItem("oddity-intelligence-vault-v1")).length >= 0);
+  assert.equal(storage.getItem("oddity-intelligence-vault-v1"),"[]",
+    "the imported Vault after-image remains committed after the acknowledgement failure");
+  assert.ok(storage.getItem("apexvoidx-learning-kernel-v2"));
 });
