@@ -294,23 +294,7 @@
   function createStore(storage, nowFn) {
     var now = nowFn || function () { return new Date().toISOString(); };
     var state = emptyState();
-    function assertMutationAllowed() {
-      if (typeof window !== "undefined" && window.document) {
-        var election = window.ApexVoidXWriterElectionInstance;
-        if (!election || typeof election.assertCanMutate !== "function")
-          throw new Error("Shared Design A writer election is unavailable; ACI writes are disabled.");
-        election.assertCanMutate();
-      }
-    }
-    function persist() {
-      try {
-        assertMutationAllowed();
-        var serialized = JSON.stringify(state);
-        storage.setItem(ACI_KEY, serialized);
-        if (storage.getItem(ACI_KEY) !== serialized) return false;
-        return true;
-      } catch (e) { return false; }
-    }
+    function persist() { try { storage.setItem(ACI_KEY, JSON.stringify(state)); return true; } catch (e) { return false; } }
     function audit(action, detail) { var prev = state.audit.length ?
         state.audit[state.audit.length - 1].hash : "0";
       state.audit.push({ at: now(), action: action, detail: String(detail), prev: prev,
@@ -335,7 +319,7 @@
             state = p;
             var stampedLegacy = stampLegacyStrategies(state);
             if (state.audit.length && !verifyAudit(state)) {
-              try { assertMutationAllowed(); storage.setItem(ACI_KEY + ".corrupt-backup", raw); } catch (e) {}
+              try { storage.setItem(ACI_KEY + ".corrupt-backup", raw); } catch (e) {}
               deprivilege("audit-chain-invalid", false); persist();
             } else {
               /* Fabricated labelled/applied state has no audit entries
@@ -361,7 +345,7 @@
                 persist(); }
               else if (stampedLegacy) persist();
             }
-          } else { try { assertMutationAllowed(); storage.setItem(ACI_KEY + ".corrupt-backup", raw); } catch (e) {}
+          } else { try { storage.setItem(ACI_KEY + ".corrupt-backup", raw); } catch (e) {}
             state.quarantined = true; } }
       } catch (e) { state.quarantined = true; } /* fail open to fixed policy */
       return state;
