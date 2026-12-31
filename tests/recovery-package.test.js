@@ -491,31 +491,53 @@ test("a committed transaction journal is finalized without rolling back committe
   assert.equal(committedJournal.afterSnapshotHash,
     hode.sha256Hex(JSON.stringify(committedJournal.afterSnapshot)));
   const committedVault = storage.getItem("oddity-intelligence-vault-v1");
+  const beforeVaultEntry = committedJournal.snapshot.filter(entry =>
+    entry.key === "oddity-intelligence-vault-v1")[0];
+  assert.ok(beforeVaultEntry);
 
-  // A committed marker is not sufficient by itself: the actual managed
-  // state must still match the checksummed after-image before cleanup.
+  // Divergent bytes match neither journal image and must never be overwritten.
   storage.setItem("oddity-intelligence-vault-v1","unexpected-post-commit-bytes");
   const nextWriter = manager(storage);
   const mismatch = await nextWriter.recoverInterruptedRestore();
   assert.equal(mismatch.ok, false);
-  assert.match(mismatch.reason,/after-image/i);
+  assert.match(mismatch.reason,/diverged/i);
   assert.ok(storage.getItem(TRANSACTION_KEY),
-    "the committed journal remains when after-image verification diverges");
+    "the committed journal remains when current bytes match neither image");
   assert.equal(storage.getItem("oddity-intelligence-vault-v1"),
     "unexpected-post-commit-bytes",
-    "recovery must not overwrite divergent post-commit data");
+    "recovery must not overwrite unknown divergent data");
 
-  storage.setItem("oddity-intelligence-vault-v1",committedVault);
+  // A crash after the commit marker may leave one or more keys on their
+  // before-images. Replay must advance them to after-images idempotently.
+  if (beforeVaultEntry.raw === null) storage.removeItem("oddity-intelligence-vault-v1");
+  else storage.setItem("oddity-intelligence-vault-v1",beforeVaultEntry.raw);
+  const baseSetItem = storage.setItem.bind(storage);
+  let failOneReplayWrite = true;
+  storage.setItem = function (key, value) {
+    if (failOneReplayWrite && key === "oddity-intelligence-vault-v1" &&
+        value === committedVault) {
+      failOneReplayWrite = false;
+      throw new Error("synthetic after-image replay write failure");
+    }
+    return baseSetItem(key, value);
+  };
+
   retainJournal = false;
-  const finalized = await nextWriter.recoverInterruptedRestore();
+  const partial = await nextWriter.recoverInterruptedRestore();
+  assert.equal(partial.ok,false);
+  assert.match(partial.reason,/roll-forward is incomplete/i);
+  assert.ok(storage.getItem(TRANSACTION_KEY),
+    "a partially replayed committed journal must remain for an idempotent retry");
 
+  const finalized = await nextWriter.recoverInterruptedRestore();
   assert.equal(finalized.ok, true);
   assert.equal(finalized.committed, true);
   assert.equal(finalized.rolledBack, false);
   assert.equal(finalized.afterImagesVerified,true);
+  assert.equal(finalized.rolledForward,true);
   assert.equal(storage.getItem(TRANSACTION_KEY), null);
   assert.equal(storage.getItem("oddity-intelligence-vault-v1"), committedVault,
-    "a committed journal must verify and finalize without rolling back committed component data");
+    "committed recovery must roll forward all stores to the checksummed after-image");
 });
 
 test("an invalid recovery transaction journal blocks exports and remains byte-for-byte untouched", async () => {
