@@ -527,3 +527,25 @@ test("browser context whose localStorage getter throws fails closed", () => {
     {name:"WriterUnavailableError"});
   election.stop();
 });
+
+
+test("browser context with an unusable localStorage Storage proxy fails closed", () => {
+  class FakeStorage {
+    getItem() { return null; }
+    setItem() {}
+    removeItem() {}
+    clear() {}
+  }
+  const pair = Proxy.revocable(new FakeStorage(), {});
+  pair.revoke();
+  let lockRequested = false;
+  const election = api.createElection({
+    locks:{request(){lockRequested=true;return Promise.resolve();}},
+    navigator:{},
+    window:{Storage:FakeStorage,localStorage:pair.proxy,document:{}}
+  });
+  assert.equal(election.storageFence().installed,false);
+  assert.equal(election.start().state,"unsupported");
+  assert.equal(lockRequested,false);
+  election.stop();
+});
