@@ -969,19 +969,38 @@
         if (confirmInput) confirmInput.disabled = true;
         if (commitButton) commitButton.disabled = true;
         report("Interrupted owner recovery transaction detected. Managed exports and new restores are disabled while the elected writer verifies the journal and restores the pre-transaction bytes.");
-        manager.recoverInterruptedRestore().then(function (recovery) {
-          if (recovery && recovery.ok) {
-            if (exportButton) exportButton.disabled = false;
-            if (exportRawButton) exportRawButton.disabled = false;
-            if (importInput) importInput.disabled = false;
-            report(String(recovery.reason || "Interrupted recovery reconciled.") +
-              " Review the current profile, then prepare a fresh recovery package if one is still required.");
-          } else {
-            report("Interrupted recovery remains blocked: " +
-              String(recovery && recovery.reason || "writer-authorized recovery could not be verified") +
-              ". Keep this browser profile unchanged and preserve the external safety file.");
-          }
-        });
+        var recoveryAttemptStarted = false;
+        var unsubscribeRecoveryWait = null;
+        function attemptInterruptedRecovery(writerState) {
+          if (recoveryAttemptStarted || !writerState || writerState.state !== "writer") return;
+          recoveryAttemptStarted = true;
+          if (unsubscribeRecoveryWait) unsubscribeRecoveryWait();
+          manager.recoverInterruptedRestore().then(function (recovery) {
+            if (recovery && recovery.ok) {
+              if (exportButton) exportButton.disabled = false;
+              if (exportRawButton) exportRawButton.disabled = false;
+              if (importInput) importInput.disabled = false;
+              if (prepareButton) prepareButton.disabled = !selectedBundle;
+              if (confirmInput) {
+                confirmInput.checked = false;
+                confirmInput.disabled = true;
+              }
+              report(String(recovery.reason || "Interrupted recovery reconciled.") +
+                " Review the current profile, then prepare a fresh recovery package if one is still required.");
+            } else {
+              report("Interrupted recovery remains blocked: " +
+                String(recovery && recovery.reason || "writer-authorized recovery could not be verified") +
+                ". Keep this browser profile unchanged and preserve the external safety file.");
+            }
+          });
+        }
+        if (writerElection && typeof writerElection.subscribe === "function") {
+          unsubscribeRecoveryWait = writerElection.subscribe(attemptInterruptedRecovery);
+          if (recoveryAttemptStarted && unsubscribeRecoveryWait) unsubscribeRecoveryWait();
+        } else {
+          attemptInterruptedRecovery(writerElection && writerElection.snapshot
+            ? writerElection.snapshot() : null);
+        }
       }
     } catch (error) {
       report("Portable recovery unavailable: " + errorText(error) +
