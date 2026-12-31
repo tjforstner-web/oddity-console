@@ -608,9 +608,15 @@ test("owner recovery journal permits nested elected Native Store merge while fen
   assert.equal(result.ok,true,
     "component writers must use the explicit synchronous recovery scope");
   assert.equal(scopedMerge,true);
-  await assert.rejects(election.withWriter(() => { ordinaryWriteRan = true; }),
-    {name:"RecoveryTransactionPendingError"});
-  assert.equal(ordinaryWriteRan,false);
+  assert.equal(storage.getItem(TRANSACTION_KEY),null,
+    "successful recovery clears the completed journal");
+  await election.withWriter(() => {
+    ordinaryWriteRan = true;
+    storage.setItem("oddity-intelligence-vault-v1","post-recovery-elected-write");
+  });
+  assert.equal(ordinaryWriteRan,true,
+    "ordinary writer operations resume after the recovery scope and journal have both closed");
+  assert.equal(storage.getItem("oddity-intelligence-vault-v1"),"post-recovery-elected-write");
   assert.equal(storage.getItem("apexvoidx.native-store.v1"),"[]");
 
   election.stop();
