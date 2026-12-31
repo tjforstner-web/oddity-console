@@ -891,6 +891,36 @@
           journalCleanupReason:journalCleanupReason,
           refreshRequired:true};
       } catch (error) {
+        /* A storage acknowledgement can fail after the committed journal
+           bytes have actually landed. Never roll a durable commit marker
+           backwards: the next elected writer must reconcile its after-images. */
+        var durableJournal = null;
+        try { durableJournal = validateTransactionJournal(storage.getItem(TRANSACTION_KEY)); }
+        catch (journalReadError) { durableJournal = null; }
+        if (durableJournal && durableJournal.state === "committed" &&
+            transactionJournal &&
+            durableJournal.transactionId === transactionJournal.transactionId) {
+          var durableReplay = rollForwardCommittedAfterImage(durableJournal);
+          pendingRestore = null;
+          if (!durableReplay.ok)
+            return {ok:false,reason:errorText(error),
+              committed:true,rolledBack:false,journalRetained:true,
+              recoveryAdvice:"A committed journal is durable but its after-images could not yet be reconciled. Do not write to this profile; the next elected writer must retry recovery.",
+              recoveryFailure:durableReplay};
+          var durableCleanupPending = false, durableCleanupReason = null;
+          try { clearTransactionJournal(); }
+          catch (cleanupError) {
+            durableCleanupPending = true;
+            durableCleanupReason = errorText(cleanupError);
+          }
+          return {ok:true,results:result,
+            committed:true,rolledBack:false,
+            journalCleanupPending:durableCleanupPending,
+            journalCleanupReason:durableCleanupReason,
+            note:"The committed recovery journal was verified and its after-images reconciled. Imported Native Browsing remains disabled pending owner review.",
+            nativeStorePreservationAvailable:true,
+            refreshRequired:true};
+        }
         var rollbackErrors = restoreSnapshot(pending.snapshot);
         var journalCleanupError = null;
         if (!rollbackErrors.length) {
