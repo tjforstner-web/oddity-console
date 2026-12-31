@@ -712,7 +712,7 @@
               transactionId:journal.transactionId}, replay);
         }
         try {
-          clearTransactionJournal();
+          await recoveryScope.withWriter(function () { return clearTransactionJournal(); });
           return {ok:true,recovered:true,committed:true,rolledBack:false,
             transactionId:journal.transactionId,
             afterImagesVerified:journal.schemaVersion === 2,
@@ -734,7 +734,7 @@
           transactionId:journal.transactionId,rollbackErrors:rollbackErrors,
           reason:"Interrupted restore rollback is incomplete. The prepared journal remains for a safe retry."};
       try {
-        clearTransactionJournal();
+        await recoveryScope.withWriter(function () { return clearTransactionJournal(); });
       } catch (error) {
         return {ok:false,recovered:false,committed:false,rolledBack:true,
           journalRetained:true,transactionId:journal.transactionId,
@@ -821,7 +821,9 @@
       }
       var transactionJournal;
       try {
-        transactionJournal = writeTransactionJournal(createTransactionJournal(pending.snapshot));
+        transactionJournal = await recoveryScope.withWriter(function () {
+          return writeTransactionJournal(createTransactionJournal(pending.snapshot));
+        });
       } catch (journalError) {
         return {ok:false,reason:"The before-image transaction journal could not be durably written and verified; no managed restore writes were started: " + errorText(journalError)};
       }
@@ -922,9 +924,11 @@
         transactionJournal.afterSnapshotHash = snapshotHash(transactionJournal.afterSnapshot);
         transactionJournal.state = "committed";
         transactionJournal.committedAt = new Date().toISOString();
-        writeTransactionJournal(transactionJournal);
+        await recoveryScope.withWriter(function () {
+          return writeTransactionJournal(transactionJournal);
+        });
         var journalCleanupPending = false, journalCleanupReason = null;
-        try { clearTransactionJournal(); }
+        try { await recoveryScope.withWriter(function () { return clearTransactionJournal(); }); }
         catch (cleanupError) {
           journalCleanupPending = true;
           journalCleanupReason = errorText(cleanupError);
