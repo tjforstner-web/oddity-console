@@ -179,3 +179,53 @@ The browser smoke also passed the Native Store preservation-package repair flow,
 **Verification:** exact-head CI for latest head `9af7df1b7d970fa5c84b4b17f8602d0c437dc7f2` has been triggered. The ACI/hash-manifest job and Node 22/24/26 plus persistent-profile Chromium jobs had not yet completed when this entry was written. No pass is claimed here.
 
 **Remaining blockers:** prepared-stage roll-forward by re-running a validated restore bundle remains unimplemented; the transaction journal still applies only to Owner Recovery Package restore, not all ordinary multi-store writes. Most canonical writer API/caller groups remain unconverted, though the central localStorage fence blocks cross-tab localStorage mutation bypasses on entry pages that install it. Service-worker, direct storage object aliases and external APIs remain subject to the open complete caller audit. WP-03, AVX-02 and G-01 remain OPEN. PR #48 remains open and draft. No merge, production deploy, publication, schema migration, benchmark change, or V1-complete declaration is authorized.
+
+## TURN N+10 — reusable Transaction WAL primitive and Recovery Package adaptation
+
+**Implementation scope:** reusable journal primitive plus Owner Recovery Package integration only. Ordinary ALK, Vault, Governance, CLR, ACI and Experience Bridge write participation remains a separate next milestone.
+
+### Origin boundary and atomicity qualification
+
+“Origin-wide” means one browser origin tuple (scheme, host and port) in one browser profile/storage partition. The avx:writer Web Lock and localStorage are scoped to that origin. This does not coordinate subdomains, another scheme/port, another browser profile, another device, or another browser's storage partition.
+
+The WAL does **not** make a sequence of independent localStorage key writes physically atomic. Web Locks serialize participating writers; localStorage can still expose intermediate per-key states to readers. This milestone therefore claims durable recovery and writer serialization for the Owner Recovery Package path, not atomic visibility/isolation across stores. The WAL remains the recovery source of truth until the transaction reaches a verified terminal state. Future ordinary-store integration must add explicit read barriers or a shared transactional store strategy before claiming readers cannot observe intermediate state.
+
+### Reusable primitive
+
+site/assets/transaction-wal.js now owns the shared journal envelope and durability contract:
+- bounded serialized journal size;
+- before-image and after-image hashes plus an envelope checksum;
+- read-back verification on every journal write;
+- validated participant identifiers and durable per-participant acknowledgements;
+- commit refusal until every declared participant has acknowledged;
+- validated journal read and verified clear.
+
+The primitive is storage-adapter-neutral at the API boundary, but this first integration uses the existing same-origin localStorage adapter. It does not claim cross-store atomicity or replace the Web Lock election.
+
+### Recovery contract decision — prepared rollback, committed roll-forward
+
+Prepared-stage interruption **continues to roll back to the checksummed before-image**. This preserves the existing credited recovery contract: until every participant has acknowledged and the after-image plus committed marker have been durably written and read-back verified, the before-image remains authoritative. A partially applied prepared transaction is therefore restored to its exact pre-transaction bytes by the next elected writer.
+
+Only after all declared participants acknowledge and the checksummed after-image is durably committed does recovery roll forward. The committed after-image is then authoritative; replay is idempotent and refuses unknown divergence rather than overwriting it. This is an explicit recovery contract, not an incidental refactor.
+
+The Owner Recovery Package declares eight participants: Vault, Experience Index, Experience Bridge, Lesson Governance, Native Browsing, Intelligence Signals, Scanner History, and Native Store. Each acknowledgement is persisted in the prepared WAL. The committed state is unreachable until all eight acknowledgements exist. A Native Store requiring manual owner review acknowledges that the participant was deliberately preserved rather than automatically merged; the original bytes remain under its existing dedicated preservation safeguards.
+
+### Compatibility protections
+
+The existing recovery compatibility suite remains in place. The adaptation retains:
+- checksummed before-images and read-back verification;
+- prepared-stage exact before-image rollback after interruption;
+- committed-stage idempotent after-image roll-forward;
+- refusal on unknown divergent bytes;
+- journal retention after incomplete rollback/replay or failed cleanup;
+- reload-required gate and fail-closed canonical write refusal until page reload.
+
+No prior Native Store validation evidence is being re-run or reclassified as new evidence.
+
+### Verification status
+
+The reusable primitive has focused tests for prepared durability, participant-gated commit, tamper detection, read-back failure, size limits and verified cleanup. Recovery Package tests assert that all eight participants acknowledged before the committed journal is written and retain the earlier rollback/roll-forward compatibility cases.
+
+**No test pass is claimed in this record until CI completes on the exact implementation head.** The initial CI runs associated with 095d7aca6b899164f2cb486590b3e259e8b92896 were later cancelled for Node/browser jobs; its ACI job succeeded. Those runs do not verify this implementation. This milestone's exact-head CI remains pending.
+
+**Current scope remains partial:** this primitive is not yet integrated into ordinary ALK, Vault, Governance, CLR, ACI or Experience Bridge writes. WP-03 and AVX-02/G-01 remain OPEN. PR #48 remains draft and unmerged.
