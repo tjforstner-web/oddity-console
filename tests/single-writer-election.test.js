@@ -168,8 +168,12 @@ test("interrupted recovery journal fences ordinary elected writes but permits it
   await assert.rejects(election.withWriter(() => {}),
     {name:"RecoveryTransactionPendingError"},
     "the recovery scope cannot be used to re-enable ordinary writes while the journal still exists");
+  assert.throws(() => election.assertCanMutate(),
+    {name:"RecoveryTransactionPendingError"},
+    "synchronous legacy stores must be fenced by the same recovery journal");
 
   storage.removeItem(journalKey);
+  assert.equal(election.assertCanMutate(),true);
   let resumed = false;
   await election.withWriter(() => { resumed = true; });
   assert.equal(resumed,true);
