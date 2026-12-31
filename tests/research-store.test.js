@@ -114,3 +114,18 @@ test("Research workspace visibly reports writer, reader, refreshing and unsuppor
   assert.match(app,/election\.subscribe\(updateWriterStatus\)/);
   assert.match(css,/\.avx-writer-status\[data-writer-state="refreshing"\]/);
 });
+
+
+test("Research workspace visibly disables mutation controls for readers but retains export", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const app = fs.readFileSync(path.join(__dirname,"../site/research/js/app.js"),"utf8");
+  const views = fs.readFileSync(path.join(__dirname,"../site/research/js/views.js"),"utf8");
+  assert.match(app,/writerState = state && state\.state/);
+  assert.match(app,/applyWriterControlState\(\)/);
+  assert.match(app,/#content button\.avx-btn, #content input, #content textarea, #content select/);
+  assert.match(app,/control\.disabled = disabled/);
+  assert.match(app,/new MutationObserver\(applyWriterControlState\)/);
+  assert.match(views,/id: "btn-export"/);
+  assert.match(views,/id: "btn-copy-export"/);
+});
