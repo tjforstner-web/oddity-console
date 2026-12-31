@@ -480,19 +480,42 @@ test("a committed transaction journal is finalized without rolling back committe
   assert.equal(result.ok, true);
   assert.equal(result.journalCleanupPending, true);
   const committedJournal = JSON.parse(storage.getItem(TRANSACTION_KEY));
+  assert.equal(committedJournal.schemaVersion, 2);
   assert.equal(committedJournal.state, "committed");
+  assert.ok(Array.isArray(committedJournal.snapshot),
+    "the journal stores a verified before-image set");
+  assert.ok(Array.isArray(committedJournal.afterSnapshot),
+    "the journal stores a verified after-image set");
+  assert.equal(committedJournal.snapshotHash,
+    hode.sha256Hex(JSON.stringify(committedJournal.snapshot)));
+  assert.equal(committedJournal.afterSnapshotHash,
+    hode.sha256Hex(JSON.stringify(committedJournal.afterSnapshot)));
   const committedVault = storage.getItem("oddity-intelligence-vault-v1");
 
-  retainJournal = false;
+  // A committed marker is not sufficient by itself: the actual managed
+  // state must still match the checksummed after-image before cleanup.
+  storage.setItem("oddity-intelligence-vault-v1","unexpected-post-commit-bytes");
   const nextWriter = manager(storage);
+  const mismatch = await nextWriter.recoverInterruptedRestore();
+  assert.equal(mismatch.ok, false);
+  assert.match(mismatch.reason,/after-image/i);
+  assert.ok(storage.getItem(TRANSACTION_KEY),
+    "the committed journal remains when after-image verification diverges");
+  assert.equal(storage.getItem("oddity-intelligence-vault-v1"),
+    "unexpected-post-commit-bytes",
+    "recovery must not overwrite divergent post-commit data");
+
+  storage.setItem("oddity-intelligence-vault-v1",committedVault);
+  retainJournal = false;
   const finalized = await nextWriter.recoverInterruptedRestore();
 
   assert.equal(finalized.ok, true);
   assert.equal(finalized.committed, true);
   assert.equal(finalized.rolledBack, false);
+  assert.equal(finalized.afterImagesVerified,true);
   assert.equal(storage.getItem(TRANSACTION_KEY), null);
   assert.equal(storage.getItem("oddity-intelligence-vault-v1"), committedVault,
-    "a committed journal must finalize cleanup, not restore its before-image");
+    "a committed journal must verify and finalize without rolling back committed component data");
 });
 
 test("an invalid recovery transaction journal blocks exports and remains byte-for-byte untouched", async () => {
