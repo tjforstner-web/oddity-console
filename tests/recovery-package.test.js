@@ -130,12 +130,17 @@ function components(storage, flags) {
   return {oddityLearning:vault,kernel,governance,bridge,nativeBrowsing,
     nativeStoreAdapter,signalsTransfer,scannerTransfer};
 }
-function deterministicWriterElection() {
+function deterministicWriterElection(flags) {
+  flags = flags || {};
   return {
     withWriter(callback) { return Promise.resolve().then(callback); },
     withRecoveryTransaction(callback) {
       const scope = {
         setWriteObserver() {},
+        requireReloadBeforeWrites() {
+          flags.reloadRequired = true;
+          return true;
+        },
         withWriter(componentCallback) {
           try { return Promise.resolve(componentCallback()); }
           catch (error) { return Promise.reject(error); }
@@ -149,7 +154,7 @@ function manager(storage, flags) {
   // Explicit deterministic election for unit tests only. Production code
   // must receive the application-owned Design A election; no implicit
   // unlocked fallback is provided by createManager.
-  const testWriterElection = deterministicWriterElection();
+  const testWriterElection = deterministicWriterElection(flags);
   return recoveryApi.createManager(Object.assign({
     storage,hode,writerElection:testWriterElection
   },components(storage,flags)));
@@ -188,7 +193,8 @@ test("restore requires a downloaded safety snapshot and explicit owner confirmat
     "unrelated-private-data":"untouched"});
   const source = manager(memoryStorage());
   const backup = source.exportBundle();
-  const target = manager(current);
+  const flags = {};
+  const target = manager(current,flags);
   const prepared = target.prepareRestore(backup);
   assert.equal(prepared.ok, true);
   assert.ok(prepared.safetyBundle.checksum);
@@ -198,6 +204,8 @@ test("restore requires a downloaded safety snapshot and explicit owner confirmat
   const result = await target.commitRestore(true);
   assert.equal(result.ok, true);
   assert.equal(result.refreshRequired, true);
+  assert.equal(flags.reloadRequired, true,
+    "a successful restore must force the elected writer to refresh before any further canonical writes");
   assert.equal(current.getItem("unrelated-private-data"), "untouched");
   assert.equal(current.getItem("apexvoidx-native-browsing-v2") !== null, true);
   assert.equal(current.getItem("apexvoidx-native-browsing-v2-lease"), null,
