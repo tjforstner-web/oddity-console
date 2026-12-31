@@ -136,6 +136,20 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
         document.querySelector('label[for="native-lesson-import"]').getAttribute("aria-disabled") === "true" &&
         document.querySelector('label[for="learning-kernel-import"]').getAttribute("aria-disabled") === "true",
       runtimeControlsDisabled:Array.from(document.querySelectorAll("#ur-controls input, #ur-controls select, #ur-controls button")).every(el => el.disabled),
+      experimentalControlsDisabled:
+        document.getElementById("nb-session-toggle").disabled &&
+        document.getElementById("nb-auto-initiate").disabled &&
+        document.getElementById("ce-run").disabled &&
+        document.getElementById("unknowns-resolve").disabled &&
+        document.getElementById("pl-lock").disabled &&
+        document.getElementById("pl-import").disabled &&
+        document.querySelector('label[for="pl-import"]').getAttribute("aria-disabled") === "true" &&
+        document.getElementById("native-store-save").disabled &&
+        document.getElementById("native-store-recovery-run").disabled &&
+        document.getElementById("native-store-recovery-prepare").disabled &&
+        document.getElementById("native-store-recovery-start-empty").disabled &&
+        document.getElementById("github-actions-import").disabled,
+      ownerRecoveryCommitDisabled:document.getElementById("owner-recovery-commit").disabled,
       exportButtonsRemainEnabled:!document.getElementById("vault-export-button").disabled &&
         !document.getElementById("signals-export-button").disabled
     }));
@@ -148,6 +162,10 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
     assert.equal(intelligenceReaderUi.vaultImportDisabled,true);
     assert.equal(intelligenceReaderUi.otherBackupImportsDisabled,true);
     assert.equal(intelligenceReaderUi.runtimeControlsDisabled,true);
+    assert.equal(intelligenceReaderUi.experimentalControlsDisabled,true,
+      "reader tabs cannot run, import, lock, resolve or recover records through any Experimental writer UI");
+    assert.equal(intelligenceReaderUi.ownerRecoveryCommitDisabled,true,
+      "a reader cannot commit an Owner Recovery restore");
     assert.equal(intelligenceReaderUi.exportButtonsRemainEnabled,true,
       "reader tabs retain non-mutating export controls");
 
