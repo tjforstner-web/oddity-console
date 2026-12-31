@@ -121,6 +121,31 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
     await readerPage.waitForFunction(() =>
       window.ApexVoidXWriterElectionInstance &&
       window.ApexVoidXWriterElectionInstance.snapshot().state === "reader");
+    const intelligenceReaderUi = await readerPage.evaluate(() => ({
+      state:document.getElementById("workspace-writer-status").getAttribute("data-writer-state"),
+      message:document.getElementById("workspace-writer-status").textContent,
+      signalFormDisabled:Array.from(document.querySelectorAll("#signal-form input, #signal-form textarea, #signal-form select, #signal-form button")).every(el => el.disabled),
+      developmentFormDisabled:Array.from(document.querySelectorAll("#development-operation-form input, #development-operation-form button")).every(el => el.disabled),
+      governanceFormDisabled:Array.from(document.querySelectorAll("#clr-lesson-proposal-form input, #clr-lesson-proposal-form button, #clr-lesson-validation-form textarea, #clr-lesson-validation-form button")).every(el => el.disabled),
+      signalImportDisabled:document.getElementById("signals-import-button").disabled &&
+        document.getElementById("signals-import-file").disabled,
+      vaultImportDisabled:document.getElementById("vault-import-button").disabled &&
+        document.getElementById("vault-import-file").disabled,
+      otherBackupImportsDisabled:document.getElementById("native-lesson-import").disabled &&
+        document.getElementById("learning-kernel-import").disabled,
+      exportButtonsRemainEnabled:!document.getElementById("vault-export-button").disabled &&
+        !document.getElementById("signals-export-button").disabled
+    }));
+    assert.equal(intelligenceReaderUi.state,"reader");
+    assert.match(intelligenceReaderUi.message,/read-only/i);
+    assert.equal(intelligenceReaderUi.signalFormDisabled,true);
+    assert.equal(intelligenceReaderUi.developmentFormDisabled,true);
+    assert.equal(intelligenceReaderUi.governanceFormDisabled,true);
+    assert.equal(intelligenceReaderUi.signalImportDisabled,true);
+    assert.equal(intelligenceReaderUi.vaultImportDisabled,true);
+    assert.equal(intelligenceReaderUi.otherBackupImportsDisabled,true);
+    assert.equal(intelligenceReaderUi.exportButtonsRemainEnabled,true,
+      "reader tabs retain non-mutating export controls");
 
     const homeReaderPage = await persistent.newPage();
     await homeReaderPage.goto(origin + "/", { waitUntil:"networkidle" });
