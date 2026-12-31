@@ -627,7 +627,17 @@ test("Design A blocks every Native Store mutator for non-writer tabs", async () 
   role = "unsupported";
   const unsupported = ns.createWriterAdapter(storage, election);
   await assert.rejects(unsupported.append(incoming), { name: "WriterUnavailableError" });
+  await assert.rejects(unsupported.save([incoming]), { name: "WriterUnavailableError" });
   await assert.rejects(unsupported.merge([incoming]), { name: "WriterUnavailableError" });
+  await assert.rejects(unsupported.recover([incoming], {
+    exportConfirmationId: backup.id
+  }), { name: "WriterUnavailableError" });
+  await assert.rejects(unsupported.startEmpty({
+    exportConfirmationId: backup.id, ownerConfirmedEmpty: true
+  }), { name: "WriterUnavailableError" });
+  await assert.rejects(unsupported.quarantineStored(), { name: "WriterUnavailableError" });
   assert.equal(storage.getItem(ns.KEY), before,
     "unsupported-browser refusals must preserve canonical bytes exactly");
+  assert.deepEqual(Object.keys(backing).sort(), [ns.KEY],
+    "unsupported-browser refusals must not create or remove recovery/quarantine keys");
 });
