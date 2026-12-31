@@ -676,6 +676,10 @@
     var profile = elements.profile.value;
     clearFieldErrors();
     try {
+      var election = window.ApexVoidXWriterElectionInstance;
+      if (!election || typeof election.withWriter !== "function")
+        throw new Error("Shared Design A writer election is unavailable; Scanner mutations are disabled.");
+      await election.withWriter(async function () {
       if ((mode === "log_lookup" || mode === "copycat_check") && !statusLogReady) {
         throw new Error("Status data has not loaded. Wait for the log source or reload the page.");
       }
@@ -738,6 +742,7 @@
         : "No matching records.");
       await recordScan(mode, query, outcome.summary, outcome.results);
       terminal(mode + ": " + outcome.summary, "OK");
+      });
     } catch (error) {
       var failureClass = /Status data has not loaded/.test(error.message)
         ? "dependency-unavailable"
