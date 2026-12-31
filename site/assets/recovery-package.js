@@ -94,6 +94,16 @@
       (root && root.ApexVoidXScannerHistoryTransfer);
     var pendingRestore = null;
 
+    function assertSynchronousRecoveryMethod(label, method) {
+      if (typeof method !== "function")
+        throw new Error(label + " API is unavailable; restore was refused.");
+      var prototype = Object.getPrototypeOf(method);
+      var constructor = prototype && prototype.constructor;
+      if (constructor && constructor.name === "AsyncFunction")
+        throw new Error(label + " must be a synchronous import API; async component writers are refused before invocation.");
+      return true;
+    }
+
     function runRecoveryAsWriter(callback) {
       if (!writerElection) return Promise.reject(new Error("Shared Design A writer election is unavailable."));
       if (typeof writerElection.withRecoveryTransaction === "function")
@@ -823,6 +833,7 @@
         nativeStore:null, manualNativeStore:false
       };
       try {
+        assertSynchronousRecoveryMethod("Vault import",oddityLearning.importState);
         result.vault = await recoveryScope.withWriter(function () {
           return oddityLearning.importState(c.vault);
         });
@@ -830,6 +841,7 @@
           throw new Error("Vault/ACI import refused: " +
             String(result.vault && result.vault.reason || "validator refused"));
 
+        assertSynchronousRecoveryMethod("Learning Kernel import",kernel.importState);
         result.experienceIndex = await recoveryScope.withWriter(function () {
           return kernel.importState(c.experienceIndex);
         });
@@ -837,6 +849,7 @@
           throw new Error("Learning Kernel import refused: " +
             String(result.experienceIndex && result.experienceIndex.reason || "validator refused"));
 
+        assertSynchronousRecoveryMethod("Experience Bridge import",bridge.importState);
         result.experienceBridge = await recoveryScope.withWriter(function () {
           return bridge.importState(c.experienceBridge);
         });
@@ -844,6 +857,7 @@
           throw new Error("Experience Bridge import refused: " +
             String(result.experienceBridge && result.experienceBridge.reason || "validator refused"));
 
+        assertSynchronousRecoveryMethod("Lesson Governance import",governance.importState);
         result.lessonGovernance = await recoveryScope.withWriter(function () {
           return governance.importState(c.lessonGovernance);
         });
@@ -874,6 +888,7 @@
         if (!result.intelligenceSignals || result.intelligenceSignals.ok !== true)
           throw new Error("Intelligence signals import refused");
 
+        assertSynchronousRecoveryMethod("Scanner history import",scannerTransfer.importState);
         result.scannerHistory = await recoveryScope.withWriter(function () {
           return scannerTransfer.importState(storage,c.scannerHistory);
         });
@@ -894,6 +909,7 @@
           var records = nativeStoreAdapter.importJson(json(c.nativeStore.healthyBackup));
           if (typeof nativeStoreAdapter.mergeForRecovery !== "function")
             throw new Error("Native Store adapter lacks the explicit owner-recovery merge API.");
+          assertSynchronousRecoveryMethod("Native Store recovery merge",nativeStoreAdapter.mergeForRecovery);
           result.nativeStore = await recoveryScope.withWriter(function () {
             return nativeStoreAdapter.mergeForRecovery(records);
           });
