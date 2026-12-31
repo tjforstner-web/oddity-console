@@ -113,7 +113,16 @@
         } catch (e) { return []; }
       },
       save: function (register) {
-        storage.setItem(key, JSON.stringify(register || []));
+        if (typeof window !== "undefined" && window.document) {
+          var election = window.ApexVoidXWriterElectionInstance;
+          if (!election || typeof election.assertCanMutate !== "function")
+            throw new Error("Shared Design A writer election is unavailable; unknowns register writes are disabled.");
+          election.assertCanMutate();
+        }
+        var serialized = JSON.stringify(register || []);
+        storage.setItem(key, serialized);
+        if (storage.getItem(key) !== serialized)
+          throw new Error("Unknowns register did not verify after write.");
         return register;
       },
       exportJson: function (register) {
