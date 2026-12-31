@@ -680,3 +680,21 @@ test("only one owner recovery transaction can hold the explicit component scope"
   assert.equal(await first,"first-complete");
   election.stop();
 });
+
+
+test("a stale recovery scope cannot replace the observer in a later transaction", async () => {
+  const storage = {getItem(){return null;},setItem(){},removeItem(){}};
+  const election = api.createElection({
+    locks:{request(name,options,callback){return Promise.resolve().then(()=>callback({name}));}},
+    navigator:{},window:null,storage
+  });
+  assert.equal((await election.startAndWait()).state,"writer");
+  let staleScope;
+  await election.withRecoveryTransaction(async scope => { staleScope = scope; });
+  await election.withRecoveryTransaction(async currentScope => {
+    assert.throws(() => staleScope.setWriteObserver(function () {}),
+      {name:"RecoveryScopeUnavailableError"});
+    currentScope.setWriteObserver(null);
+  });
+  election.stop();
+});
