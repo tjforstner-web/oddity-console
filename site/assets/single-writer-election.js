@@ -113,6 +113,8 @@
     var stopped = false;
     var releaseHold = null;
     var retryTimer = null;
+    var reloadTimer = null;
+    var reloadingForFreshState = false;
     var attempting = false;
     var channel = null;
     var listeners = new Set();
@@ -135,15 +137,34 @@
       return { state: state, writable: state === "writer",
         supported: !!(locks && typeof locks.request === "function"),
         message: state === "reader" ? READ_ONLY_MESSAGE :
+          state === "refreshing" ? "Writer ownership changed. This tab is reloading to refresh browser-local state before writes are enabled." :
           state === "unsupported" ? "This browser cannot safely elect a writer. Canonical writes are disabled." :
           state === "pending" ? "Writer election is pending. Canonical writes are disabled." : "" };
     }
     function emit(next) {
-      state = next;
+      var previous = state;
+      if (previous === "reader" && next === "writer" &&
+          win && win.location && typeof win.location.reload === "function") {
+        /* A reader tab may hold stale in-memory component state. Keep the
+           lifetime lock, remain non-writable, then reload before promotion. */
+        state = "refreshing";
+        reloadingForFreshState = true;
+      } else {
+        state = next;
+      }
       var value = snapshot();
       listeners.forEach(function (fn) { try { fn(value); } catch (_) {} });
       if (win && typeof win.dispatchEvent === "function" && typeof win.CustomEvent === "function")
         win.dispatchEvent(new win.CustomEvent("avx:writer-state", { detail: value }));
+      if (reloadingForFreshState && reloadTimer === null) {
+        var reload = function () {
+          reloadTimer = null;
+          if (!stopped && win && win.location && typeof win.location.reload === "function")
+            win.location.reload();
+        };
+        reloadTimer = win && typeof win.setTimeout === "function"
+          ? win.setTimeout(reload, 0) : setTimeout(reload, 0);
+      }
     }
     function notify() {
       try {
@@ -153,13 +174,13 @@
       } catch (_) {}
     }
     function scheduleRetry() {
-      if (stopped || retryTimer !== null || state === "writer") return;
+      if (stopped || reloadingForFreshState || retryTimer !== null || state === "writer") return;
       retryTimer = setTimeout(function () {
         retryTimer = null; acquire();
       }, retryMs);
     }
     function acquire() {
-      if (stopped || attempting || state === "writer") return;
+      if (stopped || reloadingForFreshState || attempting || state === "writer") return;
       if (storageFenceFailure) {
         emit("unsupported");
         return;
@@ -181,11 +202,11 @@
       }).finally(function () {
         attempting = false;
         releaseHold = null;
-        if (!stopped && state !== "writer") scheduleRetry();
+        if (!stopped && !reloadingForFreshState && state !== "writer") scheduleRetry();
       });
     }
     function onSignal() {
-      if (state !== "writer") scheduleRetry();
+      if (state !== "writer" && !reloadingForFreshState) scheduleRetry();
     }
     function start() {
       if (state !== "stopped") return snapshot();
@@ -219,7 +240,13 @@
     function stop() {
       stopped = true;
       if (retryTimer !== null) clearTimeout(retryTimer);
+      if (reloadTimer !== null) {
+        if (win && typeof win.clearTimeout === "function") win.clearTimeout(reloadTimer);
+        else clearTimeout(reloadTimer);
+      }
       retryTimer = null;
+      reloadTimer = null;
+      reloadingForFreshState = false;
       releaseHoldWhenIdle();
       if (channel) { try { channel.close(); } catch (_) {} }
       channel = null;
