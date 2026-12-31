@@ -107,9 +107,8 @@
           }
           return callback(scope);
         });
-      if (typeof writerElection.withWriter === "function")
-        return writerElection.withWriter(callback);
-      return Promise.reject(new Error("Shared Design A writer election is unavailable."));
+      return Promise.reject(new Error(
+        "Shared Design A recovery scope is unavailable; restore mutations are disabled."));
     }
 
     function assertReady() {
