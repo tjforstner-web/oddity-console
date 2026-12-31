@@ -1030,7 +1030,7 @@
       elements.importButton.disabled = !writable;
       elements.importFile.disabled = !writable;
       elements.clearButton.disabled = !writable;
-      elements.exportButton.disabled = false;
+      elements.exportButton.disabled = current === "refreshing";
     }
     var writerElection = window.ApexVoidXWriterElectionInstance;
     if (writerElection && typeof writerElection.subscribe === "function") {
