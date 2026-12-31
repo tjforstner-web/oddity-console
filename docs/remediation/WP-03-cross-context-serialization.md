@@ -146,3 +146,20 @@ The browser smoke also passed the Native Store preservation-package repair flow,
 5. No application-wide cross-context safety claim is permitted.
 
 **Governance:** PR #48 remains open and draft. No merge, production push, deployment, publication, migration, benchmark change or V1-complete declaration is authorized. WP-01 remains a separate release-gate blocker until its ruleset and Netlify evidence are independently verified.
+
+
+## TURN N+10 — Central storage fence, Research workspace and recovery journal v2 (2026-12-31)
+
+**Latest implementation scope (still draft / not a release claim):**
+
+- single-writer-election.js installs a browser Storage method fence for setItem, removeItem and clear. It rejects application localStorage writes unless the tab currently owns the Design A writer lock; the reserved coordination key is the only setItem exception, and localStorage.clear() is always prohibited. It also fences the recovery-journal key so only the elected recovery scope can change it. The fence supports prototype interposition and an instance-method fallback; if neither can be installed, the browser tab is unsupported and remains read-only.
+- Existing legacy synchronous localStorage call sites are therefore guarded centrally on the application entry pages that load the election before their mutable modules. This is a storage-boundary safeguard, not proof that every store adapter and caller has been converted to an explicit asynchronous writer API. A full caller/call-graph audit remains open.
+- A reader that later acquires the lock is held in a non-writable refreshing state and reloads before promotion, so it does not write using a stale in-memory copy. The Native Store status presents this pause.
+- The separate Experimental Research workspace now loads the same election before its store module, exposes persistent writer/reader/refreshing/unsupported status, and checks the election before every store mutator changes its in-memory copy. Its save path is async, writer-gated and read-back verified.
+- The recovery journal is now schema v2. It records checksummed before-images before the first managed restore mutation and a checksummed after-image snapshot before the committed marker. A committed journal is rolled forward idempotently only when every current managed key matches its recorded before or after image; unknown divergence blocks replay and preserves the journal. Partial roll-forward can be retried.
+- Prepared-transaction interruption still uses exact before-image rollback. Full prepared-stage roll-forward by replaying the embedded restore bundle is not implemented. The journal work remains scoped to Owner Recovery Package restores, not a universal WAL for ordinary store mutations.
+- Frozen specialist assets were restored byte-for-byte after an earlier hash-manifest failure. The centralized storage fence, rather than edits to those specialist engines, supplies the reader-tab storage boundary.
+
+**New regression coverage:** single-writer-election.test.js covers the Storage fence, direct prototype invocation, fail-closed unsupported storage setup, active-operation stop behavior, stale-reader reload, and entry-page bootstrap; research-store.test.js checks Research write refusal before in-memory mutation and visible writer state; recovery-package.test.js checks before/after journal hashes, divergence refusal, partial committed roll-forward failure and idempotent retry; the Chromium persistent-profile routine now attempts direct set/remove/prototype writes against 23 named canonical/recovery keys from a reader tab and verifies all bytes remain unchanged.
+
+**Remaining gates:** exact latest-head Node 22/24/26, ACI hash-manifest, and Chromium results; prepared-stage roll-forward; full writer/caller coverage including import/restore and any future schema migration; and independent human review. WP-03 stays OPEN, PR #48 stays draft, and no merge/deploy/release action is authorized.
