@@ -252,3 +252,72 @@ test("Native Store start-empty rolls back canonical bytes when quarantine-lock r
   assert.equal(storage.getItem(ns.KEY + ".quarantine-lock.v1"), lockBefore);
   assert.equal(storage.getItem(ns.QUARANTINE_KEY), archiveBefore);
 });
+
+test("existing Native Store quarantine lock is not trusted when its archive is missing", async () => {
+  const backing = {};
+  const canonical = "{current damaged Native Store bytes}";
+  const lock = JSON.stringify({
+    quarantineKey: ns.QUARANTINE_KEY,
+    reason: "legacy lock marker",
+    quarantinedAt: "2026-12-30T21:10:00.000Z"
+  });
+  backing[ns.KEY] = canonical;
+  backing[ns.KEY + ".quarantine-lock.v1"] = lock;
+  const storage = {
+    get length() { return Object.keys(backing).length; },
+    key(index) { return Object.keys(backing)[index] || null; },
+    getItem(key) { return Object.prototype.hasOwnProperty.call(backing, key) ? backing[key] : null; },
+    setItem(key, value) { backing[key] = String(value); },
+    removeItem(key) { delete backing[key]; }
+  };
+  const election = {
+    snapshot() { return { state: "writer" }; },
+    withWriter(callback) { return Promise.resolve().then(callback); }
+  };
+  const adapter = ns.createWriterAdapter(storage, election);
+  const before = JSON.stringify(backing);
+  const result = await adapter.quarantineStored();
+
+  assert.equal(result.quarantined, false);
+  assert.equal(result.alreadyQuarantined, true);
+  assert.equal(result.quarantineFailed, true);
+  assert.equal(backing[ns.KEY], canonical);
+  assert.equal(backing[ns.KEY + ".quarantine-lock.v1"], lock);
+  assert.equal(JSON.stringify(backing), before,
+    "unverifiable legacy quarantine metadata must not trigger automatic repair or mutation");
+});
+
+test("existing Native Store quarantine reports when archived bytes differ from current canonical bytes", async () => {
+  const backing = {};
+  const current = "{current bytes differ from archived bytes}";
+  const archived = "{original preserved source bytes}";
+  const archive = JSON.stringify({ version: 1, raw: archived, reason: "earlier corruption" });
+  const lock = JSON.stringify({
+    quarantineKey: ns.QUARANTINE_KEY,
+    reason: "earlier corruption",
+    quarantinedAt: "2026-12-30T21:11:00.000Z"
+  });
+  backing[ns.KEY] = current;
+  backing[ns.QUARANTINE_KEY] = archive;
+  backing[ns.KEY + ".quarantine-lock.v1"] = lock;
+  const storage = {
+    get length() { return Object.keys(backing).length; },
+    key(index) { return Object.keys(backing)[index] || null; },
+    getItem(key) { return Object.prototype.hasOwnProperty.call(backing, key) ? backing[key] : null; },
+    setItem(key, value) { backing[key] = String(value); },
+    removeItem(key) { delete backing[key]; }
+  };
+  const election = {
+    snapshot() { return { state: "writer" }; },
+    withWriter(callback) { return Promise.resolve().then(callback); }
+  };
+  const adapter = ns.createWriterAdapter(storage, election);
+  const result = await adapter.quarantineStored();
+
+  assert.equal(result.quarantined, true);
+  assert.equal(result.alreadyQuarantined, true);
+  assert.equal(result.originalBytesMatch, false);
+  assert.equal(storage.getItem(ns.KEY), current);
+  assert.equal(storage.getItem(ns.QUARANTINE_KEY), archive);
+  assert.equal(storage.getItem(ns.KEY + ".quarantine-lock.v1"), lock);
+});
