@@ -46,6 +46,7 @@
     [
       "signals-import-button","signals-import-file",
       "vault-import-button","vault-import-file",
+      "native-lesson-import","learning-kernel-import",
       "github-actions-import","owner-recovery-import"
     ].forEach(function (id) {
       var control = document.getElementById(id);
