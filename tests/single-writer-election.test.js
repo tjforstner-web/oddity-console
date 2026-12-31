@@ -494,3 +494,36 @@ test("Native Store UI explains the rehydration pause and keeps all writes disabl
   assert.match(ui,/recoveryRunButton\.disabled = !writable/);
   assert.match(ui,/recoveryStartEmptyButton\.disabled = !writable/);
 });
+
+
+test("browser context without localStorage fails closed before requesting the writer lock", () => {
+  let lockRequested = false;
+  const election = api.createElection({
+    locks:{request(){lockRequested=true;return Promise.resolve();}},
+    navigator:{},
+    window:{Storage:function Storage(){},document:{}}
+  });
+  assert.equal(election.storageFence().installed,false);
+  assert.equal(election.start().state,"unsupported");
+  assert.equal(lockRequested,false);
+  assert.throws(() => election.assertCanMutate(),
+    {name:"WriterUnavailableError"});
+  election.stop();
+});
+
+test("browser context whose localStorage getter throws fails closed", () => {
+  let lockRequested = false;
+  const fakeWindow = {Storage:function Storage(){},document:{}};
+  Object.defineProperty(fakeWindow,"localStorage",{
+    configurable:true,get(){throw new Error("storage access denied");}
+  });
+  const election = api.createElection({
+    locks:{request(){lockRequested=true;return Promise.resolve();}},
+    navigator:{},window:fakeWindow
+  });
+  assert.equal(election.start().state,"unsupported");
+  assert.equal(lockRequested,false);
+  assert.throws(() => election.assertCanMutate(),
+    {name:"RecoveryTransactionUnavailableError"});
+  election.stop();
+});
