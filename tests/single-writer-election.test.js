@@ -222,7 +222,6 @@ test("synchronous canonical store writers fail closed without the shared elected
   const path = require("node:path");
   const read = file => fs.readFileSync(path.join(__dirname,"..",file),"utf8");
   const guarded = [
-    ["site/assets/aci.js",/function assertMutationAllowed\(\)[\s\S]*?election\.assertCanMutate\(\)[\s\S]*?function persist\(\)[\s\S]*?assertMutationAllowed\(\)/],
     ["site/assets/learning.js",/function assertMutationAllowed\(\)[\s\S]*?election\.assertCanMutate\(\)[\s\S]*?function commitVaultEvents[\s\S]*?assertMutationAllowed\(\)/],
     ["site/assets/vault-event-store.js",/function assertMutationAllowed\(\)[\s\S]*?election\.assertCanMutate\(\)[\s\S]*?function writeRawVerified[\s\S]*?assertMutationAllowed\(\)/],
     ["site/assets/experience-bridge.js",/function assertMutationAllowed\(\)[\s\S]*?election\.assertCanMutate\(\)[\s\S]*?function setStored[\s\S]*?assertMutationAllowed\(\)/],
@@ -231,29 +230,32 @@ test("synchronous canonical store writers fail closed without the shared elected
     ["site/assets/scanner-history-transfer.js",/function importState\(storage, payload\)[\s\S]*?election\.assertCanMutate\(\)/],
     ["site/assets/prediction-ledger-ui.js",/function save\(records\)[\s\S]*?election\.assertCanMutate\(\)/],
     ["site/assets/unknowns-register.js",/save: function \(register\)[\s\S]*?election\.assertCanMutate\(\)/],
-    ["site/assets/multiplication.js",/function assertMemoryWriter\(\)[\s\S]*?election\.assertCanMutate\(\)[\s\S]*?append: function[\s\S]*?assertMemoryWriter\(\)/],
-    ["site/assets/possibility.js",/function assertMemoryWriter\(\)[\s\S]*?election\.assertCanMutate\(\)[\s\S]*?append: function[\s\S]*?assertMemoryWriter\(\)/],
-    ["site/assets/beyond-frontier.js",/function assertMemoryWriter\(\)[\s\S]*?election\.assertCanMutate\(\)[\s\S]*?append: function[\s\S]*?assertMemoryWriter\(\)/],
-    ["site/assets/superstructure.js",/function assertMemoryWriter\(\)[\s\S]*?election\.assertCanMutate\(\)[\s\S]*?append: function[\s\S]*?assertMemoryWriter\(\)/]
   ];
   guarded.forEach(([file, pattern]) => {
     assert.match(read(file),pattern,file + " must require the elected writer before storage mutation");
   });
 });
 
-test("all browser mutator surfaces are loaded after and fenced by the one Design A election", () => {
+test("all app entry pages install the central localStorage fence before mutable modules", () => {
   const fs = require("node:fs");
   const path = require("node:path");
   const home = fs.readFileSync(path.join(__dirname,"../site/index.html"),"utf8");
   const intelligence = fs.readFileSync(path.join(__dirname,"../site/intelligence/index.html"),"utf8");
+  const election = fs.readFileSync(path.join(__dirname,"../site/assets/single-writer-election.js"),"utf8");
   const native = fs.readFileSync(path.join(__dirname,"../site/assets/native-browsing.js"),"utf8");
-  const electionFile = 'src="../assets/single-writer-election.js"';
-  assert.ok(intelligence.indexOf(electionFile) < intelligence.indexOf('src="../assets/learning.js"'));
+  const homeElection = 'src="assets/single-writer-election.js"';
+  const intelligenceElection = 'src="../assets/single-writer-election.js"';
+  assert.ok(home.indexOf(homeElection) >= 0 &&
+    home.indexOf(homeElection) < home.indexOf('src="assets/console.js"'));
+  assert.ok(intelligence.indexOf(intelligenceElection) >= 0 &&
+    intelligence.indexOf(intelligenceElection) < intelligence.indexOf('src="../assets/learning.js"'));
   assert.ok(intelligence.includes('src="../assets/intelligence-module-loader.js"'));
-  assert.match(native,/function assertApplicationWriter\(\)[\s\S]*?election\.assertCanMutate\(\)/);
-  assert.match(native,/function runOnce\(\)[\s\S]*?return election\.withWriter\(function \(\) \{[\s\S]*?runOnceAsWriter\(\)/);
-  assert.match(native,/function claimLease\(\)[\s\S]*?assertApplicationWriter\(\)/);
-  assert.match(native,/function save\(\)[\s\S]*?assertApplicationWriter\(\)/);
+  assert.match(election,/function installLocalStorageFence\(storage, StorageCtor, checker\)/);
+  assert.match(election,/var methods = \["setItem", "removeItem", "clear"\]/);
+  assert.match(election,/if \(method === "setItem" && key === CHANGE_KEY\) return/);
+  assert.match(election,/function assertCanMutate\(\)[\s\S]*?assertNoInterruptedRecoveryTransaction\(\)/);
+  assert.match(native,/localStorage\.setItem\(KEY, JSON\.stringify\(state\)\)/,
+    "pinned Native Browsing source remains unchanged; its raw callsite is protected centrally");
 });
 
 
