@@ -443,6 +443,9 @@
               throw error("RecoveryJournalReservedError",
                 "the owner recovery journal is reserved for writer-authorized recovery.");
             assertWritable();
+            if (recoveryWritePermitDepth < 1)
+              throw error("RecoveryWriteScopeRequiredError",
+                "the owner recovery journal can only be changed inside the explicit synchronous recovery scope");
             return;
           }
           assertCanMutate();
