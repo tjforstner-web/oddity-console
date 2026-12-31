@@ -385,9 +385,9 @@
         }
         var recoveryScope = {
           setWriteObserver: function (observer) {
-            if (recoveryTransactionDepth < 1)
+            if (!scopeToken.active || recoveryTransactionDepth < 1)
               throw error("RecoveryScopeUnavailableError",
-                "a recovery write policy can only be installed inside an elected recovery transaction");
+                "a recovery write policy can only be installed inside its own active elected recovery transaction");
             if (observer !== null && typeof observer !== "function")
               throw new TypeError("recovery write policy must be a function or null");
             recoveryWriteObserver = observer;
