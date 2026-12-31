@@ -568,3 +568,18 @@ test("homepage Scanner displays writer state and disables all browser-local muta
   assert.match(source,/elements\.exportButton\.disabled = false/,
     "read-only tabs retain export access");
 });
+
+
+test("Intelligence workspace exposes writer state and disables local mutation forms for readers", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const html = fs.readFileSync(path.join(__dirname,"../site/intelligence/index.html"),"utf8");
+  const source = fs.readFileSync(path.join(__dirname,"../site/assets/intelligence.js"),"utf8");
+  assert.match(html,/<p id="workspace-writer-status" class="workspace-writer-status" role="status" aria-live="polite"/);
+  assert.match(source,/workspaceWriterElection\.subscribe\(applyWorkspaceWriterState\)/);
+  assert.match(source,/workspaceWriterElection\.whenReady\(\)\.then\(applyWorkspaceWriterState\)/);
+  assert.match(source,/control\.disabled = !writable/);
+  assert.match(source,/"signals-import-button","signals-import-file"/);
+  assert.match(source,/"vault-import-button","vault-import-file"/);
+  assert.match(source,/document\.body\.setAttribute\("data-avx-writer-state",current\)/);
+});
