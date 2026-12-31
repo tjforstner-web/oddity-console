@@ -87,6 +87,8 @@ test("Research workspace mutators refuse a reader before altering the in-memory 
     custom:[{n:46,title:"reader import"}], ms:{}, lists:{}, checks:{},
     extraChecks:{}, windows:[]
   }, "merge"), {name:"ReadOnlyWriterError"});
+  assert.throws(() => store.setCompareWindow("a","window-1"),
+    {name:"ReadOnlyWriterError"});
   assert.equal(JSON.stringify(store.state),before);
   assert.equal(map.size,0);
   assert.equal(writes.length,0);
