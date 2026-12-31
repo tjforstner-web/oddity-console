@@ -75,7 +75,7 @@
       return verifyRecord(r) && (!q || (r.title + " " + r.claim).toLowerCase().indexOf(q) >= 0);
     });
   }
-  function storageAdapter(storage) {
+  function legacyStorageAdapter(storage) {
     var QUARANTINE_KEY = KEY + ".quarantine.v1";
     var LOCK_KEY = KEY + ".quarantine-lock.v1";
     var pendingRecoveryExports = Object.create(null);
@@ -455,9 +455,103 @@
       }
     };
   }
+
+  function createWriterAdapter(storage, election) {
+    if (!storage || typeof storage.getItem !== "function" ||
+        !election || typeof election.withWriter !== "function" ||
+        typeof election.snapshot !== "function")
+      throw new Error("Native Store requires the shared Design A writer election instance.");
+    var legacy = legacyStorageAdapter(storage);
+    var QUARANTINE_LOCK_KEY = KEY + ".quarantine-lock.v1";
+
+    function recoveryRequired(message, cause) {
+      var e = new Error(message);
+      e.name = "NativeStoreRecoveryRequiredError";
+      if (cause) e.cause = cause;
+      return e;
+    }
+    function loadReadOnly() {
+      var lockRaw, raw;
+      try {
+        lockRaw = storage.getItem(QUARANTINE_LOCK_KEY);
+        raw = storage.getItem(KEY);
+      } catch (e) {
+        throw recoveryRequired("Native Store cannot be inspected because browser storage is unreadable; no repair was attempted.", e);
+      }
+      if (lockRaw)
+        throw recoveryRequired("Native Store is quarantined; this read-only inspection did not change storage.");
+      if (raw === null || raw === undefined) return [];
+      var records;
+      try { records = JSON.parse(raw); }
+      catch (e) { throw recoveryRequired("Native Store JSON is corrupt; quarantine is pending an elected writer.", e); }
+      if (!Array.isArray(records))
+        throw recoveryRequired("Native Store value is not a record array; quarantine is pending an elected writer.");
+      var invalid = records.findIndex(function (record) { return !verifyRecord(record); });
+      if (invalid >= 0)
+        throw recoveryRequired("Native Store record " + invalid + " failed integrity verification; quarantine is pending an elected writer.");
+      return records;
+    }
+    function withWriter(callback) {
+      return election.withWriter(callback);
+    }
+    function quarantineStored() {
+      return withWriter(function () {
+        try {
+          legacy.load();
+          return { quarantined: false, alreadyHealthy: true };
+        } catch (e) {
+          if (/corruption detected|quarantined/i.test(String(e && e.message || "")))
+            return { quarantined: /quarantined at/.test(String(e.message || "")),
+              reason: String(e.message || "Native Store recovery required") };
+          throw e;
+        }
+      });
+    }
+    return {
+      load: loadReadOnly,
+      append: function (record) {
+        return withWriter(function () {
+          var records = legacy.load();
+          records.push(record);
+          legacy.save(records);
+          return records;
+        });
+      },
+      save: function (records) {
+        return withWriter(function () { return legacy.save(records); });
+      },
+      merge: function (records) {
+        return withWriter(function () { return legacy.merge(records); });
+      },
+      recover: function (records, opts) {
+        return withWriter(function () { return legacy.recover(records, opts); });
+      },
+      startEmpty: function (opts) {
+        return withWriter(function () { return legacy.startEmpty(opts); });
+      },
+      quarantineStored: quarantineStored,
+      recoveryRequired: legacy.recoveryRequired,
+      exportRecoveryPackage: legacy.exportRecoveryPackage,
+      noteRecoveryExportStarted: legacy.noteRecoveryExportStarted,
+      confirmRecoveryExport: legacy.confirmRecoveryExport,
+      inspectRecoveryPackage: legacy.inspectRecoveryPackage,
+      prepareRecoveryRecords: legacy.prepareRecoveryRecords,
+      exportJson: legacy.exportJson,
+      importJson: legacy.importJson
+    };
+  }
+
+  function storageAdapter(storage, election) {
+    if (election) return createWriterAdapter(storage, election);
+    if (root && root.document)
+      throw new Error("Direct Native Store adapter access is disabled in browsers; pass the shared Design A writer election.");
+    return legacyStorageAdapter(storage);
+  }
+
   var api = { VERSION: VERSION, KEY: KEY, QUARANTINE_KEY: KEY + ".quarantine.v1", createRecord: createRecord,
     verifyRecord: verifyRecord, addInvestigationStep: addInvestigationStep,
-    recordOutcome: recordOutcome, retrieve: retrieve, storageAdapter: storageAdapter };
+    recordOutcome: recordOutcome, retrieve: retrieve, storageAdapter: storageAdapter,
+    createWriterAdapter: createWriterAdapter };
   root.ApexNativeStore = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
