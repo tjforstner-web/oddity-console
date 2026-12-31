@@ -537,3 +537,68 @@ test("browser Native Store direct adapter access requires the shared election", 
   assert.match(recovery, /await nativeStoreAdapter\.merge\(records\)/);
   assert.match(recovery, /writerElection\.withWriter/);
 });
+
+test("Design A blocks every Native Store mutator for non-writer tabs", async () => {
+  const backing = {};
+  const storage = {
+    get length() { return Object.keys(backing).length; },
+    key(i) { return Object.keys(backing)[i] || null; },
+    getItem(k) { return Object.prototype.hasOwnProperty.call(backing, k) ? backing[k] : null; },
+    setItem(k, v) { backing[k] = String(v); },
+    removeItem(k) { delete backing[k]; }
+  };
+  let role = "writer";
+  const election = {
+    snapshot() { return { state: role }; },
+    withWriter(callback) {
+      if (role !== "writer") {
+        const error = new Error(role === "reader"
+          ? "This tab is read-only. Another tab is the active writer."
+          : "Safe writer election is unavailable; canonical writes are disabled.");
+        error.name = role === "reader" ? "ReadOnlyWriterError" : "WriterUnavailableError";
+        return Promise.reject(error);
+      }
+      return Promise.resolve().then(callback);
+    }
+  };
+  const writer = ns.createWriterAdapter(storage, election);
+  const existing = ns.createRecord({
+    title: "Writer-owned preserved record",
+    claim: "The writer-owned canonical record remains unchanged during refusal tests"
+  }, { now: "2026-12-30T15:00:00Z" });
+  await writer.append(existing);
+  const before = storage.getItem(ns.KEY);
+
+  role = "reader";
+  const reader = ns.createWriterAdapter(storage, election);
+  const incoming = ns.createRecord({
+    title: "Reader mutation attempt",
+    claim: "A reader must not alter the canonical Native Store under any mutator"
+  }, { now: "2026-12-30T15:01:00Z" });
+  const backup = reader.exportRecoveryPackage();
+  reader.noteRecoveryExportStarted(backup.id);
+  reader.confirmRecoveryExport(backup.id);
+
+  await assert.rejects(reader.append(incoming), { name: "ReadOnlyWriterError" });
+  await assert.rejects(reader.save([incoming]), { name: "ReadOnlyWriterError" });
+  await assert.rejects(reader.merge([incoming]), { name: "ReadOnlyWriterError" });
+  await assert.rejects(reader.recover([incoming], {
+    exportConfirmationId: backup.id
+  }), { name: "ReadOnlyWriterError" });
+  await assert.rejects(reader.startEmpty({
+    exportConfirmationId: backup.id,
+    ownerConfirmedEmpty: true
+  }), { name: "ReadOnlyWriterError" });
+  await assert.rejects(reader.quarantineStored(), { name: "ReadOnlyWriterError" });
+  assert.equal(storage.getItem(ns.KEY), before,
+    "reader mutator refusals must preserve canonical bytes exactly");
+  assert.deepEqual(Object.keys(backing).sort(), [ns.KEY],
+    "reader mutator refusals must not create or remove recovery/quarantine keys");
+
+  role = "unsupported";
+  const unsupported = ns.createWriterAdapter(storage, election);
+  await assert.rejects(unsupported.append(incoming), { name: "WriterUnavailableError" });
+  await assert.rejects(unsupported.merge([incoming]), { name: "WriterUnavailableError" });
+  assert.equal(storage.getItem(ns.KEY), before,
+    "unsupported-browser refusals must preserve canonical bytes exactly");
+});
