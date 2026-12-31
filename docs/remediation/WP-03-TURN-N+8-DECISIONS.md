@@ -90,3 +90,34 @@ The first full test run on head `1b1467c6a959213b38f157d81be5e40059fa96d7` faile
 A new persistent-profile Chromium acceptance routine was added in commit `1b1467c6a959213b38f157d81be5e40059fa96d7`. It opens two same-origin pages in one disk-backed Chromium profile, verifies one writer and one reader, attempts 200 reader mutations (100 same-record and 100 distinct-record), checks byte-for-byte unchanged storage and disabled reader controls, closes the writer, verifies reader re-election, writes after election, closes/reopens the profile and verifies both records persisted.
 
 **Current exact-head CI:** rerun on `899dbc627451ebaab4120e175d751d67cbad7305` is pending at report time. Run IDs: Node 22/24/26 + ACI matrix `52881936099`; Chromium browser acceptance `52881936117`. No PASS is claimed until all jobs finish.
+
+
+## TURN N+9 — latest exact-head results (2026-12-31)
+
+This section supersedes the earlier N+8 "pending/running" status summaries above. The first Native Store implementation slice is now on exact head `489297e6c2a7aa822e2cf4bdef94dd4e36a0039a`.
+
+**Exact-head CI results:**
+- Node.js 22 regression suite: PASS.
+- Node.js 24 regression suite: PASS.
+- Node.js 26 regression suite: PASS.
+- ACI + HODE + ODI + ACS + IME + PEL + UR + CLR hash manifest: PASS.
+- Browser acceptance smoke: PASS (run `52882772804`).
+
+The persistent-profile Design A result was:
+```json
+{
+  "readerRefusals": 200,
+  "directAdapterDenied": true,
+  "byteForByteUnchanged": true,
+  "writerCloseReelection": true,
+  "reopenedRecords": 2
+}
+```
+
+The browser flow also passed the Native Store corrupt-store preservation and owner-reviewed recovery path. The recovery test closes the prior writer tab and waits for its dedicated page to acquire the shared writer role before expecting a quarantine archive. A second tab remains read-only under the separate 200-attempt persistence test.
+
+**Additional implementation:** the service-worker shell now includes every local script referenced by `site/intelligence/index.html`. A regression test extracts the script references from that HTML and ensures the shell caches each one.
+
+**Scope remains limited:** the Native Store first slice is implemented and tested, but WP-03 is not closed. The multi-store WAL/roll-forward crash-recovery protocol is not integrated; the other 14 canonical writer categories are not converted; and the complete direct-write/caller graph remains unverified. No application-wide cross-context safety claim is permitted.
+
+PR #48 remains open and draft. No merge, production push, deployment, publication, data migration, benchmark change or V1-complete declaration is authorized. WP-01 remains a separate release-gate blocker pending independent ruleset and Netlify verification.
