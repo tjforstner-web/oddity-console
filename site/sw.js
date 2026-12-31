@@ -43,6 +43,8 @@ self.addEventListener("periodicsync", function (e) {
     "assets/learning-governance.js",
     "assets/experience-bridge.js",
     "assets/github-ci-import.js",
+    "assets/scanner-history-transfer.js",
+    "assets/recovery-package.js",
     "assets/native-browsing.js",
     "assets/intelligence.js",
     "assets/competitive-engine.js",
