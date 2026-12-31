@@ -1396,7 +1396,10 @@
         n += 1;
         candidate = base + "." + n;
       }
+      assertMutationAllowed();
       localStorage.setItem(candidate, raw);
+      if (localStorage.getItem(candidate) !== raw)
+        throw new Error("Vault quarantine archive did not verify");
       return candidate;
     } catch (error) { return null; }
   }
@@ -1421,6 +1424,8 @@
         if ((current === undefined ? null : current) === s.raw) return;
         if (s.raw === null) localStorage.removeItem(s.key);
         else localStorage.setItem(s.key, s.raw);
+        if (localStorage.getItem(s.key) !== s.raw)
+          throw new Error("Vault learning rollback did not verify");
       } catch (error) { failed.push(s.key); }
     });
     return failed;
