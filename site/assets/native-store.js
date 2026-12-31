@@ -585,10 +585,13 @@
         canonicalRaw = storage.getItem(KEY);
         marker = JSON.parse(lockRaw);
         var archiveKey = marker && marker.quarantineKey;
-        if (typeof archiveKey !== "string" ||
-            !(archiveKey === QUARANTINE_KEY ||
-              /^\\.\\d+$/.test(archiveKey.slice(QUARANTINE_KEY.length)) &&
-              archiveKey.indexOf(QUARANTINE_KEY) === 0)) {
+        var archiveSuffix = typeof archiveKey === "string"
+          ? archiveKey.slice(QUARANTINE_KEY.length + 1) : "";
+        var validArchiveKey = archiveKey === QUARANTINE_KEY ||
+          (typeof archiveKey === "string" &&
+            archiveKey.indexOf(QUARANTINE_KEY + ".") === 0 &&
+            /^[0-9]+$/.test(archiveSuffix));
+        if (!validArchiveKey) {
           return {
             quarantined: false, alreadyQuarantined: true, quarantineFailed: true,
             originalBytesMatch: false,
