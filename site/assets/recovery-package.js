@@ -81,6 +81,7 @@
     var bridge = options.bridge || null;
     var nativeBrowsing = options.nativeBrowsing || (root && root.ApexNativeBrowsing);
     var nativeStoreAdapter = options.nativeStoreAdapter || null;
+    var writerElection = options.writerElection || (root && root.ApexVoidXWriterElectionInstance) || null;
     var signalsTransfer = options.signalsTransfer ||
       (root && root.ApexVoidXSignalsTransfer);
     var scannerTransfer = options.scannerTransfer ||
@@ -510,6 +511,16 @@
     }
 
     function commitRestore(ownerConfirmed) {
+      if (!writerElection || typeof writerElection.withWriter !== "function")
+        return Promise.resolve({ok:false,reason:"Shared Design A writer election is unavailable; recovery writes are disabled."});
+      return writerElection.withWriter(function () {
+        return commitRestoreAsWriter(ownerConfirmed);
+      }).catch(function (error) {
+        return {ok:false,reason:String(error && error.message || error)};
+      });
+    }
+
+    async function commitRestoreAsWriter(ownerConfirmed) {
       if (!pendingRestore)
         return {ok:false, reason:"No prepared restore exists. Select and validate a recovery package first."};
       if (ownerConfirmed !== true)
@@ -589,7 +600,7 @@
           result.manualNativeStore = true;
         } else {
           var records = nativeStoreAdapter.importJson(json(c.nativeStore.healthyBackup));
-          result.nativeStore = nativeStoreAdapter.merge(records);
+          result.nativeStore = await nativeStoreAdapter.merge(records);
           result.nativeStore.ok = true;
         }
         pendingRestore = null;
@@ -696,12 +707,13 @@
             }) : null;
       return api.createManager({
         storage:root.localStorage, hode:root.ApexHODE,
+        writerElection:root.ApexVoidXWriterElectionInstance,
         oddityLearning:root.OddityLearning, kernel:kernel,
         governance:bridge && bridge.learningGovernance,
         bridge:bridge, nativeBrowsing:root.ApexNativeBrowsing,
         nativeStoreAdapter:root.ApexNativeStore &&
           typeof root.ApexNativeStore.storageAdapter === "function"
-            ? root.ApexNativeStore.storageAdapter(root.localStorage) : null,
+            ? root.ApexNativeStore.createWriterAdapter(root.localStorage, root.ApexVoidXWriterElectionInstance) : null,
         signalsTransfer:root.ApexVoidXSignalsTransfer,
         scannerTransfer:root.ApexVoidXScannerHistoryTransfer
       });
@@ -906,14 +918,14 @@
       }
     });
 
-    if (commitButton) commitButton.addEventListener("click", function () {
+    if (commitButton) commitButton.addEventListener("click", async function () {
       if (!safetyPrepared || !confirmInput || !confirmInput.checked) {
         report("Save the pre-restore safety file and confirm before merging.");
         return;
       }
       commitButton.disabled = true;
       try {
-        var result = manager.commitRestore(true);
+        var result = await manager.commitRestore(true);
         if (!result.ok) {
           var rollbackText = result.rolledBack
             ? " All managed records were restored to their pre-import bytes."
