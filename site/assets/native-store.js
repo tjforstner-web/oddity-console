@@ -461,6 +461,8 @@
         !election || typeof election.withWriter !== "function" ||
         typeof election.snapshot !== "function")
       throw new Error("Native Store requires the shared Design A writer election instance.");
+    if (root && root.document && election !== root.ApexVoidXWriterElectionInstance)
+      throw new Error("Native Store accepts only the application-owned shared Design A election instance.");
     var legacy = legacyStorageAdapter(storage);
     var QUARANTINE_LOCK_KEY = KEY + ".quarantine-lock.v1";
 
