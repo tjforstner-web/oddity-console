@@ -156,9 +156,10 @@ test("restore requires a downloaded safety snapshot and explicit owner confirmat
   const prepared = target.prepareRestore(backup);
   assert.equal(prepared.ok, true);
   assert.ok(prepared.safetyBundle.checksum);
-  assert.equal(target.commitRestore(false).ok, false);
-  assert.match(target.commitRestore(false).reason, /Owner confirmation/);
-  const result = target.commitRestore(true);
+  const refused = await target.commitRestore(false);
+  assert.equal(refused.ok, false);
+  assert.match(refused.reason, /Owner confirmation/);
+  const result = await target.commitRestore(true);
   assert.equal(result.ok, true);
   assert.equal(result.refreshRequired, true);
   assert.equal(current.getItem("unrelated-private-data"), "untouched");
@@ -167,19 +168,19 @@ test("restore requires a downloaded safety snapshot and explicit owner confirmat
     "successful restore invalidates the target profile's separate Native Browsing lease");
 });
 
-test("restore refuses if managed browser memory changes after safety snapshot preparation", () => {
+test("restore refuses if managed browser memory changes after safety snapshot preparation", async () => {
   const current = memoryStorage();
   const backup = makeBundle(memoryStorage());
   const target = manager(current);
   assert.equal(target.prepareRestore(backup).ok, true);
   current.setItem("oddity-learning-v1", "newer-local-data");
-  const result = target.commitRestore(true);
+  const result = await target.commitRestore(true);
   assert.equal(result.ok, false);
   assert.match(result.reason, /changed after the safety copy/);
   assert.equal(current.getItem("oddity-learning-v1"), "newer-local-data");
 });
 
-test("failed component import rolls back all managed keys and preserves unrelated keys", () => {
+test("failed component import rolls back all managed keys and preserves unrelated keys", async () => {
   const original = {
     "oddity-intelligence-vault-v1":"old-vault-bytes",
     "apexvoidx-learning-kernel-v2":"old-kernel-bytes",
@@ -203,7 +204,7 @@ test("failed component import rolls back all managed keys and preserves unrelate
   assert.equal(storage.getItem("unrelated-private-data"), "never-captured");
 });
 
-test("preservation-only Native Store is retained and never auto-restored", () => {
+test("preservation-only Native Store is retained and never auto-restored", async () => {
   const source = memoryStorage();
   const bundle = recoveryApi.createManager(Object.assign({storage:source,hode},
     components(source,{nativeStoreMode:"preservation-only"}))).exportBundle();
