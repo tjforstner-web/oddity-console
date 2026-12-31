@@ -175,3 +175,20 @@ test("interrupted recovery journal fences ordinary elected writes but permits it
   assert.equal(resumed,true);
   election.stop();
 });
+
+
+test("homepage Scanner loads the shared election before its async history writer", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const html = fs.readFileSync(path.join(__dirname,"../site/index.html"),"utf8");
+  const consoleSource = fs.readFileSync(path.join(__dirname,"../site/assets/console.js"),"utf8");
+  const electionAt = html.indexOf('src="assets/single-writer-election.js"');
+  const consoleAt = html.indexOf('src="assets/console.js"');
+  assert.ok(electionAt >= 0 && consoleAt > electionAt,
+    "the homepage must initialize the shared writer election before the Scanner module");
+  assert.match(consoleSource,/async function saveHistory\(/);
+  assert.match(consoleSource,/await election\.withWriter\(function \(\) \{[\s\S]*?localStorage\.setItem\(HISTORY_KEY/);
+  assert.match(consoleSource,/await election\.withWriter\(function \(\) \{[\s\S]*?localStorage\.removeItem\(HISTORY_KEY/);
+  assert.match(consoleSource,/async function executeScan\(/);
+  assert.match(consoleSource,/await recordScan\(mode, query/);
+});
