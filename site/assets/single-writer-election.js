@@ -351,21 +351,30 @@
       return runWriterOperation(callback, true);
     }
 
-    var StorageCtor = win && win.Storage
-      ? win.Storage : (root && root.Storage);
-    var storageFence = installLocalStorageFence(recoveryStorage, StorageCtor,
-      function (method, key, value) {
-        if (method === "setItem" && key === CHANGE_KEY) return;
-        if (method === "clear")
-          throw error("StorageClearForbiddenError",
-            "localStorage.clear() is disabled; named store deletion is not permitted.");
-        if (key === RECOVERY_TRANSACTION_KEY && recoveryTransactionDepth < 1)
-          throw error("RecoveryJournalReservedError",
-            "the owner recovery journal is reserved for writer-authorized recovery.");
-        assertCanMutate();
-      });
+    var storageFence = {installed:false,applicable:!!(win && win.document),
+      reason:"browser localStorage fencing was not initialized"};
+    var storageFenceSetupFailed = false;
+    try {
+      var StorageCtor = win && win.Storage
+        ? win.Storage : (root && root.Storage);
+      storageFence = installLocalStorageFence(recoveryStorage, StorageCtor,
+        function (method, key) {
+          if (method === "setItem" && key === CHANGE_KEY) return;
+          if (method === "clear")
+            throw error("StorageClearForbiddenError",
+              "localStorage.clear() is disabled; named store deletion is not permitted.");
+          if (key === RECOVERY_TRANSACTION_KEY && recoveryTransactionDepth < 1)
+            throw error("RecoveryJournalReservedError",
+              "the owner recovery journal is reserved for writer-authorized recovery.");
+          assertCanMutate();
+        });
+    } catch (fenceError) {
+      storageFenceSetupFailed = true;
+      recoveryStorageUnavailable = true;
+      storageFence.reason = String(fenceError && fenceError.message || fenceError);
+    }
     var storageFenceFailure = !!(win && win.document &&
-      (recoveryStorageUnavailable || !recoveryStorage ||
+      (storageFenceSetupFailed || recoveryStorageUnavailable || !recoveryStorage ||
        typeof recoveryStorage.getItem !== "function" ||
        !storageFence.installed));
     if (storageFenceFailure)
