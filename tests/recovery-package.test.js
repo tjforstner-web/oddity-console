@@ -3,6 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const recoveryApi = require("../site/assets/recovery-package.js");
 const hode = require("../site/assets/hode.js");
+const writerApi = require("../site/assets/single-writer-election.js");
 
 function memoryStorage(initial) {
   const map = new Map(Object.entries(initial || {}));
@@ -508,4 +509,40 @@ test("an invalid recovery transaction journal blocks exports and remains byte-fo
   assert.match(recovered.reason, /corrupt JSON|envelope is invalid/i);
   assert.equal(storage.getItem(TRANSACTION_KEY), raw);
   assert.equal(storage.getItem("oddity-intelligence-vault-v1"), "must-not-change");
+});
+
+
+test("owner recovery journal permits nested elected Native Store merge while fencing ordinary writers", async () => {
+  const storage = memoryStorage();
+  const locks = {
+    request(name, options, callback) {
+      return Promise.resolve(callback({name}));
+    }
+  };
+  const election = writerApi.createElection({locks,navigator:{},window:null,storage});
+  assert.equal((await election.startAndWait()).state,"writer");
+
+  const parts = components(storage);
+  const nativeStore = parts.nativeStoreAdapter;
+  parts.nativeStoreAdapter = Object.assign({},nativeStore,{
+    merge(records) {
+      return election.withWriter(() => nativeStore.merge(records));
+    }
+  });
+  const target = recoveryApi.createManager(Object.assign({
+    storage,hode,writerElection:election
+  },parts));
+  const backup = makeBundle(memoryStorage());
+  assert.equal(target.prepareRestore(backup).ok,true);
+
+  let ordinaryWriteRan = false;
+  const result = await target.commitRestore(true);
+  assert.equal(result.ok,true,
+    "nested component writer calls must be allowed only inside the owner recovery transaction");
+  await assert.rejects(election.withWriter(() => { ordinaryWriteRan = true; }),
+    {name:"RecoveryTransactionPendingError"});
+  assert.equal(ordinaryWriteRan,false);
+  assert.equal(storage.getItem("apexvoidx.native-store.v1"),"[]");
+
+  election.stop();
 });
