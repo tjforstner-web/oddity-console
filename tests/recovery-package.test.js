@@ -736,11 +736,11 @@ test("Recovery Package refuses out-of-scope localStorage writes before touching 
   assert.equal(storage.getItem(TRANSACTION_KEY),null,
     "a successful rollback clears its prepared journal after byte verification");
 
-  // The recovery-scoped policy must not leak into later ordinary writer work.
-  await election.withWriter(() => {
+  // Recovery latches reload before further writes on the same election instance.
+  await assert.rejects(election.withWriter(() => {
     storage.setItem("oddity-intelligence-vault-v1","subsequent-elected-write");
-  });
-  assert.equal(storage.getItem("oddity-intelligence-vault-v1"),"subsequent-elected-write");
+  }), { name: "WriterRefreshRequiredError" });
+  assert.equal(storage.getItem("oddity-intelligence-vault-v1"),"original-vault-bytes");
   election.stop();
 });
 
@@ -792,8 +792,9 @@ test("unrelated writer operations and direct storage calls cannot borrow the act
   },parts));
   assert.equal(target.prepareRestore(makeBundle(memoryStorage())).ok,true);
   const committed = await target.commitRestore(true);
-  assert.equal(committed.ok,true);
-  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(committed.ok,false);
+  assert.equal(committed.rolledBack,true);
+  assert.match(committed.reason,/explicit synchronous permit/i);
 
   assert.equal(unrelatedWriterResult,"RecoveryWriteScopeRequiredError",
     "an unrelated withWriter call must not inherit the recovery component permit");

@@ -577,7 +577,7 @@
       var journal;
       try { journal = transactionWal.read(); }
       catch (error) {
-        throw new Error("recovery transaction journal cannot be inspected; recovery exports and restores are blocked");
+        throw new Error("an interrupted owner recovery transaction journal cannot be inspected; recovery exports and restores are blocked");
       }
       if (journal)
         throw new Error("an interrupted owner recovery transaction exists; invoke recoverInterruptedRestore before continuing");
@@ -719,7 +719,7 @@
       if (!writerElection || typeof writerElection.withRecoveryTransaction !== "function")
         return Promise.resolve({ok:false,recovered:false,
           reason:"Shared Design A recovery writer scope is unavailable; interrupted recovery is read-only."});
-      return runRecoveryAsWriter(function (recoveryScope) {
+      return runRecoveryAsWriter(async function (recoveryScope) {
         return recoverInterruptedRestoreAsWriter(recoveryScope);
       }).catch(function (error) {
         return {ok:false,recovered:false,reason:String(error && error.message || error)};
@@ -753,8 +753,8 @@
 
     function commitRestore(ownerConfirmed) {
       if (!writerElection || typeof writerElection.withRecoveryTransaction !== "function")
-        return Promise.resolve({ok:false,reason:"Shared Design A recovery writer scope is unavailable; recovery writes are disabled."});
-      return runRecoveryAsWriter(function (recoveryScope) {
+        return Promise.resolve({ok:false,reason:"Shared Design A writer election is unavailable; recovery writes are disabled."});
+      return runRecoveryAsWriter(async function (recoveryScope) {
         var transactionRaw;
         try { transactionRaw = storage.getItem(TRANSACTION_KEY); }
         catch (error) {
