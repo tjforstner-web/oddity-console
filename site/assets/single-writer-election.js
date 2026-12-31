@@ -368,9 +368,6 @@
           if (!scopeToken.active || recoveryTransactionDepth < 1)
             return Promise.reject(error("RecoveryScopeUnavailableError",
               "the owner recovery writer scope is no longer active"));
-          if (!scopeToken.active || recoveryTransactionDepth < 1)
-            return Promise.reject(error("RecoveryScopeUnavailableError",
-              "the owner recovery writer scope is no longer active"));
           var result;
           try {
             assertWritable();
