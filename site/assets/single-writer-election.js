@@ -123,6 +123,7 @@
     var listeners = new Set();
     var activeOperations = 0;
     var recoveryTransactionDepth = 0;
+    var recoveryWritePermitDepth = 0;
     var recoveryWriteObserver = null;
     var recoveryStorage = null;
     var recoveryStorageUnavailable = false;
@@ -301,7 +302,12 @@
       return true;
     }
     function assertNoInterruptedRecoveryTransaction() {
-      if (recoveryTransactionDepth > 0) return true;
+      if (recoveryTransactionDepth > 0) {
+        if (recoveryWritePermitDepth < 1)
+          throw error("RecoveryWriteScopeRequiredError",
+            "writes during owner recovery require an explicit synchronous permit from the active recovery scope");
+        return true;
+      }
       if (recoveryStorageUnavailable)
         throw error("RecoveryTransactionUnavailableError",
           "owner recovery transaction storage cannot be accessed; canonical writes are disabled");
@@ -334,6 +340,34 @@
         activeOperations++;
         var previousObserver = recoveryWriteObserver;
         if (recoveryOperation) recoveryTransactionDepth++;
+        var scopeToken = { active:recoveryOperation };
+        function runRecoveryComponent(callback) {
+          if (typeof callback !== "function")
+            return Promise.reject(new TypeError("recovery writer scope requires a callback"));
+          if (!scopeToken.active || recoveryTransactionDepth < 1)
+            return Promise.reject(error("RecoveryScopeUnavailableError",
+              "the owner recovery writer scope is no longer active"));
+          return Promise.resolve().then(function () {
+            if (!scopeToken.active || recoveryTransactionDepth < 1)
+              throw error("RecoveryScopeUnavailableError",
+                "the owner recovery writer scope is no longer active");
+            assertWritable();
+            activeOperations++;
+            recoveryWritePermitDepth++;
+            var result;
+            try {
+              result = callback();
+              if (result && typeof result.then === "function")
+                throw error("RecoveryScopeAsyncOperationError",
+                  "a scoped recovery component callback must perform its storage writes synchronously; async continuations are not permitted");
+            } finally {
+              recoveryWritePermitDepth--;
+              activeOperations--;
+              releaseHoldWhenIdle();
+            }
+            return result;
+          });
+        }
         var recoveryScope = {
           setWriteObserver: function (observer) {
             if (recoveryTransactionDepth < 1)
@@ -342,12 +376,16 @@
             if (observer !== null && typeof observer !== "function")
               throw new TypeError("recovery write policy must be a function or null");
             recoveryWriteObserver = observer;
+          },
+          withWriter: function (componentCallback) {
+            return runRecoveryComponent(componentCallback);
           }
         };
         var result;
         try { result = recoveryOperation ? callback(recoveryScope) : callback(); }
         catch (e) {
           if (recoveryOperation) {
+            scopeToken.active = false;
             recoveryWriteObserver = previousObserver;
             recoveryTransactionDepth--;
           }
@@ -357,6 +395,7 @@
         }
         return Promise.resolve(result).finally(function () {
           if (recoveryOperation) {
+            scopeToken.active = false;
             recoveryWriteObserver = previousObserver;
             recoveryTransactionDepth--;
           }
@@ -384,14 +423,21 @@
           if (method === "clear")
             throw error("StorageClearForbiddenError",
               "localStorage.clear() is disabled; named store deletion is not permitted.");
-          if (key === RECOVERY_TRANSACTION_KEY && recoveryTransactionDepth < 1)
-            throw error("RecoveryJournalReservedError",
-              "the owner recovery journal is reserved for writer-authorized recovery.");
+          if (key === RECOVERY_TRANSACTION_KEY) {
+            if (recoveryTransactionDepth < 1)
+              throw error("RecoveryJournalReservedError",
+                "the owner recovery journal is reserved for writer-authorized recovery.");
+            assertWritable();
+            return;
+          }
           assertCanMutate();
-          if (recoveryTransactionDepth > 0 && recoveryWriteObserver &&
-              key !== RECOVERY_TRANSACTION_KEY) {
-            recoveryWriteObserver(method, key,
-              method === "setItem" ? String(value) : null);
+          if (recoveryTransactionDepth > 0) {
+            if (recoveryWritePermitDepth < 1)
+              throw error("RecoveryWriteScopeRequiredError",
+                "a canonical store write during owner recovery requires an explicit recovery-scope permit");
+            if (recoveryWriteObserver)
+              recoveryWriteObserver(method, key,
+                method === "setItem" ? String(value) : null);
           }
         });
     } catch (fenceError) {
