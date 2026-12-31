@@ -256,6 +256,9 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
     await readerPage.waitForFunction(() =>
       window.ApexVoidXWriterElectionInstance.snapshot().state === "writer",
       null, { timeout: 12000 });
+    /* Reader promotion forces a full reload to refresh in-memory stores;
+       reopen the lazy Experimental layer in the newly hydrated document. */
+    await openExperimentalModules(readerPage);
     await readerPage.locator("#native-title-input").fill("Design A re-elected writer record");
     await readerPage.locator("#native-claim-input").fill(
       "A reader may write only after it acquires the exclusive lifetime lock");
