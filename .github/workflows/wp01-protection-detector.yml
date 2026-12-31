@@ -9,7 +9,6 @@ on:
 
 permissions:
   contents: read
-  administration: read
 
 jobs:
   wp01-live-protection:
