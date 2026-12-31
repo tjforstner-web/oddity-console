@@ -151,6 +151,28 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
     assert.equal(intelligenceReaderUi.exportButtonsRemainEnabled,true,
       "reader tabs retain non-mutating export controls");
 
+    await writerPage.locator("#signal-topic").fill("WP-03 reader control smoke");
+    await writerPage.locator("#signal-observation").fill("Synthetic UI-only draft used to test cross-tab reader control gating.");
+    await writerPage.locator("#signal-source-url").fill("https://example.com/apexvoidx-wp03-reader-control");
+    await writerPage.locator("#signal-form button[type='submit']").click();
+    await writerPage.waitForFunction(() => {
+      const raw = localStorage.getItem("oddity-intelligence-signals-v1");
+      return raw && JSON.parse(raw).some(signal => signal.topic === "WP-03 reader control smoke");
+    });
+    await readerPage.reload({waitUntil:"networkidle"});
+    await openExperimentalModules(readerPage);
+    await readerPage.waitForFunction(() =>
+      window.ApexVoidXWriterElectionInstance &&
+      window.ApexVoidXWriterElectionInstance.snapshot().state === "reader" &&
+      document.querySelector("#draft-results button.signal-promote"));
+    const dynamicDraftReader = await readerPage.locator("#draft-results button.signal-promote").first().evaluate(button => ({
+      disabled:button.disabled,
+      ariaDisabled:button.getAttribute("aria-disabled")
+    }));
+    assert.equal(dynamicDraftReader.disabled,true,
+      "a draft promotion button created after cross-tab state refresh is disabled for a reader");
+    assert.equal(dynamicDraftReader.ariaDisabled,"true");
+
     const homeReaderPage = await persistent.newPage();
     await homeReaderPage.goto(origin + "/", { waitUntil:"networkidle" });
     await homeReaderPage.waitForFunction(() =>
