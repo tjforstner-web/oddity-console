@@ -45,7 +45,7 @@
       var serialized = JSON.stringify(value);
       localStorage.setItem(key, serialized);
       return localStorage.getItem(key) === serialized;
-    catch (error) { return false; }
+    } catch (error) { return false; }
   }
   var VAULT_EVENTS = null;
   function eventStore() {
@@ -1386,6 +1386,7 @@
              dropped: dropped };
   }
   function quarantineRaw(key, raw) {
+    assertMutationAllowed();
     var base = key + ".quarantine." +
       new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14);
     var candidate = base, n = 1;
@@ -1412,6 +1413,8 @@
   }
   function restoreSnapshot(snapshot) {
     var failed = [];
+    try { assertMutationAllowed(); }
+    catch (error) { return snapshot.map(function (item) { return item.key; }); }
     snapshot.forEach(function (s) {
       try {
         var current = localStorage.getItem(s.key);
@@ -1424,6 +1427,7 @@
   }
   function writeRawVerified(key, raw) {
     try {
+      assertMutationAllowed();
       localStorage.setItem(key, raw);
       return localStorage.getItem(key) === raw;
     } catch (error) { return false; }
