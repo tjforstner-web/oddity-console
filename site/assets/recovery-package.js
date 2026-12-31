@@ -548,87 +548,46 @@
       return true;
     }
 
+    var transactionWalApi = root && root.ApexVoidXTransactionWAL;
+    if (!transactionWalApi || typeof transactionWalApi.createJournal !== "function")
+      throw new Error("Reusable APEXVOIDX Transaction WAL primitive is unavailable; recovery writes are disabled.");
+    var transactionWal = transactionWalApi.createJournal({
+      storage:storage,
+      key:TRANSACTION_KEY,
+      format:TRANSACTION_FORMAT,
+      checksum:checksum,
+      snapshotHash:snapshotHash,
+      validateSnapshot:validateTransactionSnapshot,
+      maxBytes:MAX_BYTES
+    });
+
     function validateTransactionJournal(raw) {
-      var journal;
-      try { journal = typeof raw === "string" ? JSON.parse(raw) : raw; }
-      catch (error) { throw new Error("recovery transaction journal is corrupt JSON; managed stores were not changed"); }
-      if (!isObject(journal) || journal.format !== TRANSACTION_FORMAT ||
-          [1, 2].indexOf(journal.schemaVersion) < 0 ||
-          ["prepared", "committed"].indexOf(journal.state) < 0 ||
-          typeof journal.transactionId !== "string" || !journal.transactionId ||
-          typeof journal.preparedAt !== "string" ||
-          !Number.isFinite(Date.parse(journal.preparedAt)) ||
-          typeof journal.snapshotHash !== "string" ||
-          !/^[a-f0-9]{64}$/.test(journal.snapshotHash) ||
-          typeof journal.checksum !== "string" ||
-          !/^[a-f0-9]{64}$/.test(journal.checksum))
-        throw new Error("recovery transaction journal envelope is invalid; managed stores were not changed");
-      validateTransactionSnapshot(journal.snapshot);
-      if (snapshotHash(journal.snapshot) !== journal.snapshotHash)
-        throw new Error("recovery transaction before-image hash mismatch; managed stores were not changed");
-      if (journal.schemaVersion === 2) {
-        if (journal.state === "committed") {
-          validateTransactionSnapshot(journal.afterSnapshot);
-          if (typeof journal.afterSnapshotHash !== "string" ||
-              !/^[a-f0-9]{64}$/.test(journal.afterSnapshotHash) ||
-              snapshotHash(journal.afterSnapshot) !== journal.afterSnapshotHash)
-            throw new Error("recovery transaction after-image hash mismatch; managed stores were not changed");
-        } else if (journal.afterSnapshot !== undefined ||
-                   journal.afterSnapshotHash !== undefined) {
-          throw new Error("prepared recovery transaction must not contain committed after-images");
-        }
-      }
-      if (checksum(withoutChecksum(journal)) !== journal.checksum)
-        throw new Error("recovery transaction journal checksum mismatch; managed stores were not changed");
-      if (journal.state === "committed" &&
-          (typeof journal.committedAt !== "string" ||
-           !Number.isFinite(Date.parse(journal.committedAt))))
-        throw new Error("committed recovery transaction has no valid commit timestamp");
-      return journal;
+      return transactionWal.validate(raw);
     }
 
     function writeTransactionJournal(journal) {
-      var copy = ownCopy(journal);
-      delete copy.checksum;
-      copy.checksum = checksum(copy);
-      var serialized = json(copy);
-      if (byteLength(serialized) > MAX_BYTES)
-        throw new Error("recovery transaction journal exceeds the 20 MiB safety limit; restore was not started");
-      storage.setItem(TRANSACTION_KEY, serialized);
-      if (storage.getItem(TRANSACTION_KEY) !== serialized)
-        throw new Error("recovery transaction journal write/read-back verification failed");
-      return validateTransactionJournal(serialized);
+      return transactionWal.write(journal);
     }
 
     function clearTransactionJournal() {
-      storage.removeItem(TRANSACTION_KEY);
-      if (storage.getItem(TRANSACTION_KEY) !== null)
-        throw new Error("recovery transaction journal removal did not verify");
-      return true;
+      return transactionWal.clear();
     }
 
     function assertNoPendingTransaction() {
-      var raw;
-      try { raw = storage.getItem(TRANSACTION_KEY); }
+      var journal;
+      try { journal = transactionWal.read(); }
       catch (error) {
         throw new Error("recovery transaction journal cannot be inspected; recovery exports and restores are blocked");
       }
-      if (raw !== null && raw !== undefined)
+      if (journal)
         throw new Error("an interrupted owner recovery transaction exists; invoke recoverInterruptedRestore before continuing");
     }
 
     function createTransactionJournal(snapshot) {
       var snapshotCopy = ownCopy(snapshot);
       var digest = snapshotHash(snapshotCopy);
-      return {
-        format:TRANSACTION_FORMAT,
-        schemaVersion:2,
-        transactionId:"rp-" + Date.now() + "-" + digest.slice(0, 16),
-        state:"prepared",
-        preparedAt:new Date().toISOString(),
-        snapshotHash:digest,
-        snapshot:snapshotCopy
-      };
+      return transactionWal.createPrepared(snapshotCopy,
+        "rp-" + Date.now() + "-" + digest.slice(0, 16));
     }
 
     function rollForwardCommittedAfterImage(journal) {
@@ -932,12 +891,8 @@
         /* The complete after-image is captured only after every component
            import and each store's own verification has succeeded. The
            committed marker is never written without a checksummed after-image. */
-        transactionJournal.afterSnapshot = captureSnapshot(true);
-        transactionJournal.afterSnapshotHash = snapshotHash(transactionJournal.afterSnapshot);
-        transactionJournal.state = "committed";
-        transactionJournal.committedAt = new Date().toISOString();
-        await recoveryScope.withWriter(function () {
-          return writeTransactionJournal(transactionJournal);
+        transactionJournal = await recoveryScope.withWriter(function () {
+          return transactionWal.commit(transactionJournal, captureSnapshot(true));
         });
         var journalCleanupPending = false, journalCleanupReason = null;
         try { await recoveryScope.withWriter(function () { return clearTransactionJournal(); }); }
