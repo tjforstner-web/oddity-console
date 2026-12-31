@@ -118,6 +118,7 @@
     var retryTimer = null;
     var reloadTimer = null;
     var reloadingForFreshState = false;
+    var reloadRequiredAfterRecovery = false;
     var attempting = false;
     var channel = null;
     var listeners = new Set();
@@ -179,13 +180,15 @@
       } catch (_) {}
     }
     function scheduleRetry() {
-      if (stopped || reloadingForFreshState || retryTimer !== null || state === "writer") return;
+      if (stopped || reloadingForFreshState || reloadRequiredAfterRecovery ||
+          retryTimer !== null || state === "writer") return;
       retryTimer = setTimeout(function () {
         retryTimer = null; acquire();
       }, retryMs);
     }
     function acquire() {
-      if (stopped || reloadingForFreshState || attempting || state === "writer") return;
+      if (stopped || reloadingForFreshState || reloadRequiredAfterRecovery ||
+          attempting || state === "writer") return;
       if (storageFenceFailure) {
         emit("unsupported");
         return;
@@ -211,11 +214,16 @@
       });
     }
     function onSignal() {
-      if (state !== "writer" && !reloadingForFreshState) scheduleRetry();
+      if (state !== "writer" && !reloadingForFreshState &&
+          !reloadRequiredAfterRecovery) scheduleRetry();
     }
     function start() {
       if (state !== "stopped") return snapshot();
       stopped = false;
+      if (reloadRequiredAfterRecovery) {
+        emit("refreshing");
+        return snapshot();
+      }
       emit("pending");
       if (!locks || typeof locks.request !== "function") {
         emit("unsupported"); return snapshot();
@@ -264,7 +272,8 @@
       emit("stopped");
     }
     function isReady(value) {
-      return value.state === "writer" || value.state === "reader" || value.state === "unsupported";
+      return value.state === "writer" || value.state === "reader" ||
+        value.state === "unsupported" || value.state === "refreshing";
     }
     function whenReady() {
       var current = snapshot();
@@ -292,6 +301,9 @@
       return function () { listeners.delete(fn); };
     }
     function assertWritable() {
+      if (reloadRequiredAfterRecovery || state === "refreshing")
+        throw error("WriterRefreshRequiredError",
+          "this tab must reload to refresh all browser-local state before writes are enabled");
       if (state === "unsupported" || state === "pending" || state === "stopped")
         throw error("WriterUnavailableError",
           state === "pending" ? "writer election has not completed; canonical writes are disabled" :
@@ -347,6 +359,7 @@
         } else assertCanMutate();
         activeOperations++;
         var previousObserver = recoveryWriteObserver;
+        var reloadWhenRecoveryCompletes = false;
         if (recoveryOperation) recoveryTransactionDepth++;
         var scopeToken = { active:recoveryOperation };
         function runRecoveryComponent(callback) {
@@ -394,6 +407,13 @@
           },
           withWriter: function (componentCallback) {
             return runRecoveryComponent(componentCallback);
+          },
+          requireReloadBeforeWrites: function () {
+            if (!scopeToken.active || recoveryTransactionDepth < 1)
+              throw error("RecoveryScopeUnavailableError",
+                "reload requirement can only be set by its own active recovery transaction");
+            reloadWhenRecoveryCompletes = true;
+            return true;
           }
         };
         var result;
@@ -403,6 +423,10 @@
             scopeToken.active = false;
             recoveryWriteObserver = previousObserver;
             recoveryTransactionDepth--;
+            if (reloadWhenRecoveryCompletes) {
+              reloadRequiredAfterRecovery = true;
+              emit("refreshing");
+            }
           }
           activeOperations--;
           releaseHoldWhenIdle();
@@ -413,6 +437,10 @@
             scopeToken.active = false;
             recoveryWriteObserver = previousObserver;
             recoveryTransactionDepth--;
+            if (reloadWhenRecoveryCompletes) {
+              reloadRequiredAfterRecovery = true;
+              emit("refreshing");
+            }
           }
           activeOperations--;
           releaseHoldWhenIdle();
