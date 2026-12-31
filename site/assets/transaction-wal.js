@@ -96,10 +96,10 @@
       return validate(serialized);
     }
 
-    function prepare(snapshot, transactionId) {
+    function createPrepared(snapshot, transactionId) {
       var copy = ownCopy(snapshot);
       var digest = snapshotHash(copy);
-      return write({
+      return {
         format:format,
         schemaVersion:2,
         transactionId:transactionId || ("wal-" + Date.now() + "-" + digest.slice(0, 16)),
@@ -107,7 +107,11 @@
         preparedAt:new Date().toISOString(),
         snapshotHash:digest,
         snapshot:copy
-      });
+      };
+    }
+
+    function prepare(snapshot, transactionId) {
+      return write(createPrepared(snapshot, transactionId));
     }
 
     function commit(journal, afterSnapshot) {
@@ -135,6 +139,7 @@
 
     return Object.freeze({
       key:key,
+      createPrepared:createPrepared,
       prepare:prepare,
       commit:commit,
       write:write,
