@@ -154,11 +154,77 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
       let directAdapterDenied = false;
       try { window.ApexNativeStore.storageAdapter(localStorage); }
       catch (_) { directAdapterDenied = true; }
+
+      /* Probe every named same-origin canonical store through both the
+         normal Storage methods and direct prototype invocation. The fence
+         is the last-resort boundary for the legacy synchronous callsites. */
+      const keys = [
+        "oddity-intelligence-vault-v1",
+        "apexvoidx-vault-event-log-v1",
+        "oddity-learning-v1",
+        "apexvoidx.aci.v1",
+        "apexvoidx-learning-kernel-v2",
+        "apexvoidx-learning-kernel-v1",
+        "apexvoidx-learning-governance-v2",
+        "apexvoidx-learning-governance-v1",
+        "apexvoidx-clr-ledger-v1",
+        "apexvoidx-clr-pin-v1",
+        "apexvoidx-clr-ledger-v1-pending",
+        "apexvoidx-experience-bridge-v1",
+        "apexvoidx-native-browsing-v2",
+        "apexvoidx-native-browsing-v2-lease",
+        "oddity-intelligence-signals-v1",
+        "oddity-console-scanner-history-v1",
+        "apexvoidx.native-store.v1",
+        "avx-workspace-v1",
+        "apexvoidx-ime-memory-v1",
+        "apexvoidx-pel-memory-v1",
+        "apexvoidx-acs-memory-v1",
+        "apexvoidx.odi.v1",
+        "apexvoidx-owner-recovery-transaction-v1"
+      ];
+      const beforeAll = keys.map(key => [key, localStorage.getItem(key)]);
+      let directWriteRefusals = 0, directRemoveRefusals = 0;
+      let prototypeWriteRefusals = 0, prototypeRemoveRefusals = 0;
+      const refusalNames = [];
+      keys.forEach((key, index) => {
+        try { localStorage.setItem(key, "reader-write-" + index); }
+        catch (error) {
+          directWriteRefusals++;
+          refusalNames.push(error && error.name);
+        }
+        try { localStorage.removeItem(key); }
+        catch (error) {
+          directRemoveRefusals++;
+          refusalNames.push(error && error.name);
+        }
+        try { Storage.prototype.setItem.call(localStorage, key, "prototype-reader-write-" + index); }
+        catch (error) {
+          prototypeWriteRefusals++;
+          refusalNames.push(error && error.name);
+        }
+        try { Storage.prototype.removeItem.call(localStorage, key); }
+        catch (error) {
+          prototypeRemoveRefusals++;
+          refusalNames.push(error && error.name);
+        }
+      });
+      const afterAll = keys.map(key => [key, localStorage.getItem(key)]);
+      let clearRefused = false;
+      try { localStorage.clear(); }
+      catch (error) { clearRefused = error && error.name === "StorageClearForbiddenError"; }
+      sessionStorage.setItem("apexvoidx-reader-session-only","tab-local");
       return {
         refused,
         directAdapterDenied,
         before,
         after: localStorage.getItem(k),
+        directWriteRefusals, directRemoveRefusals,
+        prototypeWriteRefusals, prototypeRemoveRefusals,
+        allCanonicalBytesUnchanged: JSON.stringify(beforeAll) === JSON.stringify(afterAll),
+        clearRefused,
+        sessionStorageUnaffected: sessionStorage.getItem("apexvoidx-reader-session-only") === "tab-local",
+        refusalNames: Array.from(new Set(refusalNames)),
         saveButtonDisabled: document.getElementById("native-store-save").disabled
       };
     }, key);
@@ -168,6 +234,21 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
       "the browser legacy synchronous adapter must not be exposed as a write bypass");
     assert.equal(readerResult.after, readerResult.before,
       "reader attempts must leave canonical bytes byte-for-byte unchanged");
+    const canonicalProbeCount = 23;
+    assert.equal(readerResult.directWriteRefusals,canonicalProbeCount,
+      "every direct legacy localStorage setItem call must be refused in the reader");
+    assert.equal(readerResult.directRemoveRefusals,canonicalProbeCount,
+      "every direct legacy localStorage removeItem call must be refused in the reader");
+    assert.equal(readerResult.prototypeWriteRefusals,canonicalProbeCount,
+      "direct Storage.prototype.setItem invocation must not bypass the fence");
+    assert.equal(readerResult.prototypeRemoveRefusals,canonicalProbeCount,
+      "direct Storage.prototype.removeItem invocation must not bypass the fence");
+    assert.equal(readerResult.allCanonicalBytesUnchanged,true,
+      "every named canonical store and recovery key must remain byte-for-byte unchanged");
+    assert.equal(readerResult.clearRefused,true,
+      "localStorage.clear is never permitted, including from the elected writer");
+    assert.equal(readerResult.sessionStorageUnaffected,true,
+      "tab-local sessionStorage is not part of cross-tab canonical storage");
     assert.equal(readerResult.saveButtonDisabled, true,
       "read-only UI must disable the canonical save control");
 
