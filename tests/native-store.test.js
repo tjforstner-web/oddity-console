@@ -538,6 +538,35 @@ test("browser Native Store direct adapter access requires the shared election", 
   assert.match(recovery, /writerElection\.withWriter/);
 });
 
+test("browser Native Store rejects a lookalike election instead of accepting a writer bypass", () => {
+  const fs = require("node:fs");
+  const vm = require("node:vm");
+  const source = fs.readFileSync(require("node:path").join(__dirname, "../site/assets/native-store.js"), "utf8");
+  const backing = {};
+  const storage = {
+    getItem(key) { return Object.prototype.hasOwnProperty.call(backing, key) ? backing[key] : null; },
+    setItem(key, value) { backing[key] = String(value); },
+    removeItem(key) { delete backing[key]; }
+  };
+  const browserWindow = { document: {}, localStorage: storage };
+  vm.runInNewContext(source, { window: browserWindow });
+  const sharedElection = {
+    snapshot() { return { state: "writer" }; },
+    withWriter(callback) { return Promise.resolve().then(callback); }
+  };
+  browserWindow.ApexVoidXWriterElectionInstance = sharedElection;
+  const lookalike = {
+    snapshot: sharedElection.snapshot,
+    withWriter: sharedElection.withWriter
+  };
+  assert.throws(
+    () => browserWindow.ApexNativeStore.createWriterAdapter(storage, lookalike),
+    /application-owned shared Design A election instance/
+  );
+  assert.ok(browserWindow.ApexNativeStore.createWriterAdapter(storage, sharedElection),
+    "the exact application-owned singleton remains accepted");
+});
+
 test("Design A blocks every Native Store mutator for non-writer tabs", async () => {
   const backing = {};
   const storage = {
