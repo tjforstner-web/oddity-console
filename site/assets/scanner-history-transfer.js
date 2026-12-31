@@ -90,6 +90,12 @@
     return { history: merged, added: added, duplicates: duplicates };
   }
   function importState(storage, payload) {
+    if (root && root.document) {
+      var election = root.ApexVoidXWriterElectionInstance;
+      if (!election || typeof election.assertCanMutate !== "function")
+        throw new Error("Shared Design A writer election is unavailable; Scanner history imports are disabled.");
+      election.assertCanMutate();
+    }
     var current = read(storage);
     var result = merge(current, payload);
     var serialized = JSON.stringify(result.history);
