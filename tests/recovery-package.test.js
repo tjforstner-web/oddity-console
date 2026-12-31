@@ -193,7 +193,7 @@ test("failed component import rolls back all managed keys and preserves unrelate
     storage,hode,failNativeStoreMerge:true
   },components(storage,{failNativeStoreMerge:true})));
   assert.equal(target.prepareRestore(backup).ok, true);
-  const result = target.commitRestore(true);
+  const result = await target.commitRestore(true);
   assert.equal(result.ok, false);
   assert.equal(result.rolledBack, true);
   assert.equal(storage.getItem("oddity-intelligence-vault-v1"), original["oddity-intelligence-vault-v1"]);
@@ -214,7 +214,7 @@ test("preservation-only Native Store is retained and never auto-restored", async
   const target = manager(targetStorage);
   const plan = target.prepareRestore(bundle);
   assert.equal(plan.ok,true);
-  const result = target.commitRestore(true);
+  const result = await target.commitRestore(true);
   assert.equal(result.ok,true);
   assert.equal(result.results.manualNativeStore,true);
   assert.equal(target.nativeStorePreservation(bundle).format,"apexvoidx-native-store-recovery-v1");
