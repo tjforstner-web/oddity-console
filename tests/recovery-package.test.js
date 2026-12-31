@@ -196,7 +196,8 @@ test("failed component import rolls back all managed keys and preserves unrelate
   const storage = memoryStorage(original);
   const backup = makeBundle(memoryStorage());
   const target = recoveryApi.createManager(Object.assign({
-    storage,hode,failNativeStoreMerge:true
+    storage,hode,failNativeStoreMerge:true,
+    writerElection:{withWriter(callback) { return Promise.resolve().then(callback); }}
   },components(storage,{failNativeStoreMerge:true})));
   assert.equal(target.prepareRestore(backup).ok, true);
   const result = await target.commitRestore(true);
@@ -301,8 +302,11 @@ test("raw preservation can be downloaded even when logical validators are unavai
 
 test("Recovery Package fails closed when no Design A writer election is supplied", async () => {
   const current = memoryStorage({
-    "oddity-intelligence-vault-v1":"preserve-vault-bytes",
-    "apexvoidx-native-browsing-v2":"preserve-browsing-bytes",
+    "oddity-intelligence-vault-v1":JSON.stringify([]),
+    "apexvoidx-native-browsing-v2":JSON.stringify({
+      enabled:false,autoInitiate:false,running:false,lease:null,
+      pendingIntent:null,ledger:[],task:null
+    }),
     "unrelated-private-data":"untouched"
   });
   const backup = makeBundle(memoryStorage());
