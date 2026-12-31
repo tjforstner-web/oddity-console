@@ -111,12 +111,23 @@ test("stop disables new writes but retains the exclusive lock until an in-flight
   let started;
   const startedPromise = new Promise(resolve => { started = resolve; });
   const operationGate = new Promise(resolve => { releaseOperation = resolve; });
-  const election = api.createElection({locks,navigator:{},window:null});
+  class FakeStorage {
+    constructor() { this.values = new Map(); }
+    getItem(key) { return this.values.has(key) ? this.values.get(key) : null; }
+    setItem(key,value) { this.values.set(key,String(value)); }
+    removeItem(key) { this.values.delete(key); }
+    clear() { this.values.clear(); }
+  }
+  const localStorage = new FakeStorage();
+  const fakeWindow = {Storage:FakeStorage,localStorage,document:{},
+    addEventListener(){},removeEventListener(){},dispatchEvent(){},CustomEvent:function(){}};
+  const election = api.createElection({locks,navigator:{},window:fakeWindow,storage:localStorage});
   assert.equal((await election.startAndWait()).state,"writer");
 
   const operation = election.withWriter(async () => {
     started();
     await operationGate;
+    localStorage.setItem("write-after-stop","must-not-land");
     return "finished";
   });
   await startedPromise;
@@ -130,7 +141,9 @@ test("stop disables new writes but retains the exclusive lock until an in-flight
     {name:"WriterUnavailableError"});
 
   releaseOperation();
-  assert.equal(await operation,"finished");
+  await assert.rejects(operation,{name:"WriterUnavailableError"});
+  assert.equal(localStorage.getItem("write-after-stop"),null,
+    "an in-flight async writer must not mutate after stop has revoked its state");
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(lockHeld,false,"the lifetime lock is released after the in-flight operation settles");
 });
