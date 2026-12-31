@@ -123,9 +123,21 @@
       typeof entry.summary === "string";
   }
 
-  function saveHistory() {
+  async function saveHistory(nextHistory) {
+    var entries = Array.isArray(nextHistory) ? nextHistory : history;
+    var election = window.ApexVoidXWriterElectionInstance;
+    if (!election || typeof election.withWriter !== "function") {
+      terminal("Could not save local history: shared Design A writer election is unavailable.", "ERROR");
+      return false;
+    }
     try {
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+      await election.withWriter(function () {
+        var serialized = JSON.stringify(entries);
+        localStorage.setItem(HISTORY_KEY, serialized);
+        if (localStorage.getItem(HISTORY_KEY) !== serialized)
+          throw new Error("Scanner history did not verify after write.");
+      });
+      history = entries;
       renderHistory();
       updateTelemetry();
       return true;
@@ -622,7 +634,7 @@
     };
   }
 
-  function recordScan(mode, query, summary, results) {
+  async function recordScan(mode, query, summary, results) {
     var item = {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
       scannedAt: new Date().toISOString(),
@@ -633,7 +645,7 @@
     };
     history.unshift(item);
     history = history.slice(0, HISTORY_LIMIT);
-    var saved = saveHistory();
+    var saved = await saveHistory();
     if (!saved) recordComponentFailure("oddity-scanner", "history-save",
       "storage-write", mode);
     if (saved && window.dispatchEvent && window.CustomEvent) {
@@ -658,7 +670,7 @@
     showFieldError(elements.profile, elements.profileError, "");
   }
 
-  function executeScan() {
+  async function executeScan() {
     var mode = elements.mode.value;
     var query = elements.query.value.trim();
     var profile = elements.profile.value;
@@ -724,7 +736,7 @@
       renderResults(outcome.results, mode === "copycat_check"
         ? "No likely phrase overlap in the local status log."
         : "No matching records.");
-      recordScan(mode, query, outcome.summary, outcome.results);
+      await recordScan(mode, query, outcome.summary, outcome.results);
       terminal(mode + ": " + outcome.summary, "OK");
     } catch (error) {
       var failureClass = /Status data has not loaded/.test(error.message)
@@ -867,7 +879,7 @@
       throw new Error("Shared Scanner history validator is unavailable.");
     var merged = transfer.merge(history, payload);
     history = merged.history;
-    if (!saveHistory()) throw new Error("Import was validated but could not be saved to localStorage.");
+    if (!await saveHistory(merged.history)) throw new Error("Import was validated but could not be saved to localStorage.");
     terminal("Imported " + merged.added + " new history record(s); " +
       merged.duplicates + " exact duplicate(s) retained once.", "OK");
   }
@@ -897,12 +909,21 @@
         elements.importFile.value = "";
       }
     });
-    elements.clearButton.addEventListener("click", function () {
+    elements.clearButton.addEventListener("click", async function () {
       if (!history.length) { terminal("History is already empty."); return; }
       if (!window.confirm("Clear all local scan history? This cannot be undone.")) return;
-      history = [];
+      var election = window.ApexVoidXWriterElectionInstance;
+      if (!election || typeof election.withWriter !== "function") {
+        terminal("Could not clear local history: shared Design A writer election is unavailable.", "ERROR");
+        return;
+      }
       try {
-        localStorage.removeItem(HISTORY_KEY);
+        await election.withWriter(function () {
+          localStorage.removeItem(HISTORY_KEY);
+          if (localStorage.getItem(HISTORY_KEY) !== null)
+            throw new Error("Scanner history removal did not verify.");
+        });
+        history = [];
         renderHistory();
         updateTelemetry();
         renderResults([], "History cleared.");
