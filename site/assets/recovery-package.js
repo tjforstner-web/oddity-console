@@ -605,6 +605,70 @@
       };
     }
 
+    function rollForwardCommittedAfterImage(journal) {
+      var before = Object.create(null), after = Object.create(null), keys = new Set();
+      journal.snapshot.forEach(function (entry) {
+        before[entry.key] = entry.raw;
+        keys.add(entry.key);
+      });
+      journal.afterSnapshot.forEach(function (entry) {
+        after[entry.key] = entry.raw;
+        keys.add(entry.key);
+      });
+      currentManagedKeys(true).forEach(function (key) { keys.add(key); });
+
+      /* Validate every key before the first replay write. A key is safe to
+         advance only when its current bytes are exactly the recorded before
+         or after image. Unknown divergence is never overwritten. */
+      var conflicts = [];
+      keys.forEach(function (key) {
+        var current;
+        try { current = storage.getItem(key); }
+        catch (error) {
+          conflicts.push(key + ": current bytes unreadable (" + errorText(error) + ")");
+          return;
+        }
+        var beforeRaw = Object.prototype.hasOwnProperty.call(before, key) ? before[key] : null;
+        var afterRaw = Object.prototype.hasOwnProperty.call(after, key) ? after[key] : null;
+        if (current !== beforeRaw && current !== afterRaw)
+          conflicts.push(key + ": current bytes match neither the recorded before-image nor after-image");
+      });
+      if (conflicts.length) return {
+        ok:false,reason:"Committed restore roll-forward refused because managed bytes diverged. " +
+          "The journal and all current bytes remain untouched.",
+        conflicts:conflicts
+      };
+
+      var failures = [];
+      Array.from(keys).sort().forEach(function (key) {
+        if (failures.length) return;
+        var expected = Object.prototype.hasOwnProperty.call(after, key) ? after[key] : null;
+        try {
+          var current = storage.getItem(key);
+          if (current !== expected) {
+            if (expected === null || expected === undefined) storage.removeItem(key);
+            else storage.setItem(key, expected);
+          }
+          if (storage.getItem(key) !== (expected == null ? null : expected))
+            throw new Error("after-image bytes did not verify");
+        } catch (error) {
+          failures.push(key + ": " + errorText(error));
+        }
+      });
+      if (failures.length) return {
+        ok:false,reason:"Committed restore roll-forward is incomplete. The journal remains for an idempotent writer-authorized retry.",
+        failures:failures
+      };
+      var actualHash;
+      try { actualHash = snapshotHash(captureSnapshot(true)); }
+      catch (error) {
+        return {ok:false,reason:"Committed after-image replay completed, but final verification could not read the stores: " + errorText(error)};
+      }
+      if (actualHash !== journal.afterSnapshotHash)
+        return {ok:false,reason:"Committed after-image replay completed, but the final managed-store snapshot does not match the journal hash."};
+      return {ok:true,afterImagesVerified:true,rolledForward:true};
+    }
+
     function recoverInterruptedRestoreAsWriter() {
       var raw;
       try { raw = storage.getItem(TRANSACTION_KEY); }
@@ -621,26 +685,19 @@
       }
       if (journal.state === "committed") {
         if (journal.schemaVersion === 2) {
-          var currentAfterHash;
-          try { currentAfterHash = snapshotHash(captureSnapshot(true)); }
-          catch (readError) {
-            return {ok:false,recovered:false,committed:true,rolledBack:false,
-              transactionId:journal.transactionId,
-              reason:"Committed restore after-images could not be read; the journal remains: " + errorText(readError)};
-          }
-          if (currentAfterHash !== journal.afterSnapshotHash) {
-            return {ok:false,recovered:false,committed:true,rolledBack:false,
-              transactionId:journal.transactionId,
-              reason:"Committed restore bytes differ from the verified after-image. The journal remains and no managed bytes were changed."};
-          }
+          var replay = rollForwardCommittedAfterImage(journal);
+          if (!replay.ok)
+            return Object.assign({recovered:false,committed:true,rolledBack:false,
+              transactionId:journal.transactionId}, replay);
         }
         try {
           clearTransactionJournal();
           return {ok:true,recovered:true,committed:true,rolledBack:false,
             transactionId:journal.transactionId,
             afterImagesVerified:journal.schemaVersion === 2,
+            rolledForward:journal.schemaVersion === 2,
             reason:journal.schemaVersion === 2
-              ? "The committed restore after-images were verified byte-for-byte and its completed journal was safely cleared."
+              ? "The committed restore after-images were safely rolled forward, verified byte-for-byte, and its journal was cleared."
               : "The legacy committed restore was finalized; its completed journal was safely cleared."};
         } catch (error) {
           return {ok:false,recovered:false,committed:true,rolledBack:false,
