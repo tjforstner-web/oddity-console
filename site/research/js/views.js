@@ -555,7 +555,7 @@
     file.addEventListener("change", function () { var f = file.files && file.files[0]; if (!f) return; var rd = new FileReader(); rd.onload = function () { review(String(rd.result)); }; rd.onerror = function () { msg.textContent = "Could not read that file."; }; rd.readAsText(f); });
     root.appendChild(h("section.avx-card", [h("h2.avx-h2", "Backup"), status,
       h("div.avx-acts", { style: "margin:0 0 1rem" }, [h("button.avx-btn.primary", { type: "button", id: "btn-export", onclick: function () { AVX.download("apexvoidx-workspace-" + AVX.nowToronto().slice(0, 10) + ".json", S.exportText()); AVX.toast("Exported"); } }, "Export JSON"),
-        h("button.avx-btn", { type: "button", onclick: function () { copyText(S.exportText()); } }, "Copy JSON")]),
+        h("button.avx-btn", { type: "button", id: "btn-copy-export", onclick: function () { copyText(S.exportText()); } }, "Copy JSON")]),
       h("h3.avx-h3", "Import"), file, h("div", { style: "margin-top:.6rem" }, area),
       h("div.avx-acts", h("button.avx-btn", { type: "button", id: "btn-import-text", onclick: function () { if (!area.value.trim()) { msg.textContent = "Paste the JSON first."; return; } review(area.value); } }, "Check pasted JSON")), msg,
       h("hr", { style: "border-color:var(--color-line);margin:1rem 0" }),
