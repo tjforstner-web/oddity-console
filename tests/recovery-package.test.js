@@ -146,7 +146,7 @@ test("owner recovery package refuses modified payloads and wrong formats", () =>
   assert.throws(() => target.validateBundle({format:"other"}), /supported APEXVOIDX/);
 });
 
-test("restore requires a downloaded safety snapshot and explicit owner confirmation", () => {
+test("restore requires a downloaded safety snapshot and explicit owner confirmation", async () => {
   const current = memoryStorage({"oddity-intelligence-vault-v1":"local-vault",
     "apexvoidx-native-browsing-v2-lease":"target-profile-lease",
     "unrelated-private-data":"untouched"});
