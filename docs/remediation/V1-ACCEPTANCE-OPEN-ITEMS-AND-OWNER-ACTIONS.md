@@ -6,6 +6,8 @@
 **Frozen rating:** 3.8/5 — unchanged.
 **Production:** no remediation PR merged or deployed.
 
+> **TURN N+8 SUPERSESSION NOTICE:** The owner-action numbering and G-07/G-10 acceptance statuses in this earlier snapshot are superseded by [V1-TURN-N+8-ACCEPTANCE-OWNER-ACTIONS.md](V1-TURN-N+8-ACCEPTANCE-OWNER-ACTIONS.md). Use that addendum as the current list. In particular, earlier OA-08 (live Netlify response headers) is now OA-02; current OA-08 is CLOSED as the F1 V1.1/V2 deferral. G-07 and G-10 are OWNER ACCEPTED as V1 closures while PR #61 and PR #60 remain draft/open for review and merge.
+
 This is the working appendix intended to travel with a future V1 tag. It is not a declaration that V1 is complete. CI conclusions below refer to the exact tested heads stated, not to every later documentation tip.
 
 ## Work-package disposition
