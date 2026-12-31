@@ -91,10 +91,26 @@
       return Promise.resolve(false);
     }
     return election.withWriter(function () {
+      var before = window.localStorage.getItem(KEY);
+      if (before === undefined) before = null;
       var serialized = JSON.stringify(store.state);
-      window.localStorage.setItem(KEY, serialized);
-      if (window.localStorage.getItem(KEY) !== serialized)
-        throw new Error("Research workspace save did not verify after write.");
+      try {
+        window.localStorage.setItem(KEY, serialized);
+        if (window.localStorage.getItem(KEY) !== serialized)
+          throw new Error("Research workspace save did not verify after write.");
+      } catch (writeError) {
+        var rollbackError = null;
+        try {
+          if (before === null) window.localStorage.removeItem(KEY);
+          else window.localStorage.setItem(KEY, before);
+          if (window.localStorage.getItem(KEY) !== before)
+            throw new Error("Research workspace prior bytes did not verify after rollback.");
+        } catch (error) { rollbackError = String(error && error.message || error); }
+        throw new Error("Research workspace save failed: " +
+          String(writeError && writeError.message || writeError) +
+          (rollbackError ? "; rollback incomplete: " + rollbackError
+            : "; prior bytes were restored and verified."));
+      }
     }).then(function () {
       store.persisted = true;
       store.error = "";
