@@ -14,10 +14,16 @@
     var records;
     try { records = window.ApexNativeStore.retrieve(adapter.load(), q); }
     catch (e) {
+      if (e && e.name === "NativeStoreRecoveryRequiredError" && election.snapshot().state === "writer") {
+        try { await adapter.quarantineStored(); }
+        catch (quarantineError) {
+          out.textContent = (message ? message + "\n" : "") + "Native Store quarantine refused: " + quarantineError.message;
+          return;
+        }
+      }
       out.textContent = (message ? message + "\n" : "") +
         "Native Store unavailable: " + e.message +
-        "\nNo stored records were discarded. Writes are blocked until recovery. " +
-        "Use Download original bytes + quarantine, save and confirm the package, then restore a reviewed backup or explicitly start empty if none is usable.";
+        "\nThis inspection did not modify storage. A reader cannot quarantine or repair this store; the elected writer must do so.";
       return;
     }
     out.textContent = (message ? message + "\n" : "") + (records.length ?
