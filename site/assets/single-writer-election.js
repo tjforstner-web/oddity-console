@@ -365,7 +365,9 @@
         assertCanMutate();
       });
     var storageFenceFailure = !!(win && win.document &&
-      (recoveryStorageUnavailable || (recoveryStorage && !storageFence.installed)));
+      (recoveryStorageUnavailable || !recoveryStorage ||
+       typeof recoveryStorage.getItem !== "function" ||
+       !storageFence.installed));
     if (storageFenceFailure)
       recoveryStorageUnavailable = true;
 
