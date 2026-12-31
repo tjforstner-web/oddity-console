@@ -26,6 +26,11 @@
     var attempting = false;
     var channel = null;
     var listeners = new Set();
+    var activeOperations = 0;
+    var recoveryTransactionDepth = 0;
+    var recoveryStorage = Object.prototype.hasOwnProperty.call(options, "storage")
+      ? options.storage : (win && win.localStorage);
+    var RECOVERY_TRANSACTION_KEY = "apexvoidx-owner-recovery-transaction-v1";
     var storageListener = null;
     var visibilityListener = null;
     var focusListener = null;
@@ -108,11 +113,14 @@
       acquire();
       return snapshot();
     }
+    function releaseHoldWhenIdle() {
+      if (stopped && activeOperations === 0 && releaseHold) releaseHold();
+    }
     function stop() {
       stopped = true;
       if (retryTimer !== null) clearTimeout(retryTimer);
       retryTimer = null;
-      if (releaseHold) releaseHold();
+      releaseHoldWhenIdle();
       if (channel) { try { channel.close(); } catch (_) {} }
       channel = null;
       if (win && win.removeEventListener) {
@@ -161,13 +169,51 @@
         throw error("ReadOnlyWriterError", READ_ONLY_MESSAGE);
       return true;
     }
-    function withWriter(callback) {
-      if (typeof callback !== "function") return Promise.reject(new TypeError("withWriter requires a callback"));
-      try { assertWritable(); } catch (e) { return Promise.reject(e); }
+    function assertNoInterruptedRecoveryTransaction() {
+      if (recoveryTransactionDepth > 0 || !recoveryStorage ||
+          typeof recoveryStorage.getItem !== "function") return true;
+      var raw;
+      try { raw = recoveryStorage.getItem(RECOVERY_TRANSACTION_KEY); }
+      catch (e) {
+        throw error("RecoveryTransactionUnavailableError",
+          "owner recovery transaction state cannot be inspected; canonical writes are disabled");
+      }
+      if (raw !== null && raw !== undefined)
+        throw error("RecoveryTransactionPendingError",
+          "an interrupted owner recovery transaction is present; canonical writes are blocked until writer-authorized recovery completes");
+      return true;
+    }
+    function runWriterOperation(callback, recoveryOperation) {
+      if (typeof callback !== "function") return Promise.reject(new TypeError("writer operation requires a callback"));
+      try {
+        assertWritable();
+        if (!recoveryOperation) assertNoInterruptedRecoveryTransaction();
+      } catch (e) { return Promise.reject(e); }
       return Promise.resolve().then(function () {
         assertWritable();
-        return callback();
+        if (!recoveryOperation) assertNoInterruptedRecoveryTransaction();
+        activeOperations++;
+        if (recoveryOperation) recoveryTransactionDepth++;
+        var result;
+        try { result = callback(); }
+        catch (e) {
+          if (recoveryOperation) recoveryTransactionDepth--;
+          activeOperations--;
+          releaseHoldWhenIdle();
+          throw e;
+        }
+        return Promise.resolve(result).finally(function () {
+          if (recoveryOperation) recoveryTransactionDepth--;
+          activeOperations--;
+          releaseHoldWhenIdle();
+        });
       });
+    }
+    function withWriter(callback) {
+      return runWriterOperation(callback, false);
+    }
+    function withRecoveryTransaction(callback) {
+      return runWriterOperation(callback, true);
     }
     return {
       LOCK_NAME: LOCK_NAME,
@@ -178,7 +224,8 @@
       snapshot: snapshot,
       subscribe: subscribe,
       assertWritable: assertWritable,
-      withWriter: withWriter
+      withWriter: withWriter,
+      withRecoveryTransaction: withRecoveryTransaction
     };
   }
   root.ApexVoidXWriterElection = { LOCK_NAME: LOCK_NAME, createElection: createElection };
