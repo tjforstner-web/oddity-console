@@ -10,6 +10,29 @@
   var EXPERIMENTAL_NAV = [["#/compare", "Compare", "cmp"]];
   var TAB = [["#/", "Overview", "home"], ["#/milestones", "Milestones", "log"]];
   var lastRoute = "";
+  var writerState = "pending";
+
+  function applyWriterControlState() {
+    var writable = writerState === "writer";
+    var controls = document.querySelectorAll(
+      "#content button.avx-btn, #content input, #content textarea, #content select, " +
+      "#sheet button.avx-btn, #sheet input, #sheet textarea, #sheet select"
+    );
+    Array.prototype.forEach.call(controls,function (control) {
+      if (control.id === "btn-export" || control.id === "btn-copy-export") {
+        control.disabled = false;
+        control.removeAttribute("aria-disabled");
+        return;
+      }
+      if (!control.hasAttribute("data-writer-original-disabled"))
+        control.setAttribute("data-writer-original-disabled",String(!!control.disabled));
+      var disabled = control.getAttribute("data-writer-original-disabled") === "true" ||
+        !writable;
+      control.disabled = disabled;
+      if (disabled) control.setAttribute("aria-disabled","true");
+      else control.removeAttribute("aria-disabled");
+    });
+  }
 
   function route() {
     var hash = location.hash || "#/";
@@ -85,6 +108,7 @@
       root.appendChild(h("section.avx-card", [h("h2.avx-h2", "Something went wrong drawing this page"), h("p.avx-muted", String(e && e.message)), h("a.avx-btn", { href: "#/" }, "Back to the overview")]));
       if (window.console) console.error(e);
     }
+    applyWriterControlState();
     markNav(section(r.name));
     V.ribbon(document.getElementById("ribbon"));
     if (S.error) root.insertBefore(h("section.avx-card", [h("p", S.error)]), root.firstChild);
@@ -94,6 +118,7 @@
   };
 
   function updateWriterStatus(state) {
+    writerState = state && state.state || "unsupported";
     var status = document.getElementById("writer-status");
     if (!status) return;
     status.textContent = state.state === "writer"
@@ -107,6 +132,7 @@
             : "Writer election is pending. Editing is disabled.";
 
     status.setAttribute("data-writer-state",state.state);
+    applyWriterControlState();
   }
 
   function boot() {
@@ -140,6 +166,10 @@
     });
     var sheet = document.getElementById("sheet");
     sheet.addEventListener("click", function (e) { if (e.target === sheet) sheet.close(); });
+    if (typeof MutationObserver === "function") {
+      var sheetObserver = new MutationObserver(applyWriterControlState);
+      sheetObserver.observe(sheet,{childList:true,subtree:true});
+    }
     document.querySelector("[data-skip]").addEventListener("click", function (e) { e.preventDefault(); var c = document.getElementById("content"); c.focus(); c.scrollIntoView(); });
     AVX.render();
   }
