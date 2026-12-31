@@ -62,7 +62,7 @@
       validateSnapshot(journal.snapshot);
       if (snapshotHash(journal.snapshot) !== journal.snapshotHash)
         throw new Error("transaction WAL before-image hash mismatch; participant stores were not changed");
-      if (journal.schemaVersion === 2) {
+      if (journal.schemaVersion >= 2) {
         if (journal.state === "committed") {
           validateSnapshot(journal.afterSnapshot);
           if (typeof journal.afterSnapshotHash !== "string" ||
