@@ -591,4 +591,5 @@ test("Intelligence workspace exposes writer state and disables local mutation fo
   assert.match(source,/var workspaceWritable = false/);
   assert.match(source,/promote\.disabled = !workspaceWritable/);
   assert.match(source,/btn\.disabled = !workspaceWritable/);
+  assert.match(source,/querySelectorAll\("button\.signal-promote"\)/);
 });
