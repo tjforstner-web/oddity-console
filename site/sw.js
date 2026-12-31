@@ -52,6 +52,7 @@ self.addEventListener("periodicsync", function (e) {
     "assets/prediction-ledger-ui.js",
     "assets/native-intelligence.js",
     "assets/native-intelligence-ui.js",
+    "assets/single-writer-election.js",
     "assets/native-store.js",
     "assets/native-store-ui.js",
     "assets/stewardship.js",
