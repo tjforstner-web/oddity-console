@@ -1,7 +1,7 @@
 # WP-03 — Browser-local cross-context write serialization
 
 **Findings:** AVX-02, G-01  
-**Disposition:** FOUNDATION IMPLEMENTED — no canonical writer has yet been converted; no cross-store concurrency fix is claimed.  
+**Disposition:** Native Store first conversion slice implemented and exact-head Node/ACI/Chromium checks passed. WP-03 remains OPEN: the other canonical writer groups are not converted, the multi-store WAL is not integrated, and no cross-store safety certification is claimed.  
 **Named verification owner:** ApexVoidX remediation agent.  
 **Baseline:** main 4c48b184315cb4ec7e65391bbd6368bd4ff16e3a.
 
@@ -34,21 +34,21 @@ Additional source observations: `native-intelligence.js`, `prediction-ledger.js`
 
 **Superseded and removed:** the earlier shared/exclusive coordinator proposal using `avx:store:transaction` is not Design A and is no longer present in the branch. Its implementation, unit tests, and persistent-profile smoke routine were deleted before Native Store conversion. No production caller imports or invokes it.
 
-**Design A runtime:** the accepted `avx:writer` election primitive is the only proposed WP-03 ownership mechanism. It requests an exclusive lock with `ifAvailable: true` and holds it for the writer tab lifetime. Unsupported Web Locks fail closed. The primitive is committed but not loaded by the app and does not yet guard any canonical store.
+**Design A runtime:** the `avx:writer` election primitive is loaded by the Intelligence route before its store modules and creates one application-owned shared singleton per document. It requests an exclusive lock with `ifAvailable: true` and holds it for the writer tab lifetime. Unsupported Web Locks fail closed. The Native Store adapter, UI and Recovery Package now use this shared instance. This is a first-store conversion only; it does not serialize the other canonical writers.
 
-**Multi-store atomicity model:** localStorage does not provide physical multi-key atomicity. The selected logical transaction strategy is a write-ahead journal with before/after images. The journal is persisted and read-back verified before any target key is changed. After a crash or a partial write, the next coordinated store open replays after-images idempotently. A key that matches neither its before nor after image is treated as divergence: the journal is retained and canonical access fails closed rather than overwriting unrelated bytes.
+**Required multi-store atomicity model (NOT IMPLEMENTED):** localStorage does not provide physical multi-key atomicity. The selected logical transaction strategy is a write-ahead journal with before/after images. The journal must be persisted and read-back verified before any target key is changed. After a crash or a partial write, the next coordinated store open must replay after-images idempotently. A key that matches neither its before nor after image must be treated as divergence: the journal is retained and canonical access fails closed rather than overwriting unrelated bytes. The current Native Store slice does not implement this cross-store WAL.
 
-**Recovery strategy:** roll-forward WAL replay, not rollback. If a target write fails partway, the journal remains. The next read/write first acquires the exclusive origin lock and replays the journal. If replay cannot complete, the operation remains blocked and the journal is preserved for recovery. This is the explicit recovery contract.
+**Required recovery strategy (NOT IMPLEMENTED):** roll-forward WAL replay, not rollback. If a target write fails partway, the journal must remain. The next read/write must first acquire the exclusive origin lock and replay the journal. If replay cannot complete, the operation remains blocked and the journal is preserved for recovery. This is the target cross-store contract, not a capability currently claimed by the branch.
 
 **Cleanup outcome (Turn N+5):** deleted `site/assets/store-write-coordinator.js` and `tests/store-write-coordinator.test.js`; removed the coordinator-only persistent-profile routine and invocation from `scripts/browser-smoke.js`. The branch tree contains neither coordinator file, and GitHub code search against the branch commit returned no coordinator file path. No application caller was importing the old coordinator. This removes the competing design rather than retaining a historical module.
 
-**Native Store status (not converted):** no Native Store write path has yet been guarded by `avx:writer`. Persistence (`save`) is synchronous and unguarded; restore (`recover`) is synchronous and unguarded; quarantine is a write side-effect of `load` on corrupt data and is unguarded; `startEmpty` is an unguarded recovery mutation; no explicit Native Store schema migration API was found in this module, so migration is not claimed converted. Native Store UI directly calls load/save/recover/startEmpty and must become ownership-aware. Recovery Package directly calls load/export/recoveryRequired/merge and assumes synchronous results; that caller also requires conversion. No read-only status is surfaced. The current conversion status is 0/5 lifecycle surfaces guarded and 0/2 caller modules converted.
+**Native Store status (first conversion slice implemented; category not certified complete):** `createWriterAdapter(storage, election)` requires the exact application-owned shared election instance in browser contexts. `load()` is read-only and does not quarantine on inspection. `append`, `save`, `merge`, `recover`, `startEmpty`, and `quarantineStored` execute through the writer boundary. Corrupt-store quarantine is writer-only; reader inspection leaves original bytes unchanged. `native-store-ui.js` awaits mutations, displays persistent writer/reader/unsupported state, and disables canonical write controls outside writer state. `recovery-package.js` uses the same singleton and gates the full owner restore/rollback commit path, including its awaited Native Store merge. No distinct Native Store schema migration API was found; migration remains NOT IDENTIFIED/UNVERIFIED. This slice has exact-head Node and persistent-profile Chromium evidence, but complete writer/caller graph coverage and cross-store atomicity remain open.
 
 ## Per-store implementation status
 
 | Canonical writer | Current status | Required conversion |
 |---|---|---|
-| Native Store | NOT CONVERTED | Async read/write/recovery/migration APIs and every UI/recovery caller |
+| Native Store | PARTIAL — first writer-gated slice implemented and tested; category not certified closed | Complete writer/caller inventory, migration disposition, and integration with the still-open cross-store recovery/WAL contract |
 | ALK | NOT CONVERTED | Persist, quarantine, import/export, recovery and callers |
 | Learning Governance | NOT CONVERTED | Persist/quarantine and governance UI/bridge callers |
 | Vault event store | NOT CONVERTED | Event append, projection, snapshot restore and all callers |
@@ -56,7 +56,7 @@ Additional source observations: `native-intelligence.js`, `prediction-ledger.js`
 | Experience bridge | NOT CONVERTED | Pending transaction, ALK/CLR commit, retry/quarantine and callers |
 | ACI | NOT CONVERTED | Persist/corrupt backup and all scanner/Intelligence callers |
 | Unknowns Register | NOT CONVERTED | Save and all UI callers |
-| Recovery package | NOT CONVERTED | Managed-key restore/remove and cross-store participant calls |
+| Recovery package | PARTIAL — owner restore/rollback commit is writer-gated; other store writers remain unconverted | Complete direct-write and participant inventory; shared transaction contract and journal/recovery proof |
 | Native Browsing | NOT CONVERTED | State and lease writes/heartbeat/release; session tab ID excluded |
 | Prediction Ledger | NOT CONVERTED | UI save and every import/update caller |
 | Research store | NOT CONVERTED | Save and all same-origin research callers |
@@ -87,17 +87,17 @@ Run `npm test` and `npm run test:browser` on the exact implementation head. Test
 
 ## User-facing qualification and status
 
-Cross-tab and cross-context concurrent writes are **UNVERIFIED**. Sequential single-tab behavior is not evidence of multi-tab safety. No store data was changed by this deferral. A lock protecting Native Store alone must not be generalized to every browser-local store.
+The Native Store first slice has passed exact-head deterministic Node tests and persistent-profile Chromium acceptance, including two-tab writer/reader refusal, writer close/re-election, and close/reopen persistence. This supports the narrow Native Store behaviors tested; it does not certify every Native Store caller or any other canonical writer. Cross-tab safety across the application remains **UNVERIFIED**. A lock protecting Native Store alone must not be generalized to the other browser-local stores.
 
 **Exact-head foundation verification:** code head `9745fa687b05982e2b353e8547b37621f6fbb5ef` passed Node 22/24/26, ACI hash manifest, and Chromium browser acceptance. Node 22: 388 total / 382 passed / 0 failed / 6 intentional TODOs. Chromium run `52860287268` passed the two-tab persistent-profile interleaving, partial multi-store failure, WAL replay, close/reopen and persistence assertions. Canonical writer integration is not complete. AVX-02 and G-01 remain OPEN.  
 **Verification owner:** ApexVoidX remediation agent.  
-**Verification plan:** convert every canonical writer and caller, add writer-specific deterministic red/green coverage, extend Chromium to two tabs sharing one persistent profile, and verify restart recovery after partial writes.
+**Verification plan:** finish the direct writer/caller inventory; convert the remaining canonical writer groups; implement the shared multi-store transaction/WAL recovery contract; and add writer-specific red-before/green-after concurrency, failure-injection, restart, and persistent-profile tests before claiming application-wide safety.
 
 ---
 
 **Pull request discipline:** Draft only. No merge to main or gh-pages until WP-01 is independently verified. AI-authored; requires substantive human owner review.
 
-## TURN N+5 — cleanup and Native Store conversion boundary
+## TURN N+5 — cleanup and Native Store conversion boundary (historical snapshot; superseded by TURN N+9)
 
 **Exact-head primitive CI:** `bbdc33a39ed3a21073880f795a97ad2d7bee435f` passed `Browser acceptance smoke` (run 691) and `ACI + HODE + ODI + ACS + IME + PEL + UR + CLR hash manifest` (run 2516). These checks validate the primitive commit only, not Native Store conversion or the nine WP-03 acceptance tests.
 
@@ -108,3 +108,39 @@ Cross-tab and cross-context concurrent writes are **UNVERIFIED**. Sequential sin
 **Pattern for remaining fourteen categories (proposed, not yet implemented):** (1) one app-owned election instance per origin; (2) await initial writer/reader/unsupported decision before enabling controls; (3) every canonical mutator enters a typed async writer boundary; (4) no direct storage writes outside the guarded store owner; (5) reader UI is explicitly read-only and displays the exact refusal; (6) recovery/quarantine/migration are writer-only and fail closed; (7) caller awaits completion and handles typed refusal; (8) test direct bypass absence plus same-record, distinct-record, writer-close, reader-refusal, and partial-failure behavior. This pattern must be proven on Native Store before starting category two.
 
 **Current PR head after cleanup:** `8a01d09a795164bafa839ea003c0480666a7d34c`. CI for this cleanup head was not yet returned at report time.
+
+
+## TURN N+9 — Native Store first slice: exact-head acceptance passed (2026-12-31)
+
+**Latest exact implementation head:** `489297e6c2a7aa822e2cf4bdef94dd4e36a0039a`.
+
+**CI evidence on that exact head:**
+- Node.js 22 regression suite: PASS.
+- Node.js 24 regression suite: PASS.
+- Node.js 26 regression suite: PASS.
+- ACI + HODE + ODI + ACS + IME + PEL + UR + CLR hash manifest: PASS.
+- Browser acceptance smoke: PASS (run `52882772804`).
+
+**Persistent-profile Design A acceptance output:**
+```json
+{
+  "readerRefusals": 200,
+  "directAdapterDenied": true,
+  "byteForByteUnchanged": true,
+  "writerCloseReelection": true,
+  "reopenedRecords": 2
+}
+```
+
+The browser smoke also passed the Native Store preservation-package repair flow, record-count warning, and explicit Start empty flow. The existing reader-recovery test was corrected to close the prior writer tab and explicitly wait for the recovery page to become writer before testing writer-only quarantine. This changes only test sequencing; it does not bypass the lock.
+
+**Offline behavior:** the service-worker shell now includes every local script referenced by `site/intelligence/index.html`, including `single-writer-election.js`, the Native Store/recovery dependencies, the evidence modules and `intelligence-module-loader.js`. A regression test derives the Intelligence route's actual script references and verifies every one is present in the shell list.
+
+**Remaining blockers — WP-03 remains OPEN:**
+1. WAL-backed multi-store transaction and crash recovery are not integrated.
+2. The other 14 canonical writer categories remain NOT CONVERTED.
+3. The complete direct-write/caller graph remains UNVERIFIED.
+4. Native Store migration was not identified as a distinct API; it remains UNVERIFIED rather than assumed complete.
+5. No application-wide cross-context safety claim is permitted.
+
+**Governance:** PR #48 remains open and draft. No merge, production push, deployment, publication, migration, benchmark change or V1-complete declaration is authorized. WP-01 remains a separate release-gate blocker until its ruleset and Netlify evidence are independently verified.
