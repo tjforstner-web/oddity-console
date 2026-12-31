@@ -82,6 +82,14 @@ test("browser smoke has no dangling reference to the deleted transaction coordin
 test("offline shell pre-caches the Design A writer election module", () => {
   const fs = require("node:fs");
   const serviceWorker = fs.readFileSync(require("node:path").join(__dirname, "../site/sw.js"), "utf8");
-  assert.match(serviceWorker, /"assets\\/single-writer-election\\.js"/,
-    "the writer election must be available when Intelligence opens offline");
+  [
+    "assets/single-writer-election.js",
+    "assets/scanner-history-transfer.js",
+    "assets/native-store.js",
+    "assets/recovery-package.js",
+    "assets/native-store-ui.js"
+  ].forEach(asset => {
+    assert.ok(serviceWorker.includes('"' + asset + '"'),
+      asset + " must be available when the Intelligence workspace opens offline");
+  });
 });
