@@ -1071,6 +1071,15 @@
     function report(message) {
       status.textContent = String(message || "");
     }
+    function requireOwnerReload(message) {
+      [exportButton,exportRawButton,importInput,prepareButton,
+        confirmInput,commitButton,nativeStoreButton,rawDownloadButton].forEach(function (control) {
+        if (control) control.disabled = true;
+      });
+      if (reloadButton) reloadButton.hidden = false;
+      report(String(message || "Recovery reconciled.") +
+        " This tab is read-only until you reload and refresh every browser-local module.");
+    }
     function downloadJson(filename, value) {
       var content = JSON.stringify(value, null, 2);
       if (byteLength(content) > MAX_BYTES)
@@ -1164,16 +1173,25 @@
           if (unsubscribeRecoveryWait) unsubscribeRecoveryWait();
           manager.recoverInterruptedRestore().then(function (recovery) {
             if (recovery && recovery.ok) {
-              if (exportButton) exportButton.disabled = false;
-              if (exportRawButton) exportRawButton.disabled = false;
-              if (importInput) importInput.disabled = false;
-              if (prepareButton) prepareButton.disabled = !selectedBundle;
               if (confirmInput) {
                 confirmInput.checked = false;
                 confirmInput.disabled = true;
               }
-              report(String(recovery.reason || "Interrupted recovery reconciled.") +
-                " Review the current profile, then prepare a fresh recovery package if one is still required.");
+              if (recovery.refreshRequired) {
+                requireOwnerReload(String(recovery.reason || "Interrupted recovery reconciled.") +
+                  " Review the current profile after reload, then prepare a fresh recovery package if one is still required.");
+              } else {
+                if (exportButton) exportButton.disabled = false;
+                if (exportRawButton) exportRawButton.disabled = false;
+                if (importInput) importInput.disabled = false;
+                if (prepareButton) prepareButton.disabled = !selectedBundle;
+                report(String(recovery.reason || "Interrupted recovery reconciled.") +
+                  " Review the current profile, then prepare a fresh recovery package if one is still required.");
+              }
+            } else if (recovery && recovery.refreshRequired) {
+              requireOwnerReload("Interrupted recovery remains blocked: " +
+                String(recovery.reason || "writer-authorized recovery could not be verified") +
+                ". Preserve the external safety file and review the profile after reload.");
             } else {
               report("Interrupted recovery remains blocked: " +
                 String(recovery && recovery.reason || "writer-authorized recovery could not be verified") +
@@ -1374,9 +1392,14 @@
           var rollbackText = result.rolledBack
             ? " All managed records were restored to their pre-import bytes."
             : " ROLLBACK INCOMPLETE: " + JSON.stringify(result.rollbackErrors || []);
-          report("Recovery merge refused: " + result.reason + rollbackText +
-            " " + String(result.recoveryAdvice || ""));
-          if (reloadButton) reloadButton.hidden = !result.rolledBack;
+          if (result.refreshRequired) {
+            requireOwnerReload("Recovery merge refused: " + result.reason + rollbackText +
+              " " + String(result.recoveryAdvice || ""));
+          } else {
+            report("Recovery merge refused: " + result.reason + rollbackText +
+              " " + String(result.recoveryAdvice || ""));
+            if (reloadButton) reloadButton.hidden = !result.rolledBack;
+          }
           return;
         }
         var nativeNote = result.results.manualNativeStore
@@ -1387,9 +1410,8 @@
             String(result.journalCleanupReason || "journal cleanup did not verify") +
             ". Ordinary browser-local writes remain fenced until the next elected writer reloads and verifies this committed after-image."
           : "";
-        report("Recovery merge completed. Existing histories were retained; Native Browsing auto-initiate is OFF and the imported session is paused." +
-          nativeNote + journalNote + " Reload the page to refresh all component views and finalize recovery.");
-        if (reloadButton) reloadButton.hidden = false;
+        requireOwnerReload("Recovery merge completed. Existing histories were retained; Native Browsing auto-initiate is OFF and the imported session is paused." +
+          nativeNote + journalNote + " The current page remains read-only until reload.");
         panel.dataset.restored = "true";
         if (confirmInput) { confirmInput.checked = false; confirmInput.disabled = true; }
         safetyPrepared = false;
