@@ -132,7 +132,10 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
       vaultImportDisabled:document.getElementById("vault-import-button").disabled &&
         document.getElementById("vault-import-file").disabled,
       otherBackupImportsDisabled:document.getElementById("native-lesson-import").disabled &&
-        document.getElementById("learning-kernel-import").disabled,
+        document.getElementById("learning-kernel-import").disabled &&
+        document.querySelector('label[for="native-lesson-import"]').getAttribute("aria-disabled") === "true" &&
+        document.querySelector('label[for="learning-kernel-import"]').getAttribute("aria-disabled") === "true",
+      runtimeControlsDisabled:Array.from(document.querySelectorAll("#ur-controls input, #ur-controls select, #ur-controls button")).every(el => el.disabled),
       exportButtonsRemainEnabled:!document.getElementById("vault-export-button").disabled &&
         !document.getElementById("signals-export-button").disabled
     }));
@@ -144,6 +147,7 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
     assert.equal(intelligenceReaderUi.signalImportDisabled,true);
     assert.equal(intelligenceReaderUi.vaultImportDisabled,true);
     assert.equal(intelligenceReaderUi.otherBackupImportsDisabled,true);
+    assert.equal(intelligenceReaderUi.runtimeControlsDisabled,true);
     assert.equal(intelligenceReaderUi.exportButtonsRemainEnabled,true,
       "reader tabs retain non-mutating export controls");
 
