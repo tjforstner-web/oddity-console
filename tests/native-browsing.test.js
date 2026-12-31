@@ -429,3 +429,15 @@ assert.strictEqual(nb.planNext(s2, task).action, "Search");
   assert.ok(src7.includes("persist owner setting before start reloads state"));
   console.log("native-browsing auto-initiate toggle tests PASS");
 })();
+
+
+test("Native Browsing task and lease writes require the elected application writer", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const source = fs.readFileSync(path.join(__dirname,"../site/assets/native-browsing.js"),"utf8");
+  assert.match(source,/function assertApplicationWriter\(\)[\s\S]*?election\.assertCanMutate\(\)/);
+  assert.match(source,/function save\(\)[\s\S]*?assertApplicationWriter\(\)[\s\S]*?localStorage\.setItem\(KEY/);
+  assert.match(source,/function claimLease\(\)[\s\S]*?assertApplicationWriter\(\)[\s\S]*?localStorage\.setItem\(LEASE_KEY/);
+  assert.match(source,/function startHeartbeat\(\)[\s\S]*?assertApplicationWriter\(\)[\s\S]*?localStorage\.setItem\(LEASE_KEY/);
+  assert.match(source,/function runOnce\(\)[\s\S]*?election\.withWriter\(function \(\)[\s\S]*?runOnceAsWriter/);
+});
