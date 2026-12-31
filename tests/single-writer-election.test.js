@@ -524,6 +524,6 @@ test("browser context whose localStorage getter throws fails closed", () => {
   assert.equal(election.start().state,"unsupported");
   assert.equal(lockRequested,false);
   assert.throws(() => election.assertCanMutate(),
-    {name:"RecoveryTransactionUnavailableError"});
+    {name:"WriterUnavailableError"});
   election.stop();
 });
