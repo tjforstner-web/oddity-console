@@ -23,10 +23,14 @@
         }
       }
       var recoveryMessage = quarantineResult && quarantineResult.quarantined
-        ? "\nThe elected writer preserved the exact original bytes in quarantine. Reviewed recovery is still required."
-        : quarantineResult && quarantineResult.alreadyHealthy
-          ? "\nThe elected writer rechecked the store; no quarantine was necessary."
-          : "\nInspection was read-only. A reader cannot quarantine or repair this store; the elected writer must do so.";
+        ? (quarantineResult.alreadyQuarantined
+          ? "\nThe store was already quarantined. Its original bytes remain preserved for reviewed recovery."
+          : "\nThe elected writer preserved the exact original bytes in quarantine. Reviewed recovery is still required.")
+        : quarantineResult && quarantineResult.quarantineFailed
+          ? "\nQuarantine could not be verified. The original canonical bytes remain in place; canonical writes stay blocked. Export a preservation package before recovery."
+          : quarantineResult && quarantineResult.alreadyHealthy
+            ? "\nThe elected writer rechecked the store; no quarantine was necessary."
+            : "\nInspection was read-only. A reader cannot quarantine or repair this store; the elected writer must do so.";
       out.textContent = (message ? message + "\n" : "") +
         "Native Store unavailable: " + e.message + recoveryMessage;
       return;
