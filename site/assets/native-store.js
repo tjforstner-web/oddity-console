@@ -662,6 +662,12 @@
       merge: function (records) {
         return withWriter(function () { return legacy.merge(records); });
       },
+      /* Owner Recovery Package supplies its short-lived synchronous scope.
+         This raw component adapter is intentionally not a general writer
+         capability: the caller must hold the recovery-scope permit. */
+      mergeForRecovery: function (records) {
+        return legacy.merge(records);
+      },
       recover: function (records, opts) {
         return withWriter(function () { return legacy.recover(records, opts); });
       },
