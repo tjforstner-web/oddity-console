@@ -122,11 +122,8 @@ function components(storage, flags) {
   return {oddityLearning:vault,kernel,governance,bridge,nativeBrowsing,
     nativeStoreAdapter,signalsTransfer,scannerTransfer};
 }
-function manager(storage, flags) {
-  // Explicit deterministic election for unit tests only. Production code
-  // must receive the application-owned Design A election; no implicit
-  // unlocked fallback is provided by createManager.
-  const testWriterElection = {
+function deterministicWriterElection() {
+  return {
     withWriter(callback) { return Promise.resolve().then(callback); },
     withRecoveryTransaction(callback) {
       const scope = {
@@ -139,6 +136,12 @@ function manager(storage, flags) {
       return Promise.resolve().then(() => callback(scope));
     }
   };
+}
+function manager(storage, flags) {
+  // Explicit deterministic election for unit tests only. Production code
+  // must receive the application-owned Design A election; no implicit
+  // unlocked fallback is provided by createManager.
+  const testWriterElection = deterministicWriterElection();
   return recoveryApi.createManager(Object.assign({
     storage,hode,writerElection:testWriterElection
   },components(storage,flags)));
@@ -216,15 +219,7 @@ test("failed component import rolls back all managed keys and preserves unrelate
   const backup = makeBundle(memoryStorage());
   const target = recoveryApi.createManager(Object.assign({
     storage,hode,failNativeStoreMerge:true,
-    writerElection:{
-      withWriter(callback) { return Promise.resolve().then(callback); },
-      withRecoveryTransaction(callback) {
-        const scope = {setWriteObserver() {},withWriter(fn) {
-          try { return Promise.resolve(fn()); } catch (error) { return Promise.reject(error); }
-        }};
-        return Promise.resolve().then(() => callback(scope));
-      }
-    }
+    writerElection:deterministicWriterElection()
   },components(storage,{failNativeStoreMerge:true})));
   assert.equal(target.prepareRestore(backup).ok, true);
   const result = await target.commitRestore(true);
@@ -364,7 +359,7 @@ test("Design A Recovery Package refuses unsupported writers before any managed s
   });
   const backup = makeBundle(memoryStorage());
   const unavailableElection = {
-    withWriter() {
+    withRecoveryTransaction() {
       const error = new Error("Safe writer election is unavailable; canonical writes are disabled.");
       error.name = "WriterUnavailableError";
       return Promise.reject(error);
@@ -393,7 +388,7 @@ test("Design A Recovery Package refuses a reader before any managed storage writ
   });
   const backup = makeBundle(memoryStorage());
   const election = {
-    withWriter() {
+    withRecoveryTransaction() {
       const error = new Error("This tab is read-only. Another tab is the active writer.");
       error.name = "ReadOnlyWriterError";
       return Promise.reject(error);
@@ -463,7 +458,7 @@ test("interrupted multi-store restore can be rolled back from its durable journa
   const backup = makeBundle(memoryStorage());
   const failing = recoveryApi.createManager(Object.assign({
     storage,hode,
-    writerElection:{withWriter(callback) { return Promise.resolve().then(callback); }}
+    writerElection:deterministicWriterElection()
   },components(storage,{
     failNativeStoreMerge:true,
     onNativeStoreMergeFailure() { rollbackWriteBlocked = true; }
