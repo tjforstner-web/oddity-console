@@ -255,3 +255,108 @@ test("all browser mutator surfaces are loaded after and fenced by the one Design
   assert.match(native,/function claimLease\(\)[\s\S]*?assertApplicationWriter\(\)/);
   assert.match(native,/function save\(\)[\s\S]*?assertApplicationWriter\(\)/);
 });
+
+
+test("browser localStorage prototype fence blocks legacy synchronous bypasses", async () => {
+  class FakeStorage {
+    constructor() { this.values = new Map(); }
+    getItem(key) { return this.values.has(String(key)) ? this.values.get(String(key)) : null; }
+    setItem(key,value) { this.values.set(String(key),String(value)); }
+    removeItem(key) { this.values.delete(String(key)); }
+    clear() { this.values.clear(); }
+  }
+  const localStorage = new FakeStorage();
+  const sessionStorage = new FakeStorage();
+  const waiters = [];
+  const locks = {
+    request(name, options, callback) {
+      return new Promise(resolve => {
+        waiters.push(() => {
+          const acquired = callback({name});
+          Promise.resolve(acquired).then(resolve);
+        });
+      });
+    }
+  };
+  const fakeWindow = {
+    Storage:FakeStorage, localStorage, sessionStorage,
+    document:{visibilityState:"visible"},
+    addEventListener(){}, removeEventListener(){},
+    dispatchEvent(){}, CustomEvent:function CustomEvent(){}
+  };
+  const election = api.createElection({
+    locks, navigator:{}, window:fakeWindow, storage:localStorage
+  });
+  assert.equal(election.storageFence().installed,true);
+  assert.equal(election.storageFence().applicable,true);
+  election.start();
+  waiters.shift()();
+  await election.whenReady();
+  assert.equal(election.snapshot().state,"writer");
+
+  // Existing synchronous app modules cannot write or delete around the API.
+  localStorage.setItem("legacy-canonical-key","writer-value");
+  assert.equal(localStorage.getItem("legacy-canonical-key"),"writer-value");
+  assert.throws(() => localStorage.clear(),{name:"StorageClearForbiddenError"});
+  assert.equal(localStorage.getItem("legacy-canonical-key"),"writer-value",
+    "clear is always refused, even by the elected writer");
+
+  // Per-tab state is not part of the shared localStorage fence.
+  sessionStorage.setItem("apexvoidx-nb-tab","tab-local-value");
+  assert.equal(sessionStorage.getItem("apexvoidx-nb-tab"),"tab-local-value");
+
+  // The election's own storage notification remains exempt from app-write checks.
+  const readerStorage = new FakeStorage();
+  const readerWindow = Object.assign({},fakeWindow,{localStorage:readerStorage});
+  const reader = api.createElection({
+    locks:{request(name,options,callback) { return Promise.resolve(callback(null)); }},
+    navigator:{},window:readerWindow,storage:readerStorage
+  });
+  await reader.startAndWait();
+  assert.equal(reader.snapshot().state,"reader");
+  readerStorage.setItem("avx:writer:changed","coordination-only");
+  assert.throws(() => readerStorage.setItem("legacy-canonical-key","reader-write"),
+    {name:"ReadOnlyWriterError"});
+  assert.throws(() => readerStorage.removeItem("legacy-canonical-key"),
+    {name:"ReadOnlyWriterError"});
+
+  // A pending WAL fences all normal writes; only the elected recovery scope
+  // may update stores and clear the marker.
+  await election.withRecoveryTransaction(() => {
+    localStorage.setItem("apexvoidx-owner-recovery-transaction-v1","prepared");
+  });
+  assert.throws(() => localStorage.setItem("other-store","must-be-blocked"),
+    {name:"RecoveryTransactionPendingError"});
+  await election.withRecoveryTransaction(() => {
+    localStorage.setItem("other-store","recovered");
+    localStorage.removeItem("apexvoidx-owner-recovery-transaction-v1");
+  });
+  assert.equal(localStorage.getItem("other-store"),"recovered");
+  assert.equal(localStorage.getItem("apexvoidx-owner-recovery-transaction-v1"),null);
+
+  election.stop();
+  reader.stop();
+});
+
+test("failing to interpose on the browser Storage prototype refuses application writes", () => {
+  class UnpatchableStorage {
+    getItem() { return null; }
+    setItem() {}
+    removeItem() {}
+    clear() {}
+  }
+  const storage = new UnpatchableStorage();
+  const original = Object.getOwnPropertyDescriptor(UnpatchableStorage.prototype,"setItem");
+  Object.defineProperty(UnpatchableStorage.prototype,"setItem",{
+    configurable:false,writable:false,value:original.value
+  });
+  const fakeWindow = {Storage:UnpatchableStorage,localStorage:storage};
+  const election = api.createElection({
+    locks:{request() { return Promise.resolve(); }},
+    navigator:{},window:fakeWindow,storage
+  });
+  assert.equal(election.storageFence().applicable,true);
+  assert.equal(election.storageFence().installed,false);
+  assert.throws(() => election.assertCanMutate(),
+    {name:"RecoveryTransactionUnavailableError"});
+});
