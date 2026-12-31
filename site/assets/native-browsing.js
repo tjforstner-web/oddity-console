@@ -71,6 +71,12 @@
     Extract: ["LinkFollow", "DecideNextStep"], LinkFollow: ["Open", "DecideNextStep"],
     DecideNextStep: ["Search", "Stop"], Stop: []
   };
+  function assertApplicationWriter() {
+    var election = root && root.ApexVoidXWriterElectionInstance;
+    if (!election || typeof election.assertCanMutate !== "function")
+      throw new Error("Shared Design A writer election is unavailable; Native Browsing writes are disabled.");
+    election.assertCanMutate();
+  }
   function isObj(x) { return x && typeof x === "object" && !Array.isArray(x); }
   /* Canonical JSON: stable key order, normalized values. */
   function canonical(v, seen) {
@@ -1656,6 +1662,7 @@
   };
   function save() { if (state.refused) return false;
     try {
+      assertApplicationWriter();
       var stored = JSON.parse(localStorage.getItem(KEY) || "null");
       if (stored && stored.enabled === false && state.enabled && !state.justEnabled) {
         state.enabled = false; return false;
@@ -1713,6 +1720,7 @@
   }
   function claimLease() {
     try {
+      assertApplicationWriter();
       var cur = JSON.parse(localStorage.getItem(LEASE_KEY) || "null");
       var now = Date.now();
       var probe = { lease: cur, pendingIntent: state.pendingIntent };
@@ -1734,6 +1742,7 @@
     if (heartbeatTimer) clearInterval(heartbeatTimer);
     heartbeatTimer = setInterval(function () {
       try {
+        assertApplicationWriter();
         var cur = JSON.parse(localStorage.getItem(LEASE_KEY) || "null");
         if (cur && cur.leaseOwnerInstanceId === instanceId && cur.expiresAt > Date.now()) {
           cur.heartbeatAt = Date.now();
@@ -1752,6 +1761,19 @@
     else syncSessionToggle();
   }
   function runOnce() {
+    var election = root && root.ApexVoidXWriterElectionInstance;
+    if (!election || typeof election.withWriter !== "function") {
+      render("shared Design A writer election unavailable; Native Browsing remains read-only");
+      return Promise.resolve({ ok: false, reason: "writer-election-unavailable" });
+    }
+    return election.withWriter(function () {
+      return runOnceAsWriter();
+    }).catch(function (error) {
+      render("Native Browsing writer refusal: " + String(error && error.message || error));
+      return { ok: false, reason: String(error && error.message || error) };
+    });
+  }
+  function runOnceAsWriter() {
     if (inFlight) return Promise.resolve({ ok: false, reason: "already browsing" });
     reloadState();
     if (navigator.locks && navigator.locks.request) {
@@ -1862,6 +1884,7 @@
   function releaseRunLease() {
     if (heartbeatTimer) clearInterval(heartbeatTimer); heartbeatTimer = null;
     try {
+      assertApplicationWriter();
       var cur = JSON.parse(localStorage.getItem(LEASE_KEY) || "null");
       if (cur && cur.leaseOwnerInstanceId === instanceId) localStorage.removeItem(LEASE_KEY);
     } catch (e) {}
@@ -1879,6 +1902,7 @@
     if (heartbeatTimer) clearInterval(heartbeatTimer); heartbeatTimer = null;
     if (!keepEnabled && timer) { clearInterval(timer); timer = null; }
     try {
+      assertApplicationWriter();
       var cur = JSON.parse(localStorage.getItem(LEASE_KEY) || "null");
       if (cur && cur.leaseOwnerInstanceId === instanceId) localStorage.removeItem(LEASE_KEY);
     } catch (e) {}
