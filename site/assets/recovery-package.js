@@ -960,7 +960,7 @@
               recoveryAdvice:"A committed journal is durable but its after-images could not yet be reconciled. Do not write to this profile; the next elected writer must retry recovery.",
               recoveryFailure:durableReplay};
           var durableCleanupPending = false, durableCleanupReason = null;
-          try { clearTransactionJournal(); }
+          try { await recoveryScope.withWriter(function () { return clearTransactionJournal(); }); }
           catch (cleanupError) {
             durableCleanupPending = true;
             durableCleanupReason = errorText(cleanupError);
@@ -978,7 +978,7 @@
         });
         var journalCleanupError = null;
         if (!rollbackErrors.length) {
-          try { clearTransactionJournal(); }
+          try { await recoveryScope.withWriter(function () { return clearTransactionJournal(); }); }
           catch (cleanupError) { journalCleanupError = errorText(cleanupError); }
         }
         pendingRestore = null;
