@@ -357,9 +357,14 @@
             recoveryWritePermitDepth++;
             try {
               result = callback();
-              if (result && typeof result.then === "function")
+              if (result && typeof result.then === "function") {
+                /* The async body has already started. Consume its rejection
+                   explicitly; the storage fence will reject any post-await
+                   write after this synchronous permit has been released. */
+                Promise.resolve(result).catch(function () {});
                 throw error("RecoveryScopeAsyncOperationError",
                   "a scoped recovery component callback must perform its storage writes synchronously; async continuations are not permitted");
+              }
             } finally {
               recoveryWritePermitDepth--;
               activeOperations--;
