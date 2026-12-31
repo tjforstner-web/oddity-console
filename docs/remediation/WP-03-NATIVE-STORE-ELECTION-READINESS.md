@@ -109,3 +109,14 @@ Until then:
 - no merge, production push, deployment, publication, migration, benchmark change, or V1-complete claim is authorized by this contract.
 
 **Owner acceptance remains required.** This document is a technical contract only; it does not authorize data migration or any destructive recovery action.
+
+
+## Latest implementation status — 2026-12-31
+
+The election primitive now also interposes the browser Storage boundary for localStorage writes/deletes, prohibits localStorage.clear(), reserves the owner-recovery journal key, and fails closed if interposition is not possible. This protects legacy synchronous storage callsites on pages that load the election before mutable modules. It does not prove complete store API conversion or every caller path.
+
+Reader promotion now uses a refreshing state and reloads the page before write access is enabled, avoiding stale in-memory state after another writer closes. The Native Store UI exposes this state. The standalone Research workspace now shares the same election, shows persistent writer status, and refuses mutations before changing its in-memory records when it is a reader.
+
+Owner Recovery Package journal schema v2 includes checksummed before-images and committed after-images. A committed journal can roll forward idempotently when current bytes match either known image; unknown divergent bytes are not overwritten, and partial replay retains the journal for retry. Prepared-stage interruption currently rolls back to the before-image; bundle-based prepared-stage resume is still not implemented. This is a partial recovery-journal capability, not a universal cross-store WAL.
+
+Latest browser acceptance is being expanded to include 23 named canonical/recovery keys using both ordinary localStorage calls and direct Storage.prototype calls from a non-writer tab, plus byte-for-byte comparison, clear refusal and sessionStorage exclusion. Exact-head CI is required before any pass claim. WP-03 and AVX-02/G-01 remain OPEN; PR #48 remains draft; no merge, deployment, publication, data migration, benchmark change or V1-complete declaration is authorized.
