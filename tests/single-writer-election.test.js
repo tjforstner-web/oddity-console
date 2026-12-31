@@ -572,8 +572,8 @@ test("homepage Scanner displays writer state and disables all browser-local muta
   assert.match(source,/elements\.importButton\.disabled = !writable/);
   assert.match(source,/elements\.importFile\.disabled = !writable/);
   assert.match(source,/elements\.clearButton\.disabled = !writable/);
-  assert.match(source,/elements\.exportButton\.disabled = false/,
-    "read-only tabs retain export access");
+  assert.match(source,/elements\.exportButton\.disabled = current === "refreshing"/,
+    "reader tabs retain export, but same-tab recovery views must reload before exporting");
 });
 
 
@@ -598,6 +598,8 @@ test("Intelligence workspace exposes writer state and disables local mutation fo
   assert.match(source,/\["native-lesson-import","learning-kernel-import","pl-import"\]/);
   assert.match(source,/label\.classList\.toggle\("writer-disabled",!writable\)/);
   assert.match(source,/document\.body\.setAttribute\("data-avx-writer-state",current\)/);
+  assert.match(source,/vault-export-button","signals-export-button/);
+  assert.match(source,/control\.disabled = current === "refreshing"/);
   assert.match(source,/var workspaceWritable = false/);
   assert.match(source,/promote\.disabled = !workspaceWritable/);
   assert.match(source,/btn\.disabled = !workspaceWritable/);
@@ -785,4 +787,14 @@ test("Owner Recovery requires a manual reload and disables export/restore contro
   assert.match(source,/reloadButton\.hidden = false/);
   assert.match(source,/this tab is read-only until you reload and refresh every browser-local module/i);
   assert.match(source,/recoveryScope\.requireReloadBeforeWrites\(\)/);
+});
+
+
+test("Native Store backup exports are disabled while the post-recovery page is stale", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const ui = fs.readFileSync(path.join(__dirname,"../site/assets/native-store-ui.js"),"utf8");
+  assert.match(ui,/var staleView = state\.state === "refreshing"/);
+  assert.match(ui,/nativeExport\.disabled = staleView/);
+  assert.match(ui,/nativeRecoveryExport\.disabled = staleView/);
 });
