@@ -292,3 +292,34 @@ test("raw preservation can be downloaded even when logical validators are unavai
   assert.equal(pkg.items.some(item => item.key === "unrelated-private-data"),false);
   assert.throws(() => recovery.exportBundle(),/unavailable/);
 });
+
+test("Design A Recovery Package refuses a reader before any managed storage write", async () => {
+  const storage = memoryStorage({
+    "oddity-intelligence-vault-v1":"original-vault",
+    "apexvoidx-native-browsing-v2":"original-browsing",
+    "unrelated-private-data":"untouched"
+  });
+  const backup = makeBundle(memoryStorage());
+  const election = {
+    withWriter() {
+      const error = new Error("This tab is read-only. Another tab is the active writer.");
+      error.name = "ReadOnlyWriterError";
+      return Promise.reject(error);
+    }
+  };
+  const target = recoveryApi.createManager(Object.assign({
+    storage, hode, writerElection:election
+  }, components(storage)));
+  assert.equal(target.prepareRestore(backup).ok, true);
+  const before = {
+    vault:storage.getItem("oddity-intelligence-vault-v1"),
+    browsing:storage.getItem("apexvoidx-native-browsing-v2"),
+    unrelated:storage.getItem("unrelated-private-data")
+  };
+  const result = await target.commitRestore(true);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /read-only/i);
+  assert.equal(storage.getItem("oddity-intelligence-vault-v1"), before.vault);
+  assert.equal(storage.getItem("apexvoidx-native-browsing-v2"), before.browsing);
+  assert.equal(storage.getItem("unrelated-private-data"), before.unrelated);
+});
