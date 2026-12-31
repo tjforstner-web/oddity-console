@@ -10,6 +10,56 @@
   function error(name, message) {
     var e = new Error(message); e.name = name; return e;
   }
+
+  /* Browser-local mutation interposition: every localStorage writer, including
+     legacy synchronous modules, passes through the elected writer check.
+     sessionStorage is deliberately excluded because it is tab-local. */
+  var fencedStorageTargets = new WeakMap();
+  var fencedStoragePrototypes = new WeakSet();
+  function installLocalStorageFence(storage, StorageCtor, checker) {
+    if (!storage || !StorageCtor || !StorageCtor.prototype)
+      return { installed:false, applicable:false };
+    var prototype = StorageCtor.prototype;
+    if (Object.getPrototypeOf(storage) !== prototype)
+      return { installed:false, applicable:false };
+    fencedStorageTargets.set(storage, checker);
+    if (fencedStoragePrototypes.has(prototype))
+      return { installed:true, applicable:true };
+    var methods = ["setItem", "removeItem", "clear"];
+    var originals = {};
+    var patched = [];
+    try {
+      methods.forEach(function (method) {
+        var original = prototype[method];
+        if (typeof original !== "function")
+          throw new Error("Storage." + method + " is unavailable");
+        originals[method] = Object.getOwnPropertyDescriptor(prototype, method);
+        var wrapped = function () {
+          var guard = fencedStorageTargets.get(this);
+          if (guard) guard(method, arguments.length ? String(arguments[0]) : null);
+          return original.apply(this, arguments);
+        };
+        Object.defineProperty(prototype, method, {
+          configurable:true, enumerable:originals[method] ? originals[method].enumerable : false,
+          writable:true, value:wrapped
+        });
+        patched.push(method);
+      });
+      fencedStoragePrototypes.add(prototype);
+      return { installed:true, applicable:true };
+    } catch (patchError) {
+      patched.reverse().forEach(function (method) {
+        try {
+          if (originals[method])
+            Object.defineProperty(prototype, method, originals[method]);
+        } catch (_) {}
+      });
+      fencedStorageTargets.delete(storage);
+      return { installed:false, applicable:true,
+        reason:String(patchError && patchError.message || patchError) };
+    }
+  }
+
   function createElection(options) {
     options = options || {};
     var nav = options.navigator || (root && root.navigator);
@@ -229,6 +279,21 @@
     function withRecoveryTransaction(callback) {
       return runWriterOperation(callback, true);
     }
+
+    var StorageCtor = win && win.Storage
+      ? win.Storage : (root && root.Storage);
+    var storageFence = installLocalStorageFence(recoveryStorage, StorageCtor,
+      function (method, key) {
+        if (method === "setItem" && key === CHANGE_KEY) return;
+        if (method === "clear")
+          throw error("StorageClearForbiddenError",
+            "localStorage.clear() is disabled; named store deletion is not permitted.");
+        assertCanMutate();
+      });
+    var storageFenceFailure = storageFence.applicable && !storageFence.installed;
+    if (storageFenceFailure)
+      recoveryStorageUnavailable = true;
+
     return {
       LOCK_NAME: LOCK_NAME,
       start: start,
@@ -240,7 +305,12 @@
       assertWritable: assertWritable,
       assertCanMutate: assertCanMutate,
       withWriter: withWriter,
-      withRecoveryTransaction: withRecoveryTransaction
+      withRecoveryTransaction: withRecoveryTransaction,
+      storageFence: function () {
+        return { installed:storageFence.installed,
+          applicable:storageFence.applicable,
+          reason:storageFence.reason || null };
+      }
     };
   }
   root.ApexVoidXWriterElection = { LOCK_NAME: LOCK_NAME, createElection: createElection };
