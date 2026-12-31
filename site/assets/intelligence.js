@@ -15,10 +15,12 @@
   var drafts = document.getElementById("draft-results");
   var status = document.getElementById("intelligence-status");
   var writerStatusElement = document.getElementById("workspace-writer-status");
+  var workspaceWritable = false;
 
   function applyWorkspaceWriterState(state) {
     var current = state && state.state || "unsupported";
     var writable = current === "writer";
+    workspaceWritable = writable;
     var messages = {
       writer:"This tab is the active browser-local writer. Other same-origin tabs are read-only.",
       reader:"This tab is read-only. Another tab is the active writer; edits and imports are disabled.",
@@ -246,6 +248,8 @@
       var promote = document.createElement("button");
       promote.type = "button";
       promote.className = "button button-secondary signal-promote";
+      promote.disabled = !workspaceWritable;
+      if (!workspaceWritable) promote.setAttribute("aria-disabled","true");
       promote.textContent = "Promote to Published (owner approval, local only)";
       promote.addEventListener("click", function () { promoteSignal(signal.id); });
       card.appendChild(promote);
@@ -924,6 +928,8 @@
         var btn = document.createElement("button");
         btn.type = "button";
         btn.className = "button button-secondary signal-promote";
+        btn.disabled = !workspaceWritable;
+        if (!workspaceWritable) btn.setAttribute("aria-disabled","true");
         btn.textContent = pair[0];
         btn.dataset.outcome = pair[1] === null ? "reset" : (pair[1] ? "held" : "failed");
         btn.setAttribute("aria-label",
