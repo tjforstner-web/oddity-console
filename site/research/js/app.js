@@ -93,9 +93,34 @@
     lastRoute = r.hash;
   };
 
+  function updateWriterStatus(state) {
+    var status = document.getElementById("writer-status");
+    if (!status) return;
+    status.textContent = state.state === "writer"
+      ? "This tab is the active browser-local writer. Other same-origin tabs are read-only."
+      : state.state === "reader"
+        ? "This tab is read-only. Another tab is the active writer."
+        : state.state === "refreshing"
+          ? "Writer ownership changed. This tab is reloading to refresh its saved state before editing is enabled."
+          : state.state === "unsupported"
+            ? "Safe writer election is unavailable. This workspace is read-only."
+            : "Writer election is pending. Editing is disabled.";
+
+    status.setAttribute("data-writer-state",state.state);
+  }
+
   function boot() {
     S.load();
     buildNav();
+    var election = window.ApexVoidXWriterElectionInstance;
+    if (election && typeof election.subscribe === "function") {
+      election.subscribe(updateWriterStatus);
+      election.whenReady().then(updateWriterStatus).catch(function () {
+        updateWriterStatus({state:"unsupported"});
+      });
+    } else {
+      updateWriterStatus({state:"unsupported"});
+    }
     var ribbon = document.getElementById("ribbon"); ribbon.setAttribute("data-open", "0");
     S.onChange(function () { AVX.render(); });
     window.addEventListener("hashchange", function () { toggleMenu(false); AVX.render(); });
