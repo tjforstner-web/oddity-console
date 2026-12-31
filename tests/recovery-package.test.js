@@ -105,7 +105,11 @@ function components(storage, flags) {
     importJson(text) { return JSON.parse(text).records; },
     recoveryRequired() { return false; },
     merge(records) {
-      if (flags.failNativeStoreMerge) throw new Error("synthetic native-store write failure");
+      if (flags.failNativeStoreMerge) {
+        if (typeof flags.onNativeStoreMergeFailure === "function")
+          flags.onNativeStoreMergeFailure();
+        throw new Error("synthetic native-store write failure");
+      }
       storage.setItem("apexvoidx.native-store.v1", JSON.stringify(records));
       return {records,added:records.length,duplicates:0,total:records.length};
     }
@@ -384,4 +388,124 @@ test("Design A Recovery Package refuses a reader before any managed storage writ
   assert.equal(storage.getItem("oddity-intelligence-vault-v1"), before.vault);
   assert.equal(storage.getItem("apexvoidx-native-browsing-v2"), before.browsing);
   assert.equal(storage.getItem("unrelated-private-data"), before.unrelated);
+});
+
+const TRANSACTION_KEY = "apexvoidx-owner-recovery-transaction-v1";
+
+test("multi-store restore writes and verifies a before-image journal before the first managed mutation", async () => {
+  const storage = memoryStorage({"unrelated-private-data":"untouched"});
+  const baseSetItem = storage.setItem.bind(storage);
+  let observedJournalBeforeMutation = false;
+  storage.setItem = function (key, value) {
+    if (key !== TRANSACTION_KEY && storage.getItem(TRANSACTION_KEY) !== null)
+      observedJournalBeforeMutation = true;
+    return baseSetItem(key, value);
+  };
+
+  const backup = makeBundle(memoryStorage());
+  const target = manager(storage);
+  assert.equal(target.prepareRestore(backup).ok, true);
+  const committed = await target.commitRestore(true);
+
+  assert.equal(committed.ok, true);
+  assert.equal(observedJournalBeforeMutation, true,
+    "the journal must be present before a component importer writes any managed key");
+  assert.equal(storage.getItem(TRANSACTION_KEY), null,
+    "a fully committed and finalized transaction removes its journal");
+  assert.equal(storage.getItem("unrelated-private-data"), "untouched");
+});
+
+test("interrupted multi-store restore can be rolled back from its durable journal by the next elected writer", async () => {
+  const original = {
+    "oddity-intelligence-vault-v1":"old-vault-bytes",
+    "oddity-learning-v1":"old-learning-bytes",
+    "apexvoidx-learning-kernel-v2":"old-kernel-bytes",
+    "apexvoidx-native-browsing-v2-lease":"target-lease-before-restore",
+    "unrelated-private-data":"never-captured"
+  };
+  const storage = memoryStorage(original);
+  const baseSetItem = storage.setItem.bind(storage);
+  let rollbackWriteBlocked = false;
+  storage.setItem = function (key, value) {
+    if (rollbackWriteBlocked && key === "oddity-intelligence-vault-v1" &&
+        value === original["oddity-intelligence-vault-v1"])
+      throw new Error("synthetic crash-window rollback write failure");
+    return baseSetItem(key, value);
+  };
+
+  const backup = makeBundle(memoryStorage());
+  const failing = recoveryApi.createManager(Object.assign({
+    storage,hode,
+    writerElection:{withWriter(callback) { return Promise.resolve().then(callback); }}
+  },components(storage,{
+    failNativeStoreMerge:true,
+    onNativeStoreMergeFailure() { rollbackWriteBlocked = true; }
+  })));
+  assert.equal(failing.prepareRestore(backup).ok, true);
+  const incomplete = await failing.commitRestore(true);
+
+  assert.equal(incomplete.ok, false);
+  assert.equal(incomplete.rolledBack, false);
+  assert.equal(incomplete.journalRetained, true);
+  const journalBeforeRecovery = storage.getItem(TRANSACTION_KEY);
+  assert.ok(journalBeforeRecovery, "prepared before-image journal remains after incomplete rollback");
+  assert.equal(JSON.parse(journalBeforeRecovery).state, "prepared");
+
+  rollbackWriteBlocked = false;
+  const nextWriter = manager(storage);
+  const recovered = await nextWriter.recoverInterruptedRestore();
+
+  assert.equal(recovered.ok, true);
+  assert.equal(recovered.recovered, true);
+  assert.equal(recovered.rolledBack, true);
+  assert.equal(storage.getItem(TRANSACTION_KEY), null);
+  for (const [key, value] of Object.entries(original))
+    assert.equal(storage.getItem(key), value, "recovery must restore exact pre-restore bytes for " + key);
+});
+
+test("a committed transaction journal is finalized without rolling back committed component data", async () => {
+  const storage = memoryStorage();
+  const baseRemoveItem = storage.removeItem.bind(storage);
+  let retainJournal = true;
+  storage.removeItem = function (key) {
+    if (key === TRANSACTION_KEY && retainJournal) return;
+    return baseRemoveItem(key);
+  };
+  const backup = makeBundle(memoryStorage());
+  const target = manager(storage);
+  assert.equal(target.prepareRestore(backup).ok, true);
+  const result = await target.commitRestore(true);
+
+  assert.equal(result.ok, true);
+  assert.equal(result.journalCleanupPending, true);
+  const committedJournal = JSON.parse(storage.getItem(TRANSACTION_KEY));
+  assert.equal(committedJournal.state, "committed");
+  const committedVault = storage.getItem("oddity-intelligence-vault-v1");
+
+  retainJournal = false;
+  const nextWriter = manager(storage);
+  const finalized = await nextWriter.recoverInterruptedRestore();
+
+  assert.equal(finalized.ok, true);
+  assert.equal(finalized.committed, true);
+  assert.equal(finalized.rolledBack, false);
+  assert.equal(storage.getItem(TRANSACTION_KEY), null);
+  assert.equal(storage.getItem("oddity-intelligence-vault-v1"), committedVault,
+    "a committed journal must finalize cleanup, not restore its before-image");
+});
+
+test("an invalid recovery transaction journal blocks exports and remains byte-for-byte untouched", async () => {
+  const raw = "{invalid transaction journal bytes";
+  const storage = memoryStorage({[TRANSACTION_KEY]:raw,
+    "oddity-intelligence-vault-v1":"must-not-change"});
+  const target = manager(storage);
+
+  assert.throws(() => target.exportBundle(), /interrupted owner recovery transaction/i);
+  assert.throws(() => target.exportRawPreservation(), /interrupted owner recovery transaction/i);
+  const recovered = await target.recoverInterruptedRestore();
+
+  assert.equal(recovered.ok, false);
+  assert.match(recovered.reason, /corrupt JSON|envelope is invalid/i);
+  assert.equal(storage.getItem(TRANSACTION_KEY), raw);
+  assert.equal(storage.getItem("oddity-intelligence-vault-v1"), "must-not-change");
 });
