@@ -93,6 +93,15 @@
       (root && root.ApexVoidXScannerHistoryTransfer);
     var pendingRestore = null;
 
+    function runRecoveryAsWriter(callback) {
+      if (!writerElection) return Promise.reject(new Error("Shared Design A writer election is unavailable."));
+      if (typeof writerElection.withRecoveryTransaction === "function")
+        return writerElection.withRecoveryTransaction(callback);
+      if (typeof writerElection.withWriter === "function")
+        return writerElection.withWriter(callback);
+      return Promise.reject(new Error("Shared Design A writer election is unavailable."));
+    }
+
     function assertReady() {
       if (!storage || typeof storage.getItem !== "function" ||
           typeof storage.setItem !== "function" ||
@@ -631,7 +640,7 @@
       if (!writerElection || typeof writerElection.withWriter !== "function")
         return Promise.resolve({ok:false,recovered:false,
           reason:"Shared Design A writer election is unavailable; interrupted recovery is read-only."});
-      return writerElection.withWriter(function () {
+      return runRecoveryAsWriter(function () {
         return recoverInterruptedRestoreAsWriter();
       }).catch(function (error) {
         return {ok:false,recovered:false,reason:String(error && error.message || error)};
@@ -666,7 +675,7 @@
     function commitRestore(ownerConfirmed) {
       if (!writerElection || typeof writerElection.withWriter !== "function")
         return Promise.resolve({ok:false,reason:"Shared Design A writer election is unavailable; recovery writes are disabled."});
-      return writerElection.withWriter(function () {
+      return runRecoveryAsWriter(function () {
         var transactionRaw;
         try { transactionRaw = storage.getItem(TRANSACTION_KEY); }
         catch (error) {
