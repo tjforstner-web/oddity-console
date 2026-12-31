@@ -1,0 +1,69 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+function loadWorkspaceStore(writerAvailable) {
+  const map = new Map();
+  const writes = [];
+  const messages = [];
+  const storage = {
+    getItem(key) { return map.has(key) ? map.get(key) : null; },
+    setItem(key, value) {
+      writes.push([String(key), String(value)]);
+      map.set(String(key), String(value));
+    }
+  };
+  const window = {
+    AVX: { toast(message) { messages.push(String(message)); } },
+    AVX_SEED: { milestones: [], lists: {}, compare: { windows: [] } },
+    localStorage: storage,
+    ApexVoidXWriterElectionInstance: {
+      withWriter(callback) {
+        if (!writerAvailable) {
+          const error = new Error("This tab is read-only. Another tab is the active writer.");
+          error.name = "ReadOnlyWriterError";
+          return Promise.reject(error);
+        }
+        return Promise.resolve().then(callback);
+      }
+    }
+  };
+  const source = fs.readFileSync(
+    path.join(__dirname, "../site/research/js/store.js"), "utf8");
+  vm.runInNewContext(source, { window });
+  return { store: window.AVX.store, map, writes, messages, storage };
+}
+
+test("Research workspace persists only through the shared elected writer and verifies bytes", async () => {
+  const { store, map, writes } = loadWorkspaceStore(true);
+  store.state.custom.push({ n: 45, title: "local-only test" });
+
+  assert.equal(await store.save(), true);
+  assert.equal(store.persisted, true);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0][0], "avx-workspace-v1");
+  assert.equal(map.get("avx-workspace-v1"), JSON.stringify(store.state));
+});
+
+test("Research workspace does not persist from a read-only tab", async () => {
+  const { store, map, writes, messages } = loadWorkspaceStore(false);
+  store.state.custom.push({ n: 45, title: "unsaved reader copy" });
+
+  assert.equal(await store.save(), false);
+  assert.equal(store.persisted, false);
+  assert.equal(writes.length, 0);
+  assert.equal(map.has("avx-workspace-v1"), false);
+  assert.match(messages.join("\n"), /read-only/i);
+});
+
+test("Research workspace loads the shared writer election before its local store", () => {
+  const html = fs.readFileSync(
+    path.join(__dirname, "../site/research/index.html"), "utf8");
+  const electionAt = html.indexOf('src="../assets/single-writer-election.js"');
+  const seedAt = html.indexOf('src="data/seed.js"');
+  const storeAt = html.indexOf('src="js/store.js"');
+  assert.ok(electionAt >= 0 && electionAt < seedAt && seedAt < storeAt);
+});
