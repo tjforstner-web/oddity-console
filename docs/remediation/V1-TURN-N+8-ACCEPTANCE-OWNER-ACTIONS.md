@@ -94,3 +94,8 @@ WP-01 remains **BLOCKED — RULESET NOT VERIFIED** until owner screenshots estab
 - **OA-10:** final tag/release authorization deferred.
 
 **Unchanged safeguards:** no merge to `main` or `gh-pages`, production push, deployment, publication, migration, benchmark change, V1 tag, or V1-complete claim is authorized by this addendum.
+
+
+## TURN N+8 — WP-03 progress correction
+
+The Native Store category is now **PARTIALLY CONVERTED**, not untouched: Design A readiness/bootstrap, election-bound adapter, Native Store UI mutation routing, and Recovery Package commit gating have been implemented on PR #48. It remains OPEN because exact-head CI, persistent-profile Design A acceptance, complete caller/bypass audit, and WAL journal integration are outstanding. The other 14 writer categories remain NOT CONVERTED.
