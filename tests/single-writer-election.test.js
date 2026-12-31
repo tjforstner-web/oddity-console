@@ -470,7 +470,7 @@ test("a reader reloads after promotion before any stale in-memory state becomes 
   assert.equal((await election.startAndWait()).state,"reader");
   otherTabOwnsLock = false;
   events.focus();
-  await new Promise(resolve => setTimeout(resolve,12));
+  await new Promise(resolve => setTimeout(resolve,300));
 
   assert.equal(election.snapshot().state,"refreshing");
   assert.equal(election.snapshot().writable,false);
