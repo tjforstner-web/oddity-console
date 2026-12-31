@@ -53,6 +53,15 @@
   function createKernel(options) {
     options = isObject(options) ? options : {};
     var storage = options.storage || (root && root.localStorage);
+
+    function assertMutationAllowed() {
+      if (root && root.document) {
+        var election = root.ApexVoidXWriterElectionInstance;
+        if (!election || typeof election.assertCanMutate !== "function")
+          throw new Error("Shared Design A writer election is unavailable; Learning Kernel writes are disabled.");
+        election.assertCanMutate();
+      }
+    }
     var hashApi = options.hode || (root && root.ApexHODE);
     var stableFn = hashApi && typeof hashApi.stableStringify === "function"
       ? hashApi.stableStringify : stable;
@@ -105,8 +114,12 @@
     }
     function quarantine(raw) {
       try {
-        if (storage && !storage.getItem(QUARANTINE))
+        assertMutationAllowed();
+        if (storage && !storage.getItem(QUARANTINE)) {
           storage.setItem(QUARANTINE, raw);
+          if (storage.getItem(QUARANTINE) !== raw)
+            throw new Error("learning-kernel quarantine did not verify");
+        }
       } catch (e) { /* original remains untouched */ }
     }
     function load() {
@@ -134,7 +147,11 @@
       var checked = verifyState(state);
       if (!checked.ok) return checked;
       try {
-        storage.setItem(KEY, JSON.stringify(state));
+        assertMutationAllowed();
+        var serialized = JSON.stringify(state);
+        storage.setItem(KEY, serialized);
+        if (storage.getItem(KEY) !== serialized)
+          throw new Error("learning-kernel write did not verify");
         return { ok: true, head: state.head, length: state.length };
       } catch (e) {
         return refusal("learning-kernel write failed; prior state retained");
