@@ -1262,9 +1262,14 @@ async function main() {
       "secondary CLR projection remains queued for recovery");
 
 
-    // Native Store recovery UI: a damaged record remains exportable while
-    // locked; recovery is blocked until the browser download and an explicit
-    // owner confirmation, then restores only from a separately selected backup.
+    // The main Intelligence page is no longer needed. Close it to release
+    // its origin-wide writer lock so the dedicated recovery page can exercise
+    // the elected-writer quarantine path rather than correctly behaving as a reader.
+    await page.close();
+
+    // Native Store recovery UI: a damaged record remains exportable after the
+    // elected writer quarantines it; recovery is blocked until the browser
+    // download and explicit owner confirmation, then uses a selected backup.
     const recoveryPage = await context.newPage();
     recoveryPage.on("pageerror", error => pageErrors.push(String(error.message || error)));
     recoveryPage.on("request", request => {
@@ -1274,6 +1279,9 @@ async function main() {
     });
     await recoveryPage.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
     await openExperimentalModules(recoveryPage);
+    await recoveryPage.waitForFunction(() =>
+      window.ApexVoidXWriterElectionInstance &&
+      window.ApexVoidXWriterElectionInstance.snapshot().state === "writer");
     const damagedNativeStore = await recoveryPage.evaluate(() => {
       const record = window.ApexNativeStore.createRecord({
         title: "Browser recovery source",
