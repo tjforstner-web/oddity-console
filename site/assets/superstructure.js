@@ -72,9 +72,26 @@
   function createMemory(storage, key) {
     var storeKey = key || "apexvoidx-acs-memory-v1";
     var records = [];
-    function persist() { if (storage) try { storage.setItem(storeKey, JSON.stringify(records)); } catch (e) {} }
+    function assertMemoryWriter() {
+      if (root && root.document) {
+        var election = root.ApexVoidXWriterElectionInstance;
+        if (!election || typeof election.assertCanMutate !== "function")
+          throw new Error("Shared Design A writer election is unavailable; ACS memory writes are disabled.");
+        election.assertCanMutate();
+      }
+    }
+    function persist() {
+      if (!storage) return false;
+      assertMemoryWriter();
+      var serialized = JSON.stringify(records);
+      storage.setItem(storeKey, serialized);
+      if (typeof storage.getItem === "function" && storage.getItem(storeKey) !== serialized)
+        throw new Error("ACS memory did not verify after write");
+      return true;
+    }
     var mem = {
       append: function (partition, kind, payload, lineage) {
+        assertMemoryWriter();
         if (SPEC.memoryPartitions.indexOf(partition) < 0)
           throw new Error("unknown memory partition: " + partition);
         if (records.length >= SPEC.maxMemoryRecords) throw new Error("memory capacity reached");
@@ -110,6 +127,7 @@
       },
       exportState: function () { return JSON.stringify({ kind: "apexvoidx-acs", version: SPEC.version, records: records }); },
       importState: function (text) {
+        assertMemoryWriter();
         var d = JSON.parse(text);
         if (!d || d.kind !== "apexvoidx-acs" || !Array.isArray(d.records)) throw new Error("not an ACS export");
         if (!d.records.length) throw new Error("empty ACS import refused");
