@@ -82,9 +82,9 @@
     var nativeBrowsing = options.nativeBrowsing || (root && root.ApexNativeBrowsing);
     var nativeStoreAdapter = options.nativeStoreAdapter || null;
     var writerElection = options.writerElection || (root && root.ApexVoidXWriterElectionInstance) || null;
-    if (!writerElection && !(root && root.document)) {
-      writerElection = { withWriter: function (callback) { return Promise.resolve().then(callback); } };
-    }
+    // No implicit or unlocked fallback: recovery mutations require the
+    // application-owned Design A election. Read/export/prepare may remain
+    // available, but commitRestore fails closed when no election is supplied.
     var signalsTransfer = options.signalsTransfer ||
       (root && root.ApexVoidXSignalsTransfer);
     var scannerTransfer = options.scannerTransfer ||
