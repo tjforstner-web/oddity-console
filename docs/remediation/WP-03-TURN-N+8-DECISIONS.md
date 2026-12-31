@@ -81,3 +81,12 @@ The conversion has now moved beyond the election primitive:
 
 **Remaining in this first slice:** full Node/Chromium exact-head CI is pending. The Native Store multi-key recovery paths are writer-gated but do not yet have an integrated WAL journal. The Recovery Package still spans other stores whose ordinary writer paths are not converted. The complete direct-write/caller inventory and persistent-profile two-tab acceptance remain open. This is a partial conversion, not a safety certification.
 
+
+
+## 8. CI correction and persistent-profile acceptance
+
+The first full test run on head `1b1467c6a959213b38f157d81be5e40059fa96d7` failed before Chromium launch because the Recovery Package test that now awaits the asynchronous commit API had not been marked `async`. The run reported 373 passing tests and one test-file syntax failure. The test declaration was corrected in commit `899dbc627451ebaab4120e175d751d67cbad7305`.
+
+A new persistent-profile Chromium acceptance routine was added in commit `1b1467c6a959213b38f157d81be5e40059fa96d7`. It opens two same-origin pages in one disk-backed Chromium profile, verifies one writer and one reader, attempts 200 reader mutations (100 same-record and 100 distinct-record), checks byte-for-byte unchanged storage and disabled reader controls, closes the writer, verifies reader re-election, writes after election, closes/reopens the profile and verifies both records persisted.
+
+**Current exact-head CI:** rerun on `899dbc627451ebaab4120e175d751d67cbad7305` is pending at report time. Run IDs: Node 22/24/26 + ACI matrix `52881936099`; Chromium browser acceptance `52881936117`. No PASS is claimed until all jobs finish.
