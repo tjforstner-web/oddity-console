@@ -296,9 +296,12 @@ test("browser localStorage prototype fence blocks legacy synchronous bypasses", 
   await election.whenReady();
   assert.equal(election.snapshot().state,"writer");
 
-  // Existing synchronous app modules cannot write or delete around the API.
+  // Existing synchronous app modules cannot write or delete around the API,
+  // including calls made through the shared Storage prototype itself.
   localStorage.setItem("legacy-canonical-key","writer-value");
   assert.equal(localStorage.getItem("legacy-canonical-key"),"writer-value");
+  FakeStorage.prototype.setItem.call(localStorage,"prototype-call","writer-value");
+  assert.equal(localStorage.getItem("prototype-call"),"writer-value");
   assert.throws(() => localStorage.clear(),{name:"StorageClearForbiddenError"});
   assert.equal(localStorage.getItem("legacy-canonical-key"),"writer-value",
     "clear is always refused, even by the elected writer");
@@ -317,6 +320,9 @@ test("browser localStorage prototype fence blocks legacy synchronous bypasses", 
   await reader.startAndWait();
   assert.equal(reader.snapshot().state,"reader");
   readerStorage.setItem("avx:writer:changed","coordination-only");
+  assert.throws(() => FakeStorage.prototype.setItem.call(
+    readerStorage,"legacy-canonical-key","prototype-reader-write"),
+    {name:"ReadOnlyWriterError"});
   assert.throws(() => readerStorage.setItem("legacy-canonical-key","reader-write"),
     {name:"ReadOnlyWriterError"});
   assert.throws(() => readerStorage.removeItem("legacy-canonical-key"),
