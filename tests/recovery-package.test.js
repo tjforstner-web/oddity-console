@@ -114,8 +114,14 @@ function components(storage, flags) {
     nativeStoreAdapter,signalsTransfer,scannerTransfer};
 }
 function manager(storage, flags) {
+  // Explicit deterministic election for unit tests only. Production code
+  // must receive the application-owned Design A election; no implicit
+  // unlocked fallback is provided by createManager.
+  const testWriterElection = {
+    withWriter(callback) { return Promise.resolve().then(callback); }
+  };
   return recoveryApi.createManager(Object.assign({
-    storage,hode
+    storage,hode,writerElection:testWriterElection
   },components(storage,flags)));
 }
 function makeBundle(store) {
@@ -291,6 +297,23 @@ test("raw preservation can be downloaded even when logical validators are unavai
   assert.equal(pkg.items.find(item => item.key === "oddity-intelligence-vault-v1").raw,"{not-json");
   assert.equal(pkg.items.some(item => item.key === "unrelated-private-data"),false);
   assert.throws(() => recovery.exportBundle(),/unavailable/);
+});
+
+test("Recovery Package fails closed when no Design A writer election is supplied", async () => {
+  const current = memoryStorage({
+    "oddity-intelligence-vault-v1":"preserve-vault-bytes",
+    "apexvoidx-native-browsing-v2":"preserve-browsing-bytes",
+    "unrelated-private-data":"untouched"
+  });
+  const backup = makeBundle(memoryStorage());
+  const target = recoveryApi.createManager(Object.assign({
+    storage:current,hode
+  },components(current)));
+  assert.equal(target.prepareRestore(backup).ok,true);
+  const before = Array.from(current.map.entries()).sort();
+  await assert.rejects(target.commitRestore(true),/writer election is unavailable/i);
+  assert.deepEqual(Array.from(current.map.entries()).sort(),before,
+    "missing writer election must refuse before changing any managed or unrelated bytes");
 });
 
 test("Design A Recovery Package refuses a reader before any managed storage write", async () => {
