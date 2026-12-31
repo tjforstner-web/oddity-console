@@ -952,6 +952,28 @@
     }
     try {
       manager = makeManager();
+      if (manager.hasInterruptedRestore()) {
+        if (exportButton) exportButton.disabled = true;
+        if (exportRawButton) exportRawButton.disabled = true;
+        if (importInput) importInput.disabled = true;
+        if (prepareButton) prepareButton.disabled = true;
+        if (confirmInput) confirmInput.disabled = true;
+        if (commitButton) commitButton.disabled = true;
+        report("Interrupted owner recovery transaction detected. Managed exports and new restores are disabled while the elected writer verifies the journal and restores the pre-transaction bytes.");
+        manager.recoverInterruptedRestore().then(function (recovery) {
+          if (recovery && recovery.ok) {
+            if (exportButton) exportButton.disabled = false;
+            if (exportRawButton) exportRawButton.disabled = false;
+            if (importInput) importInput.disabled = false;
+            report(String(recovery.reason || "Interrupted recovery reconciled.") +
+              " Review the current profile, then prepare a fresh recovery package if one is still required.");
+          } else {
+            report("Interrupted recovery remains blocked: " +
+              String(recovery && recovery.reason || "writer-authorized recovery could not be verified") +
+              ". Keep this browser profile unchanged and preserve the external safety file.");
+          }
+        });
+      }
     } catch (error) {
       report("Portable recovery unavailable: " + errorText(error) +
         ". Check that browser storage and HODE SHA-256 are available.");
