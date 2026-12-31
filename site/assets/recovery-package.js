@@ -10,6 +10,8 @@
   var VERSION = 1;
   var MAX_BYTES = 20 * 1024 * 1024;
   var EVENT_LOG_KEY = "apexvoidx-vault-event-log-v1";
+  var TRANSACTION_KEY = "apexvoidx-owner-recovery-transaction-v1";
+  var TRANSACTION_FORMAT = "apexvoidx-owner-recovery-transaction";
   var MANAGED_BASES = [
     "oddity-intelligence-vault-v1",
     EVENT_LOG_KEY,
@@ -98,6 +100,7 @@
         throw new Error("Browser storage adapter is unavailable.");
       if (!hode || typeof hode.sha256Hex !== "function")
         throw new Error("Native HODE SHA-256 verifier is unavailable; recovery refuses an unverifiable package.");
+      assertNoPendingTransaction();
       if (!oddityLearning || typeof oddityLearning.exportVerified !== "function" ||
           typeof oddityLearning.importState !== "function")
         throw new Error("Oddity Vault export/import API is unavailable.");
@@ -472,8 +475,11 @@
       var allowed = new Set(snapshot.map(function (entry) { return entry.key; }));
       currentManagedKeys(true).forEach(function (key) {
         if (!allowed.has(key)) {
-          try { storage.removeItem(key); }
-          catch (error) { errors.push(key + ": " + errorText(error)); }
+          try {
+            storage.removeItem(key);
+            if (storage.getItem(key) !== null)
+              throw new Error("key removal did not verify");
+          } catch (error) { errors.push(key + ": " + errorText(error)); }
         }
       });
       snapshot.forEach(function (entry) {
@@ -486,6 +492,149 @@
         } catch (error) { errors.push(entry.key + ": " + errorText(error)); }
       });
       return errors;
+    }
+
+    function validateTransactionSnapshot(snapshot) {
+      if (!Array.isArray(snapshot) || snapshot.length > 50000)
+        throw new Error("recovery transaction snapshot is missing or exceeds its entry limit");
+      var seen = new Set();
+      snapshot.forEach(function (entry) {
+        if (!isObject(entry) || typeof entry.key !== "string" ||
+            !(isManagedKey(entry.key) || entry.key === NATIVE_BROWSING_KEY + "-lease") ||
+            !(entry.raw === null || typeof entry.raw === "string") ||
+            seen.has(entry.key))
+          throw new Error("recovery transaction snapshot contains an invalid or duplicate managed key");
+        seen.add(entry.key);
+      });
+      if (!MANAGED_BASES.every(function (key) { return seen.has(key); }) ||
+          !seen.has(NATIVE_BROWSING_KEY + "-lease"))
+        throw new Error("recovery transaction snapshot is missing a required managed key");
+      return true;
+    }
+
+    function validateTransactionJournal(raw) {
+      var journal;
+      try { journal = typeof raw === "string" ? JSON.parse(raw) : raw; }
+      catch (error) { throw new Error("recovery transaction journal is corrupt JSON; managed stores were not changed"); }
+      if (!isObject(journal) || journal.format !== TRANSACTION_FORMAT ||
+          journal.schemaVersion !== 1 ||
+          ["prepared", "committed"].indexOf(journal.state) < 0 ||
+          typeof journal.transactionId !== "string" || !journal.transactionId ||
+          typeof journal.preparedAt !== "string" ||
+          !Number.isFinite(Date.parse(journal.preparedAt)) ||
+          typeof journal.snapshotHash !== "string" ||
+          !/^[a-f0-9]{64}$/.test(journal.snapshotHash) ||
+          typeof journal.checksum !== "string" ||
+          !/^[a-f0-9]{64}$/.test(journal.checksum))
+        throw new Error("recovery transaction journal envelope is invalid; managed stores were not changed");
+      validateTransactionSnapshot(journal.snapshot);
+      if (snapshotHash(journal.snapshot) !== journal.snapshotHash)
+        throw new Error("recovery transaction snapshot hash mismatch; managed stores were not changed");
+      if (checksum(withoutChecksum(journal)) !== journal.checksum)
+        throw new Error("recovery transaction journal checksum mismatch; managed stores were not changed");
+      if (journal.state === "committed" &&
+          (typeof journal.committedAt !== "string" ||
+           !Number.isFinite(Date.parse(journal.committedAt))))
+        throw new Error("committed recovery transaction has no valid commit timestamp");
+      return journal;
+    }
+
+    function writeTransactionJournal(journal) {
+      var copy = ownCopy(journal);
+      delete copy.checksum;
+      copy.checksum = checksum(copy);
+      var serialized = json(copy);
+      if (byteLength(serialized) > MAX_BYTES)
+        throw new Error("recovery transaction journal exceeds the 20 MiB safety limit; restore was not started");
+      storage.setItem(TRANSACTION_KEY, serialized);
+      if (storage.getItem(TRANSACTION_KEY) !== serialized)
+        throw new Error("recovery transaction journal write/read-back verification failed");
+      return validateTransactionJournal(serialized);
+    }
+
+    function clearTransactionJournal() {
+      storage.removeItem(TRANSACTION_KEY);
+      if (storage.getItem(TRANSACTION_KEY) !== null)
+        throw new Error("recovery transaction journal removal did not verify");
+      return true;
+    }
+
+    function assertNoPendingTransaction() {
+      var raw;
+      try { raw = storage.getItem(TRANSACTION_KEY); }
+      catch (error) {
+        throw new Error("recovery transaction journal cannot be inspected; recovery exports and restores are blocked");
+      }
+      if (raw !== null && raw !== undefined)
+        throw new Error("an interrupted owner recovery transaction exists; invoke recoverInterruptedRestore before continuing");
+    }
+
+    function createTransactionJournal(snapshot) {
+      var snapshotCopy = ownCopy(snapshot);
+      var digest = snapshotHash(snapshotCopy);
+      return {
+        format:TRANSACTION_FORMAT,
+        schemaVersion:1,
+        transactionId:"rp-" + Date.now() + "-" + digest.slice(0, 16),
+        state:"prepared",
+        preparedAt:new Date().toISOString(),
+        snapshotHash:digest,
+        snapshot:snapshotCopy
+      };
+    }
+
+    function recoverInterruptedRestoreAsWriter() {
+      var raw;
+      try { raw = storage.getItem(TRANSACTION_KEY); }
+      catch (error) {
+        return {ok:false,recovered:false,reason:"Could not read the recovery transaction journal: " + errorText(error)};
+      }
+      if (raw === null || raw === undefined)
+        return {ok:true,recovered:false,committed:false,reason:"No interrupted owner recovery transaction exists."};
+      var journal;
+      try { journal = validateTransactionJournal(raw); }
+      catch (error) {
+        return {ok:false,recovered:false,reason:errorText(error) +
+          ". The journal and managed store bytes were left untouched."};
+      }
+      if (journal.state === "committed") {
+        try {
+          clearTransactionJournal();
+          return {ok:true,recovered:true,committed:true,rolledBack:false,
+            transactionId:journal.transactionId,
+            reason:"The restore was durably committed; its completed journal was safely cleared."};
+        } catch (error) {
+          return {ok:false,recovered:false,committed:true,rolledBack:false,
+            transactionId:journal.transactionId,
+            reason:"The restore was committed, but journal cleanup is still required: " + errorText(error)};
+        }
+      }
+      var rollbackErrors = restoreSnapshot(journal.snapshot);
+      if (rollbackErrors.length)
+        return {ok:false,recovered:false,committed:false,rolledBack:false,
+          transactionId:journal.transactionId,rollbackErrors:rollbackErrors,
+          reason:"Interrupted restore rollback is incomplete. The prepared journal remains for a safe retry."};
+      try {
+        clearTransactionJournal();
+      } catch (error) {
+        return {ok:false,recovered:false,committed:false,rolledBack:true,
+          journalRetained:true,transactionId:journal.transactionId,
+          reason:"Original managed bytes were restored and verified, but the prepared journal could not be cleared: " + errorText(error)};
+      }
+      return {ok:true,recovered:true,committed:false,rolledBack:true,
+        transactionId:journal.transactionId,
+        reason:"Interrupted restore was rolled back to its exact pre-restore managed bytes."};
+    }
+
+    function recoverInterruptedRestore() {
+      if (!writerElection || typeof writerElection.withWriter !== "function")
+        return Promise.resolve({ok:false,recovered:false,
+          reason:"Shared Design A writer election is unavailable; interrupted recovery is read-only."});
+      return writerElection.withWriter(function () {
+        return recoverInterruptedRestoreAsWriter();
+      }).catch(function (error) {
+        return {ok:false,recovered:false,reason:String(error && error.message || error)};
+      });
     }
 
     function prepareRestore(bundle) {
