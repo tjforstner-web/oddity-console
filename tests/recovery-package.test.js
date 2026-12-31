@@ -627,3 +627,67 @@ test("a durable committed journal is never rolled back when its first read-back 
     "the imported Vault after-image remains committed after the acknowledgement failure");
   assert.ok(storage.getItem("apexvoidx-learning-kernel-v2"));
 });
+
+
+test("Recovery Package refuses out-of-scope localStorage writes before touching unrelated bytes", async () => {
+  class FencedStorage {
+    constructor(initial) { this.map = new Map(Object.entries(initial || {})); }
+    get length() { return this.map.size; }
+    key(index) { return Array.from(this.map.keys())[index] || null; }
+    getItem(key) { return this.map.has(String(key)) ? this.map.get(String(key)) : null; }
+    setItem(key,value) { this.map.set(String(key),String(value)); }
+    removeItem(key) { this.map.delete(String(key)); }
+    clear() { this.map.clear(); }
+  }
+
+  const storage = new FencedStorage({
+    "oddity-intelligence-vault-v1":"original-vault-bytes",
+    "unrelated-private-data":"must-remain-untouched"
+  });
+  const fakeWindow = {
+    Storage:FencedStorage, localStorage:storage,
+    document:{visibilityState:"visible"},
+    addEventListener(){}, removeEventListener(){},
+    dispatchEvent(){}, CustomEvent:function(){}
+  };
+  const election = writerApi.createElection({
+    locks:{request(name,options,callback) {
+      return Promise.resolve().then(() => callback({name}));
+    }},
+    navigator:{},window:fakeWindow,storage
+  });
+  assert.equal((await election.startAndWait()).state,"writer");
+
+  const parts = components(storage);
+  const vault = parts.oddityLearning;
+  parts.oddityLearning = Object.assign({},vault,{
+    importState(payload) {
+      const imported = vault.importState(payload);
+      // A faulty component must not be able to change a key that the
+      // Recovery Package did not include in its before/after images.
+      storage.setItem("unrelated-private-data","unexpected-overwrite");
+      return imported;
+    }
+  });
+  const target = recoveryApi.createManager(Object.assign({
+    storage,hode,writerElection:election
+  },parts));
+  const backup = makeBundle(memoryStorage());
+  assert.equal(target.prepareRestore(backup).ok,true);
+
+  const result = await target.commitRestore(true);
+  assert.equal(result.ok,false);
+  assert.match(result.reason,/unmanaged browser key/i);
+  assert.equal(result.rolledBack,true);
+  assert.equal(storage.getItem("oddity-intelligence-vault-v1"),"original-vault-bytes");
+  assert.equal(storage.getItem("unrelated-private-data"),"must-remain-untouched");
+  assert.equal(storage.getItem(TRANSACTION_KEY),null,
+    "a successful rollback clears its prepared journal after byte verification");
+
+  // The recovery-scoped policy must not leak into later ordinary writer work.
+  await election.withWriter(() => {
+    storage.setItem("oddity-intelligence-vault-v1","subsequent-elected-write");
+  });
+  assert.equal(storage.getItem("oddity-intelligence-vault-v1"),"subsequent-elected-write");
+  election.stop();
+});
