@@ -45,6 +45,14 @@ function components(storage, flags) {
       return {ok:true,imported:payload.events.length};
     }
   };
+  if (flags.asyncKernelImport) {
+    kernel.importState = async function (payload) {
+      flags.asyncKernelInvoked = true;
+      await Promise.resolve();
+      storage.setItem("apexvoidx-learning-kernel-v2",JSON.stringify(payload));
+      return {ok:true,imported:payload.events.length};
+    };
+  }
   const governance = {
     exportState() { return {ok:true,export:{version:"apexvoidx-learning-governance-v2",length:0,head:"genesis",records:[]}}; },
     verifyExport(payload) { return payload && payload.head === "genesis" ? {ok:true} : {ok:false}; },
@@ -775,4 +783,32 @@ test("unrelated writer operations and direct storage calls cannot borrow the act
     "a raw localStorage call outside the synchronous component permit must be refused");
   assert.equal(storage.getItem("unrelated-private-data"),null);
   election.stop();
+});
+
+
+test("Recovery Package rejects async component import APIs before invoking or scheduling their writes", async () => {
+  const original = {
+    "oddity-intelligence-vault-v1":"pre-restore-vault-bytes",
+    "apexvoidx-learning-kernel-v2":"pre-restore-kernel-bytes",
+    "unrelated-private-data":"untouched"
+  };
+  const storage = memoryStorage(original);
+  const flags = {asyncKernelImport:true,asyncKernelInvoked:false};
+  const target = recoveryApi.createManager(Object.assign({
+    storage,hode,writerElection:deterministicWriterElection()
+  },components(storage,flags)));
+  assert.equal(target.prepareRestore(makeBundle(memoryStorage())).ok,true);
+
+  const result = await target.commitRestore(true);
+  assert.equal(result.ok,false);
+  assert.match(result.reason,/must be a synchronous import API/i);
+  assert.equal(result.rolledBack,true);
+  assert.equal(flags.asyncKernelInvoked,false,
+    "the async import function must be refused before it can begin executing");
+  for (const [key,value] of Object.entries(original))
+    assert.equal(storage.getItem(key),value);
+  await new Promise(resolve => setImmediate(resolve));
+  for (const [key,value] of Object.entries(original))
+    assert.equal(storage.getItem(key),value,
+      "no delayed async component write may land after rollback for " + key);
 });
