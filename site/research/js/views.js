@@ -379,7 +379,7 @@
       h("button.avx-btn.primary", { type: "button", onclick: function () { windowForm(null); } }, "+ Add window")));
     var wins = S.allWindows(), cmp = S.state.compare;
     function sel(id, val) {
-      return h("select.avx-select", { id: id, "aria-label": id === "wa" ? "Window A" : "Window B", onchange: function () { S.state.compare[id === "wa" ? "a" : "b"] = this.value; S.save(); } },
+      return h("select.avx-select", { id: id, "aria-label": id === "wa" ? "Window A" : "Window B", onchange: function () { S.setCompareWindow(id === "wa" ? "a" : "b", this.value); } },
         wins.map(function (w) { return h("option", { value: w.id, selected: w.id === val }, w.label + " (" + w.kind + ")"); }));
     }
     var A = wins.filter(function (w) { return w.id === cmp.a; })[0] || wins[0], B = wins.filter(function (w) { return w.id === cmp.b; })[0] || wins[1] || wins[0];
