@@ -14,16 +14,21 @@
     var records;
     try { records = window.ApexNativeStore.retrieve(adapter.load(), q); }
     catch (e) {
+      var quarantineResult = null;
       if (e && e.name === "NativeStoreRecoveryRequiredError" && election.snapshot().state === "writer") {
-        try { await adapter.quarantineStored(); }
+        try { quarantineResult = await adapter.quarantineStored(); }
         catch (quarantineError) {
           out.textContent = (message ? message + "\n" : "") + "Native Store quarantine refused: " + quarantineError.message;
           return;
         }
       }
+      var recoveryMessage = quarantineResult && quarantineResult.quarantined
+        ? "\nThe elected writer preserved the exact original bytes in quarantine. Reviewed recovery is still required."
+        : quarantineResult && quarantineResult.alreadyHealthy
+          ? "\nThe elected writer rechecked the store; no quarantine was necessary."
+          : "\nInspection was read-only. A reader cannot quarantine or repair this store; the elected writer must do so.";
       out.textContent = (message ? message + "\n" : "") +
-        "Native Store unavailable: " + e.message +
-        "\nThis inspection did not modify storage. A reader cannot quarantine or repair this store; the elected writer must do so.";
+        "Native Store unavailable: " + e.message + recoveryMessage;
       return;
     }
     out.textContent = (message ? message + "\n" : "") + (records.length ?
