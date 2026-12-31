@@ -27,7 +27,7 @@ Cross-tab state-change notifications use BroadcastChannel where available, with 
 
 ## Multi-store write strategy
 
-All multi-store canonical writes execute only in the elected writer tab and under that tab's exclusive writer lifetime. The operation stages its complete write set before applying changes. The implementation must retain the existing write-ahead journal discipline where applicable: persist and verify the journal before target writes; record deterministic before/after images; and recover by idempotent roll-forward on the next writer startup. No reader may apply, replay, or repair a canonical journal while it is not the elected writer.
+All multi-store canonical writes execute only in the elected writer tab and under that tab's exclusive writer lifetime. The operation stages its complete write set before applying changes. The elected writer implementation must retain a write-ahead journal discipline where applicable: persist and verify the journal before target writes; record deterministic before/after images; and recover by idempotent roll-forward on the next writer startup. No reader may apply, replay, or repair a canonical journal while it is not the elected writer.
 
 A multi-store commit is successful only after every target write and the final verification complete. A partial application leaves the journal durable and the affected canonical write path unavailable until the next elected writer completes recovery. A key that matches neither the recorded before-image nor after-image is divergence: preserve the journal, refuse overwrite, and surface a recovery-required state.
 
