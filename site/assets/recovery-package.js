@@ -1366,8 +1366,13 @@
         var nativeNote = result.results.manualNativeStore
           ? " Native Store remains in its dedicated manual recovery flow; its raw bytes are preserved in the included subfile."
           : " Native Store healthy records merged without replacing local records.";
+        var journalNote = result.journalCleanupPending
+          ? " COMMITTED, BUT JOURNAL FINALIZATION IS PENDING: " +
+            String(result.journalCleanupReason || "journal cleanup did not verify") +
+            ". Ordinary browser-local writes remain fenced until the next elected writer reloads and verifies this committed after-image."
+          : "";
         report("Recovery merge completed. Existing histories were retained; Native Browsing auto-initiate is OFF and the imported session is paused." +
-          nativeNote + " Reload the page to refresh all component views.");
+          nativeNote + journalNote + " Reload the page to refresh all component views and finalize recovery.");
         if (reloadButton) reloadButton.hidden = false;
         panel.dataset.restored = "true";
         if (confirmInput) { confirmInput.checked = false; confirmInput.disabled = true; }
