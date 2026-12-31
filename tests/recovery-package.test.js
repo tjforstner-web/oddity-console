@@ -322,6 +322,35 @@ test("Recovery Package fails closed when no Design A writer election is supplied
     "missing writer election must refuse before changing any managed or unrelated bytes");
 });
 
+test("Design A Recovery Package refuses unsupported writers before any managed storage write", async () => {
+  const storage = memoryStorage({
+    "oddity-intelligence-vault-v1":"original-vault",
+    "apexvoidx-native-browsing-v2":JSON.stringify({
+      enabled:false,autoInitiate:false,running:false,lease:null,
+      pendingIntent:null,ledger:[],task:null
+    }),
+    "unrelated-private-data":"untouched"
+  });
+  const backup = makeBundle(memoryStorage());
+  const unavailableElection = {
+    withWriter() {
+      const error = new Error("Safe writer election is unavailable; canonical writes are disabled.");
+      error.name = "WriterUnavailableError";
+      return Promise.reject(error);
+    }
+  };
+  const target = recoveryApi.createManager(Object.assign({
+    storage,hode,writerElection:unavailableElection
+  },components(storage)));
+  assert.equal(target.prepareRestore(backup).ok,true);
+  const before = Array.from(storage.map.entries()).sort();
+  const result = await target.commitRestore(true);
+  assert.equal(result.ok,false);
+  assert.match(result.reason,/writer election is unavailable/i);
+  assert.deepEqual(Array.from(storage.map.entries()).sort(),before,
+    "unsupported election must refuse before any managed or unrelated storage write");
+});
+
 test("Design A Recovery Package refuses a reader before any managed storage write", async () => {
   const storage = memoryStorage({
     "oddity-intelligence-vault-v1":"original-vault",
