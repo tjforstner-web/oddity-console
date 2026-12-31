@@ -24,10 +24,12 @@
       }
       var recoveryMessage = quarantineResult && quarantineResult.quarantined
         ? (quarantineResult.alreadyQuarantined
-          ? "\nThe store was already quarantined. Its original bytes remain preserved for reviewed recovery."
+          ? (quarantineResult.originalBytesMatch === false
+            ? "\nA quarantine archive exists, but its preserved bytes differ from the current canonical value. Inspect the preservation package before recovery."
+            : "\nThe existing quarantine archive was verified against the canonical bytes. Reviewed recovery is still required.")
           : "\nThe elected writer preserved the exact original bytes in quarantine. Reviewed recovery is still required.")
         : quarantineResult && quarantineResult.quarantineFailed
-          ? "\nQuarantine could not be verified. The original canonical bytes remain in place; canonical writes stay blocked. Export a preservation package before recovery."
+          ? "\nThe quarantine lock/archive could not be verified. Canonical writes remain blocked. Export and inspect a raw preservation package before recovery."
           : quarantineResult && quarantineResult.alreadyHealthy
             ? "\nThe elected writer rechecked the store; no quarantine was necessary."
             : "\nInspection was read-only. A reader cannot quarantine or repair this store; the elected writer must do so.";
