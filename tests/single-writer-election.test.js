@@ -637,3 +637,14 @@ test("recovery scope rejects async component callbacks and releases the permit b
   assert.equal(storage.getItem("late-recovery-write"),null);
   election.stop();
 });
+
+
+test("Owner Recovery UI discloses committed-but-pending journal cleanup", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const source = fs.readFileSync(path.join(__dirname,"../site/assets/recovery-package.js"),"utf8");
+  assert.match(source,/var journalNote = result\.journalCleanupPending/);
+  assert.match(source,/COMMITTED, BUT JOURNAL FINALIZATION IS PENDING/);
+  assert.match(source,/Ordinary browser-local writes remain fenced until the next elected writer reloads/);
+  assert.match(source,/result\.journalCleanupReason/);
+});
