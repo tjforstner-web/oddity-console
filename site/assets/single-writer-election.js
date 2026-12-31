@@ -52,6 +52,7 @@
         try {
           if (originals[method])
             Object.defineProperty(prototype, method, originals[method]);
+          else delete prototype[method];
         } catch (_) {}
       });
       /* Some host objects prevent prototype mutation but still permit an
