@@ -549,3 +549,22 @@ test("browser context with an unusable localStorage Storage proxy fails closed",
   assert.equal(lockRequested,false);
   election.stop();
 });
+
+
+test("homepage Scanner displays writer state and disables all browser-local mutators for readers", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const html = fs.readFileSync(path.join(__dirname,"../site/index.html"),"utf8");
+  const source = fs.readFileSync(path.join(__dirname,"../site/assets/console.js"),"utf8");
+  assert.match(html,/<p class="writer-status" id="writer-status" role="status" aria-live="polite"/);
+  assert.match(source,/writerStatus: byId\("writer-status"\)/);
+  assert.match(source,/runButton: byId\("scanner-run-button"\)/);
+  assert.match(source,/writerElection\.subscribe\(updateWriterStatus\)/);
+  assert.match(source,/writerElection\.whenReady\(\)\.then\(updateWriterStatus\)/);
+  assert.match(source,/elements\.runButton\.disabled = !writable/);
+  assert.match(source,/elements\.importButton\.disabled = !writable/);
+  assert.match(source,/elements\.importFile\.disabled = !writable/);
+  assert.match(source,/elements\.clearButton\.disabled = !writable/);
+  assert.match(source,/elements\.exportButton\.disabled = false/,
+    "read-only tabs retain export access");
+});
