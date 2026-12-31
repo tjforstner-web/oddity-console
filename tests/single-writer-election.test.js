@@ -483,3 +483,14 @@ test("a reader reloads after promotion before any stale in-memory state becomes 
     "the reader must reload to rehydrate every browser-local component before writes are enabled");
   election.stop();
 });
+
+
+test("Native Store UI explains the rehydration pause and keeps all writes disabled until writer state", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const ui = fs.readFileSync(path.join(__dirname,"../site/assets/native-store-ui.js"),"utf8");
+  assert.match(ui,/state\.state === "refreshing"[\s\S]*?reloading before writes are enabled/);
+  assert.match(ui,/saveButton\.disabled = state\.state !== "writer"/);
+  assert.match(ui,/recoveryRunButton\.disabled = !writable/);
+  assert.match(ui,/recoveryStartEmptyButton\.disabled = !writable/);
+});
