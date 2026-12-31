@@ -603,3 +603,37 @@ test("Intelligence workspace exposes writer state and disables local mutation fo
   assert.match(source,/btn\.disabled = !workspaceWritable/);
   assert.match(source,/querySelectorAll\("button\.signal-promote"\)/);
 });
+
+
+test("recovery scope rejects async component callbacks and releases the permit before later turns", async () => {
+  class FakeStorage {
+    constructor() { this.values = new Map(); }
+    getItem(key) { return this.values.has(key) ? this.values.get(key) : null; }
+    setItem(key,value) { this.values.set(String(key),String(value)); }
+    removeItem(key) { this.values.delete(String(key)); }
+    clear() { this.values.clear(); }
+  }
+  const storage = new FakeStorage();
+  const fakeWindow = {Storage:FakeStorage,localStorage:storage,document:{},
+    addEventListener(){},removeEventListener(){},dispatchEvent(){},CustomEvent:function(){}};
+  const election = api.createElection({
+    locks:{request(name,options,callback){return Promise.resolve().then(()=>callback({name}));}},
+    navigator:{},window:fakeWindow,storage
+  });
+  assert.equal((await election.startAndWait()).state,"writer");
+
+  await election.withRecoveryTransaction(async scope => {
+    await assert.rejects(
+      scope.withWriter(() => Promise.resolve().then(() =>
+        storage.setItem("late-recovery-write","must-not-land"))),
+      {name:"RecoveryScopeAsyncOperationError"});
+    await Promise.resolve();
+    assert.equal(storage.getItem("late-recovery-write"),null,
+      "storage calls after a prohibited async continuation must be refused");
+    await scope.withWriter(() => storage.setItem("scoped-sync-write","allowed"));
+  });
+
+  assert.equal(storage.getItem("scoped-sync-write"),"allowed");
+  assert.equal(storage.getItem("late-recovery-write"),null);
+  election.stop();
+});
