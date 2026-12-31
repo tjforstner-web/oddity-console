@@ -60,3 +60,17 @@ Netlify production branch and deploy-context settings must still be verified sep
 3. Provide redacted Netlify production-branch/deploy-context evidence.
 
 **WP-01 is not PASS.** It remains **BLOCKED — RULESET NOT VERIFIED** until the owner evidence and independent verification are complete. No merge, deployment, or publication is authorized by this PR.
+
+
+## TURN N+8 — V1 detector path decision
+
+**V1 path selected: Path A — owner-supplied evidence; detector advisory-only.**
+
+The Actions built-in `GITHUB_TOKEN` currently reports Contents: read and Metadata: read, not repository Administration: read. It cannot reliably inspect repository rulesets. Therefore the detector cannot become an enforceable CI gate with the current credential. Applying the ruleset in the GitHub UI does not grant the workflow token additional API visibility.
+
+- The workflow has been downgraded to an advisory visibility check using `continue-on-error: true`. Its output remains useful diagnostic evidence, but it is not a required check, cannot prove enforcement, and cannot block or certify a release.
+- V1 verification depends on owner-supplied screenshots of the actual saved ruleset: Active enforcement, both target branches, all five required check contexts, and no bypass actors. The screenshots must be reviewed against the prepared JSON and the branch/PR requirements.
+- Netlify production branch and deploy-context restrictions remain a separate evidence requirement.
+- **Path B — deferred to V1.1:** add a repository secret backed by a fine-grained token with repository Administration: read only, then restore automated live verification. This is optional and is not requested or assumed in V1.
+
+**WP-01 remains BLOCKED — RULESET NOT VERIFIED.** It cannot be marked PASS until owner evidence is received and reviewed and the Netlify publishing restriction is independently evidenced. The advisory detector's green workflow status, if any, is not evidence of enforcement.
