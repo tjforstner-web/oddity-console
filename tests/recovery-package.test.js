@@ -248,6 +248,7 @@ test("raw managed-store preservation is checksummed, exact and limited to named 
     "oddity-intelligence-vault-v1":"{damaged-vault-bytes",
     "apexvoidx-vault-event-log-v1":vaultEventLog,
     [projectionQuarantineKey]:projectionQuarantineBytes,
+    "apexvoidx.aci.v1.corrupt-backup":"{original-aci-corrupt-backup-bytes",
     "apexvoidx-learning-kernel-v2":"{damaged-kernel-bytes",
     "unrelated-private-data":"must-not-be-captured"
   };
@@ -265,6 +266,9 @@ test("raw managed-store preservation is checksummed, exact and limited to named 
     "the canonical append-only Vault journal must be preserved byte-for-byte");
   assert.equal(byKey.get(projectionQuarantineKey),projectionQuarantineBytes,
     "corrupt Vault projections quarantined by the event store must also be preserved exactly");
+  assert.equal(byKey.get("apexvoidx.aci.v1.corrupt-backup"),
+    original["apexvoidx.aci.v1.corrupt-backup"],
+    "ACI's legacy corruption backup must be included in the exact-byte preservation set");
   assert.equal(byKey.get("apexvoidx-learning-kernel-v2"),original["apexvoidx-learning-kernel-v2"]);
   assert.equal(byKey.has("apexvoidx-native-browsing-v2-lease"),false,
     "portable raw preservation deliberately excludes separate cross-tab session leases");
