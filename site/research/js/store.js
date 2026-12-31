@@ -57,9 +57,19 @@
 
   function assertWorkspaceWriter() {
     var election = window.ApexVoidXWriterElectionInstance;
-    if (!election || typeof election.assertCanMutate !== "function")
-      throw new Error("Shared Design A writer election is unavailable; this workspace is read-only.");
-    election.assertCanMutate();
+    if (!election || typeof election.assertCanMutate !== "function") {
+      var unavailable = new Error("Shared Design A writer election is unavailable; this workspace is read-only.");
+      unavailable.name = "WriterUnavailableError";
+      AVX.toast(unavailable.message);
+      throw unavailable;
+    }
+    try {
+      election.assertCanMutate();
+    } catch (error) {
+      AVX.toast(String(error && error.message ||
+        "This Research Workspace tab is read-only; local changes were not saved."));
+      throw error;
+    }
   }
 
   var store = AVX.store = { KEY: KEY, KINDS: KINDS, FIELD_KEYS: FIELD_KEYS, state: def(), error: "", persisted: true };
@@ -272,7 +282,7 @@
   /* All mutation APIs fail synchronously before changing the reader's
      in-memory view. Persistence remains async and independently verified. */
   [
-    "addMilestone", "updateCustom", "deleteCustom",
+    "ensure", "addMilestone", "updateCustom", "deleteCustom",
     "setField", "setMsProp", "addEntry", "editEntry", "delEntry",
     "addListItem", "updateListItem", "deleteListItem", "resetSeededListItem",
     "setChecked", "resetChecklist", "resetAllChecklists", "addCheckItem",
