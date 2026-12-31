@@ -192,15 +192,20 @@
           "an interrupted owner recovery transaction is present; canonical writes are blocked until writer-authorized recovery completes");
       return true;
     }
+    function assertCanMutate() {
+      assertWritable();
+      assertNoInterruptedRecoveryTransaction();
+      return true;
+    }
     function runWriterOperation(callback, recoveryOperation) {
       if (typeof callback !== "function") return Promise.reject(new TypeError("writer operation requires a callback"));
       try {
-        assertWritable();
-        if (!recoveryOperation) assertNoInterruptedRecoveryTransaction();
+        if (recoveryOperation) assertWritable();
+        else assertCanMutate();
       } catch (e) { return Promise.reject(e); }
       return Promise.resolve().then(function () {
-        assertWritable();
-        if (!recoveryOperation) assertNoInterruptedRecoveryTransaction();
+        if (recoveryOperation) assertWritable();
+        else assertCanMutate();
         activeOperations++;
         if (recoveryOperation) recoveryTransactionDepth++;
         var result;
@@ -233,6 +238,7 @@
       snapshot: snapshot,
       subscribe: subscribe,
       assertWritable: assertWritable,
+      assertCanMutate: assertCanMutate,
       withWriter: withWriter,
       withRecoveryTransaction: withRecoveryTransaction
     };
