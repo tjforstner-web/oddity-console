@@ -65,7 +65,7 @@
       var control = document.getElementById(id);
       if (control) control.disabled = !writable;
     });
-    ["native-lesson-import","learning-kernel-import"].forEach(function (id) {
+    ["native-lesson-import","learning-kernel-import","pl-import"].forEach(function (id) {
       var label = document.querySelector('label[for="' + id + '"]');
       if (!label) return;
       label.setAttribute("aria-disabled",String(!writable));
