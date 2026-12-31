@@ -760,7 +760,7 @@
           totalEntries:nativePlan.totalEntries, autoInitiate:false
         };
 
-        result.intelligenceSignals = signalsTransfer.importState(c.intelligenceSignals);
+        result.intelligenceSignals = await signalsTransfer.importState(c.intelligenceSignals);
         if (!result.intelligenceSignals || result.intelligenceSignals.ok !== true)
           throw new Error("Intelligence signals import refused");
 
