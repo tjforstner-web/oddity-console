@@ -59,7 +59,7 @@
       /* Some host objects prevent prototype mutation but still permit an
          own-method shadow on localStorage itself. Prefer that narrow fallback
          over silently leaving a canonical write path unguarded. */
-      var instanceOriginals = {}, instancePatched = [];
+      var instanceOriginals = {}, instancePatched = [], instanceErrorText = null;
       try {
         methods.forEach(function (method) {
           var original = storage[method];
@@ -87,6 +87,7 @@
         });
         return { installed:true, applicable:true, mode:"instance-fallback" };
       } catch (instanceError) {
+        instanceErrorText = String(instanceError && instanceError.message || instanceError);
         instancePatched.reverse().forEach(function (method) {
           try {
             if (instanceOriginals[method])
@@ -97,7 +98,7 @@
       }
       fencedStorageTargets.delete(storage);
       return { installed:false, applicable:true,
-        reason:String(instanceError && instanceError.message ||
+        reason:String(instanceErrorText ||
           patchError && patchError.message || patchError) };
     }
   }
