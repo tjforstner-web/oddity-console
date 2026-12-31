@@ -67,13 +67,13 @@
     function setStored(key, value) {
       assertMutationAllowed();
       var serialized = String(value);
-      setStored(key, serialized);
+      storage.setItem(key, serialized);
       if (storage.getItem(key) !== serialized)
         throw new Error("experience bridge write did not verify for " + key);
     }
     function removeStored(key) {
       assertMutationAllowed();
-      removeStored(key);
+      storage.removeItem(key);
       if (storage.getItem(key) !== null)
         throw new Error("experience bridge removal did not verify for " + key);
     }
