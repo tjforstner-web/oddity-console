@@ -299,19 +299,24 @@
     status.textContent = "Intelligence data could not be loaded: " + message;
   }
 
-  async function persistLocal(nextSignals) {
+  async function persistLocal(nextSignals, recoveryScope) {
     var election = window.ApexVoidXWriterElectionInstance;
-    if (!election || typeof election.withWriter !== "function") {
+    if ((!recoveryScope || typeof recoveryScope.withWriter !== "function") &&
+        (!election || typeof election.withWriter !== "function")) {
       storageNote.textContent = "Could not save signals: shared Design A writer election is unavailable.";
       return false;
     }
     try {
-      await election.withWriter(function () {
+      var write = function () {
         var serialized = JSON.stringify(nextSignals);
         localStorage.setItem(STORAGE_KEY, serialized);
         if (localStorage.getItem(STORAGE_KEY) !== serialized)
           throw new Error("Intelligence signals did not verify after write.");
-      });
+      };
+      if (recoveryScope && typeof recoveryScope.withWriter === "function")
+        await recoveryScope.withWriter(write);
+      else
+        await election.withWriter(write);
       localSignals = nextSignals;
       render();
       return true;
@@ -575,7 +580,7 @@
       });
       return true;
     },
-    importState: async function (payload) {
+    importState: async function (payload, recoveryScope) {
       if (!signalsReady) throw new Error("Published signals have not finished loading; restore was not attempted.");
       signalsTransfer.validateState(payload);
       var publishedIds = new Set(publishedSignals.map(function (signal) { return signal.id; }));
@@ -599,7 +604,7 @@
       var next = Array.from(byId.values());
       if (next.length > 1000)
         throw new Error("Merged Intelligence drafts exceed the 1000-record limit; no records were changed.");
-      if (!await persistLocal(next))
+      if (!await persistLocal(next,recoveryScope))
         throw new Error("Intelligence draft merge could not be persisted.");
       return { ok: true, added: added, duplicates: duplicates,
         skippedPublished: skippedPublished, total: next.length };
