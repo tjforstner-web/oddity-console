@@ -518,7 +518,12 @@ test("a committed transaction journal is finalized without rolling back committe
   assert.equal(result.ok, true);
   assert.equal(result.journalCleanupPending, true);
   const committedJournal = JSON.parse(storage.getItem(TRANSACTION_KEY));
-  assert.equal(committedJournal.schemaVersion, 2);
+  assert.equal(committedJournal.schemaVersion, 3);
+  assert.deepEqual(committedJournal.participants,
+    ["vault","experienceIndex","experienceBridge","lessonGovernance",
+      "nativeBrowsing","intelligenceSignals","scannerHistory","nativeStore"]);
+  assert.deepEqual(committedJournal.acknowledgedParticipants,committedJournal.participants,
+    "the committed WAL must contain acknowledgement from every recovery participant");
   assert.equal(committedJournal.state, "committed");
   assert.ok(Array.isArray(committedJournal.snapshot),
     "the journal stores a verified before-image set");
