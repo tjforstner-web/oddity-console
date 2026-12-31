@@ -577,21 +577,64 @@
     function withWriter(callback) {
       return election.withWriter(callback);
     }
+    function inspectExistingQuarantine() {
+      var lockRaw, canonicalRaw, marker, archiveRaw, archive;
+      try {
+        lockRaw = storage.getItem(QUARANTINE_LOCK_KEY);
+        if (!lockRaw) return null;
+        canonicalRaw = storage.getItem(KEY);
+        marker = JSON.parse(lockRaw);
+        var archiveKey = marker && marker.quarantineKey;
+        if (typeof archiveKey !== "string" ||
+            !(archiveKey === QUARANTINE_KEY ||
+              /^\\.\\d+$/.test(archiveKey.slice(QUARANTINE_KEY.length)) &&
+              archiveKey.indexOf(QUARANTINE_KEY) === 0)) {
+          return {
+            quarantined: false, alreadyQuarantined: true, quarantineFailed: true,
+            originalBytesMatch: false,
+            reason: "quarantine lock does not identify a valid Native Store archive key"
+          };
+        }
+        archiveRaw = storage.getItem(archiveKey);
+        if (archiveRaw === null || archiveRaw === undefined)
+          throw new Error("quarantine lock points to a missing archive");
+        archive = JSON.parse(archiveRaw);
+        if (!archive || typeof archive.raw !== "string")
+          throw new Error("quarantine archive does not contain preserved raw bytes");
+        return {
+          quarantined: true,
+          alreadyQuarantined: true,
+          quarantineFailed: false,
+          originalBytesMatch: archive.raw === canonicalRaw,
+          reason: archive.raw === canonicalRaw
+            ? "existing quarantine archive verified against the current canonical bytes"
+            : "existing quarantine archive is present, but its preserved bytes differ from the current canonical value"
+        };
+      } catch (error) {
+        return {
+          quarantined: false, alreadyQuarantined: true, quarantineFailed: true,
+          originalBytesMatch: false,
+          reason: String(error && error.message || error)
+        };
+      }
+    }
     function quarantineStored() {
       return withWriter(function () {
+        var existing = inspectExistingQuarantine();
+        if (existing) return existing;
         try {
           legacy.load();
           return { quarantined: false, alreadyHealthy: true };
         } catch (e) {
           var message = String(e && e.message || "Native Store recovery required");
           if (/corruption detected|quarantined/i.test(message)) {
-            var alreadyQuarantined = /native store is quarantined/i.test(message);
             var archiveVerified = /original bytes quarantined at/.test(message);
             var quarantineFailed = /quarantine could not be written/i.test(message);
             return {
-              quarantined: alreadyQuarantined || archiveVerified,
-              alreadyQuarantined: alreadyQuarantined,
+              quarantined: archiveVerified,
+              alreadyQuarantined: false,
               quarantineFailed: quarantineFailed,
+              originalBytesMatch: archiveVerified,
               reason: message
             };
           }
