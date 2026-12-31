@@ -97,6 +97,129 @@ async function openAdvancedModules(page) {
 
 
 
+
+async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
+  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), "apexvoidx-wp03-design-a-"));
+  let persistent;
+  const key = "apexvoidx.native-store.v1";
+  try {
+    persistent = await chromium.launchPersistentContext(profileDir, {
+      headless: true,
+      acceptDownloads: true,
+      args: ["--site-per-process"]
+    });
+    const writerPage = await persistent.newPage();
+    await writerPage.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    await openExperimentalModules(writerPage);
+    await writerPage.waitForFunction(() =>
+      window.ApexVoidXWriterElectionInstance &&
+      window.ApexVoidXWriterElectionInstance.snapshot().state === "writer");
+
+    const readerPage = await persistent.newPage();
+    await readerPage.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    await openExperimentalModules(readerPage);
+    await readerPage.waitForFunction(() =>
+      window.ApexVoidXWriterElectionInstance &&
+      window.ApexVoidXWriterElectionInstance.snapshot().state === "reader");
+
+    await writerPage.locator("#native-title-input").fill("Design A persistent writer record");
+    await writerPage.locator("#native-claim-input").fill(
+      "The elected writer stores one verified record in the shared browser profile");
+    await writerPage.locator("#native-source-input").fill("browser-smoke");
+    await writerPage.locator("#native-store-save").click();
+    await writerPage.waitForFunction(k => {
+      const raw = localStorage.getItem(k);
+      return raw && JSON.parse(raw).length === 1;
+    }, key);
+
+    const readerResult = await readerPage.evaluate(async k => {
+      const election = window.ApexVoidXWriterElectionInstance;
+      const adapter = window.ApexNativeStore.createWriterAdapter(localStorage, election);
+      const before = localStorage.getItem(k);
+      const existing = adapter.load()[0];
+      let refused = 0;
+      for (let i = 0; i < 100; i++) {
+        try { await adapter.append(existing); }
+        catch (error) { if (error && error.name === "ReadOnlyWriterError") refused++; else throw error; }
+      }
+      for (let i = 0; i < 100; i++) {
+        const record = window.ApexNativeStore.createRecord({
+          title: "Reader attempted record " + i,
+          claim: "A non-writer tab must never append this independent record " + i,
+          source: "browser-smoke-reader"
+        });
+        try { await adapter.append(record); }
+        catch (error) { if (error && error.name === "ReadOnlyWriterError") refused++; else throw error; }
+      }
+      let directAdapterDenied = false;
+      try { window.ApexNativeStore.storageAdapter(localStorage); }
+      catch (_) { directAdapterDenied = true; }
+      return {
+        refused,
+        directAdapterDenied,
+        before,
+        after: localStorage.getItem(k),
+        saveButtonDisabled: document.getElementById("native-store-save").disabled
+      };
+    }, key);
+    assert.equal(readerResult.refused, 200,
+      "all same-record and distinct-record reader mutations must be refused");
+    assert.equal(readerResult.directAdapterDenied, true,
+      "the browser legacy synchronous adapter must not be exposed as a write bypass");
+    assert.equal(readerResult.after, readerResult.before,
+      "reader attempts must leave canonical bytes byte-for-byte unchanged");
+    assert.equal(readerResult.saveButtonDisabled, true,
+      "read-only UI must disable the canonical save control");
+
+    await writerPage.close();
+    await readerPage.waitForFunction(() =>
+      window.ApexVoidXWriterElectionInstance.snapshot().state === "writer",
+      null, { timeout: 12000 });
+    await readerPage.locator("#native-title-input").fill("Design A re-elected writer record");
+    await readerPage.locator("#native-claim-input").fill(
+      "A reader may write only after it acquires the exclusive lifetime lock");
+    await readerPage.locator("#native-source-input").fill("browser-smoke-re-election");
+    await readerPage.locator("#native-store-save").click();
+    await readerPage.waitForFunction(k => {
+      const raw = localStorage.getItem(k);
+      return raw && JSON.parse(raw).length === 2;
+    }, key);
+    await persistent.close();
+    persistent = null;
+
+    persistent = await chromium.launchPersistentContext(profileDir, {
+      headless: true,
+      acceptDownloads: true,
+      args: ["--site-per-process"]
+    });
+    const reopenedPage = await persistent.newPage();
+    await reopenedPage.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    await openExperimentalModules(reopenedPage);
+    await reopenedPage.waitForFunction(() =>
+      window.ApexVoidXWriterElectionInstance.snapshot().state === "writer");
+    const reopened = await reopenedPage.evaluate(k => {
+      const records = window.ApexNativeStore.createWriterAdapter(
+        localStorage, window.ApexVoidXWriterElectionInstance).load();
+      return { count: records.length, titles: records.map(record => record.title) };
+    }, key);
+    assert.equal(reopened.count, 2, "both elected-writer records must survive profile close/reopen");
+    assert.deepEqual(reopened.titles, [
+      "Design A persistent writer record",
+      "Design A re-elected writer record"
+    ]);
+    console.log("Design A persistent-profile acceptance:", JSON.stringify({
+      readerRefusals: readerResult.refused,
+      directAdapterDenied: readerResult.directAdapterDenied,
+      byteForByteUnchanged: readerResult.before === readerResult.after,
+      writerCloseReelection: true,
+      reopenedRecords: reopened.count
+    }));
+  } finally {
+    if (persistent) await persistent.close();
+    fs.rmSync(profileDir, { recursive: true, force: true });
+  }
+}
+
 async function main() {
   const { server, origin } = await startStaticServer();
   let browser;
@@ -1689,7 +1812,7 @@ async function main() {
       ]);
       throw error;
     }
-    // Design A persistent-profile acceptance is added with the Native Store conversion.
+    await verifyNativeStoreDesignAPersistentProfile(chromium, origin);
 
     // Verify local operational capture remains usable without network.
     // This is done last because offline mode intentionally blocks navigation.
