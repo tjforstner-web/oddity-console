@@ -69,4 +69,4 @@ No browser is permitted to fall back to a localStorage lease, an unlocked write,
 
 ## Supersession
 
-This decision supersedes the earlier WP-03 foundation proposal that used shared locks for reads and exclusive locks for each transaction. The existing coordinator/WAL code is not evidence of Design A: it is an unintegrated foundation and must not be described as the selected runtime implementation. It may be reused only after a design-A compatibility review. No production code or records are changed by this decision record.
+This decision supersedes the earlier WP-03 foundation proposal that used shared locks for reads and exclusive locks for each transaction. The existing coordinator/WAL code is not evidence of Design A: it is an unintegrated foundation and must not be described as the selected runtime implementation. It was removed from the WP-03 branch and must not be reintroduced or used as an alternative caller path. No production code or records are changed by this decision record.
