@@ -8,6 +8,7 @@ const vm = require("node:vm");
 function loadWorkspaceStore(writerAvailable, failReadbackOnce) {
   const map = new Map();
   let failNextReadback = false;
+  let failReadbackPending = !!failReadbackOnce;
   const writes = [];
   const messages = [];
   const storage = {
@@ -21,7 +22,10 @@ function loadWorkspaceStore(writerAvailable, failReadbackOnce) {
     setItem(key, value) {
       writes.push([String(key), String(value)]);
       map.set(String(key), String(value));
-      if (failReadbackOnce && key === "avx-workspace-v1") failNextReadback = true;
+      if (failReadbackPending && key === "avx-workspace-v1") {
+        failNextReadback = true;
+        failReadbackPending = false;
+      }
     },
     removeItem(key) {
       writes.push([String(key), null]);
