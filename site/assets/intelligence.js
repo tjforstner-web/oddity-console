@@ -34,6 +34,15 @@
       writerStatusElement.setAttribute("data-writer-state",current);
     }
     document.body.setAttribute("data-avx-writer-state",current);
+    [
+      "vault-export-button","signals-export-button",
+      "native-lesson-export","learning-kernel-export",
+      "unknowns-export","pl-export",
+      "native-store-export","native-store-recovery-export"
+    ].forEach(function (id) {
+      var control = document.getElementById(id);
+      if (control) control.disabled = current === "refreshing";
+    });
     Array.prototype.forEach.call(document.querySelectorAll("button.signal-promote"),function (button) {
       button.disabled = !writable;
       if (!writable) button.setAttribute("aria-disabled","true");
