@@ -107,3 +107,16 @@ test("WAL clear verifies journal removal", () => {
   assert.equal(wal.clear(),true);
   assert.equal(wal.read(),null);
 });
+
+test("browser loader orders the WAL before recovery and includes it in the offline shell", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const loader = fs.readFileSync(path.join(__dirname,"../site/assets/intelligence-module-loader.js"),"utf8");
+  const shell = fs.readFileSync(path.join(__dirname,"../site/sw.js"),"utf8");
+  const walIndex = loader.indexOf('"transaction-wal.js"');
+  const recoveryIndex = loader.indexOf('"recovery-package.js"');
+  assert.ok(walIndex >= 0 && recoveryIndex > walIndex,
+    "the WAL must be evaluated before Owner Recovery Package creates its journal adapter");
+  assert.match(shell,/"assets\/transaction-wal\.js"/,
+    "the shared primitive must be available to offline recovery");
+});
