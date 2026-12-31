@@ -249,3 +249,16 @@ details.avx-acc .sum-t{font-family:var(--font-display);font-size:1.25rem;font-we
 .avx-mobile-nav-link[aria-current="page"] { color:var(--color-gold); background:var(--color-surface); }
 @media (max-width:1023px) { .avx-nav { gap:.15rem; } }
 @media (prefers-reduced-motion:reduce) { .avx-nav-group *, .avx-mobile-nav-link { transition:none!important; animation:none!important; } }
+
+
+/* Persistent Design A state for the standalone same-origin Research workspace. */
+.avx-writer-status {
+  max-width:72rem; margin:0 auto; padding:.55rem 1rem;
+  border-bottom:1px solid var(--color-line); background:var(--color-surface);
+  color:var(--color-muted); font-size:.8rem; line-height:1.45;
+}
+@media (min-width:640px){.avx-writer-status{padding:.55rem 1.5rem;}}
+.avx-writer-status[data-writer-state="writer"] { color:var(--color-gold); }
+.avx-writer-status[data-writer-state="reader"],
+.avx-writer-status[data-writer-state="unsupported"],
+.avx-writer-status[data-writer-state="refreshing"] { color:#f0b18a; }
