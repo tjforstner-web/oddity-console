@@ -28,7 +28,8 @@ test("Native Store canonical-key references are limited to its adapter and recov
 
   assert.deepEqual(owners, [
     "site/assets/native-store.js",
-    "site/assets/recovery-package.js"
+    "site/assets/recovery-package.js",
+    "site/assets/stewardship-ui.js"
   ], "new production references to the canonical Native Store key require an explicit boundary review");
 });
 
@@ -57,10 +58,15 @@ test("all raw Native Store storage mutators remain private to the legacy adapter
 test("Native Store browser callers use the shared elected adapter and never mutate its key directly", () => {
   const ui = fs.readFileSync(path.join(site, "assets", "native-store-ui.js"), "utf8");
   const recovery = fs.readFileSync(path.join(site, "assets", "recovery-package.js"), "utf8");
+  const stewardship = fs.readFileSync(path.join(site, "assets", "stewardship-ui.js"), "utf8");
 
   assert.ok(ui.includes("createWriterAdapter(localStorage, election)"));
   assert.ok(ui.includes("quarantineResult.quarantineFailed"));
   assert.equal(hasStorageMutation(ui), false);
+  assert.ok(stewardship.includes("window.localStorage.getItem(k)"),
+    "Stewardship is an explicitly inventoried read-only Native Store consumer");
+  assert.equal(hasStorageMutation(stewardship), false,
+    "Stewardship may inspect but must never mutate Native Store storage");
   for (const method of ["append", "quarantineStored", "recover", "startEmpty"]) {
     assert.ok(ui.includes("await adapter." + method + "("),
       "Native Store UI must await adapter." + method + "()");
