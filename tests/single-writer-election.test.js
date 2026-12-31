@@ -715,3 +715,62 @@ test("owner recovery requires a full writer reload before canonical writes resum
     {name:"WriterRefreshRequiredError"});
   election.stop();
 });
+
+
+test("recovery completion requires a full page reload before any stale same-tab write", async () => {
+  class FakeStorage {
+    constructor() { this.values = new Map(); }
+    getItem(key) { return this.values.has(String(key)) ? this.values.get(String(key)) : null; }
+    setItem(key,value) { this.values.set(String(key),String(value)); }
+    removeItem(key) { this.values.delete(String(key)); }
+    clear() { this.values.clear(); }
+  }
+  const localStorage = new FakeStorage();
+  const fakeWindow = {
+    Storage:FakeStorage,localStorage,document:{visibilityState:"visible"},
+    addEventListener(){},removeEventListener(){},dispatchEvent(){},CustomEvent:function(){}
+  };
+  let lockRequests = 0;
+  const election = api.createElection({
+    locks:{request(name,options,callback) {
+      lockRequests++;
+      return Promise.resolve().then(() => callback({name}));
+    }},
+    navigator:{},window:fakeWindow,storage:localStorage
+  });
+  assert.equal((await election.startAndWait()).state,"writer");
+
+  let resumeStaleTask;
+  const staleTaskGate = new Promise(resolve => { resumeStaleTask = resolve; });
+  let staleTaskError = null;
+  const staleTask = staleTaskGate.then(() => {
+    try {
+      localStorage.setItem("apexvoidx-native-browsing-v2","stale-pre-restore-state");
+    } catch (error) { staleTaskError = error.name; }
+  });
+
+  await election.withRecoveryTransaction(async scope => {
+    assert.equal(scope.requireReloadBeforeWrites(),true);
+    await scope.withWriter(() => {
+      localStorage.setItem("apexvoidx-native-browsing-v2","committed-restored-state");
+    });
+  });
+
+  assert.equal(election.snapshot().state,"refreshing");
+  assert.equal(election.snapshot().writable,false);
+  await assert.rejects(election.withWriter(() => {}),
+    {name:"WriterRefreshRequiredError"});
+  resumeStaleTask();
+  await staleTask;
+  assert.equal(staleTaskError,"WriterRefreshRequiredError",
+    "a task started before the restore cannot overwrite restored state after WAL cleanup");
+  assert.equal(localStorage.getItem("apexvoidx-native-browsing-v2"),
+    "committed-restored-state");
+
+  const requestsBeforeRestart = lockRequests;
+  election.stop();
+  assert.equal(election.start().state,"refreshing");
+  assert.equal(lockRequests,requestsBeforeRestart,
+    "the same JavaScript realm must not re-elect itself without a full page reload");
+  election.stop();
+});
