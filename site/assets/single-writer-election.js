@@ -28,9 +28,15 @@
     var listeners = new Set();
     var activeOperations = 0;
     var recoveryTransactionDepth = 0;
-    var recoveryStorage = Object.prototype.hasOwnProperty.call(options, "storage")
-      ? options.storage : (win && win.localStorage);
+    var recoveryStorage = null;
+    var recoveryStorageUnavailable = false;
     var RECOVERY_TRANSACTION_KEY = "apexvoidx-owner-recovery-transaction-v1";
+    try {
+      recoveryStorage = Object.prototype.hasOwnProperty.call(options, "storage")
+        ? options.storage : (win && win.localStorage);
+    } catch (_) {
+      recoveryStorageUnavailable = true;
+    }
     var storageListener = null;
     var visibilityListener = null;
     var focusListener = null;
@@ -170,8 +176,11 @@
       return true;
     }
     function assertNoInterruptedRecoveryTransaction() {
-      if (recoveryTransactionDepth > 0 || !recoveryStorage ||
-          typeof recoveryStorage.getItem !== "function") return true;
+      if (recoveryTransactionDepth > 0) return true;
+      if (recoveryStorageUnavailable)
+        throw error("RecoveryTransactionUnavailableError",
+          "owner recovery transaction storage cannot be accessed; canonical writes are disabled");
+      if (!recoveryStorage || typeof recoveryStorage.getItem !== "function") return true;
       var raw;
       try { raw = recoveryStorage.getItem(RECOVERY_TRANSACTION_KEY); }
       catch (e) {
