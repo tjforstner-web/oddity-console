@@ -378,6 +378,11 @@
     }
     var saveButton = document.getElementById("native-store-save");
     if (saveButton) saveButton.disabled = state.state !== "writer";
+    var staleView = state.state === "refreshing";
+    var nativeExport = document.getElementById("native-store-export");
+    if (nativeExport) nativeExport.disabled = staleView;
+    var nativeRecoveryExport = document.getElementById("native-store-recovery-export");
+    if (nativeRecoveryExport) nativeRecoveryExport.disabled = staleView;
     updateRecoveryRunAvailability();
     if (state.state === "writer" || state.state === "reader" || state.state === "unsupported")
       render();
