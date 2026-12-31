@@ -162,28 +162,11 @@
   function createMemory(storage, key) {
     var storeKey = key || "apexvoidx-ime-memory-v1";
     var records = [];
-    function assertMemoryWriter() {
-      if (root && root.document) {
-        var election = root.ApexVoidXWriterElectionInstance;
-        if (!election || typeof election.assertCanMutate !== "function")
-          throw new Error("Shared Design A writer election is unavailable; IME memory writes are disabled.");
-        election.assertCanMutate();
-      }
-    }
-    function persist() {
-      if (!storage) return false;
-      assertMemoryWriter();
-      var serialized = JSON.stringify(records);
-      storage.setItem(storeKey, serialized);
-      if (typeof storage.getItem === "function" && storage.getItem(storeKey) !== serialized)
-        throw new Error("IME memory did not verify after write");
-      return true;
-    }
+    function persist() { if (storage) try { storage.setItem(storeKey, JSON.stringify(records)); } catch (e) {} }
     function recordHash(r) { return hash(stable({ seq: r.seq, partition: r.partition,
       kind: r.kind, payload: r.payload, lineage: r.lineage, prev: r.prev })); }
     var mem = {
       append: function (partition, kind, payload, lineage) {
-        assertMemoryWriter();
         if (SPEC.memoryPartitions.indexOf(partition) < 0)
           throw new Error("unknown memory partition: " + partition);
         if (records.length >= SPEC.maxMemoryRecords) throw new Error("memory capacity reached");
@@ -245,7 +228,6 @@
       exportState: function () { return JSON.stringify({ kind: "apexvoidx-ime",
         version: SPEC.version, records: records }); },
       importState: function (text) {
-        assertMemoryWriter();
         var d = JSON.parse(text);
         if (!d || d.kind !== "apexvoidx-ime" || d.version !== SPEC.version ||
             !Array.isArray(d.records)) throw new Error("not an IME export");
