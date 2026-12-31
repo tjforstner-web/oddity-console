@@ -333,7 +333,8 @@
             "localStorage.clear() is disabled; named store deletion is not permitted.");
         assertCanMutate();
       });
-    var storageFenceFailure = storageFence.applicable && !storageFence.installed;
+    var storageFenceFailure = !!(win && win.document &&
+      (recoveryStorageUnavailable || (recoveryStorage && !storageFence.installed)));
     if (storageFenceFailure)
       recoveryStorageUnavailable = true;
 
