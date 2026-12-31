@@ -170,13 +170,18 @@ test("interrupted recovery journal fences ordinary elected writes but permits it
   assert.equal(ordinaryCalled,false);
 
   let nestedWriterCalled = false;
-  const recovery = await election.withRecoveryTransaction(async () => {
-    await election.withWriter(() => { nestedWriterCalled = true; });
+  let ordinaryDuringRecovery = null;
+  const recovery = await election.withRecoveryTransaction(async scope => {
+    await scope.withWriter(() => { nestedWriterCalled = true; });
+    try { await election.withWriter(() => {}); }
+    catch (error) { ordinaryDuringRecovery = error.name; }
     return "reconciled";
   });
   assert.equal(recovery,"reconciled");
   assert.equal(nestedWriterCalled,true,
-    "component adapters may use nested writer calls inside the owner recovery scope");
+    "component adapters use the explicit synchronous recovery scope");
+  assert.equal(ordinaryDuringRecovery,"RecoveryWriteScopeRequiredError",
+    "an unrelated writer cannot borrow the active recovery permit");
 
   await assert.rejects(election.withWriter(() => {}),
     {name:"RecoveryTransactionPendingError"},
