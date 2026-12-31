@@ -39,6 +39,7 @@ test("writer mutation is refused while initial election is pending", async () =>
   await assert.rejects(election.withWriter(() => { called = true; }),
     { name: "WriterUnavailableError" });
   assert.equal(called, false);
+  await new Promise(resolve => setImmediate(resolve));
   resolveRequest(false);
   election.stop();
 });
