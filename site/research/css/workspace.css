@@ -262,3 +262,9 @@ details.avx-acc .sum-t{font-family:var(--font-display);font-size:1.25rem;font-we
 .avx-writer-status[data-writer-state="reader"],
 .avx-writer-status[data-writer-state="unsupported"],
 .avx-writer-status[data-writer-state="refreshing"] { color:#f0b18a; }
+
+.avx-btn:disabled {
+  opacity: .42;
+  cursor: not-allowed;
+  pointer-events: none;
+}
