@@ -874,20 +874,36 @@
           (pair[1] ? "Record owner-reported outcome: held true" :
             "Record owner-reported outcome: failed"));
         btn.setAttribute("aria-pressed", String(entry.outcome === pair[1]));
-        btn.addEventListener("click", function () {
-          var marked = window.OddityLearning.recordOutcome(entry.id, pair[1]);
-          /* Outcome synchronization is owned by OddityLearning so
-             every caller follows the same capture/retract contract.
-             The UI only starts the advisory ACI validation cycle after
-             a successfully saved, non-null owner outcome. */
+        btn.addEventListener("click", async function () {
+          var election = window.ApexVoidXWriterElectionInstance;
+          if (!election || typeof election.withWriter !== "function") {
+            var unavailable = document.getElementById("vault-calibration");
+            if (unavailable) unavailable.textContent =
+              "Outcome not saved: shared Design A writer election is unavailable.";
+            return;
+          }
+          var marked;
           try {
-            if (marked && pair[1] !== null && window.ApexACI) {
-              var aciStore = window.ApexACI.createStore(localStorage); aciStore.load();
-              window.ApexACI.runCycle(aciStore);
-            }
+            marked = await election.withWriter(function () {
+              var saved = window.OddityLearning.recordOutcome(entry.id, pair[1]);
+              /* Outcome synchronization is owned by OddityLearning so
+                 every caller follows the same capture/retract contract.
+                 The advisory ACI cycle stays inside the elected write scope. */
+              try {
+                if (saved && pair[1] !== null && window.ApexACI) {
+                  var aciStore = window.ApexACI.createStore(localStorage); aciStore.load();
+                  window.ApexACI.runCycle(aciStore);
+                }
+              } catch (error) {
+                if (window.console && console.warn)
+                  console.warn("ACI validation cycle failed; saved vault outcome remains available.", error);
+              }
+              return saved;
+            });
           } catch (error) {
-            if (window.console && console.warn)
-              console.warn("ACI validation cycle failed; saved vault outcome remains available.", error);
+            var failure = document.getElementById("vault-calibration");
+            if (failure) failure.textContent = "Outcome not saved: " + String(error.message || error);
+            return;
           }
           renderVault();
           /* renderVault replaces its card DOM. Move focus to the live
@@ -1397,7 +1413,7 @@
         urSession.finishProcessing();
       }
     });
-    document.getElementById("ur-convert").addEventListener("click", function () {
+    document.getElementById("ur-convert").addEventListener("click", async function () {
       if (!urLastTranscript) {
         urStatus("No transcript yet; push to talk first.");
         return;
@@ -1423,7 +1439,7 @@
         verdict: "Pending review — spoken draft, not verified.",
         tags: ["apexvoice", "draft-investigation"]
       };
-      if (isValidSignal(entry) && persistLocal([entry].concat(localSignals))) {
+      if (isValidSignal(entry) && await persistLocal([entry].concat(localSignals))) {
         urStatus("Saved as Draft signal in this browser (not published). " +
           "Structured record: " + JSON.stringify(record));
       } else {
@@ -1471,7 +1487,13 @@
       if (!file) return;
       try {
         if (file.size > 5242880) throw new Error("Import file exceeds 5 MB limit.");
-        var result = window.OddityLearning.importState(JSON.parse(await file.text()));
+        var payload = JSON.parse(await file.text());
+        var election = window.ApexVoidXWriterElectionInstance;
+        if (!election || typeof election.withWriter !== "function")
+          throw new Error("Shared Design A writer election is unavailable; Vault import is disabled.");
+        var result = await election.withWriter(function () {
+          return window.OddityLearning.importState(payload);
+        });
         note.textContent = "Imported " + result.added + " new verdict(s); vault now holds " +
           result.total + " (no silent truncation at 500)." + (result.adoptedLearning
             ? " Click calibration adopted from imported records; learned weights not transferred (scoring frozen)." : "")
