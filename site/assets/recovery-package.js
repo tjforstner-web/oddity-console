@@ -105,7 +105,7 @@
                   String(key) + ". The write was refused before storage changed.");
             });
           }
-          return callback();
+          return callback(scope);
         });
       if (typeof writerElection.withWriter === "function")
         return writerElection.withWriter(callback);
@@ -679,7 +679,7 @@
       return {ok:true,afterImagesVerified:true,rolledForward:true};
     }
 
-    function recoverInterruptedRestoreAsWriter() {
+    async function recoverInterruptedRestoreAsWriter(recoveryScope) {
       var raw;
       try { raw = storage.getItem(TRANSACTION_KEY); }
       catch (error) {
@@ -695,7 +695,9 @@
       }
       if (journal.state === "committed") {
         if (journal.schemaVersion === 2) {
-          var replay = rollForwardCommittedAfterImage(journal);
+          var replay = await recoveryScope.withWriter(function () {
+            return rollForwardCommittedAfterImage(journal);
+          });
           if (!replay.ok)
             return Object.assign({recovered:false,committed:true,rolledBack:false,
               transactionId:journal.transactionId}, replay);
@@ -715,7 +717,9 @@
             reason:"The restore was committed, but journal cleanup is still required: " + errorText(error)};
         }
       }
-      var rollbackErrors = restoreSnapshot(journal.snapshot);
+      var rollbackErrors = await recoveryScope.withWriter(function () {
+        return restoreSnapshot(journal.snapshot);
+      });
       if (rollbackErrors.length)
         return {ok:false,recovered:false,committed:false,rolledBack:false,
           transactionId:journal.transactionId,rollbackErrors:rollbackErrors,
@@ -736,8 +740,8 @@
       if (!writerElection || typeof writerElection.withWriter !== "function")
         return Promise.resolve({ok:false,recovered:false,
           reason:"Shared Design A writer election is unavailable; interrupted recovery is read-only."});
-      return runRecoveryAsWriter(function () {
-        return recoverInterruptedRestoreAsWriter();
+      return runRecoveryAsWriter(function (recoveryScope) {
+        return recoverInterruptedRestoreAsWriter(recoveryScope);
       }).catch(function (error) {
         return {ok:false,recovered:false,reason:String(error && error.message || error)};
       });
@@ -771,26 +775,26 @@
     function commitRestore(ownerConfirmed) {
       if (!writerElection || typeof writerElection.withWriter !== "function")
         return Promise.resolve({ok:false,reason:"Shared Design A writer election is unavailable; recovery writes are disabled."});
-      return runRecoveryAsWriter(function () {
+      return runRecoveryAsWriter(function (recoveryScope) {
         var transactionRaw;
         try { transactionRaw = storage.getItem(TRANSACTION_KEY); }
         catch (error) {
           return {ok:false,reason:"Recovery transaction journal cannot be inspected; no restore was attempted."};
         }
         if (transactionRaw !== null && transactionRaw !== undefined) {
-          var reconciled = recoverInterruptedRestoreAsWriter();
+          var reconciled = await recoverInterruptedRestoreAsWriter(recoveryScope);
           if (!reconciled.ok) return reconciled;
           pendingRestore = null;
           return {ok:false,recoveredInterruptedRestore:true,
             reason:"An interrupted owner recovery transaction was reconciled. Review the current profile and prepare a fresh restore before attempting another commit."};
         }
-        return commitRestoreAsWriter(ownerConfirmed);
+        return commitRestoreAsWriter(ownerConfirmed,recoveryScope);
       }).catch(function (error) {
         return {ok:false,reason:String(error && error.message || error)};
       });
     }
 
-    async function commitRestoreAsWriter(ownerConfirmed) {
+    async function commitRestoreAsWriter(ownerConfirmed,recoveryScope) {
       if (!pendingRestore)
         return {ok:false, reason:"No prepared restore exists. Select and validate a recovery package first."};
       if (ownerConfirmed !== true)
@@ -820,22 +824,30 @@
         nativeStore:null, manualNativeStore:false
       };
       try {
-        result.vault = oddityLearning.importState(c.vault);
+        result.vault = await recoveryScope.withWriter(function () {
+          return oddityLearning.importState(c.vault);
+        });
         if (!result.vault || result.vault.ok === false)
           throw new Error("Vault/ACI import refused: " +
             String(result.vault && result.vault.reason || "validator refused"));
 
-        result.experienceIndex = kernel.importState(c.experienceIndex);
+        result.experienceIndex = await recoveryScope.withWriter(function () {
+          return kernel.importState(c.experienceIndex);
+        });
         if (!result.experienceIndex || result.experienceIndex.ok !== true)
           throw new Error("Learning Kernel import refused: " +
             String(result.experienceIndex && result.experienceIndex.reason || "validator refused"));
 
-        result.experienceBridge = bridge.importState(c.experienceBridge);
+        result.experienceBridge = await recoveryScope.withWriter(function () {
+          return bridge.importState(c.experienceBridge);
+        });
         if (!result.experienceBridge || result.experienceBridge.ok !== true)
           throw new Error("Experience Bridge import refused: " +
             String(result.experienceBridge && result.experienceBridge.reason || "validator refused"));
 
-        result.lessonGovernance = governance.importState(c.lessonGovernance);
+        result.lessonGovernance = await recoveryScope.withWriter(function () {
+          return governance.importState(c.lessonGovernance);
+        });
         if (!result.lessonGovernance || result.lessonGovernance.ok !== true)
           throw new Error("Lesson Governance import refused: " +
             String(result.lessonGovernance && result.lessonGovernance.reason || "validator refused"));
@@ -847,20 +859,25 @@
             String(nativePlan && nativePlan.reason || "validator refused"));
         /* Invalidate any lease held by this browser profile. The logical
            imported state is paused; a stale separate lease must not revive it. */
-        storage.removeItem(NATIVE_BROWSING_KEY + "-lease");
-        storage.setItem(NATIVE_BROWSING_KEY, json(nativePlan.state));
-        if (storage.getItem(NATIVE_BROWSING_KEY) !== json(nativePlan.state))
-          throw new Error("Native Browsing imported state did not verify after storage write");
+        await recoveryScope.withWriter(function () {
+          storage.removeItem(NATIVE_BROWSING_KEY + "-lease");
+          storage.setItem(NATIVE_BROWSING_KEY, json(nativePlan.state));
+          if (storage.getItem(NATIVE_BROWSING_KEY) !== json(nativePlan.state))
+            throw new Error("Native Browsing imported state did not verify after storage write");
+        });
         result.nativeBrowsing = {
           ok:true, importedEntries:nativePlan.importedEntries,
           totalEntries:nativePlan.totalEntries, autoInitiate:false
         };
 
-        result.intelligenceSignals = await signalsTransfer.importState(c.intelligenceSignals);
+        result.intelligenceSignals = await signalsTransfer.importState(
+          c.intelligenceSignals,recoveryScope);
         if (!result.intelligenceSignals || result.intelligenceSignals.ok !== true)
           throw new Error("Intelligence signals import refused");
 
-        result.scannerHistory = scannerTransfer.importState(storage, c.scannerHistory);
+        result.scannerHistory = await recoveryScope.withWriter(function () {
+          return scannerTransfer.importState(storage,c.scannerHistory);
+        });
         if (!result.scannerHistory || result.scannerHistory.ok !== true)
           throw new Error("Scanner history import refused");
 
@@ -876,7 +893,11 @@
           result.manualNativeStore = true;
         } else {
           var records = nativeStoreAdapter.importJson(json(c.nativeStore.healthyBackup));
-          result.nativeStore = await nativeStoreAdapter.merge(records);
+          if (typeof nativeStoreAdapter.mergeForRecovery !== "function")
+            throw new Error("Native Store adapter lacks the explicit owner-recovery merge API.");
+          result.nativeStore = await recoveryScope.withWriter(function () {
+            return nativeStoreAdapter.mergeForRecovery(records);
+          });
           result.nativeStore.ok = true;
         }
         /* The complete after-image is captured only after every component
@@ -910,7 +931,9 @@
         if (durableJournal && durableJournal.state === "committed" &&
             transactionJournal &&
             durableJournal.transactionId === transactionJournal.transactionId) {
-          var durableReplay = rollForwardCommittedAfterImage(durableJournal);
+          var durableReplay = await recoveryScope.withWriter(function () {
+            return rollForwardCommittedAfterImage(durableJournal);
+          });
           pendingRestore = null;
           if (!durableReplay.ok)
             return {ok:false,reason:errorText(error),
@@ -931,7 +954,9 @@
             nativeStorePreservationAvailable:true,
             refreshRequired:true};
         }
-        var rollbackErrors = restoreSnapshot(pending.snapshot);
+        var rollbackErrors = await recoveryScope.withWriter(function () {
+          return restoreSnapshot(pending.snapshot);
+        });
         var journalCleanupError = null;
         if (!rollbackErrors.length) {
           try { clearTransactionJournal(); }
