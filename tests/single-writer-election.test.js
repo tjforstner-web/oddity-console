@@ -379,6 +379,8 @@ test("failing to interpose on the browser Storage prototype refuses application 
   });
   assert.equal(election.storageFence().applicable,true);
   assert.equal(election.storageFence().installed,false);
+  assert.ok(election.storageFence().reason);
+  assert.doesNotMatch(election.storageFence().reason,/instanceError is not defined/);
   assert.equal(election.start().state,"unsupported");
   assert.throws(() => election.assertCanMutate(),
     {name:"WriterUnavailableError"});
