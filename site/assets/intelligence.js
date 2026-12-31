@@ -228,9 +228,19 @@
     status.textContent = "Intelligence data could not be loaded: " + message;
   }
 
-  function persistLocal(nextSignals) {
+  async function persistLocal(nextSignals) {
+    var election = window.ApexVoidXWriterElectionInstance;
+    if (!election || typeof election.withWriter !== "function") {
+      storageNote.textContent = "Could not save signals: shared Design A writer election is unavailable.";
+      return false;
+    }
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextSignals));
+      await election.withWriter(function () {
+        var serialized = JSON.stringify(nextSignals);
+        localStorage.setItem(STORAGE_KEY, serialized);
+        if (localStorage.getItem(STORAGE_KEY) !== serialized)
+          throw new Error("Intelligence signals did not verify after write.");
+      });
       localSignals = nextSignals;
       render();
       return true;
@@ -240,7 +250,7 @@
     }
   }
 
-  function promoteSignal(id) {
+  async function promoteSignal(id) {
     var target = allSignals().find(function (signal) { return signal.id === id; });
     if (!target || target.published) return;
     /* Owner approval gate: promotion requires an explicit owner
@@ -266,7 +276,7 @@
       return promoted;
     });
     if (!replaced) nextSignals = [promoted].concat(nextSignals);
-    if (persistLocal(nextSignals)) {
+    if (await persistLocal(nextSignals)) {
       storageNote.textContent = "Promoted locally with owner approval record (" +
         approval.at + "). Export JSON and update the published data file to make it public.";
     }
@@ -277,7 +287,7 @@
     return Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
   }
 
-  function saveDraft(event) {
+  async function saveDraft(event) {
     event.preventDefault();
     var formData = new FormData(form);
     var sourceUrl = String(formData.get("sourceUrl") || "").trim();
@@ -323,7 +333,7 @@
       storageNote.textContent = "Check the topic, observation, source URL, and signal strength.";
       return;
     }
-    if (persistLocal([entry].concat(localSignals))) {
+    if (await persistLocal([entry].concat(localSignals))) {
       form.reset();
       document.getElementById("signal-strength").value = "50";
       storageNote.textContent = "Draft saved in this browser. Export JSON to keep or publish it elsewhere.";
@@ -399,7 +409,7 @@
       throw new Error("Expected an Oddity Intelligence JSON file (schema v1 or v2) with at most 1000 valid, bounded signals.");
     }
     var result = mergeImportedSignals(localSignals, publishedSignals, payload.signals);
-    if (persistLocal(result.local)) {
+    if (await persistLocal(result.local)) {
       storageNote.textContent = "Imported " + result.imported + " draft signal(s) into this browser" +
         (result.skippedPublished ? "; skipped " + result.skippedPublished +
           " record(s) whose id matches a published signal (import never shadows published records)" : "") +
@@ -494,7 +504,7 @@
       });
       return true;
     },
-    importState: function (payload) {
+    importState: async function (payload) {
       if (!signalsReady) throw new Error("Published signals have not finished loading; restore was not attempted.");
       signalsTransfer.validateState(payload);
       var publishedIds = new Set(publishedSignals.map(function (signal) { return signal.id; }));
@@ -518,10 +528,8 @@
       var next = Array.from(byId.values());
       if (next.length > 1000)
         throw new Error("Merged Intelligence drafts exceed the 1000-record limit; no records were changed.");
-      if (!persistLocal(next))
+      if (!await persistLocal(next))
         throw new Error("Intelligence draft merge could not be persisted.");
-      localSignals = next;
-      render();
       return { ok: true, added: added, duplicates: duplicates,
         skippedPublished: skippedPublished, total: next.length };
     }
