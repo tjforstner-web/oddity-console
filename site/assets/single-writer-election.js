@@ -347,14 +347,14 @@
           if (!scopeToken.active || recoveryTransactionDepth < 1)
             return Promise.reject(error("RecoveryScopeUnavailableError",
               "the owner recovery writer scope is no longer active"));
-          return Promise.resolve().then(function () {
-            if (!scopeToken.active || recoveryTransactionDepth < 1)
-              throw error("RecoveryScopeUnavailableError",
-                "the owner recovery writer scope is no longer active");
+          if (!scopeToken.active || recoveryTransactionDepth < 1)
+            return Promise.reject(error("RecoveryScopeUnavailableError",
+              "the owner recovery writer scope is no longer active"));
+          var result;
+          try {
             assertWritable();
             activeOperations++;
             recoveryWritePermitDepth++;
-            var result;
             try {
               result = callback();
               if (result && typeof result.then === "function")
@@ -365,8 +365,10 @@
               activeOperations--;
               releaseHoldWhenIdle();
             }
-            return result;
-          });
+            return Promise.resolve(result);
+          } catch (e) {
+            return Promise.reject(e);
+          }
         }
         var recoveryScope = {
           setWriteObserver: function (observer) {
