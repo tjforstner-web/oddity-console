@@ -280,14 +280,21 @@
     var storeKey = key || "apexvoidx-pel-memory-v1";
     var records = [];
     var loadBlocked = false;
+    var storageLoaded = !storage;
     function persist() {
       if (!storage) return true;
       var before;
       try { before = storage.getItem(storeKey); } catch (e) { return false; }
+      if (!storageLoaded && before !== null && before !== "") return false;
       var serialized;
       try { serialized = JSON.stringify(records); storage.setItem(storeKey, serialized); }
       catch (e) { return false; }
-      try { if (storage.getItem(storeKey) === serialized) return true; } catch (e) {}
+      try {
+        if (storage.getItem(storeKey) === serialized) {
+          storageLoaded = true;
+          return true;
+        }
+      } catch (e) {}
       try {
         if (before === null || before === undefined) storage.removeItem(storeKey);
         else storage.setItem(storeKey, before);
@@ -299,7 +306,10 @@
       if (loadBlocked)
         throw new Error("PEL memory mutation refused; stored memory is unreadable. Original bytes remain preserved; recover or reload before writing.");
     }
-    function loadFailure(reason) { loadBlocked = true; return { loaded: 0, error: reason }; }
+    function loadFailure(reason) {
+      loadBlocked = true; storageLoaded = false;
+      return { loaded: 0, error: reason };
+    }
     function recordHash(r) { return hash(stable({ seq: r.seq, partition: r.partition,
       kind: r.kind, payload: r.payload, lineage: r.lineage, prev: r.prev })); }
     var mem = {
@@ -351,7 +361,7 @@
         return { ok: true, count: records.length, head: mem.head() };
       },
       load: function () {
-        if (!storage) { loadBlocked = false; return { loaded: 0 }; }
+        if (!storage) { loadBlocked = false; storageLoaded = true; return { loaded: 0 }; }
         var raw;
         try { raw = storage.getItem(storeKey); } catch (e) {
           return loadFailure(String(e && e.message || e)); }
@@ -382,6 +392,7 @@
           saved.forEach(function (r) { records.push(r); });
           return loadFailure("stored memory unreadable; nothing adopted, prior state restored"); }
         loadBlocked = false;
+        storageLoaded = true;
         return { loaded: records.length };
       },
       exportState: function () { return JSON.stringify({ kind: "apexvoidx-pel",
