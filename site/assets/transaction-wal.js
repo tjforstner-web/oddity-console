@@ -150,8 +150,8 @@
       return write(next);
     }
 
-    function prepare(snapshot, transactionId) {
-      return write(createPrepared(snapshot, transactionId));
+    function prepare(snapshot, transactionId, participants) {
+      return write(createPrepared(snapshot, transactionId, participants));
     }
 
     function commit(journal, afterSnapshot) {
