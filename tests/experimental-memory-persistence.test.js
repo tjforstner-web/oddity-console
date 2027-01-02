@@ -66,6 +66,17 @@ for (const engine of engines) {
   });
 
 
+  test(engine.name + ": existing bytes cannot be overwritten before load", () => {
+    const original = "{existing-" + engine.name.toLowerCase() + "-raw-bytes";
+    const storage = storageWith(original, false);
+    const memory = engine.api.createMemory(storage);
+    assert.throws(() => engine.append(memory, engine.api), /write failed/i);
+    assert.deepStrictEqual(engine.all(memory), [],
+      "a pre-load mutation is rolled back in memory");
+    assert.deepStrictEqual(storage.snapshot(), { raw: original, writes: 0 },
+      "a storage-backed memory API cannot replace existing bytes before load");
+  });
+
   test(engine.name + ": successful storage writes are read-back verified", () => {
     const storage = storageWith(null, false);
     const memory = engine.api.createMemory(storage);
