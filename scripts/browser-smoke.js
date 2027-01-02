@@ -772,6 +772,8 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
     assert.equal(readerResult.saveButtonDisabled, true,
       "read-only UI must disable the canonical save control");
 
+    // The Intelligence route lazy-loads the grader; load the canonical asset for this synthetic verdict fixture.
+    await writerPage.addScriptTag({url:origin + "/assets/grader.js"});
     // Exercise actual specialist module writer APIs in the elected writer tab.
     const moduleWriterResult = await writerPage.evaluate(() => {
       const aci = window.ApexACI.createStore(localStorage);
@@ -1081,6 +1083,8 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
       "WP-03 Legacy Migration Profile Record",
       "Design A re-elected writer record"
     ]);
+    // Recovery fixture uses the canonical grader API, which is not a Core Intelligence-route dependency.
+    await reopenedPage.addScriptTag({url:origin + "/assets/grader.js"});
     // After closing/reopening the persistent profile, exercise the actual
     // elected-writer Recovery Package commit while a second same-profile tab
     // remains read-only. This is a synthetic profile-only round trip: no
