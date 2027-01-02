@@ -189,3 +189,26 @@ test("learning: owner-marked vault outcomes close and retract the ACI loop", () 
   assert.ok(!reloaded.state.events.some(e => e.kind === "outcome" && e.id === id),
     "clearing the vault outcome retracts the ACI learning event");
 });
+
+test("learning: malformed projection remains intact and blocks outcome adoption", () => {
+  seedVault([{ id: "corrupt-learning-a", claim: "test", score: 40,
+    band: "Unresolved", outcome: null, checks: [
+      { key: "base:technology", label: "Base rate for technology claims", points: 52, base: true },
+      { key: "source:anonymous", label: "Anonymous or unknown sourcing", points: -12 }
+    ] }]);
+  const original = "{malformed-learning-projection-bytes";
+  store.set("oddity-learning-v1", original);
+
+  const adjustment = learning.adjustmentFor([{ key: "source:anonymous" }]);
+  assert.strictEqual(adjustment.learningAvailable, false);
+  assert.match(adjustment.reason, /JSON is unreadable/);
+  const calibration = learning.calibration();
+  assert.strictEqual(calibration.learningAvailable, false);
+  assert.strictEqual(calibration.resolved, null);
+  assert.match(calibration.reason, /JSON is unreadable/);
+
+  assert.strictEqual(learning.recordOutcome("corrupt-learning-a", true), null,
+    "an outcome must not be committed when the learning projection cannot be read");
+  assert.strictEqual(store.get("oddity-learning-v1"), original,
+    "the exact malformed learning bytes remain untouched");
+});
