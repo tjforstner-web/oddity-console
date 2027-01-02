@@ -74,14 +74,35 @@
     catch (error) { return { ok: false, reason: String(error.message || error) }; }
   }
   function state() {
-    var s = read(LEARN_KEY, null);
-    if (!s || typeof s !== "object" || Array.isArray(s)) {
-      s = { weights: {}, resolved: 0, brierSum: 0, events: 0 };
+    var raw;
+    try { raw = localStorage.getItem(LEARN_KEY); }
+    catch (error) {
+      throw new Error("Learning projection storage could not be read; original bytes are preserved.");
     }
-    if (!s.weights || typeof s.weights !== "object" || Array.isArray(s.weights)) s.weights = {};
-    if (!Number.isInteger(s.resolved) || s.resolved < 0) s.resolved = 0;
-    if (!Number.isFinite(s.brierSum) || s.brierSum < 0) s.brierSum = 0;
-    if (!Number.isInteger(s.events) || s.events < 0) s.events = 0;
+    var s;
+    if (raw === null || raw === "") {
+      s = { weights: {}, resolved: 0, brierSum: 0, events: 0 };
+    } else {
+      try { s = JSON.parse(raw); }
+      catch (error) {
+        throw new Error("Learning projection JSON is unreadable; original bytes are preserved and learning writes are blocked.");
+      }
+      if (!s || typeof s !== "object" || Array.isArray(s))
+        throw new Error("Learning projection has an invalid stored shape; original bytes are preserved and learning writes are blocked.");
+      if (s.weights !== undefined &&
+          (!s.weights || typeof s.weights !== "object" || Array.isArray(s.weights)))
+        throw new Error("Learning projection weights are invalid; original bytes are preserved and learning writes are blocked.");
+      if (s.resolved !== undefined && (!Number.isInteger(s.resolved) || s.resolved < 0))
+        throw new Error("Learning projection resolved count is invalid; original bytes are preserved and learning writes are blocked.");
+      if (s.brierSum !== undefined && (!Number.isFinite(s.brierSum) || s.brierSum < 0))
+        throw new Error("Learning projection Brier sum is invalid; original bytes are preserved and learning writes are blocked.");
+      if (s.events !== undefined && (!Number.isInteger(s.events) || s.events < 0))
+        throw new Error("Learning projection event count is invalid; original bytes are preserved and learning writes are blocked.");
+      if (!s.weights) s.weights = {};
+      if (s.resolved === undefined) s.resolved = 0;
+      if (s.brierSum === undefined) s.brierSum = 0;
+      if (s.events === undefined) s.events = 0;
+    }
     return s;
   }
   function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
@@ -127,7 +148,12 @@
 
   /* Sum of learned adjustments for a set of checks (by stable key). */
   function adjustmentFor(checks) {
-    var s = state();
+    var s;
+    try { s = state(); }
+    catch (error) {
+      return { points: 0, taught: [], resolved: null, learningAvailable: false,
+        reason: String(error && error.message || error) };
+    }
     var total = 0, taught = [];
     (checks || []).forEach(function (check) {
       if (!check.key || check.base) return;
@@ -151,7 +177,9 @@
     if (outcome !== true && outcome !== false && outcome !== null) return null;
     if (validateEntry(entry, 0)) return null;
 
-    var s = state();
+    var s;
+    try { s = state(); }
+    catch (error) { return null; }
     var previousOutcome = entry.outcome === undefined || entry.outcome === null
       ? null : entry.outcome;
     var markedAt = new Date().toISOString();
@@ -401,8 +429,21 @@
   }
 
   function calibration() {
-    var s = state();
     var entries = vault();
+    var s;
+    try { s = state(); }
+    catch (error) {
+      return {
+        filed: entries.length, resolved: null, brier: null,
+        kind: "vault-click-outcome-calibration",
+        label: "Vault click-outcome calibration (not governed claim Brier)",
+        claimCalibration: claimCalibration(entries),
+        governedClaimBrier: { n: 0, status: "separate-governed-ledger-untouched" },
+        operationalTaskBrier: "separate-native-browsing-ledger",
+        weights: null, events: null, learningAvailable: false,
+        reason: String(error && error.message || error)
+      };
+    }
     return {
       filed: entries.length,
       resolved: s.resolved,
