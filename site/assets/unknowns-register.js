@@ -106,11 +106,20 @@
     key = key || "apexvoidx-unknowns-register-v1";
     return {
       load: function () {
-        try {
-          var raw = storage.getItem(key);
-          var parsed = raw ? JSON.parse(raw) : [];
-          return Array.isArray(parsed) ? parsed : [];
-        } catch (e) { return []; }
+        var raw;
+        try { raw = storage.getItem(key); }
+        catch (e) {
+          throw new Error("Unknowns Register storage could not be read; original bytes are preserved.");
+        }
+        if (raw === null || raw === "") return [];
+        var parsed;
+        try { parsed = JSON.parse(raw); }
+        catch (e) {
+          throw new Error("Unknowns Register JSON is unreadable; original bytes are preserved and writes are blocked.");
+        }
+        if (!Array.isArray(parsed))
+          throw new Error("Unknowns Register has an invalid stored shape; original bytes are preserved and writes are blocked.");
+        return parsed;
       },
       save: function (register) {
         if (typeof window !== "undefined" && window.document) {
