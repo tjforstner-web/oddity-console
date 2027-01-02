@@ -73,14 +73,21 @@
     var storeKey = key || "apexvoidx-acs-memory-v1";
     var records = [];
     var loadBlocked = false;
+    var storageLoaded = !storage;
     function persist() {
       if (!storage) return true;
       var before;
       try { before = storage.getItem(storeKey); } catch (e) { return false; }
+      if (!storageLoaded && before !== null && before !== "") return false;
       var serialized;
       try { serialized = JSON.stringify(records); storage.setItem(storeKey, serialized); }
       catch (e) { return false; }
-      try { if (storage.getItem(storeKey) === serialized) return true; } catch (e) {}
+      try {
+        if (storage.getItem(storeKey) === serialized) {
+          storageLoaded = true;
+          return true;
+        }
+      } catch (e) {}
       try {
         if (before === null || before === undefined) storage.removeItem(storeKey);
         else storage.setItem(storeKey, before);
@@ -125,7 +132,7 @@
         return { ok: true, count: records.length };
       },
       load: function () {
-        if (!storage) { loadBlocked = false; return { loaded: 0 }; }
+        if (!storage) { loadBlocked = false; storageLoaded = true; return { loaded: 0 }; }
         var saved = records.slice();
         try {
           var raw = storage.getItem(storeKey);
@@ -135,10 +142,12 @@
           var v = mem.verify();
           if (!v.ok) throw new Error("chain broken at " + v.atSeq);
           loadBlocked = false;
+          storageLoaded = true;
           return { loaded: records.length };
         } catch (e) {
           records.length = 0; saved.forEach(function (r) { records.push(r); });
           loadBlocked = true;
+          storageLoaded = false;
           return { loaded: 0, error: String(e && e.message || e) };
         }
       },
