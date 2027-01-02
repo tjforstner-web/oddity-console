@@ -503,10 +503,16 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
     const nativeBrowsingReaderAttempt = await readerPage.evaluate(() => {
       document.getElementById("nb-session-toggle").dispatchEvent(
         new MouseEvent("click",{bubbles:true,cancelable:true}));
+      const sessionMessage = document.getElementById("nb-panel").textContent;
+      const autoToggle = document.getElementById("nb-auto-initiate");
+      autoToggle.checked = true;
+      autoToggle.dispatchEvent(new Event("change",{bubbles:true}));
       return {
         stateRaw:localStorage.getItem("apexvoidx-native-browsing-v2"),
         leaseRaw:localStorage.getItem("apexvoidx-native-browsing-v2-lease"),
-        message:document.getElementById("nb-panel").textContent,
+        message:sessionMessage,
+        autoMessage:document.getElementById("nb-panel").textContent,
+        autoChecked:autoToggle.checked,
         fetchCalls:window.__wp03NativeBrowsingFetchCalls || 0
       };
     });
@@ -518,8 +524,12 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
       "a reader stop attempt must not remove or alter the active writer lease");
     assert.equal(nativeBrowsingReaderAttempt.fetchCalls,0,
       "the read-only tab must never initiate a Native Browsing fetch");
-    assert.match(nativeBrowsingReaderAttempt.message,/stop refused.*read-only/i,
+    assert.match(nativeBrowsingReaderAttempt.message,/control refused.*read-only/i,
       "the reader receives an explicit refusal instead of broadcasting a stop");
+    assert.equal(nativeBrowsingReaderAttempt.autoChecked,false,
+      "the reader cannot change the persisted Native Browsing auto-initiate setting");
+    assert.match(nativeBrowsingReaderAttempt.autoMessage,/auto-initiate change refused.*read-only/i,
+      "read-only auto-initiate changes are explicitly refused");
     const nativeBrowsingWriterStillActive = await writerPage.evaluate(() => ({
       state:JSON.parse(localStorage.getItem("apexvoidx-native-browsing-v2") || "null"),
       lease:JSON.parse(localStorage.getItem("apexvoidx-native-browsing-v2-lease") || "null"),
