@@ -98,22 +98,32 @@ test("homepage loads only the explicit Core / Scanner JavaScript allowlist", () 
   });
 });
 
-test("large Scanner intelligence engines load on demand and remain offline-ready", () => {
+test("large Scanner intelligence engines stay off first load and cache on route use", () => {
   const html = fs.readFileSync(HOME, "utf8");
   const initialScripts = references(html, /<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>\s*<\/script>/gi);
   const consoleSource = fs.readFileSync(path.join(SITE, "assets/console.js"), "utf8");
+  const intelligenceHtml = fs.readFileSync(path.join(SITE, "intelligence/index.html"), "utf8");
+  const offlineShell = fs.readFileSync(path.join(SITE, "assets/offline-shell.js"), "utf8");
   const loader = consoleSource.match(/var SCANNER_RUNTIME_SCRIPTS = Object\.freeze\(\[([\s\S]*?)\]\);/);
   assert.ok(loader, "console exposes an explicit on-demand Scanner module list");
   const lazyScripts = Array.from(loader[1].matchAll(/["']([^"']+\.js)["']/g), match => match[1]);
   assert.deepStrictEqual(lazyScripts, LAZY_SCANNER_SCRIPTS,
     "on-demand modules load in their dependency order");
   const worker = fs.readFileSync(path.join(SITE, "sw.js"), "utf8");
+  const shell = worker.match(/var SHELL_PATHS = \[([\s\S]*?)\];/);
+  assert.ok(shell, "service worker exposes a small navigation precache");
   LAZY_SCANNER_SCRIPTS.forEach(ref => {
     assert.ok(!initialScripts.includes(ref), ref + " must stay off the initial homepage path");
     assert.ok(fs.existsSync(path.resolve(SITE, ref)), "lazy asset exists: " + ref);
-    assert.ok(worker.includes('"' + ref + '"'),
-      ref + " remains in the offline service-worker precache");
+    assert.ok(intelligenceHtml.includes('src="../' + ref + '"'),
+      ref + " is loaded by the Intelligence route when visited");
+    assert.ok(!shell[1].includes('"' + ref + '"'),
+      ref + " must not be downloaded during first homepage service-worker installation");
   });
+  assert.match(offlineShell, /"script\\[src\\]"/);
+  assert.match(offlineShell, /urls: staticResources\(\)/,
+    "the active page asks the service worker to cache its own local scripts and styles");
+  assert.match(worker, /APEXVOIDX_CACHE_STATIC_RESOURCES/);
   assert.match(consoleSource, /await ensureScannerRuntime\(\)/,
     "the scan waits for optional modules before taking the writer lock");
   assert.match(consoleSource, /ensureScannerRuntime\(\);/,

@@ -58,11 +58,19 @@ test("root and Intelligence pages register the scoped offline shell", () => {
   assert.match(registrar, /slice\(0, 100\)/);
 });
 
-test("precache contains the core Intelligence route and local engine assets", () => {
+test("install precaches only navigation documents and small identity assets", () => {
   const worker = read("site/sw.js");
+  const shell = worker.match(/var SHELL_PATHS = \[([\s\S]*?)\];/);
+  assert.ok(shell, "service worker declares a bounded installation shell");
   for (const path of [
-    '"./"', '"intelligence/"', '"assets/learning-kernel.js"',
-    '"assets/learning-governance.js"', '"assets/experience-bridge.js"',
-    '"assets/intelligence.js"', '"assets/github-ci-import.js"'
-  ]) assert.ok(worker.includes(path), "missing offline shell entry " + path);
+    '"./"', '"intelligence/"', '"scanner/"', '"favicon.svg"',
+    '"media/mark.svg"', '"cover-gem.jpg"', '"word-only.png"'
+  ]) assert.ok(shell[1].includes(path), "missing navigation shell entry " + path);
+  assert.doesNotMatch(shell[1], /assets\//,
+    "scripts and styles are cached by the route that actually requests them");
+  const registrar = read("site/assets/offline-shell.js");
+  assert.match(registrar, /"script\\[src\\]"/);
+  assert.match(registrar, /urls: staticResources\(\)/,
+    "the current page explicitly caches its own DOM resources after activation");
+  assert.match(worker, /APEXVOIDX_CACHE_STATIC_RESOURCES/);
 });
