@@ -5,8 +5,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-function loadWorkspaceStore(writerAvailable, failReadbackOnce) {
+function loadWorkspaceStore(writerAvailable, failReadbackOnce, initialRaw) {
   const map = new Map();
+  if (initialRaw !== undefined) map.set("avx-workspace-v1", String(initialRaw));
   let failNextReadback = false;
   let failReadbackPending = !!failReadbackOnce;
   const writes = [];
@@ -174,4 +175,21 @@ test("Research store mutation guards enumerate every public state-changing metho
     assert.ok(source.includes('"' + method + '"'),
       method + " must remain behind the synchronous writer assertion");
   });
+});
+
+test("Research workspace preserves malformed stored bytes and blocks mutation/save", async () => {
+  const original = "{corrupt-research-workspace-bytes";
+  const { store, map, writes, messages } = loadWorkspaceStore(true, false, original);
+  store.load();
+  assert.strictEqual(store.persisted, false);
+  assert.match(store.error, /Original bytes are preserved/);
+  assert.throws(() => store.addMilestone({
+    n: 45, title: "must not replace corrupt workspace", written: "today", question: "test"
+  }), { name: "WorkspacePersistenceBlockedError" });
+  assert.strictEqual(await store.save(), false);
+  assert.strictEqual(map.get("avx-workspace-v1"), original,
+    "the exact unreadable workspace bytes remain unchanged");
+  assert.strictEqual(writes.length, 0,
+    "the rejected mutation and save must not invoke localStorage.setItem");
+  assert.match(messages.join("\\n"), /preserved|blocked/i);
 });
