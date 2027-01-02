@@ -284,6 +284,12 @@ test("raw managed-store preservation is checksummed, exact and limited to named 
     [projectionQuarantineKey]:projectionQuarantineBytes,
     "apexvoidx.aci.v1.corrupt-backup":"{original-aci-corrupt-backup-bytes",
     "apexvoidx-learning-kernel-v2":"{damaged-kernel-bytes",
+    "apexvoidx-unknowns-register-v1":"{unknowns-raw-bytes",
+    "apexvoidx-prediction-ledger-v1":"{prediction-raw-bytes",
+    "apexvoidx.odi.v1":"{odi-raw-bytes",
+    "apexvoidx-acs-memory-v1":"{acs-raw-bytes",
+    "apexvoidx-ime-memory-v1":"{ime-raw-bytes",
+    "apexvoidx-pel-memory-v1":"{pel-raw-bytes",
     "unrelated-private-data":"must-not-be-captured"
   };
   const store = memoryStorage(original);
@@ -304,6 +310,15 @@ test("raw managed-store preservation is checksummed, exact and limited to named 
     original["apexvoidx.aci.v1.corrupt-backup"],
     "ACI's legacy corruption backup must be included in the exact-byte preservation set");
   assert.equal(byKey.get("apexvoidx-learning-kernel-v2"),original["apexvoidx-learning-kernel-v2"]);
+  [
+    "apexvoidx-unknowns-register-v1",
+    "apexvoidx-prediction-ledger-v1",
+    "apexvoidx.odi.v1",
+    "apexvoidx-acs-memory-v1",
+    "apexvoidx-ime-memory-v1",
+    "apexvoidx-pel-memory-v1"
+  ].forEach(key => assert.equal(byKey.get(key),original[key],
+    key + " is included as exact raw-preservation bytes"));
   assert.equal(byKey.has("apexvoidx-native-browsing-v2-lease"),false,
     "portable raw preservation deliberately excludes separate cross-tab session leases");
   assert.equal(byKey.has("unrelated-private-data"),false);
@@ -311,6 +326,32 @@ test("raw managed-store preservation is checksummed, exact and limited to named 
   const changed = JSON.parse(JSON.stringify(pkg));
   changed.items.find(item => item.key === "oddity-intelligence-vault-v1").raw = "replacement";
   assert.throws(() => recovery.validateRawPreservation(changed),/checksum mismatch/);
+});
+
+test("six auxiliary managed stores are preserved in the package but never auto-restored", async () => {
+  const keys = [
+    "apexvoidx-unknowns-register-v1",
+    "apexvoidx-prediction-ledger-v1",
+    "apexvoidx.odi.v1",
+    "apexvoidx-acs-memory-v1",
+    "apexvoidx-ime-memory-v1",
+    "apexvoidx-pel-memory-v1"
+  ];
+  const sourceSeed = Object.fromEntries(keys.map((key, i) => [key, "source-raw-" + i]));
+  const sourceStorage = memoryStorage(sourceSeed);
+  const bundle = makeBundle(sourceStorage);
+  const raw = new Map(bundle.rawPreservation.items.map(item => [item.key, item.raw]));
+  keys.forEach(key => assert.equal(raw.get(key), sourceSeed[key],
+    key + " must be part of the exact raw-preservation section"));
+
+  const targetSeed = Object.fromEntries(keys.map((key, i) => [key, "target-raw-" + i]));
+  const targetStorage = memoryStorage(targetSeed);
+  const target = manager(targetStorage);
+  assert.equal(target.prepareRestore(bundle).ok, true);
+  const restored = await target.commitRestore(true);
+  assert.equal(restored.ok, true);
+  keys.forEach(key => assert.equal(targetStorage.getItem(key), targetSeed[key],
+    key + " remains unchanged because no logical automatic importer exists"));
 });
 
 test("raw preservation v1 packages remain readable without a Vault event journal", () => {
