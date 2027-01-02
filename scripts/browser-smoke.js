@@ -439,7 +439,7 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
         after: localStorage.getItem(k),
         directWriteRefusals, directRemoveRefusals,
         prototypeWriteRefusals, prototypeRemoveRefusals,
-        allCanonicalBytesUnchanged: JSON.stringify(beforeAll) === JSON.stringify(afterAll),
+        allCanonicalBytesUnchanged: JSON.stringify(beforeAll) === JSON.stringify(afterAll),\n        canonicalProbeCount: keys.length,
         clearRefused,
         sessionStorageUnaffected: sessionStorage.getItem("apexvoidx-reader-session-only") === "tab-local",
         refusalNames: Array.from(new Set(refusalNames)),
@@ -452,7 +452,7 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
       "the browser legacy synchronous adapter must not be exposed as a write bypass");
     assert.equal(readerResult.after, readerResult.before,
       "reader attempts must leave canonical bytes byte-for-byte unchanged");
-    const canonicalProbeCount = keys.length;
+    const canonicalProbeCount = readerResult.canonicalProbeCount;
     assert.equal(readerResult.directWriteRefusals,canonicalProbeCount,
       "every direct legacy localStorage setItem call must be refused in the reader");
     assert.equal(readerResult.directRemoveRefusals,canonicalProbeCount,
