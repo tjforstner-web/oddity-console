@@ -955,7 +955,6 @@
     if (!transfer || typeof transfer.merge !== "function")
       throw new Error("Shared Scanner history validator is unavailable.");
     var merged = transfer.merge(history, payload);
-    history = merged.history;
     if (!await saveHistory(merged.history)) throw new Error("Import was validated but could not be saved to localStorage.");
     terminal("Imported " + merged.added + " new history record(s); " +
       merged.duplicates + " exact duplicate(s) retained once.", "OK");
