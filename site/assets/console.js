@@ -37,6 +37,27 @@
     } catch (e) { /* failure reporting must never break the Scanner */ }
   }
 
+  function recordScannerHistoryOperation(operation, status, recordCount, changedCount) {
+    try {
+      if (!scannerExperienceBridge ||
+          typeof scannerExperienceBridge.capture !== "function") return;
+      var outcome = status === "success" ? "success"
+        : status === "failure" ? "failure" : "neutral";
+      scannerExperienceBridge.capture({
+        id: "scanner-history:" + operation + ":" +
+          Date.now().toString(36) + ":" + Math.random().toString(36).slice(2, 7),
+        category: outcome === "failure" ? "failure" : "operation",
+        title: "Scanner history operation recorded",
+        detail: "Operation " + operation + "; status " + status +
+          "; record count " + recordCount + "; changed count " + changedCount +
+          ". History contents remain in Scanner storage.",
+        component: "scanner-history",
+        tags: ["scanner-history", "operation:" + operation, "status:" + status],
+        outcome: outcome
+      });
+    } catch (_) { /* Scanner history remains authoritative. */ }
+  }
+
   function byId(id) {
     return document.getElementById(id);
   }
@@ -514,6 +535,12 @@
       });
       if (!commit.ok) throw new Error(commit.reason || "Vault event commit failed.");
       vaultPersisted = true;
+      if (scannerExperienceBridge) scannerExperienceBridge.capture({
+        id: "vault-claim-filed:" + entry.id,
+        category: "investigation", title: "Vault claim filed",
+        detail: "Vault claim committed; content remains in Vault.",
+        component: "oddity-vault", tags: ["claim-filed"], outcome: "neutral"
+      });
       /* AVX-003: never silently truncate the historical record.
          Warn at 450; at/over 500 keep everything and demand export. */
       if (commit.records.length >= 500) {
@@ -833,6 +860,7 @@
     link.click();
     link.remove();
     window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    recordScannerHistoryOperation("export", "success", history.length, 0);
     terminal("Downloaded " + history.length + " history record(s) as JSON.");
   }
 
@@ -868,6 +896,7 @@
     var merged = transfer.merge(history, payload);
     history = merged.history;
     if (!saveHistory()) throw new Error("Import was validated but could not be saved to localStorage.");
+    recordScannerHistoryOperation("import", "success", history.length, merged.added);
     terminal("Imported " + merged.added + " new history record(s); " +
       merged.duplicates + " exact duplicate(s) retained once.", "OK");
   }
@@ -892,6 +921,7 @@
       try {
         await importHistory(file);
       } catch (error) {
+        recordScannerHistoryOperation("import", "failure", history.length, 0);
         terminal(error.message, "ERROR");
       } finally {
         elements.importFile.value = "";
@@ -899,15 +929,21 @@
     });
     elements.clearButton.addEventListener("click", function () {
       if (!history.length) { terminal("History is already empty."); return; }
-      if (!window.confirm("Clear all local scan history? This cannot be undone.")) return;
+      if (!window.confirm("Clear all local scan history? This cannot be undone.")) {
+        recordScannerHistoryOperation("clear", "aborted", history.length, 0);
+        return;
+      }
+      var clearedCount = history.length;
       history = [];
       try {
         localStorage.removeItem(HISTORY_KEY);
         renderHistory();
         updateTelemetry();
         renderResults([], "History cleared.");
+        recordScannerHistoryOperation("clear", "success", 0, clearedCount);
         terminal("Local scan history cleared.");
       } catch (error) {
+        recordScannerHistoryOperation("clear", "failure", history.length, 0);
         terminal("Could not clear local history: " + error.message, "ERROR");
       }
     });
