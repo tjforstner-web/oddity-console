@@ -589,6 +589,17 @@
       </div>
     </details>
 
+    <section class="signal-group" aria-labelledby="local-diagnostics-title">
+  <div class="signal-group-heading"><h2 id="local-diagnostics-title">Local diagnostics · G-10</h2><span class="maturity-tag maturity-beta">OWNER-TRIGGERED · READ-ONLY</span></div>
+  <p>Generate an on-device health snapshot. The preview contains allowlisted app/store metadata, counts, integrity states and normalized operation status only. It does not include claim text, evidence, source URLs, credentials, raw records or storage bytes.</p>
+  <p class="risk-notice">Read-only by design: diagnostics do not repair, migrate, quarantine, test-write, transmit or publish anything. Storage write capability is not probed. Vault projection replay is not run because the existing verifier may repair a projection.</p>
+  <p class="ce-actions"><button type="button" class="button button-secondary" id="local-diagnostics-generate">Generate privacy-safe report preview</button></p>
+  <pre id="local-diagnostics-preview" role="status" aria-live="polite">No report generated. Nothing is collected until you request a preview.</pre>
+  <label><input type="checkbox" id="local-diagnostics-consent"> I reviewed this preview and explicitly authorize exporting this redacted diagnostics report.</label>
+  <p class="ce-actions"><button type="button" class="button button-secondary" id="local-diagnostics-export" disabled>Export redacted diagnostics JSON</button></p>
+  <p id="local-diagnostics-status" class="signal-storage-note" role="status" aria-live="polite">No diagnostics have been generated or exported.</p>
+</section>
+
     <section class="intelligence-method" aria-labelledby="method-title">
       <h2 id="method-title">How to read this page</h2>
       <p>Published cards are loaded from <code>data/intelligence-signals.json</code>. Drafts and promotions are stored locally until you export the JSON and update the published file. Dates and status describe the note, not independent confirmation. On published signal cards, signal strength is an editorial attention rating and an evidence grade (when shown) is a 2–98 probability estimate. In the Verdict Vault, scores are evidence grades: probabilities, never certainties, and never recommendations.</p>
