@@ -324,6 +324,19 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
     assert.equal(researchBackupUi.importButtonDisabled,true);
     assert.equal(researchBackupUi.destructiveDisabled,true,
       "read-only Research tabs retain export/copy but cannot import or clear local entries");
+    const researchReaderWrite = await researchReaderPage.evaluate(async () => {
+      const key = "avx-workspace-v1";
+      const before = localStorage.getItem(key);
+      let blocked = false, errorName = "";
+      try { await window.AVX.store.addListItem("mismatches",
+        "WP-03 read-only research mutation must be refused", null); }
+      catch (error) { blocked = true; errorName = error && error.name || ""; }
+      return { blocked, errorName, before, after:localStorage.getItem(key) };
+    });
+    assert.equal(researchReaderWrite.blocked,true,
+      "Research public mutation API must refuse a same-profile reader, not just disable its UI");
+    assert.equal(researchReaderWrite.after,researchReaderWrite.before,
+      "Research reader mutation must leave canonical bytes unchanged");
     await researchReaderPage.close();
 
     await writerPage.locator("#native-title-input").fill("Design A persistent writer record");
@@ -473,6 +486,231 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
     assert.equal(readerResult.saveButtonDisabled, true,
       "read-only UI must disable the canonical save control");
 
+    // Exercise actual specialist module writer APIs in the elected writer tab.
+    const moduleWriterResult = await writerPage.evaluate(() => {
+      const aci = window.ApexACI.createStore(localStorage);
+      aci.load();
+      const aciEvent = aci.captureInvestigation({
+        id:"wp03-profile-aci-writer",
+        context:{ claim:"Synthetic profile-only ACI writer check" }
+      });
+      const kernel = window.ApexLearningKernel.createKernel({
+        storage:localStorage, hode:window.ApexHODE
+      });
+      const alkEvent = kernel.capture({
+        id:"wp03-profile-alk-writer", category:"failure",
+        title:"WP-03 profile writer event",
+        detail:"Synthetic failure observation proving elected-writer memory persistence.",
+        component:"wp03-profile", tags:["wp03","profile"], outcome:"failure"
+      });
+      if (!alkEvent.ok) throw new Error("ALK writer capture failed: " + alkEvent.reason);
+      const governance = window.ApexLearningGovernance.createGovernance({
+        storage:localStorage, hode:window.ApexHODE, learningKernel:kernel
+      });
+      const lesson = governance.propose({
+        id:"wp03-profile-lesson",
+        title:"WP-03 persistent-profile writer lesson",
+        component:"wp03-profile",
+        rootCause:"Synthetic test-only cause for the two-context writer check.",
+        correction:"Use the elected writer for canonical module persistence.",
+        prevention:"Exercise the same module API from both elected and reader tabs.",
+        tags:["wp03","profile"],
+        sourceEventIds:[alkEvent.id]
+      });
+      const unknowns = window.ApexUnknownsRegister.storageAdapter(localStorage);
+      const priorUnknowns = unknowns.load();
+      const entry = window.ApexUnknownsRegister.openUnknown({
+        unknown:"WP-03 profile-only unknown register writer acceptance",
+        resolutionTest:"Confirm the actual Unknowns Register writer saves this test entry.",
+        owner:"browser-smoke", source:"browser-smoke"
+      }, priorUnknowns, {now:"2027-01-02T00:00:00.000Z"});
+      unknowns.save(priorUnknowns.concat([entry]));
+      const vault = window.ApexVaultEventStore.createStore(localStorage);
+      const ready = vault.ensure();
+      if (!ready.ok) throw new Error("Vault writer precondition failed: " + ready.reason);
+      const vaultWrite = vault.append({
+        type:"record-snapshot-upserted",
+        recordId:"wp03-profile-vault-record",
+        idempotencyKey:"wp03-profile-vault-record",
+        payload:{record:{id:"wp03-profile-vault-record", title:"synthetic profile writer test"}}
+      });
+      if (!vaultWrite.ok || !vaultWrite.persisted)
+        throw new Error("Vault writer append failed: " + vaultWrite.reason);
+      const moduleKeys = [
+        "apexvoidx.aci.v1", "apexvoidx-learning-kernel-v2",
+        "apexvoidx-learning-governance-v2", "apexvoidx-unknowns-register-v1",
+        "apexvoidx-vault-event-log-v1", "oddity-intelligence-vault-v1"
+      ];
+      return {
+        aciPersisted:aciEvent.persisted === true,
+        alkPersisted:alkEvent.ok === true,
+        governancePersisted:lesson.ok === true && lesson.persisted === true,
+        unknownsPersisted:localStorage.getItem("apexvoidx-unknowns-register-v1") !== null,
+        vaultPersisted:vaultWrite.persisted === true,
+        keys:moduleKeys,
+        bytes:moduleKeys.map(key => [key,localStorage.getItem(key)])
+      };
+    });
+    assert.equal(moduleWriterResult.aciPersisted,true,
+      "ACI actual writer API must persist from the elected tab");
+    assert.equal(moduleWriterResult.alkPersisted,true,
+      "ALK actual writer API must persist from the elected tab");
+    assert.equal(moduleWriterResult.governancePersisted,true,
+      "Learning Governance actual proposal API must persist from the elected tab");
+    assert.equal(moduleWriterResult.unknownsPersisted,true,
+      "Unknowns Register actual adapter must persist from the elected tab");
+    assert.equal(moduleWriterResult.vaultPersisted,true,
+      "Vault actual event append API must persist from the elected tab");
+
+    const moduleReaderResult = await readerPage.evaluate(keys => {
+      const before = keys.map(key => [key,localStorage.getItem(key)]);
+      const aci = window.ApexACI.createStore(localStorage);
+      aci.load();
+      const aciEvent = aci.captureInvestigation({
+        id:"wp03-profile-aci-reader",
+        context:{ claim:"Synthetic reader attempt against ACI actual API" }
+      });
+      const kernel = window.ApexLearningKernel.createKernel({
+        storage:localStorage, hode:window.ApexHODE
+      });
+      const alkEvent = kernel.capture({
+        id:"wp03-profile-alk-reader", category:"failure",
+        title:"WP-03 reader attempt",
+        detail:"This reader memory event must not reach canonical storage.",
+        component:"wp03-profile", tags:["wp03","reader"], outcome:"failure"
+      });
+      const governance = window.ApexLearningGovernance.createGovernance({
+        storage:localStorage, hode:window.ApexHODE, learningKernel:kernel
+      });
+      const lesson = governance.propose({
+        id:"wp03-profile-reader-lesson",
+        title:"WP-03 reader lesson attempt",
+        component:"wp03-profile",
+        rootCause:"Synthetic test reader attempt.",
+        correction:"Use the elected writer.",
+        prevention:"Retain the single-writer invariant.",
+        tags:["wp03","reader"], sourceEventIds:["wp03-profile-alk-writer"]
+      });
+      const unknowns = window.ApexUnknownsRegister.storageAdapter(localStorage);
+      const existing = unknowns.load();
+      const entry = window.ApexUnknownsRegister.openUnknown({
+        unknown:"WP-03 reader must not save Unknowns Register",
+        resolutionTest:"Prove the same-profile reader is blocked.",
+        owner:"browser-smoke", source:"browser-smoke"
+      }, existing, {now:"2027-01-02T00:00:01.000Z"});
+      let unknownBlocked = false;
+      try { unknowns.save(existing.concat([entry])); }
+      catch (_) { unknownBlocked = true; }
+      const vault = window.ApexVaultEventStore.createStore(localStorage);
+      const vaultWrite = vault.append({
+        type:"record-snapshot-upserted",
+        recordId:"wp03-profile-reader-vault-record",
+        idempotencyKey:"wp03-profile-reader-vault-record",
+        payload:{record:{id:"wp03-profile-reader-vault-record"}}
+      });
+      const after = keys.map(key => [key,localStorage.getItem(key)]);
+      return {
+        aciBlocked:aciEvent.persisted === false,
+        alkBlocked:alkEvent.ok === false,
+        governanceBlocked:lesson.ok === false,
+        unknownBlocked,
+        vaultBlocked:vaultWrite.ok === false,
+        before, after, unchanged:JSON.stringify(before) === JSON.stringify(after)
+      };
+    }, moduleWriterResult.keys);
+    assert.equal(moduleReaderResult.aciBlocked,true,
+      "ACI actual mutator must fail closed in a reader tab");
+    assert.equal(moduleReaderResult.alkBlocked,true,
+      "ALK actual capture API must fail closed in a reader tab");
+    assert.equal(moduleReaderResult.governanceBlocked,true,
+      "Learning Governance actual proposal API must fail closed in a reader tab");
+    assert.equal(moduleReaderResult.unknownBlocked,true,
+      "Unknowns Register actual adapter must fail closed in a reader tab");
+    assert.equal(moduleReaderResult.vaultBlocked,true,
+      "Vault actual event append API must fail closed in a reader tab");
+    assert.equal(moduleReaderResult.unchanged,true,
+      "all module canonical bytes must remain exactly unchanged after actual reader mutator attempts");
+
+    // Preserve a real v1 Native Store record, deny migration to the reader,
+    // then apply and roll it back only through the elected writer adapter.
+    const migrationSeed = await writerPage.evaluate(async k => {
+      const election = window.ApexVoidXWriterElectionInstance;
+      const adapter = window.ApexNativeStore.createWriterAdapter(localStorage,election);
+      const record = window.ApexNativeStore.createRecord({
+        title:"WP-03 Legacy Migration Profile Record",
+        claim:"This synthetic v1 record exists only to exercise writer-gated migration.",
+        source:"browser-smoke", locator:"wp03-profile-migration"
+      }, {now:"2027-01-02T00:01:00.000Z"});
+      delete record.integrityVersion;
+      delete record.integrityAlgorithm;
+      const canonical = [
+        record.id,record.title,record.claim,record.createdAt,record.origin,
+        record.provenance.source,record.provenance.locator,
+        record.provenance.capturedAt
+      ].join("|");
+      let digest = 0x811c9dc5;
+      for (let i = 0; i < canonical.length; i++) {
+        digest ^= canonical.charCodeAt(i);
+        digest = Math.imul(digest,0x01000193) >>> 0;
+      }
+      record.integrity = ("0000000" + digest.toString(16)).slice(-8);
+      await adapter.append(record);
+      return { originalRaw:localStorage.getItem(k), legacyId:record.id };
+    }, key);
+    const migrationReaderResult = await readerPage.evaluate(async k => {
+      const adapter = window.ApexNativeStore.createWriterAdapter(
+        localStorage,window.ApexVoidXWriterElectionInstance);
+      const preview = adapter.previewIntegrityMigration();
+      let denied = false, errorName = "";
+      try {
+        await adapter.applyIntegrityMigration({
+          ownerConfirmed:true, reviewedLegacyFields:true,
+          reviewNote:"A reader must not migrate the shared Native Store."
+        });
+      } catch (error) {
+        denied = true;
+        errorName = error && error.name || "";
+      }
+      return {
+        migratableCount:preview.migratableCount,
+        requiresLegacyOwnerReview:preview.requiresLegacyOwnerReview,
+        denied, errorName, raw:localStorage.getItem(k)
+      };
+    }, key);
+    assert.equal(migrationReaderResult.migratableCount,1);
+    assert.equal(migrationReaderResult.requiresLegacyOwnerReview,true);
+    assert.equal(migrationReaderResult.denied,true,
+      "Native Store migration apply must be refused by a same-profile reader");
+    assert.equal(migrationReaderResult.raw,migrationSeed.originalRaw,
+      "reader migration attempts must preserve exact original Native Store bytes");
+    const migrationWriterResult = await writerPage.evaluate(async k => {
+      const adapter = window.ApexNativeStore.createWriterAdapter(
+        localStorage,window.ApexVoidXWriterElectionInstance);
+      const applied = await adapter.applyIntegrityMigration({
+        ownerConfirmed:true, reviewedLegacyFields:true,
+        reviewNote:"Synthetic browser acceptance: inspect and approve every unprotected legacy field before applying the reversible v2 format.",
+        now:"2027-01-02T00:02:00.000Z"
+      });
+      const migrated = adapter.load();
+      const backupRaw = localStorage.getItem(applied.backupKey);
+      const backup = JSON.parse(backupRaw);
+      const rollback = await adapter.rollbackIntegrityMigration(applied.migrationId);
+      return {
+        applied:applied.applied,
+        v2Records:migrated.filter(record => record.integrityVersion === 2).length,
+        backupOriginalMatches:backup.originalRaw === k.originalRaw,
+        rollbackOk:rollback.rolledBack,
+        restoredRaw:localStorage.getItem(k.key)
+      };
+    }, {key:key,originalRaw:migrationSeed.originalRaw});
+    assert.equal(migrationWriterResult.applied,true);
+    assert.equal(migrationWriterResult.v2Records,2);
+    assert.equal(migrationWriterResult.backupOriginalMatches,true,
+      "migration backup must contain exact pre-migration bytes");
+    assert.equal(migrationWriterResult.rollbackOk,true);
+    assert.equal(migrationWriterResult.restoredRaw,migrationSeed.originalRaw,
+      "writer rollback must restore the exact pre-migration serialized value");
+
     await writerPage.close();
     await readerPage.waitForFunction(() =>
       window.ApexVoidXWriterElectionInstance.snapshot().state === "writer",
@@ -487,8 +725,21 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
     await readerPage.locator("#native-store-save").click();
     await readerPage.waitForFunction(k => {
       const raw = localStorage.getItem(k);
-      return raw && JSON.parse(raw).length === 2;
+      return raw && JSON.parse(raw).length === 3;
     }, key);
+
+    await readerPage.goto(origin + "/research/#/milestones", {waitUntil:"networkidle"});
+    await readerPage.waitForFunction(() => window.AVX && window.AVX.store &&
+      window.ApexVoidXWriterElectionInstance &&
+      window.ApexVoidXWriterElectionInstance.snapshot().state === "writer");
+    const researchWriterResult = await readerPage.evaluate(async () => {
+      const saved = await window.AVX.store.addListItem(
+        "mismatches","WP-03 re-elected Research writer mutation",null);
+      return {saved:saved === true, raw:localStorage.getItem("avx-workspace-v1")};
+    });
+    assert.equal(researchWriterResult.saved,true,
+      "Research actual mutator must persist after the second tab is elected writer");
+    assert.ok(researchWriterResult.raw.includes("WP-03 re-elected Research writer mutation"));
     await persistent.close();
     persistent = null;
 
@@ -507,9 +758,10 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
         localStorage, window.ApexVoidXWriterElectionInstance).load();
       return { count: records.length, titles: records.map(record => record.title) };
     }, key);
-    assert.equal(reopened.count, 2, "both elected-writer records must survive profile close/reopen");
+    assert.equal(reopened.count, 3, "all elected-writer records must survive profile close/reopen");
     assert.deepEqual(reopened.titles, [
       "Design A persistent writer record",
+      "WP-03 Legacy Migration Profile Record",
       "Design A re-elected writer record"
     ]);
     console.log("Design A persistent-profile acceptance:", JSON.stringify({
