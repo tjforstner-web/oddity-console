@@ -282,8 +282,12 @@ test("all app entry pages install the central localStorage fence before mutable 
   assert.match(election,/var methods = \["setItem", "removeItem", "clear"\]/);
   assert.match(election,/if \(method === "setItem" && key === CHANGE_KEY\) return/);
   assert.match(election,/function assertCanMutate\(\)[\s\S]*?assertNoInterruptedRecoveryTransaction\(\)/);
-  assert.match(native,/localStorage\.setItem\(KEY, JSON\.stringify\(state\)\)/,
-    "pinned Native Browsing source remains unchanged; its raw callsite is protected centrally");
+  assert.match(native,/function save\(\)[\s\S]*?persistVerifiedState\(localStorage, KEY, state\)\.ok/,
+    "Native Browsing state writes require exact read-back verification behind the central fence");
+  assert.match(native,/function heartbeatTick\(\)[\s\S]*?persistVerifiedLeaseHeartbeat\(localStorage, LEASE_KEY/,
+    "Native Browsing lease heartbeats require exact read-back verification behind the central fence");
+  assert.match(native,/paused fail-closed: lease heartbeat was not verified/,
+    "heartbeat persistence failures must disable the browsing session");
 });
 
 
