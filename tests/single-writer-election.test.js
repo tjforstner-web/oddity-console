@@ -230,7 +230,7 @@ test("Intelligence local draft writes use the shared election and async recovery
   assert.match(source,/async function promoteSignal\(/);
   assert.match(source,/async function saveDraft\(/);
   assert.match(source,/await persistLocal\(result\.local\)/);
-  assert.match(source,/importState: async function \(payload\)/);
+  assert.match(source,/importState: async function \(payload, recoveryScope\)/);
   assert.match(source,/async function \(\) \{[\s\S]*?await election\.withWriter\(function \(\) \{[\s\S]*?OddityLearning\.recordOutcome/);
   assert.match(source,/await election\.withWriter\(function \(\) \{[\s\S]*?OddityLearning\.importState\(payload\)/);
   assert.match(source,/async function \(\) \{[\s\S]*?await persistLocal\(\[entry\]\.concat\(localSignals\)\)/);
@@ -352,15 +352,15 @@ test("browser localStorage prototype fence blocks legacy synchronous bypasses", 
 
   // A pending WAL fences all normal writes; only the elected recovery scope
   // may update stores and clear the marker.
-  await election.withRecoveryTransaction(() => {
+  await election.withRecoveryTransaction(scope => scope.withWriter(() => {
     localStorage.setItem("apexvoidx-owner-recovery-transaction-v1","prepared");
-  });
+  }));
   assert.throws(() => localStorage.setItem("other-store","must-be-blocked"),
     {name:"RecoveryTransactionPendingError"});
-  await election.withRecoveryTransaction(() => {
+  await election.withRecoveryTransaction(scope => scope.withWriter(() => {
     localStorage.setItem("other-store","recovered");
     localStorage.removeItem("apexvoidx-owner-recovery-transaction-v1");
-  });
+  }));
   assert.equal(localStorage.getItem("other-store"),"recovered");
   assert.equal(localStorage.getItem("apexvoidx-owner-recovery-transaction-v1"),null);
 

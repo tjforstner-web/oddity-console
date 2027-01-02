@@ -10,20 +10,82 @@
   var elements = {};
   var drawerReturnFocus = null;
 
-  /* Scanner and Intelligence share the same local CLR operational ledger.
-     Only redacted operation metadata crosses this boundary. */
-  try {
-    if (window.ApexExperienceBridge) {
-      var scannerExperienceBridge = window.ApexExperienceBridge.createBridge({
+  /* Large advisory learning/reliability engines are loaded only when the
+     Scanner is opened. The frozen grader, evidence foundation, Vault event
+     store and writer election remain on the initial page path. */
+  var scannerExperienceBridge = null;
+  var scannerRuntimePromise = null;
+  var scannerRuntimeLoaded = Object.create(null);
+  var SCANNER_RUNTIME_SCRIPTS = Object.freeze([
+    "assets/learning.js",
+    "assets/aci.js",
+    "assets/resilience.js",
+    "assets/learning-kernel.js",
+    "assets/learning-governance.js",
+    "assets/experience-bridge.js"
+  ]);
+
+  function loadScannerRuntimeScript(asset) {
+    if (scannerRuntimeLoaded[asset]) return Promise.resolve();
+    return new Promise(function (resolve, reject) {
+      var script = document.createElement("script");
+      script.async = false;
+      script.src = new URL(asset, document.baseURI).href;
+      script.onload = function () {
+        scannerRuntimeLoaded[asset] = true;
+        resolve();
+      };
+      script.onerror = function () {
+        script.remove();
+        reject(new Error("Could not load local Scanner module: " + asset));
+      };
+      document.head.appendChild(script);
+    });
+  }
+
+  function ensureScannerRuntime() {
+    if (scannerExperienceBridge) return Promise.resolve({ ok: true });
+    if (scannerRuntimePromise) return scannerRuntimePromise;
+
+    var chain = Promise.resolve();
+    SCANNER_RUNTIME_SCRIPTS.forEach(function (asset) {
+      chain = chain.then(function () { return loadScannerRuntimeScript(asset); });
+    });
+
+    scannerRuntimePromise = chain.then(function () {
+      var bridgeApi = window.ApexExperienceBridge;
+      if (!bridgeApi || typeof bridgeApi.createBridge !== "function" ||
+          !window.ApexResilience || !window.ApexLearningKernel ||
+          !window.ApexLearningGovernance || !window.ApexACI ||
+          !window.OddityLearning) {
+        throw new Error("One or more local Scanner intelligence modules did not initialize.");
+      }
+      scannerExperienceBridge = bridgeApi.createBridge({
         storage: localStorage, eventTarget: window,
         resilience: window.ApexResilience,
         hode: window.ApexHODE,
         requireKernel: true
       });
-      scannerExperienceBridge.attach();
-    }
-  } catch (bridgeError) {
-    /* The Scanner remains usable if the optional operational ledger fails. */
+      if (!scannerExperienceBridge ||
+          typeof scannerExperienceBridge.attach !== "function") {
+        scannerExperienceBridge = null;
+        throw new Error("The local Scanner experience bridge is unavailable.");
+      }
+      var attached = scannerExperienceBridge.attach();
+      if (!attached || attached.attached !== true) {
+        scannerExperienceBridge = null;
+        throw new Error("The local Scanner experience bridge could not attach.");
+      }
+      return { ok: true };
+    }).catch(function (error) {
+      scannerRuntimePromise = null;
+      recordComponentFailure("scanner-runtime", "lazy-load", "module-unavailable");
+      terminal("Some optional local learning/reliability modules are unavailable. The Scanner can continue with its frozen core path, but missing memory or guidance will not be assumed. " +
+        String(error && error.message || error).slice(0, 180), "MODULE-WARN");
+      return { ok: false, reason: String(error && error.message || error) };
+    });
+
+    return scannerRuntimePromise;
   }
 
   function recordComponentFailure(component, phase, failureClass, mode) {
@@ -676,6 +738,9 @@
     var profile = elements.profile.value;
     clearFieldErrors();
     try {
+      /* Load advisory memory/reliability code before taking the writer lock.
+         A slow network must never extend the elected mutation window. */
+      var scannerRuntime = await ensureScannerRuntime();
       var election = window.ApexVoidXWriterElectionInstance;
       if (!election || typeof election.withWriter !== "function")
         throw new Error("Shared Design A writer election is unavailable; Scanner mutations are disabled.");
@@ -742,6 +807,9 @@
         : "No matching records.");
       await recordScan(mode, query, outcome.summary, outcome.results);
       terminal(mode + ": " + outcome.summary, "OK");
+      if (!scannerRuntime.ok) {
+        terminal("Core scan completed without optional native memory/reliability modules. No unavailable guidance was used.", "MODULE-WARN");
+      }
       });
     } catch (error) {
       var failureClass = /Status data has not loaded/.test(error.message)
@@ -825,6 +893,10 @@
       button.setAttribute("aria-expanded", open ? "true" : "false");
     });
     if (open) {
+      if (!scannerExperienceBridge && !scannerRuntimePromise) {
+        terminal("Loading local Scanner intelligence modules…", "LOAD");
+        ensureScannerRuntime();
+      }
       if (focusSearch) setMode("log_lookup");
       var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       elements.drawer.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
