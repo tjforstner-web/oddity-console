@@ -120,7 +120,8 @@ test("large Scanner intelligence engines stay off first load and cache on route 
     assert.ok(!shell[1].includes('"' + ref + '"'),
       ref + " must not be downloaded during first homepage service-worker installation");
   });
-  assert.match(offlineShell, /"script\\[src\\]"/);
+  assert.ok(offlineShell.includes('"script[src]"'),
+    "the current route resource collector includes script elements");
   assert.match(offlineShell, /urls: staticResources\(\)/,
     "the active page asks the service worker to cache its own local scripts and styles");
   assert.match(worker, /APEXVOIDX_CACHE_STATIC_RESOURCES/);
