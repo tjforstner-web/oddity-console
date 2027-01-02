@@ -1,0 +1,32 @@
+name: WP-01 ruleset visibility advisory
+
+on:
+  pull_request:
+    paths:
+      - "scripts/verify-wp01-ruleset.mjs"
+      - ".github/workflows/wp01-protection-detector.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wp01-live-protection:
+    name: WP-01 ruleset visibility advisory (credential-limited)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "22"
+      - name: Attempt ruleset visibility check (advisory; GITHUB_TOKEN lacks Administration: read)
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
+          GITHUB_API_URL: ${{ github.api_url }}
+        run: node scripts/verify-wp01-ruleset.mjs
