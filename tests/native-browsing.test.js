@@ -445,7 +445,8 @@ test("Native Browsing pinned raw writes are covered by the centralized elected-w
   assert.match(source,/paused fail-closed: lease heartbeat was not verified/,
     "heartbeat failure must stop the session visibly");
   assert.match(source,/function claimLease\(\)[\s\S]*?localStorage\.setItem\(LEASE_KEY/);
-  assert.match(source,/function startHeartbeat\(\)[\s\S]*?localStorage\.setItem\(LEASE_KEY/);
+  assert.match(source,/function startHeartbeat\(\)[\s\S]*?heartbeatTick\(\)/,
+    "the timer delegates to the verified heartbeat and surfaces failure");
   assert.match(election,/function installLocalStorageFence\(storage, StorageCtor, checker\)/);
   assert.match(election,/var methods = \["setItem", "removeItem", "clear"\]/);
   assert.match(election,/function assertCanMutate\(\)[\s\S]*?assertNoInterruptedRecoveryTransaction\(\)/);
