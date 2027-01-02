@@ -33,3 +33,20 @@ test("assessment unknowns persist, dedupe, export/import round-trip", () => {
   assert.deepStrictEqual(ur.summarize(first.register),
     { total: 3, open: 3, investigating: 0, resolved: 0, "accepted-risk": 0, invalid: 0 });
 });
+
+test("malformed stored Unknowns Register bytes are preserved and blocks further writes", () => {
+  const key = "apexvoidx-unknowns-register-v1";
+  const original = "{corrupt-unknowns-bytes";
+  let writes = 0;
+  const store = {
+    getItem(k) { return k === key ? original : null; },
+    setItem() { writes++; throw new Error("unexpected write"); }
+  };
+  const adapter = ur.storageAdapter(store);
+  assert.throws(() => adapter.load(), /JSON is unreadable/);
+  assert.throws(() => adapter.save([]), /unexpected write/);
+  assert.strictEqual(store.getItem(key), original,
+    "the exact unreadable source bytes must remain available for recovery");
+  assert.strictEqual(writes, 1,
+    "only the deliberate test guard call reaches setItem; the corrupt load does not write");
+});
