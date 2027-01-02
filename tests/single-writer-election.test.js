@@ -79,21 +79,28 @@ test("browser smoke has no dangling reference to the deleted transaction coordin
   assert.doesNotMatch(smoke, /verifyStoreWriteCoordinatorPersistentProfile/);
 });
 
-test("offline shell pre-caches every script required by the Intelligence route", () => {
+test("offline shell caches Intelligence scripts when that route is visited", () => {
   const fs = require("node:fs");
   const path = require("node:path");
   const serviceWorker = fs.readFileSync(path.join(__dirname, "../site/sw.js"), "utf8");
   const intelligenceHtml = fs.readFileSync(path.join(__dirname, "../site/intelligence/index.html"), "utf8");
+  const registrar = fs.readFileSync(path.join(__dirname, "../site/assets/offline-shell.js"), "utf8");
   const assets = Array.from(intelligenceHtml.matchAll(/<script[^>]+src="\.\.\/assets\/([^"]+)"/g),
     match => "assets/" + match[1]);
+  const shell = serviceWorker.match(/var SHELL_PATHS = \[([\s\S]*?)\];/);
+  assert.ok(shell, "service worker declares its install-only navigation shell");
   assert.ok(assets.includes("assets/single-writer-election.js"),
     "the shared Design A election must load before Intelligence stores");
   assert.ok(assets.includes("assets/intelligence-module-loader.js"),
-    "the optional module loader must remain available offline");
+    "the optional module loader remains part of the Intelligence route");
   for (const asset of assets) {
-    assert.ok(serviceWorker.includes('"' + asset + '"'),
-      asset + " must be available when the Intelligence workspace opens offline");
+    assert.ok(!shell[1].includes('"' + asset + '"'),
+      asset + " is cached by the route that requests it, not by homepage installation");
   }
+  assert.match(registrar, /staticResources\(\)/,
+    "the page registers its own scripts, styles and images for caching");
+  assert.match(serviceWorker, /APEXVOIDX_CACHE_STATIC_RESOURCES/);
+  assert.match(serviceWorker, /STATIC_EXTENSION/);
 });
 
 

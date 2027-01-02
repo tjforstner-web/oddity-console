@@ -69,7 +69,7 @@ test("install precaches only navigation documents and small identity assets", ()
   assert.doesNotMatch(shell[1], /assets\//,
     "scripts and styles are cached by the route that actually requests them");
   const registrar = read("site/assets/offline-shell.js");
-  assert.match(registrar, /"script\\[src\\]"/);
+  assert.match(registrar, /["']script\[src\]["']/);
   assert.match(registrar, /urls: staticResources\(\)/,
     "the current page explicitly caches its own DOM resources after activation");
   assert.match(worker, /APEXVOIDX_CACHE_STATIC_RESOURCES/);
