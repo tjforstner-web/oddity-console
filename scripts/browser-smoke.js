@@ -2046,6 +2046,30 @@ async function main() {
           .includes("Package checksum and component preflight passed"));
       assert.match(await recoveryTargetPage.locator("#owner-recovery-preview").innerText(),
         /Experience Index events/);
+      const kernelAlignment = await recoveryTargetPage.evaluate(source => {
+        const api = window.ApexLearningKernel;
+        if (!api || typeof api.createKernel !== "function")
+          throw new Error("Learning Kernel API unavailable for pre-restore alignment diagnostics.");
+        const target = api.createKernel({
+          storage: localStorage, hode: window.ApexHODE
+        }).exportState();
+        return {
+          sourceOk: !!source && Array.isArray(source.events),
+          sourceLength: source && source.events && source.events.length,
+          sourceHead: source && source.head,
+          targetOk: !!target && target.ok === true,
+          targetLength: target && target.export && target.export.events.length,
+          targetHead: target && target.export && target.export.head,
+          prefixMatches: !!(target && target.ok === true && source &&
+            Array.isArray(source.events) &&
+            target.export.events.every((event, index) =>
+              source.events[index] &&
+              event.id === source.events[index].id &&
+              event.hash === source.events[index].hash))
+        };
+      }, recoveryBundle.components.experienceIndex);
+      console.log("Owner Recovery Learning Kernel source/target alignment:",
+        JSON.stringify(kernelAlignment));
       const safetyDownload = await Promise.all([
         recoveryTargetPage.waitForEvent("download"),
         recoveryTargetPage.locator("#owner-recovery-prepare").click()
