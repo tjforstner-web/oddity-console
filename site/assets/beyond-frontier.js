@@ -83,13 +83,34 @@
      SPEC.maxMemoryRecords (oldest records dropped past the cap) ---- */
   function createMemory(storage, key) {
     var records = [];
+    var loadBlocked = false;
     var storeKey = key || "apexvoidx.odi.v1";
     function persist() {
-      if (storage) { try { storage.setItem(storeKey, JSON.stringify(records)); } catch (e) {} }
+      if (!storage) return true;
+      var before;
+      try { before = storage.getItem(storeKey); }
+      catch (e) { return false; }
+      var serialized;
+      try { serialized = JSON.stringify(records); storage.setItem(storeKey, serialized); }
+      catch (e) { return false; }
+      try { if (storage.getItem(storeKey) === serialized) return true; }
+      catch (e) {}
+      try {
+        if (before === null || before === undefined) storage.removeItem(storeKey);
+        else storage.setItem(storeKey, before);
+        storage.getItem(storeKey);
+      } catch (e) {}
+      return false;
+    }
+    function assertMemoryWritable() {
+      if (loadBlocked)
+        throw new Error("ODI memory mutation refused; stored memory is unreadable. Original bytes remain preserved; recover or reload before writing.");
     }
     var mem = {
       records: records,
       append: function (kind, payload, provenance) {
+        assertMemoryWritable();
+        var saved = records.slice();
         var prev = records.length ? records[records.length - 1].hash : "0";
         var rec = { seq: records.length, kind: String(kind),
           payload: clone(payload) || null,
@@ -99,7 +120,10 @@
         records.push(rec);
         if (records.length > SPEC.maxMemoryRecords)
           records.splice(0, records.length - SPEC.maxMemoryRecords);
-        persist();
+        if (!persist()) {
+          records.length = 0; saved.forEach(function (r) { records.push(r); });
+          throw new Error("ODI memory write failed; new record is not durable and in-memory state was restored.");
+        }
         return clone(rec);
       },
       query: function (kind) {
@@ -117,16 +141,23 @@
         return { ok: true, count: records.length };
       },
       load: function () {
-        if (!storage) return { loaded: 0 };
+        if (!storage) { loadBlocked = false; return { loaded: 0 }; }
+        var saved = records.slice();
         try {
-          var parsed = JSON.parse(storage.getItem(storeKey) || "[]");
-          if (!Array.isArray(parsed)) return { loaded: 0, error: "invalid shape" };
+          var raw = storage.getItem(storeKey);
+          var parsed = raw ? JSON.parse(raw) : [];
+          if (!Array.isArray(parsed)) throw new Error("invalid shape");
           records.length = 0;
           parsed.forEach(function (r) { records.push(r); });
           var v = mem.verify();
-          if (!v.ok) { records.length = 0; return { loaded: 0, error: "chain broken at " + v.atSeq }; }
+          if (!v.ok) throw new Error("chain broken at " + v.atSeq);
+          loadBlocked = false;
           return { loaded: records.length };
-        } catch (e) { return { loaded: 0, error: String(e && e.message || e) }; }
+        } catch (e) {
+          records.length = 0; saved.forEach(function (r) { records.push(r); });
+          loadBlocked = true;
+          return { loaded: 0, error: String(e && e.message || e) };
+        }
       },
       exportState: function () {
         return JSON.stringify({ kind: "apexvoidx-odi", version: SPEC.version,
@@ -134,6 +165,7 @@
       },
       /* Fail-closed import: chain must verify or nothing is adopted. */
       importState: function (text) {
+        assertMemoryWritable();
         var d = JSON.parse(text);
         if (!d || d.kind !== "apexvoidx-odi" || !Array.isArray(d.records))
           throw new Error("not an ODI export");
@@ -145,7 +177,10 @@
           saved.forEach(function (r) { records.push(r); });
           throw new Error("ODI import hash chain broken; nothing adopted");
         }
-        persist();
+        if (!persist()) {
+          records.length = 0; saved.forEach(function (r) { records.push(r); });
+          throw new Error("ODI import write failed; prior in-memory state was restored.");
+        }
         return { imported: records.length };
       }
     };
