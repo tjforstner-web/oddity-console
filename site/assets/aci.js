@@ -294,7 +294,25 @@
   function createStore(storage, nowFn) {
     var now = nowFn || function () { return new Date().toISOString(); };
     var state = emptyState();
-    function persist() { try { storage.setItem(ACI_KEY, JSON.stringify(state)); return true; } catch (e) { return false; } }
+    var persistenceBlocked = false;
+    function persist() {
+      if (persistenceBlocked) return false;
+      try {
+        var serialized = JSON.stringify(state);
+        storage.setItem(ACI_KEY, serialized);
+        return storage.getItem(ACI_KEY) === serialized;
+      } catch (e) { return false; }
+    }
+    function preserveCorruptBackup(raw) {
+      if (typeof raw !== "string" || !raw) return false;
+      try {
+        var backupKey = ACI_KEY + ".corrupt-backup";
+        var existing = storage.getItem(backupKey);
+        if (existing !== null && existing !== raw) return false;
+        if (existing !== raw) storage.setItem(backupKey, raw);
+        return storage.getItem(backupKey) === raw;
+      } catch (e) { return false; }
+    }
     function audit(action, detail) { var prev = state.audit.length ?
         state.audit[state.audit.length - 1].hash : "0";
       state.audit.push({ at: now(), action: action, detail: String(detail), prev: prev,
@@ -311,16 +329,24 @@
       if (auditIt) audit("quarantine", reason);
     }
     function load() {
-      try { var raw = storage.getItem(ACI_KEY);
-        if (raw) { var p = JSON.parse(raw);
+      var raw = null;
+      try {
+        raw = storage.getItem(ACI_KEY);
+        if (raw) {
+          var p = JSON.parse(raw);
           if (p && Array.isArray(p.events) && Array.isArray(p.strategies) && Array.isArray(p.audit)) {
             p.events = p.events.filter(validEvent);
             p.strategies = p.strategies.filter(validStrategy);
             state = p;
             var stampedLegacy = stampLegacyStrategies(state);
             if (state.audit.length && !verifyAudit(state)) {
-              try { storage.setItem(ACI_KEY + ".corrupt-backup", raw); } catch (e) {}
-              deprivilege("audit-chain-invalid", false); persist();
+              if (preserveCorruptBackup(raw)) {
+                deprivilege("audit-chain-invalid", false);
+                if (!persist()) state.quarantined = true;
+              } else {
+                state.quarantined = true;
+                persistenceBlocked = true;
+              }
             } else {
               /* Fabricated labelled/applied state has no audit entries
                  to vouch for it: de-privilege + quarantine. Legitimate
@@ -341,13 +367,31 @@
                 if (x.status === "candidate" &&
                     !x.matchFeatures.every(strategyFeatureAllowed))
                   x.status = "rejected"; });
-              if (bad) { deprivilege("unaudited-labelled-or-applied-state", true);
-                persist(); }
-              else if (stampedLegacy) persist();
+              if (bad) {
+                if (preserveCorruptBackup(raw)) {
+                  deprivilege("unaudited-labelled-or-applied-state", true);
+                  if (!persist()) state.quarantined = true;
+                } else {
+                  state.quarantined = true;
+                  persistenceBlocked = true;
+                }
+              } else if (stampedLegacy && !persist()) {
+                state.quarantined = true;
+              }
             }
-          } else { try { storage.setItem(ACI_KEY + ".corrupt-backup", raw); } catch (e) {}
-            state.quarantined = true; } }
-      } catch (e) { state.quarantined = true; } /* fail open to fixed policy */
+          } else {
+            preserveCorruptBackup(raw);
+            state.quarantined = true;
+            persistenceBlocked = true;
+          }
+        }
+      } catch (e) {
+        /* Keep the original canonical bytes intact. No later capture,
+           outcome or quarantine action may overwrite an unreadable store. */
+        if (raw) preserveCorruptBackup(raw);
+        state.quarantined = true;
+        persistenceBlocked = true;
+      }
       return state;
     }
     function prune() { if (state.events.length > SPEC.maxEvents) {
@@ -475,9 +519,9 @@
         return { retracted: true, persisted: persist(), reverted: reverted };
       },
       quarantineAll: function (reason) { state.quarantined = true;
-        audit("quarantine", reason || "manual"); persist(); },
+        audit("quarantine", reason || "manual"); return persist(); },
       unquarantine: function () { state.quarantined = false;
-        audit("unquarantine", "owner"); persist(); }
+        audit("unquarantine", "owner"); return persist(); }
     };
   }
   function validEvent(e) { return e && (e.kind === "investigation" || e.kind === "outcome") &&
