@@ -3,6 +3,18 @@
   var out = document.getElementById("native-store-output");
   if (!out || !window.ApexNativeStore) return;
   var adapter = window.ApexNativeStore.storageAdapter(localStorage);
+  function recordNativeStoreOperation(operation, status, recordCount, changedCount) {
+    try {
+      if (!window.dispatchEvent || !window.CustomEvent) return;
+      window.dispatchEvent(new window.CustomEvent(
+        "apexvoidx-specialist-operation-recorded", { detail: {
+          origin: "native-core", specialist: "native-store",
+          operation: operation, status: status,
+          recordCount: Number.isSafeInteger(recordCount) ? Math.min(50000, Math.max(0, recordCount)) : 0,
+          changedCount: Number.isSafeInteger(changedCount) ? Math.min(50000, Math.max(0, changedCount)) : 0
+        } }));
+    } catch (_) { /* Native Store remains authoritative. */ }
+  }
   function render(message) {
     var q = document.getElementById("native-search-input").value;
     var records;
@@ -32,7 +44,7 @@
       if (window.dispatchEvent && window.CustomEvent) {
         try {
           window.dispatchEvent(new window.CustomEvent(
-            "apexvoidx-native-store-recorded", { detail: {
+            "apexvoidx-native-store-recorded-g07", { detail: {
               recordId: record.id, source: record.provenance.source,
               createdAt: record.createdAt, origin: record.origin,
               aiUsed: record.aiUsed
@@ -57,12 +69,15 @@
   document.getElementById("native-search-input").addEventListener("input", function () { render(); });
   document.getElementById("native-store-export").addEventListener("click", function () {
     try {
-      var blob = new Blob([adapter.exportJson(adapter.load())], { type: "application/json" });
+      var exportedRecords = adapter.load();
+      var blob = new Blob([adapter.exportJson(exportedRecords)], { type: "application/json" });
       var a = document.createElement("a");
       a.href = URL.createObjectURL(blob); a.download = "apexvoidx-native-store.json";
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      recordNativeStoreOperation("export", "success", exportedRecords.length, 0);
     } catch (e) {
+      recordNativeStoreOperation("export", "failure", 0, 0);
       out.textContent = "Export refused: " + e.message +
         "\nThe underlying store was not changed; recover from the preserved quarantine archive.";
     }
@@ -171,6 +186,8 @@
       recoveryStatus("Healthy backup accepted. " + records.length + " record(s) will be restored after you confirm the export and the record-count warning.");
     }
     updateRecoveryRunAvailability();
+    recordNativeStoreOperation("package-validation", "success",
+      recoveryCandidateRecords && recoveryCandidateRecords.length || 0, 0);
   }
 
   var recoveryExportButton = document.getElementById("native-store-recovery-export");
@@ -184,12 +201,14 @@
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
       adapter.noteRecoveryExportStarted(packageData.id);
+      recordNativeStoreOperation("raw-preservation-export", "success", 0, 0);
       recoveryExportId = packageData.id;
       recoveryConfirmationId = null;
       if (recoveryConfirmButton) recoveryConfirmButton.disabled = false;
       updateRecoveryRunAvailability();
       recoveryStatus("Recovery package download requested. Check that the file was saved, then separately confirm below. The download preserves the exact original value and all discovered quarantine archives.");
     } catch (e) {
+      recordNativeStoreOperation("raw-preservation-export", "failure", 0, 0);
       recoveryExportId = null;
       recoveryConfirmationId = null;
       if (recoveryConfirmButton) recoveryConfirmButton.disabled = true;
@@ -202,10 +221,13 @@
       recoveryStatus("Download a recovery package before confirming.");
       return;
     }
-    if (!window.confirm("Confirm only after you have saved apexvoidx-native-store-recovery.json somewhere outside this browser. It contains the exact original stored value and any quarantine archives. Continue?"))
+    if (!window.confirm("Confirm only after you have saved apexvoidx-native-store-recovery.json somewhere outside this browser. It contains the exact original stored value and any quarantine archives. Continue?")) {
+      recordNativeStoreOperation("recovery-confirm", "aborted", 0, 0);
       return;
+    }
     try {
       var confirmed = adapter.confirmRecoveryExport(recoveryExportId);
+      recordNativeStoreOperation("recovery-confirm", "success", 0, 0);
       recoveryConfirmationId = confirmed.id;
       updateRecoveryRunAvailability();
       var emptyAvailable = recoveryStartEmptyButton && !recoveryStartEmptyButton.hidden;
@@ -213,6 +235,7 @@
         ? "Export confirmed for this exact snapshot. No usable backup is selected. You may choose a recovery file or explicitly Start empty (0 records)."
         : "Export confirmed for this exact snapshot. Review the selected file's record count and replacement warning before recovering. If the stored bytes change, export and confirm again.");
     } catch (e) {
+      recordNativeStoreOperation("recovery-confirm", "failure", 0, 0);
       recoveryConfirmationId = null;
       updateRecoveryRunAvailability();
       recoveryStatus("Export confirmation refused: " + e.message);
@@ -237,6 +260,7 @@
     selected.text().then(function (json) {
       handleRecoveryFile(json, selected.name);
     }).catch(function (e) {
+      recordNativeStoreOperation("package-validation", "failure", 0, 0);
       recoveryCandidateRecords = null;
       preparedRecoveryRecords = null;
       recoveryFileKind = "no-usable-backup";
@@ -259,6 +283,8 @@
         reviewNote: recoveryReviewNote.value
       });
       preparedRecoveryRecords = prepared.records;
+      recordNativeStoreOperation("restore-prepare", "success",
+        prepared.count, prepared.repairedCount);
       recoveryPreviewStatus(
         "Prepared " + prepared.count + " record(s). " + prepared.repairedCount +
         " record(s) had the existing legacy v1 integrity tag recomputed after your explicit review. This is not cryptographic authentication."
@@ -266,6 +292,7 @@
       recoveryStatus("Records prepared. Confirm the exported original copy before running recovery.");
       updateRecoveryRunAvailability();
     } catch (e) {
+      recordNativeStoreOperation("restore-prepare", "failure", 0, 0);
       invalidatePreparedRecovery();
       recoveryStatus("Recovery preparation refused: " + e.message);
     }
@@ -283,9 +310,13 @@
     var confirmMessage =
       "Restore " + restoredCount + " record(s) from " + sourceName + "?" + dateWarning +
       "\n\nThis replaces the entire active Native Store. Records added after this backup was created may not be in the selected file. Keep the recovery package you just exported; it preserves the current damaged bytes and quarantine archives. Continue?";
-    if (!window.confirm(confirmMessage)) return;
+    if (!window.confirm(confirmMessage)) {
+      recordNativeStoreOperation("restore-commit", "aborted", restoredCount, 0);
+      return;
+    }
     try {
       adapter.recover(preparedRecoveryRecords, { exportConfirmationId: recoveryConfirmationId });
+      recordNativeStoreOperation("restore-commit", "success", restoredCount, restoredCount);
       recoveryExportId = null;
       recoveryConfirmationId = null;
       recoveryCandidateRecords = null;
@@ -302,6 +333,7 @@
       render("Native Store recovered with " + restoredCount + " record(s).");
       updateRecoveryRunAvailability();
     } catch (e) {
+      recordNativeStoreOperation("restore-commit", "failure", 0, 0);
       recoveryStatus("Recovery refused: " + e.message + ". The exported recovery package remains unchanged.");
     }
   });
@@ -313,12 +345,16 @@
     var confirmed = window.confirm(
       "Start the Native Store empty with 0 records?\n\nThis replaces the damaged active store with []. The existing records will not be restored. Continue only because you have downloaded and confirmed the recovery package outside this browser. Keep that file: it is the only complete preservation copy if no usable backup exists."
     );
-    if (!confirmed) return;
+    if (!confirmed) {
+      recordNativeStoreOperation("start-empty", "aborted", 0, 0);
+      return;
+    }
     try {
       var result = adapter.startEmpty({
         exportConfirmationId: recoveryConfirmationId,
         ownerConfirmedEmpty: true
       });
+      recordNativeStoreOperation("start-empty", "success", result.count, 0);
       recoveryExportId = null;
       recoveryConfirmationId = null;
       recoveryCandidateRecords = null;
@@ -336,6 +372,7 @@
       recoveryStatus("Native Store started empty with " + result.count + " records. Your confirmed recovery package remains the external copy of the damaged records.");
       render("Native Store started empty. Original data remains only in the confirmed recovery package and any quarantine archives.");
     } catch (e) {
+      recordNativeStoreOperation("start-empty", "failure", 0, 0);
       recoveryStatus("Start empty refused: " + e.message + ". The exported recovery package remains unchanged.");
       updateRecoveryRunAvailability();
     }
