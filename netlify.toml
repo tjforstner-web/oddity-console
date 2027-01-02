@@ -23,6 +23,7 @@
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(), microphone=(self), geolocation=(), payment=()"
     Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://hn.algolia.com https://api.openalex.org https://api.crossref.org https://earthquake.usgs.gov https://en.wikipedia.org https://api.dexscreener.com https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests"
+    Cache-Control = "public, max-age=0, must-revalidate"
 
 # Security headers for every other path. Keep this wildcard fallback after
 # the Intelligence rule and omit api.github.com from its connect-src allowlist.
@@ -77,7 +78,3 @@
   [headers.values]
     Cache-Control = "public, max-age=86400"
 
-[[headers]]
-  for = "/intelligence/*"
-  [headers.values]
-    Cache-Control = "public, max-age=0, must-revalidate"
