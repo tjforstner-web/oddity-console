@@ -2018,8 +2018,9 @@ async function main() {
     assert.strictEqual(restoredNativeStore.records.length, 1);
     assert.strictEqual(restoredNativeStore.records[0].claim, damagedNativeStore.originalClaim);
     assert.strictEqual(restoredNativeStore.records[0].recoveryReview.method,
-      "owner-reviewed-preservation-restore-v1",
-      "a record corrected back to its original valid content is reviewed and retained without an unnecessary v1 re-stamp");
+      "owner-reviewed-preservation-restore-v2",
+      "a record corrected back to its original valid content is retained and re-sealed under the full-record v2 integrity envelope");
+    assert.strictEqual(restoredNativeStore.records[0].integrityVersion, 2);
     assert.match(restoredNativeStore.records[0].recoveryReview.reviewNote,
       /primary source captured before the deliberate corruption/);
     assert.strictEqual(restoredNativeStore.records[0].recoveryReview.integrityValidBeforePreparation,

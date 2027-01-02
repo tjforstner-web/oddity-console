@@ -393,7 +393,20 @@
         return inspectStored();
       },
       previewIntegrityMigration: function () {
-        return previewIntegrityMigration(inspectStored());
+        // Preview is strictly read-only, including when stored bytes are corrupt.
+        // Do not call inspectStored(): its recovery path may create a quarantine
+        // copy, which is inappropriate for a preview and for reader tabs.
+        var raw;
+        try { raw = storage.getItem(KEY); }
+        catch (e) { throw fail("Native Store migration preview could not read storage; no bytes were changed", e); }
+        if (raw === null || raw === undefined || raw === "")
+          return previewIntegrityMigration([]);
+        var records;
+        try { records = JSON.parse(raw); }
+        catch (e) { throw fail("Native Store migration preview refused unreadable JSON; original bytes were not changed", e); }
+        if (!Array.isArray(records))
+          throw fail("Native Store migration preview refused an invalid stored shape; original bytes were not changed");
+        return previewIntegrityMigration(records);
       },
       applyIntegrityMigration: function (opts) {
         var records = inspectStored();

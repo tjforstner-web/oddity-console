@@ -251,3 +251,32 @@ test("WP-03: Native Store migration is writer-gated and restores exact legacy by
   assert.equal(backing[ns.KEY], originalRaw);
   assert.equal(writer.load()[0].integrityVersion, undefined);
 });
+
+
+test("WP-03: Native Store migration preview never quarantines or mutates corrupt stored bytes", () => {
+  const backing = {};
+  const writes = [];
+  const storage = {
+    getItem(k) { return Object.prototype.hasOwnProperty.call(backing, k) ? backing[k] : null; },
+    setItem(k, v) { writes.push([k,String(v)]); backing[k] = String(v); },
+    removeItem(k) { writes.push([k,null]); delete backing[k]; }
+  };
+  const raw = "{ preserve this unreadable value byte for byte";
+  backing[ns.KEY] = raw;
+  const adapter = ns.storageAdapter(storage);
+  assert.throws(() => adapter.previewIntegrityMigration(),
+    /preview refused unreadable JSON.*original bytes were not changed/i);
+  assert.equal(backing[ns.KEY], raw);
+  assert.deepEqual(writes, [],
+    "a migration preview must not write quarantine, lock, backup or canonical keys");
+
+  const invalidRaw = JSON.stringify([{ id:"not-a-valid-native-record" }]);
+  backing[ns.KEY] = invalidRaw;
+  const preview = adapter.previewIntegrityMigration();
+  assert.equal(preview.count, 1);
+  assert.equal(preview.invalidCount, 1);
+  assert.equal(preview.migratableCount, 0);
+  assert.equal(backing[ns.KEY], invalidRaw);
+  assert.deepEqual(writes, [],
+    "invalid-record preview must report the problem without creating quarantine side effects");
+});
