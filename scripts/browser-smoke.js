@@ -149,6 +149,11 @@ async function verifyScannerHistoryImportFailure(browser, origin) {
       localStorage.getItem("oddity-console-scanner-history-v1"));
     assert.equal(after, before,
       "failed elected persistence must leave the exact durable history bytes unchanged");
+    await page.locator("#hero-scanner-button").click();
+    await page.waitForFunction(() => {
+      const drawer = document.getElementById("oddity-scanner-drawer");
+      return drawer && drawer.hidden === false;
+    });
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       page.locator("#history-export-button").click()
