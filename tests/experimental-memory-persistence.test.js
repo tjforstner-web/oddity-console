@@ -36,13 +36,15 @@ const engines = [
 function storageWith(initial, failWrite) {
   let raw = initial === undefined ? null : initial;
   let writes = 0;
+  let shouldFail = !!failWrite;
   return {
-    getItem(key) { return key === "unused" ? null : raw; },
+    getItem() { return raw; },
     setItem(_key, value) {
       writes++;
-      if (failWrite) throw new DOMException("synthetic quota failure", "QuotaExceededError");
+      if (shouldFail) throw new DOMException("synthetic quota failure", "QuotaExceededError");
       raw = String(value);
     },
+    setFail(value) { shouldFail = !!value; },
     removeItem() { raw = null; },
     snapshot() { return { raw, writes }; }
   };
@@ -61,6 +63,36 @@ for (const engine of engines) {
       "failed load retains the original empty in-memory chain");
     assert.deepStrictEqual(storage.snapshot(), { raw: original, writes: 0 },
       "the exact malformed storage value is preserved and no write is attempted");
+  });
+
+
+  test(engine.name + ": successful storage writes are read-back verified", () => {
+    const storage = storageWith(null, false);
+    const memory = engine.api.createMemory(storage);
+    assert.strictEqual(memory.load().loaded, 0);
+    const record = engine.append(memory, engine.api);
+    const snapshot = storage.snapshot();
+    assert.ok(record && record.hash, "append returns a record only after persistence succeeds");
+    assert.strictEqual(snapshot.writes, 1);
+    assert.ok(snapshot.raw, "successful append writes a durable serialized array");
+    assert.strictEqual(JSON.parse(snapshot.raw).length, 1);
+    assert.strictEqual(engine.all(memory).length, 1);
+    assert.strictEqual(memory.verify().ok, true);
+  });
+
+  test(engine.name + ": failed import persistence restores bytes and memory", () => {
+    const source = engine.api.createMemory(null);
+    engine.append(source, engine.api);
+    const incoming = source.exportState();
+    const storage = storageWith("[]", true);
+    const target = engine.api.createMemory(storage);
+    assert.strictEqual(target.load().loaded, 0);
+    assert.throws(() => target.importState(incoming), /write failed/i);
+    assert.deepStrictEqual(engine.all(target), [],
+      "failed import must restore the prior in-memory chain");
+    assert.deepStrictEqual(storage.snapshot(), { raw: "[]", writes: 1 },
+      "failed import leaves exact target storage bytes unchanged");
+    assert.strictEqual(target.verify().ok, true);
   });
 
   test(engine.name + ": failed append persistence restores the in-memory chain", () => {
