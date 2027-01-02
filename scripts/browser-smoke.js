@@ -439,7 +439,9 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
         after: localStorage.getItem(k),
         directWriteRefusals, directRemoveRefusals,
         prototypeWriteRefusals, prototypeRemoveRefusals,
-        allCanonicalBytesUnchanged: JSON.stringify(beforeAll) === JSON.stringify(afterAll),\n        // Return the count with the result; the keys array is page-context local.\n        canonicalProbeCount: keys.length,
+        allCanonicalBytesUnchanged: JSON.stringify(beforeAll) === JSON.stringify(afterAll),
+        // Return the count with the result; the keys array is page-context local.
+        canonicalProbeCount: keys.length,
         clearRefused,
         sessionStorageUnaffected: sessionStorage.getItem("apexvoidx-reader-session-only") === "tab-local",
         refusalNames: Array.from(new Set(refusalNames)),
