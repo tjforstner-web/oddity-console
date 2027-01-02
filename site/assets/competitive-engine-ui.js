@@ -141,6 +141,10 @@
   function render(register, message) {
     var list = document.getElementById("unknowns-output");
     if (!list) return;
+    if (!Array.isArray(register)) {
+      list.textContent = message || "Unknowns register unavailable; stored bytes were preserved.";
+      return;
+    }
     var open = register.filter(function (e) { return e.status !== "resolved"; });
     list.textContent = (message ? message + "\n" : "") + (open.slice(-12).map(function (e) {
       return "- [" + e.status + "] " + e.unknown + " (owner: " + e.owner + ")";
@@ -154,10 +158,17 @@
       var evidence = document.getElementById("unknowns-evidence").value.trim();
       var next = window.ApexUnknownsRegister.transition(register, oldest.id, "resolved", { evidence: evidence });
       adapter.save(next); render(next, "Resolved: " + oldest.unknown);
-    } catch (e) { render(adapter.load(), "Not resolved: " + e.message); }
+    } catch (e) { render(null, "Not resolved: " + e.message); }
   });
   if (exportBtn) exportBtn.addEventListener("click", function () {
-    var blob = new Blob([adapter.exportJson(adapter.load())], { type: "application/json" });
+    var list = document.getElementById("unknowns-output");
+    var blob;
+    try {
+      blob = new Blob([adapter.exportJson(adapter.load())], { type: "application/json" });
+    } catch (e) {
+      if (list) list.textContent = "Export unavailable: " + e.message;
+      return;
+    }
     var a = document.createElement("a");
     a.href = URL.createObjectURL(blob); a.download = "apexvoidx-unknowns-register.json";
     document.body.appendChild(a); a.click(); a.remove();
