@@ -814,11 +814,42 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
       const vault = window.ApexVaultEventStore.createStore(localStorage);
       const ready = vault.ensure();
       if (!ready.ok) throw new Error("Vault writer precondition failed: " + ready.reason);
+      // A Vault event must contain a fully valid, grader-shaped verdict.
+      // A partial metadata stub can be persisted as a projection but must
+      // never be treated as a restorable claim record.
+      const vaultClaim = "Synthetic WP-03 profile writer acceptance claim.";
+      const vaultClaimRecord = window.ApexVoidXScannerEvidenceCapture.capture({
+        recordId:"wp03-profile-vault-record",
+        claim:vaultClaim,
+        sourceUrl:"https://wp03-profile.example/report",
+        sourceRole:"primary",
+        sourceStance:"supporting",
+        sourcePassage:"The synthetic acceptance source reports the test fixture value.",
+        sourceInspected:true,
+        sourceSearchQuery:"",
+        assertedCorroboration:0,
+        counterSearched:false,
+        counterQuery:""
+      });
+      const vaultGrade = window.OddityGrader.grade({
+        claim:vaultClaim, subject:"science", source:"primary",
+        corroboration:0, extraordinary:"ordinary", flags:[]
+      }, null);
+      const vaultEntry = {
+        id:"wp03-profile-vault-record",
+        claim:vaultClaim, subject:"science",
+        score:vaultGrade.score, originalScore:vaultGrade.score,
+        band:vaultGrade.band, checks:vaultGrade.checks,
+        filedAt:"2027-01-02T00:00:00.000Z", outcome:null,
+        history:[{type:"filed",at:"2027-01-02T00:00:00.000Z",
+          score:vaultGrade.score,system:"claim"}],
+        claimRecord:vaultClaimRecord
+      };
       const vaultWrite = vault.append({
         type:"record-snapshot-upserted",
         recordId:"wp03-profile-vault-record",
         idempotencyKey:"wp03-profile-vault-record",
-        payload:{record:{id:"wp03-profile-vault-record", title:"synthetic profile writer test"}}
+        payload:{record:vaultEntry}
       });
       if (!vaultWrite.ok || !vaultWrite.persisted)
         throw new Error("Vault writer append failed: " + vaultWrite.reason);
