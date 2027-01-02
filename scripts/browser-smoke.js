@@ -98,6 +98,73 @@ async function openAdvancedModules(page) {
 
 
 
+async function verifyScannerHistoryImportFailure(chromium, origin) {
+  const context = await chromium.newContext({ acceptDownloads: true });
+  try {
+    const page = await context.newPage();
+    const prior = {
+      id: "wp03-history-before",
+      scannedAt: "2026-12-31T12:00:00.000Z",
+      mode: "log_lookup",
+      query: "existing synthetic history",
+      summary: "Pre-existing record must remain the only export after failed import.",
+      resultCount: 1
+    };
+    const incoming = {
+      id: "wp03-history-import",
+      scannedAt: "2026-12-31T12:01:00.000Z",
+      mode: "log_lookup",
+      query: "incoming synthetic history",
+      summary: "This record must not appear in export when persistence fails.",
+      resultCount: 1
+    };
+    await page.addInitScript(seed => {
+      const key = "oddity-console-scanner-history-v1";
+      const nativeSetItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (name, value) {
+        if (String(name) === key)
+          throw new DOMException("synthetic scanner history quota failure", "QuotaExceededError");
+        return nativeSetItem.call(this, name, value);
+      };
+      nativeSetItem.call(localStorage, key, JSON.stringify(seed));
+    }, [prior]);
+    await page.goto(origin + "/", { waitUntil: "networkidle" });
+    await page.waitForFunction(() => {
+      const status = document.getElementById("writer-status");
+      return status && status.getAttribute("data-writer-state") === "writer";
+    });
+    const before = await page.evaluate(() =>
+      localStorage.getItem("oddity-console-scanner-history-v1"));
+    assert.deepStrictEqual(JSON.parse(before), [prior],
+      "fixture starts with exactly the original durable history");
+    await page.locator("#history-import-file").setInputFiles({
+      name: "wp03-failed-history-import.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify({ schemaVersion: 1, history: [incoming] }))
+    });
+    await page.waitForFunction(() =>
+      document.getElementById("scanner-terminal").textContent.includes(
+        "Import was validated but could not be saved to localStorage"));
+    const after = await page.evaluate(() =>
+      localStorage.getItem("oddity-console-scanner-history-v1"));
+    assert.equal(after, before,
+      "failed elected persistence must leave the exact durable history bytes unchanged");
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.locator("#history-export-button").click()
+    ]);
+    const exportPath = path.join(os.tmpdir(), "wp03-failed-history-import-export.json");
+    await download.saveAs(exportPath);
+    const exported = JSON.parse(fs.readFileSync(exportPath, "utf8"));
+    assert.deepStrictEqual(exported.history.map(entry => entry.id), [prior.id],
+      "failed import must not leak an unpersisted record into the in-memory export");
+    fs.rmSync(exportPath, { force: true });
+    await page.close();
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
   const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), "apexvoidx-wp03-design-a-"));
   let persistent;
@@ -2036,6 +2103,7 @@ async function main() {
       ]);
       throw error;
     }
+    await verifyScannerHistoryImportFailure(chromium, origin);
     await verifyNativeStoreDesignAPersistentProfile(chromium, origin);
 
     // Verify local operational capture remains usable without network.
