@@ -362,7 +362,8 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
       /* Probe every named same-origin canonical store through both the
          normal Storage methods and direct prototype invocation. The fence
          is the last-resort boundary for the legacy synchronous callsites. */
-      // Probe the managed localStorage records; static site scan found no IndexedDB writer.\n      const keys = [
+      // Probe the managed localStorage records; static site scan found no IndexedDB writer.
+      const keys = [
         "oddity-intelligence-vault-v1",
         "apexvoidx-vault-event-log-v1",
         "oddity-learning-v1",
