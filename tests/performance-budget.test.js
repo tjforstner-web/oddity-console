@@ -31,6 +31,7 @@ const CORE_SCRIPTS = Object.freeze([
   "assets/evidence-graph.js",
   "assets/scanner-evidence-capture.js",
   "assets/bayesian-evidence.js",
+  "assets/scanner-history-transfer.js",
   "assets/console.js",
   "assets/merged-preview.js",
   "assets/offline-shell.js"
@@ -51,7 +52,6 @@ const CORE_STYLESHEETS = Object.freeze([
 ]);
 
 const EXPERIMENTAL_OR_ADVANCED_ASSETS = Object.freeze([
-  "scanner-history-transfer.js",
   "intelligence-module-loader.js",
   "beyond-frontier.js",
   "superstructure.js",
