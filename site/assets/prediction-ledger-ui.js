@@ -5,10 +5,20 @@
   var KEY = "apexvoidx-prediction-ledger-v1";
   var out = document.getElementById("pl-output");
   function load() {
-    try {
-      var parsed = JSON.parse(localStorage.getItem(KEY) || "[]");
-      return Array.isArray(parsed) ? parsed : [];
-    } catch (e) { return []; }
+    var raw;
+    try { raw = localStorage.getItem(KEY); }
+    catch (e) {
+      throw new Error("Prediction ledger storage could not be read; original bytes are preserved.");
+    }
+    if (raw === null || raw === "") return [];
+    var parsed;
+    try { parsed = JSON.parse(raw); }
+    catch (e) {
+      throw new Error("Prediction ledger JSON is unreadable; original bytes are preserved and writes are blocked.");
+    }
+    if (!Array.isArray(parsed))
+      throw new Error("Prediction ledger has an invalid stored shape; original bytes are preserved and writes are blocked.");
+    return parsed;
   }
   function save(records) {
     var election = window.ApexVoidXWriterElectionInstance;
@@ -22,7 +32,12 @@
   }
   function value(id) { var el = document.getElementById(id); return el ? el.value.trim() : ""; }
   function render(message) {
-    var records = load();
+    var records;
+    try { records = load(); }
+    catch (e) {
+      out.textContent = "Prediction ledger unavailable: " + e.message;
+      return;
+    }
     var v = window.ApexPredictionLedger.verifyLedger(records);
     var score = window.ApexPredictionLedger.scoreResolved(records, {});
     out.textContent = [
@@ -89,8 +104,11 @@
   });
   var exportBtn = document.getElementById("pl-export");
   if (exportBtn) exportBtn.addEventListener("click", function () {
+    var records;
+    try { records = load(); }
+    catch (e) { out.textContent = "Export unavailable: " + e.message; return; }
     var blob = new Blob([JSON.stringify({ version: window.ApexPredictionLedger.VERSION,
-      exportedAt: new Date().toISOString(), records: load() }, null, 2)], { type: "application/json" });
+      exportedAt: new Date().toISOString(), records: records }, null, 2)], { type: "application/json" });
     var a = document.createElement("a");
     a.href = URL.createObjectURL(blob); a.download = "apexvoidx-prediction-ledger.json";
     document.body.appendChild(a); a.click(); a.remove();
