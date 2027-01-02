@@ -56,6 +56,13 @@
   function seedHas(n) { return SEED.milestones.some(function (m) { return m.n === n; }); }
 
   function assertWorkspaceWriter() {
+    if (store && store.persisted === false && store.error) {
+      var blocked = new Error("Research workspace persistence is blocked: " + store.error +
+        " Original stored bytes are preserved; export or recover before further edits.");
+      blocked.name = "WorkspacePersistenceBlockedError";
+      AVX.toast(blocked.message);
+      throw blocked;
+    }
     var election = window.ApexVoidXWriterElectionInstance;
     if (!election || typeof election.assertCanMutate !== "function") {
       var unavailable = new Error("Shared Design A writer election is unavailable; this workspace is read-only.");
@@ -76,12 +83,28 @@
   store.load = function () {
     try {
       var raw = window.localStorage.getItem(KEY);
-      if (raw) store.state = sanitize(JSON.parse(raw));
-    } catch (e) { store.error = "Saved entries could not be read (" + (e && e.name) + "). Starting empty; nothing was deleted from storage until you save."; store.state = def(); store.persisted = false; }
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (!isObj(parsed))
+          throw new Error("Saved Research workspace has an invalid stored shape.");
+        store.state = sanitize(parsed);
+      }
+      store.error = "";
+      store.persisted = true;
+    } catch (e) {
+      store.error = "Saved entries could not be read (" + (e && e.name) +
+        "). Original bytes are preserved; edits remain disabled until export or recovery.";
+      store.state = def();
+      store.persisted = false;
+    }
   };
   var listeners = [];
   store.onChange = function (fn) { listeners.push(fn); };
   store.save = function () {
+    if (store.persisted === false && store.error) {
+      AVX.toast("Research workspace save refused; original stored bytes are preserved. Export or recover before editing.");
+      return Promise.resolve(false);
+    }
     var election = window.ApexVoidXWriterElectionInstance;
     if (!election || typeof election.withWriter !== "function") {
       store.persisted = false;
