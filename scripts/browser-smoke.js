@@ -111,6 +111,7 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
     const writerPage = await persistent.newPage();
     await writerPage.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
     await openExperimentalModules(writerPage);
+    await openAdvancedModules(writerPage);
     await writerPage.waitForFunction(() =>
       window.ApexVoidXWriterElectionInstance &&
       window.ApexVoidXWriterElectionInstance.snapshot().state === "writer");
@@ -118,6 +119,7 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
     const readerPage = await persistent.newPage();
     await readerPage.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
     await openExperimentalModules(readerPage);
+    await openAdvancedModules(readerPage);
     await readerPage.waitForFunction(() =>
       window.ApexVoidXWriterElectionInstance &&
       window.ApexVoidXWriterElectionInstance.snapshot().state === "reader");
@@ -179,6 +181,7 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
     });
     await readerPage.reload({waitUntil:"networkidle"});
     await openExperimentalModules(readerPage);
+    await openAdvancedModules(readerPage);
     await readerPage.waitForFunction(() =>
       window.ApexVoidXWriterElectionInstance &&
       window.ApexVoidXWriterElectionInstance.snapshot().state === "reader" &&
