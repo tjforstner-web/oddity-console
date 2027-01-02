@@ -50,3 +50,21 @@ test("malformed stored Unknowns Register bytes are preserved and blocks further 
   assert.strictEqual(writes, 0,
     "the adapter refuses every save after observing corrupt bytes");
 });
+
+test("Unknowns Register adapter refuses direct save before existing bytes are loaded", () => {
+  const key = "apexvoidx-unknowns-register-v1";
+  const original = "[]";
+  let stored = original;
+  let writes = 0;
+  const storage = {
+    getItem() { return stored; },
+    setItem(_key, value) { writes++; stored = String(value); }
+  };
+  const adapter = ur.storageAdapter(storage);
+  assert.throws(() => adapter.save([]), /until existing storage has been loaded/i);
+  assert.strictEqual(stored, original);
+  assert.strictEqual(writes, 0);
+  assert.deepStrictEqual(adapter.load(), []);
+  adapter.save([{ id: "valid-after-load" }]);
+  assert.strictEqual(writes, 1);
+});
