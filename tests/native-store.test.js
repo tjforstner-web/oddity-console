@@ -534,8 +534,8 @@ test("browser Native Store direct adapter access requires the shared election", 
   const recovery = fs.readFileSync(require("node:path").join(__dirname, "../site/assets/recovery-package.js"), "utf8");
   assert.match(ui, /createWriterAdapter\(localStorage, election\)/);
   assert.match(recovery, /createWriterAdapter\(root\.localStorage, root\.ApexVoidXWriterElectionInstance\)/);
-  assert.match(recovery, /await nativeStoreAdapter\.merge\(records\)/);
-  assert.match(recovery, /writerElection\.withWriter/);
+  assert.match(recovery, /nativeStoreAdapter\.mergeForRecovery\(records\)/);
+  assert.match(recovery, /writerElection\.withRecoveryTransaction/);
 });
 
 test("browser Native Store rejects a lookalike election instead of accepting a writer bypass", () => {

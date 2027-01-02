@@ -74,8 +74,8 @@ test("Native Store browser callers use the shared elected adapter and never muta
 
   assert.ok(recovery.includes(
     "createWriterAdapter(root.localStorage, root.ApexVoidXWriterElectionInstance)"));
-  assert.ok(recovery.includes("return writerElection.withWriter(function () {"));
-  assert.ok(recovery.includes("await nativeStoreAdapter.merge(records)"));
+  assert.match(recovery,/function runRecoveryAsWriter\(callback\)[\s\S]*?writerElection\.withRecoveryTransaction/);
+  assert.match(recovery,/recoveryScope\.withWriter\(function \(\) \{[\s\S]*?nativeStoreAdapter\.mergeForRecovery\(records\)/);
   const rawWriteLines = recovery.split("\n").filter(line =>
     (line.includes(".setItem(") || line.includes(".removeItem(")) &&
     (line.includes("nativeStoreAdapter.KEY") || line.includes("apexvoidx.native-store.v1"))

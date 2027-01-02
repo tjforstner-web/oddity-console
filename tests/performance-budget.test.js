@@ -22,6 +22,7 @@ const BUDGET = Object.freeze({
 });
 
 const CORE_SCRIPTS = Object.freeze([
+  "assets/single-writer-election.js",
   "assets/grader.js",
   "assets/evidence-foundation.js",
   "assets/hode.js",

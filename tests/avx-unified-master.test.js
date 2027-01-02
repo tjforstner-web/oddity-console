@@ -15,7 +15,7 @@ function loadGate() {
     appendChild() {}, append() {}, querySelectorAll: () => [] });
   const sandbox = { console, URL, Date, JSON, Map, Set, Array, Object,
     Promise, setTimeout,
-    document: { getElementById: () => el(), querySelectorAll: () => [],
+    document: { getElementById: () => el(), querySelector: () => null, querySelectorAll: () => [],
       createElement: () => el(), body: el() },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     fetch: async () => { throw new Error("offline in test"); } };

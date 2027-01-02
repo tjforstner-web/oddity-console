@@ -223,7 +223,10 @@ test("Intelligence local draft writes use the shared election and async recovery
   const source = fs.readFileSync(path.join(__dirname,"../site/assets/intelligence.js"),"utf8");
   const recovery = fs.readFileSync(path.join(__dirname,"../site/assets/recovery-package.js"),"utf8");
   assert.match(source,/async function persistLocal\(/);
-  assert.match(source,/await election\.withWriter\(function \(\) \{[\s\S]*?localStorage\.setItem\(STORAGE_KEY/);
+  assert.match(source,/var election = window\.ApexVoidXWriterElectionInstance/);
+  assert.match(source,/await election\.withWriter\(write\)/);
+  assert.match(source,/await recoveryScope\.withWriter\(write\)/);
+  assert.match(source,/localStorage\.setItem\(STORAGE_KEY, serialized\)/);
   assert.match(source,/async function promoteSignal\(/);
   assert.match(source,/async function saveDraft\(/);
   assert.match(source,/await persistLocal\(result\.local\)/);
@@ -310,6 +313,7 @@ test("browser localStorage prototype fence blocks legacy synchronous bypasses", 
   assert.equal(election.storageFence().installed,true);
   assert.equal(election.storageFence().applicable,true);
   election.start();
+  await new Promise(resolve => setImmediate(resolve));
   waiters.shift()();
   await election.whenReady();
   assert.equal(election.snapshot().state,"writer");
@@ -377,7 +381,7 @@ test("failing to interpose on the browser Storage prototype refuses application 
   Object.defineProperty(UnpatchableStorage.prototype,"setItem",{
     configurable:false,writable:false,value:original.value
   });
-  const fakeWindow = {Storage:UnpatchableStorage,localStorage:storage};
+  const fakeWindow = {Storage:UnpatchableStorage,localStorage:storage,document:{}};
   const election = api.createElection({
     locks:{request() { return Promise.resolve(); }},
     navigator:{},window:fakeWindow,storage
@@ -481,7 +485,7 @@ test("a reader reloads after promotion before any stale in-memory state becomes 
 
   assert.equal(election.snapshot().state,"refreshing");
   assert.equal(election.snapshot().writable,false);
-  assert.throws(() => election.assertCanMutate(),{name:"WriterUnavailableError"});
+  assert.throws(() => election.assertCanMutate(),{name:"WriterRefreshRequiredError"});
   assert.equal(reloadCount,0);
   assert.equal(typeof reloadCallback,"function");
 
@@ -593,7 +597,8 @@ test("Intelligence workspace exposes writer state and disables local mutation fo
   assert.match(source,/#nb-session-toggle, #nb-auto-initiate, #nb-minutes, #nb-interval/);
   assert.match(source,/#ce-run, #ce-claim, #ce-support, #ce-contra, #unknowns-resolve/);
   assert.match(source,/#pl-lock, #pl-import/);
-  assert.match(source,/#native-store-save, #native-store-recovery-run, #native-store-recovery-start-empty/);
+  assert.match(source,/#native-store-save/);
+  assert.match(source,/#native-store-recovery-run, #native-store-recovery-start-empty/);
   assert.match(source,/label\.setAttribute\("aria-disabled",String\(!writable\)\)/);
   assert.match(source,/\["native-lesson-import","learning-kernel-import","pl-import"\]/);
   assert.match(source,/label\.classList\.toggle\("writer-disabled",!writable\)/);

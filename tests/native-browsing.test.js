@@ -1,3 +1,4 @@
+const test = require("node:test");
 const assert = require("assert");
 const nb = require("../site/assets/native-browsing.js");
 let s = nb.createState();
