@@ -516,6 +516,18 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
         fetchCalls:window.__wp03NativeBrowsingFetchCalls || 0
       };
     });
+    const forgedStopMessage = await readerPage.evaluate(async () => {
+      const channel = new BroadcastChannel("apexvoidx-native-browsing");
+      channel.postMessage({
+        type:"apexvoidx-native-browsing-stop",
+        tabId:"forged-reader-notification"
+      });
+      await new Promise(resolve => setTimeout(resolve,250));
+      channel.close();
+      return document.getElementById("nb-panel").textContent;
+    });
+    assert.match(forgedStopMessage,/unverified cross-tab stop notification ignored/i,
+      "a reader-forged BroadcastChannel stop message is rejected unless saved state verifies owner shutdown");
     assert.equal(nativeBrowsingReaderBefore.buttonDisabled,true,
       "Native Browsing session control must be disabled in a read-only tab");
     assert.equal(nativeBrowsingReaderAttempt.stateRaw,nativeBrowsingReaderBefore.stateRaw,

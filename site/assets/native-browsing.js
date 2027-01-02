@@ -1702,8 +1702,17 @@
     ? new BroadcastChannel("apexvoidx-native-browsing") : null;
   if (channel) channel.onmessage = function (e) {
     if (e.data && e.data.type === "apexvoidx-native-browsing-stop" && e.data.tabId !== tabId) {
-      pendingEstablish = null; /* later owner stop intent cancels queued establish */
-      state.enabled = false; state.autoInitiate = false;
+      /* BroadcastChannel messages are notifications, not authority. A
+         reader can construct this channel and send arbitrary payloads, so
+         accept a stop only after the shared writer-owned state says disabled. */
+      var latest = load();
+      if (latest.refused || latest.enabled !== false) {
+        if (!latest.refused) { state = latest; syncControls(); }
+        render("unverified cross-tab stop notification ignored; saved owner state remains authoritative");
+        return;
+      }
+      pendingEstablish = null; /* verified owner stop cancels queued establish */
+      state = latest;
       var autoElX = document.getElementById("nb-auto-initiate");
       if (autoElX) autoElX.checked = false;
       stop("disabled in another tab; auto-initiate off", false, false, true);
