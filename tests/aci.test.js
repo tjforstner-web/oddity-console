@@ -19,6 +19,7 @@ const collapse = (subject) => ({ claim: "Repeated wire claim", subject,
    new ids is one case (content dedupe), so fixtures vary claim text. */
 const distinct = (ctx, i) => ({ ...ctx, claim: ctx.claim + " variant " + i });
 
+// WP-03 G-15: prove corrupt-load preservation and exact durable-write acknowledgement.
 test("aci: unreadable canonical bytes remain intact and block later writes", () => {
   [
     "{malformed-aci-canonical-bytes",
