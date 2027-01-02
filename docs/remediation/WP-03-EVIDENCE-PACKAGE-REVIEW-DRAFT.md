@@ -135,15 +135,23 @@ The source-byte count below is the existing homepage initial-load source budget,
 | CSS | 26,263 | 28,000 | PASS |
 | Combined HTML + JavaScript + CSS | 277,879 | 628,000 | PASS |
 
-**Final documentation-bearing PR verification: PASS on `08a1c338f2753a37857bad460379b9f4960531a8` (2027-01-02).** Node.js 22, 24 and 26 each passed 494 tests (488 pass, 0 fail, 6 intentional TODOs); WP-03 critical-path smoke passed 106/106; candidate source-hash manifest verification passed; and persistent-profile Chromium browser acceptance passed, including the expanded same-profile CLR, Prediction Ledger, Native Browsing, writer-fence and Recovery Package writer/reader round-trip scenarios. The Recovery Package scenario allows reader preview, refuses reader commit, confirms all localStorage keys remain byte-for-byte unchanged, completes the synthetic restore under the elected writer, enforces reload-before-writes and clears the committed journal.
+**Final documentation-bearing PR head:** `e9ae9f710e54c9b86be05c3b51223f379f1f06da` (2027-01-02). GitHub Actions records three completed pull-request workflows on this exact PR head and the same base `main@4c48b184315cb4ec7e65391bbd6368bd4ff16e3a`:
 
-The persistent-profile summary reported `readerRefusals=200`, `directAdapterDenied=true`, `byteForByteUnchanged=true`, `writerCloseReelection=true` and `reopenedRecords=3`. The responsive 375 px and keyboard-only checks passed. This GitHub-hosted Chromium run reported FCP 128 ms, LCP 144 ms, CLS 0 and INP 56 ms; these are CI lab observations, not field Web Vitals or a guarantee on user devices.
+| Check | Workflow run | Result |
+|---|---:|---|
+| Node.js 22 / 24 / 26 regression matrix | [53349066415](https://github.com/tjforstner-web/oddity-console/actions/runs/53349066415) | Each 494 tests: 488 passed, 0 failed, 6 intentional TODOs |
+| WP-03 critical-path smoke | [53349066415](https://github.com/tjforstner-web/oddity-console/actions/runs/53349066415) | 106/106 passed |
+| Candidate and released asset hash verification | [53349066415](https://github.com/tjforstner-web/oddity-console/actions/runs/53349066415) | PASS |
+| Persistent-profile Chromium browser acceptance | [53349066344](https://github.com/tjforstner-web/oddity-console/actions/runs/53349066344) | PASS; complete regression suite plus browser scenarios |
+| npm lockfile vulnerability audit | [53349066423](https://github.com/tjforstner-web/oddity-console/actions/runs/53349066423) | 0 reported vulnerabilities across 3 audited packages |
+| CodeQL `security-extended` | [53349066423](https://github.com/tjforstner-web/oddity-console/actions/runs/53349066423) | Analysis and SARIF upload completed; one raw diagnostic message was logged, so this is not a zero-findings certification |
+| Pull-request Dependency Review | [53349066423](https://github.com/tjforstner-web/oddity-console/actions/runs/53349066423) | SKIPPED because the enabling repository variable was disabled; not counted as a pass |
 
-The npm lockfile audit reported 0 vulnerabilities across 3 audited packages. CodeQL `security-extended` analysis and SARIF upload completed; this is not a zero-findings certification. Pull-request Dependency Review was skipped because its enabling repository variable was not enabled and is not counted as a pass.
+The browser acceptance run reports `readerRefusals=200`, `directAdapterDenied=true`, `byteForByteUnchanged=true`, `writerCloseReelection=true` and `reopenedRecords=3`. Its same-profile Recovery Package scenario permits reader preview, refuses reader commit, leaves all localStorage keys byte-for-byte unchanged, completes the synthetic restore under the elected writer, enforces reload-before-writes and clears the committed journal. The 375 px responsive and keyboard-only checks passed. Reported GitHub-hosted Chromium lab metrics were FCP 128 ms, LCP 144 ms, CLS 0 and INP 56 ms; these are not field Web Vitals or a guarantee on user devices.
 
-Exact-head workflow runs: [regression/hash/smoke](https://github.com/tjforstner-web/oddity-console/actions/runs/53345682484) · [browser acceptance](https://github.com/tjforstner-web/oddity-console/actions/runs/53345682433) · [security analysis](https://github.com/tjforstner-web/oddity-console/actions/runs/53345682468).
+The three workflow runs above expose PR head SHA `e9ae9f710e54c9b86be05c3b51223f379f1f06da` and branch `remediation/wp-03-cross-context-serialization-20261230`. GitHub's `pull_request` workflow jobs check out the generated PR merge ref; the runs are nevertheless associated with the exact PR head and base recorded above. Earlier implementation-head evidence at `08a1c338` remains historical and is superseded by this current-head verification.
 
-This final stamp supersedes earlier implementation-head and documentation-head references, including `da027198`. Those earlier results remain historical evidence only and are not presented as the final current-head verification. The figures above are source-byte budgets, not runtime performance benchmarks.
+The six intentional TODOs still disclose that the proposed external model adapter is not built. The figures above are source-byte budgets, not runtime performance benchmarks.
 
 ## 6. Decision gate
 
