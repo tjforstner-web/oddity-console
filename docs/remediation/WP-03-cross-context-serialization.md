@@ -1,7 +1,7 @@
 # WP-03 — Browser-local cross-context write serialization
 
 **Findings:** AVX-02, G-01  
-**Disposition:** Native Store first conversion slice implemented and exact-head Node/ACI/Chromium checks passed. WP-03 remains OPEN: the other canonical writer groups are not converted, the multi-store WAL is not integrated, and no cross-store safety certification is claimed.  
+**Disposition:** HISTORICAL DESIGN/INVENTORY SNAPSHOT — superseded for current implementation status by `WP-03-EVIDENCE-PACKAGE-REVIEW-DRAFT.md`. The newer evidence package records the broader Design A fence, paired writer/reader store workflows, Native Browsing authority checks, Native Store v1→v2 migration and same-profile Recovery Package round trip. WP-03 remains OPEN: not every store-specific import/restore/quota interleaving is covered, the WAL is scoped to Owner Recovery Package restore rather than all ordinary writes, and no application-wide atomicity/safety certification is claimed.  
 **Named verification owner:** ApexVoidX remediation agent.  
 **Baseline:** main 4c48b184315cb4ec7e65391bbd6368bd4ff16e3a.
 
