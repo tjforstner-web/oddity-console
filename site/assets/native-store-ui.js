@@ -2,16 +2,39 @@
   "use strict";
   var out = document.getElementById("native-store-output");
   if (!out || !window.ApexNativeStore) return;
-  var adapter = window.ApexNativeStore.storageAdapter(localStorage);
-  function render(message) {
+  var election = window.ApexVoidXWriterElectionInstance;
+  if (!election || typeof window.ApexNativeStore.createWriterAdapter !== "function") {
+    out.textContent = "Native Store unavailable: the shared Design A writer election is not loaded. No writes are enabled.";
+    return;
+  }
+  var adapter = window.ApexNativeStore.createWriterAdapter(localStorage, election);
+  var writerStatus = document.getElementById("native-store-writer-status");
+  async function render(message) {
     var q = document.getElementById("native-search-input").value;
     var records;
     try { records = window.ApexNativeStore.retrieve(adapter.load(), q); }
     catch (e) {
+      var quarantineResult = null;
+      if (e && e.name === "NativeStoreRecoveryRequiredError" && election.snapshot().state === "writer") {
+        try { quarantineResult = await adapter.quarantineStored(); }
+        catch (quarantineError) {
+          out.textContent = (message ? message + "\n" : "") + "Native Store quarantine refused: " + quarantineError.message;
+          return;
+        }
+      }
+      var recoveryMessage = quarantineResult && quarantineResult.quarantined
+        ? (quarantineResult.alreadyQuarantined
+          ? (quarantineResult.originalBytesMatch === false
+            ? "\nA quarantine archive exists, but its preserved bytes differ from the current canonical value. Inspect the preservation package before recovery."
+            : "\nThe existing quarantine archive was verified against the canonical bytes. Reviewed recovery is still required.")
+          : "\nThe elected writer preserved the exact original bytes in quarantine. Reviewed recovery is still required.")
+        : quarantineResult && quarantineResult.quarantineFailed
+          ? "\nThe quarantine lock/archive could not be verified. Canonical writes remain blocked. Export and inspect a raw preservation package before recovery."
+          : quarantineResult && quarantineResult.alreadyHealthy
+            ? "\nThe elected writer rechecked the store; no quarantine was necessary."
+            : "\nInspection was read-only. A reader cannot quarantine or repair this store; the elected writer must do so.";
       out.textContent = (message ? message + "\n" : "") +
-        "Native Store unavailable: " + e.message +
-        "\nNo stored records were discarded. Writes are blocked until recovery. " +
-        "Use Download original bytes + quarantine, save and confirm the package, then restore a reviewed backup or explicitly start empty if none is usable.";
+        "Native Store unavailable: " + e.message + recoveryMessage;
       return;
     }
     out.textContent = (message ? message + "\n" : "") + (records.length ?
@@ -21,14 +44,14 @@
           ", AI used: " + r.aiUsed + (r.outcome ? ", outcome: " + r.outcome.result : "") + ")";
       }).join("\n") : "No native investigations stored yet.");
   }
-  document.getElementById("native-store-save").addEventListener("click", function () {
+  document.getElementById("native-store-save").addEventListener("click", async function () {
     try {
       var record = window.ApexNativeStore.createRecord({
         title: document.getElementById("native-title-input").value,
         claim: document.getElementById("native-claim-input").value,
         source: document.getElementById("native-source-input").value
       });
-      var records = adapter.load(); records.push(record); adapter.save(records);
+      await adapter.append(record);
       if (window.dispatchEvent && window.CustomEvent) {
         try {
           window.dispatchEvent(new window.CustomEvent(
@@ -96,9 +119,10 @@
     if (recoveryPreview) recoveryPreview.textContent = message;
   }
   function updateRecoveryRunAvailability() {
+    var writable = election.snapshot().state === "writer";
     var prepared = !!(preparedRecoveryRecords && preparedRecoveryRecords.length > 0);
     if (recoveryRunButton)
-      recoveryRunButton.disabled = !(recoveryConfirmationId && prepared);
+      recoveryRunButton.disabled = !writable || !(recoveryConfirmationId && prepared);
     var selected = !!(recoveryFileInput && recoveryFileInput.files && recoveryFileInput.files[0]);
     var noUsableBackupSelected = !selected || recoveryFileKind === "no-usable-backup" ||
       (recoveryFileKind === "preservation-package" && !prepared);
@@ -109,7 +133,7 @@
     }
     if (recoveryStartEmptyButton) {
       recoveryStartEmptyButton.hidden = !storeNeedsRecovery;
-      recoveryStartEmptyButton.disabled = !storeNeedsRecovery || !recoveryConfirmationId;
+      recoveryStartEmptyButton.disabled = !writable || !storeNeedsRecovery || !recoveryConfirmationId;
     }
   }
   function invalidatePreparedRecovery() {
@@ -270,7 +294,7 @@
       recoveryStatus("Recovery preparation refused: " + e.message);
     }
   });
-  if (recoveryRunButton) recoveryRunButton.addEventListener("click", function () {
+  if (recoveryRunButton) recoveryRunButton.addEventListener("click", async function () {
     if (!preparedRecoveryRecords || !preparedRecoveryRecords.length || !recoveryConfirmationId) {
       recoveryStatus("Recovery requires a non-empty, validated record set and explicit confirmation that the original recovery package was saved.");
       return;
@@ -285,7 +309,7 @@
       "\n\nThis replaces the entire active Native Store. Records added after this backup was created may not be in the selected file. Keep the recovery package you just exported; it preserves the current damaged bytes and quarantine archives. Continue?";
     if (!window.confirm(confirmMessage)) return;
     try {
-      adapter.recover(preparedRecoveryRecords, { exportConfirmationId: recoveryConfirmationId });
+      await adapter.recover(preparedRecoveryRecords, { exportConfirmationId: recoveryConfirmationId });
       recoveryExportId = null;
       recoveryConfirmationId = null;
       recoveryCandidateRecords = null;
@@ -305,7 +329,7 @@
       recoveryStatus("Recovery refused: " + e.message + ". The exported recovery package remains unchanged.");
     }
   });
-  if (recoveryStartEmptyButton) recoveryStartEmptyButton.addEventListener("click", function () {
+  if (recoveryStartEmptyButton) recoveryStartEmptyButton.addEventListener("click", async function () {
     if (!recoveryConfirmationId || preparedRecoveryRecords) {
       recoveryStatus("Start empty is available only after the recovery export is confirmed and no usable backup is selected.");
       return;
@@ -315,7 +339,7 @@
     );
     if (!confirmed) return;
     try {
-      var result = adapter.startEmpty({
+      var result = await adapter.startEmpty({
         exportConfirmationId: recoveryConfirmationId,
         ownerConfirmedEmpty: true
       });
@@ -339,6 +363,34 @@
       recoveryStatus("Start empty refused: " + e.message + ". The exported recovery package remains unchanged.");
       updateRecoveryRunAvailability();
     }
+  });
+  function updateWriterStatus(state) {
+    if (writerStatus) {
+      writerStatus.textContent = state.state === "writer"
+        ? "This tab is the active Native Store writer."
+        : state.state === "reader"
+          ? "This tab is read-only. Another tab is the active writer."
+          : state.state === "refreshing"
+          ? "Writer ownership changed. This tab is reloading before writes are enabled."
+          : state.state === "unsupported"
+            ? "Safe writer election is unavailable. Canonical writes are disabled."
+            : "Writer election is pending. Canonical writes are disabled.";
+    }
+    var saveButton = document.getElementById("native-store-save");
+    if (saveButton) saveButton.disabled = state.state !== "writer";
+    var staleView = state.state === "refreshing";
+    var nativeExport = document.getElementById("native-store-export");
+    if (nativeExport) nativeExport.disabled = staleView;
+    var nativeRecoveryExport = document.getElementById("native-store-recovery-export");
+    if (nativeRecoveryExport) nativeRecoveryExport.disabled = staleView;
+    updateRecoveryRunAvailability();
+    if (state.state === "writer" || state.state === "reader" || state.state === "unsupported")
+      render();
+  }
+  election.subscribe(updateWriterStatus);
+  election.start();
+  election.whenReady().then(updateWriterStatus).catch(function () {
+    updateWriterStatus({ state: "unsupported" });
   });
   render();
 })();

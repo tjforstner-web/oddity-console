@@ -7,7 +7,8 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "test": "node --test tests/*.test.js",
+    "test": "node --test --test-timeout=120000 tests/*.test.js",
+    "test:smoke": "node --test --test-timeout=60000 tests/single-writer-election.test.js tests/recovery-package.test.js tests/native-store-boundary.test.js tests/native-store.test.js tests/research-store.test.js tests/offline-shell.test.js tests/offline-shell-runtime.test.js tests/repo-static-validation.test.js tests/css-assets.test.js tests/api-endpoints.test.js",
     "test:browser": "node scripts/browser-smoke.js",
     "dev": "node scripts/serve.js"
   },

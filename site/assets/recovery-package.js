@@ -10,6 +10,8 @@
   var VERSION = 1;
   var MAX_BYTES = 20 * 1024 * 1024;
   var EVENT_LOG_KEY = "apexvoidx-vault-event-log-v1";
+  var TRANSACTION_KEY = "apexvoidx-owner-recovery-transaction-v1";
+  var TRANSACTION_FORMAT = "apexvoidx-owner-recovery-transaction";
   var MANAGED_BASES = [
     "oddity-intelligence-vault-v1",
     EVENT_LOG_KEY,
@@ -29,10 +31,17 @@
     "apexvoidx-native-browsing-v2",
     "oddity-intelligence-signals-v1",
     "oddity-console-scanner-history-v1",
-    "apexvoidx.native-store.v1"
+    "apexvoidx.native-store.v1",
+    "apexvoidx-unknowns-register-v1",
+    "apexvoidx-prediction-ledger-v1",
+    "apexvoidx.odi.v1",
+    "apexvoidx-acs-memory-v1",
+    "apexvoidx-ime-memory-v1",
+    "apexvoidx-pel-memory-v1"
   ];
   var EXCLUSIONS = [
     "Logical Native Browsing restore removes running/enabled authority, auto-initiate, leases and pending network intents. The exact-byte preservation-only section intentionally retains the original raw value of its named Native Browsing key and is never auto-restored.",
+    "Unknowns Register, Prediction Ledger, ODI, ACS, IME and PEL are included as exact raw preservation bytes only. No logical component importer or automatic restore contract exists for these stores.",
     "Published Intelligence signals; the repository data file remains authoritative and is not copied into local drafts.",
     "Service-worker cache, temporary UI state, computed views and in-memory-only values.",
     "Browser cookies, passwords, browser-profile credentials, sessionStorage and unrelated localStorage keys are not enumerated. User-entered content already present in named ApexVoidX stores may be included; treat recovery files as sensitive.",
@@ -67,7 +76,8 @@
     return MANAGED_BASES.some(function (base) {
       return key === base || key.indexOf(base + ".quarantine") === 0 ||
         key.indexOf(base + "-quarantine") === 0 ||
-        key.indexOf(base + ".projection-quarantine.") === 0;
+        key.indexOf(base + ".projection-quarantine.") === 0 ||
+        key === base + ".corrupt-backup";
     });
   }
 
@@ -81,11 +91,49 @@
     var bridge = options.bridge || null;
     var nativeBrowsing = options.nativeBrowsing || (root && root.ApexNativeBrowsing);
     var nativeStoreAdapter = options.nativeStoreAdapter || null;
+    var writerElection = options.writerElection || (root && root.ApexVoidXWriterElectionInstance) || null;
+    // No implicit or unlocked fallback: recovery mutations require the
+    // application-owned Design A election. Read/export/prepare may remain
+    // available, but commitRestore fails closed when no election is supplied.
     var signalsTransfer = options.signalsTransfer ||
       (root && root.ApexVoidXSignalsTransfer);
     var scannerTransfer = options.scannerTransfer ||
       (root && root.ApexVoidXScannerHistoryTransfer);
     var pendingRestore = null;
+
+    function assertSynchronousRecoveryMethod(label, method) {
+      if (typeof method !== "function")
+        throw new Error(label + " API is unavailable; restore was refused.");
+      var prototype = Object.getPrototypeOf(method);
+      var constructor = prototype && prototype.constructor;
+      if (constructor && constructor.name === "AsyncFunction")
+        throw new Error(label + " must be a synchronous import API; async component writers are refused before invocation.");
+      return true;
+    }
+
+    function runRecoveryAsWriter(callback) {
+      if (!writerElection) return Promise.reject(new Error("Shared Design A writer election is unavailable."));
+      if (typeof writerElection.withRecoveryTransaction === "function")
+        return writerElection.withRecoveryTransaction(function (scope) {
+          if (scope && typeof scope.setWriteObserver === "function") {
+            scope.setWriteObserver(function (method, key) {
+              if (!isManagedKey(key) && key !== NATIVE_BROWSING_KEY + "-lease")
+                throw new Error("Owner recovery attempted to mutate an unmanaged browser key: " +
+                  String(key) + ". The write was refused before storage changed.");
+            });
+          }
+          return Promise.resolve(callback(scope)).then(function (result) {
+            if (result && result.refreshRequired === true) {
+              if (!scope || typeof scope.requireReloadBeforeWrites !== "function")
+                throw new Error("Recovery completed but the elected writer cannot enforce a reload before further writes.");
+              scope.requireReloadBeforeWrites();
+            }
+            return result;
+          });
+        });
+      return Promise.reject(new Error(
+        "Shared Design A recovery scope is unavailable; restore mutations are disabled."));
+    }
 
     function assertReady() {
       if (!storage || typeof storage.getItem !== "function" ||
@@ -94,6 +142,7 @@
         throw new Error("Browser storage adapter is unavailable.");
       if (!hode || typeof hode.sha256Hex !== "function")
         throw new Error("Native HODE SHA-256 verifier is unavailable; recovery refuses an unverifiable package.");
+      assertNoPendingTransaction();
       if (!oddityLearning || typeof oddityLearning.exportVerified !== "function" ||
           typeof oddityLearning.importState !== "function")
         throw new Error("Oddity Vault export/import API is unavailable.");
@@ -331,6 +380,7 @@
         throw new Error("Browser storage adapter is unavailable.");
       if (!hode || typeof hode.sha256Hex !== "function")
         throw new Error("HODE SHA-256 verifier unavailable.");
+      assertNoPendingTransaction();
       var pkg = {
         format:"apexvoidx-managed-store-preservation-v1",
         schemaVersion:2,
@@ -468,8 +518,11 @@
       var allowed = new Set(snapshot.map(function (entry) { return entry.key; }));
       currentManagedKeys(true).forEach(function (key) {
         if (!allowed.has(key)) {
-          try { storage.removeItem(key); }
-          catch (error) { errors.push(key + ": " + errorText(error)); }
+          try {
+            storage.removeItem(key);
+            if (storage.getItem(key) !== null)
+              throw new Error("key removal did not verify");
+          } catch (error) { errors.push(key + ": " + errorText(error)); }
         }
       });
       snapshot.forEach(function (entry) {
@@ -482,6 +535,202 @@
         } catch (error) { errors.push(entry.key + ": " + errorText(error)); }
       });
       return errors;
+    }
+
+    function validateTransactionSnapshot(snapshot) {
+      if (!Array.isArray(snapshot) || snapshot.length > 50000)
+        throw new Error("recovery transaction snapshot is missing or exceeds its entry limit");
+      var seen = new Set();
+      snapshot.forEach(function (entry) {
+        if (!isObject(entry) || typeof entry.key !== "string" ||
+            !(isManagedKey(entry.key) || entry.key === NATIVE_BROWSING_KEY + "-lease") ||
+            !(entry.raw === null || typeof entry.raw === "string") ||
+            seen.has(entry.key))
+          throw new Error("recovery transaction snapshot contains an invalid or duplicate managed key");
+        seen.add(entry.key);
+      });
+      if (!MANAGED_BASES.every(function (key) { return seen.has(key); }) ||
+          !seen.has(NATIVE_BROWSING_KEY + "-lease"))
+        throw new Error("recovery transaction snapshot is missing a required managed key");
+      return true;
+    }
+
+    var transactionWalApi = root && root.ApexVoidXTransactionWAL;
+    if (!transactionWalApi || typeof transactionWalApi.createJournal !== "function")
+      throw new Error("Reusable APEXVOIDX Transaction WAL primitive is unavailable; recovery writes are disabled.");
+    var transactionWal = transactionWalApi.createJournal({
+      storage:storage,
+      key:TRANSACTION_KEY,
+      format:TRANSACTION_FORMAT,
+      checksum:checksum,
+      snapshotHash:snapshotHash,
+      validateSnapshot:validateTransactionSnapshot,
+      maxBytes:MAX_BYTES
+    });
+
+    function validateTransactionJournal(raw) {
+      return transactionWal.validate(raw);
+    }
+
+    function writeTransactionJournal(journal) {
+      return transactionWal.write(journal);
+    }
+
+    function clearTransactionJournal() {
+      return transactionWal.clear();
+    }
+
+    function assertNoPendingTransaction() {
+      var journal;
+      try { journal = transactionWal.read(); }
+      catch (error) {
+        throw new Error("an interrupted owner recovery transaction journal cannot be inspected; recovery exports and restores are blocked");
+      }
+      if (journal)
+        throw new Error("an interrupted owner recovery transaction exists; invoke recoverInterruptedRestore before continuing");
+    }
+
+    function createTransactionJournal(snapshot) {
+      var snapshotCopy = ownCopy(snapshot);
+      var digest = snapshotHash(snapshotCopy);
+      return transactionWal.createPrepared(snapshotCopy,
+        "rp-" + Date.now() + "-" + digest.slice(0, 16), [
+          "vault","experienceIndex","experienceBridge","lessonGovernance",
+          "nativeBrowsing","intelligenceSignals","scannerHistory","nativeStore"
+        ]);
+    }
+
+    function rollForwardCommittedAfterImage(journal) {
+      var before = Object.create(null), after = Object.create(null), keys = new Set();
+      journal.snapshot.forEach(function (entry) {
+        before[entry.key] = entry.raw;
+        keys.add(entry.key);
+      });
+      journal.afterSnapshot.forEach(function (entry) {
+        after[entry.key] = entry.raw;
+        keys.add(entry.key);
+      });
+      currentManagedKeys(true).forEach(function (key) { keys.add(key); });
+
+      /* Validate every key before the first replay write. A key is safe to
+         advance only when its current bytes are exactly the recorded before
+         or after image. Unknown divergence is never overwritten. */
+      var conflicts = [];
+      keys.forEach(function (key) {
+        var current;
+        try { current = storage.getItem(key); }
+        catch (error) {
+          conflicts.push(key + ": current bytes unreadable (" + errorText(error) + ")");
+          return;
+        }
+        var beforeRaw = Object.prototype.hasOwnProperty.call(before, key) ? before[key] : null;
+        var afterRaw = Object.prototype.hasOwnProperty.call(after, key) ? after[key] : null;
+        if (current !== beforeRaw && current !== afterRaw)
+          conflicts.push(key + ": current bytes match neither the recorded before-image nor after-image");
+      });
+      if (conflicts.length) return {
+        ok:false,reason:"Committed restore roll-forward refused because managed bytes diverged. " +
+          "The journal and all current bytes remain untouched.",
+        conflicts:conflicts
+      };
+
+      var failures = [];
+      Array.from(keys).sort().forEach(function (key) {
+        if (failures.length) return;
+        var expected = Object.prototype.hasOwnProperty.call(after, key) ? after[key] : null;
+        try {
+          var current = storage.getItem(key);
+          if (current !== expected) {
+            if (expected === null || expected === undefined) storage.removeItem(key);
+            else storage.setItem(key, expected);
+          }
+          if (storage.getItem(key) !== (expected == null ? null : expected))
+            throw new Error("after-image bytes did not verify");
+        } catch (error) {
+          failures.push(key + ": " + errorText(error));
+        }
+      });
+      if (failures.length) return {
+        ok:false,reason:"Committed restore roll-forward is incomplete. The journal remains for an idempotent writer-authorized retry.",
+        failures:failures
+      };
+      var actualHash;
+      try { actualHash = snapshotHash(captureSnapshot(true)); }
+      catch (error) {
+        return {ok:false,reason:"Committed after-image replay completed, but final verification could not read the stores: " + errorText(error)};
+      }
+      if (actualHash !== journal.afterSnapshotHash)
+        return {ok:false,reason:"Committed after-image replay completed, but the final managed-store snapshot does not match the journal hash."};
+      return {ok:true,afterImagesVerified:true,rolledForward:true};
+    }
+
+    async function recoverInterruptedRestoreAsWriter(recoveryScope) {
+      var raw;
+      try { raw = storage.getItem(TRANSACTION_KEY); }
+      catch (error) {
+        return {ok:false,recovered:false,reason:"Could not read the recovery transaction journal: " + errorText(error)};
+      }
+      if (raw === null || raw === undefined)
+        return {ok:true,recovered:false,committed:false,reason:"No interrupted owner recovery transaction exists."};
+      var journal;
+      try { journal = validateTransactionJournal(raw); }
+      catch (error) {
+        return {ok:false,recovered:false,reason:errorText(error) +
+          ". The journal and managed store bytes were left untouched."};
+      }
+      recoveryScope.requireReloadBeforeWrites();
+      if (journal.state === "committed") {
+        if (journal.schemaVersion >= 2) {
+          var replay = await recoveryScope.withWriter(function () {
+            return rollForwardCommittedAfterImage(journal);
+          });
+          if (!replay.ok)
+            return Object.assign({recovered:false,committed:true,rolledBack:false,
+              refreshRequired:true,transactionId:journal.transactionId}, replay);
+        }
+        try {
+          await recoveryScope.withWriter(function () { return clearTransactionJournal(); });
+          return {ok:true,recovered:true,committed:true,rolledBack:false,
+            refreshRequired:true,transactionId:journal.transactionId,
+            afterImagesVerified:journal.schemaVersion >= 2,
+            rolledForward:journal.schemaVersion >= 2,
+            reason:journal.schemaVersion >= 2
+              ? "The committed restore after-images were safely rolled forward, verified byte-for-byte, and its journal was cleared."
+              : "The legacy committed restore was finalized; its completed journal was safely cleared."};
+        } catch (error) {
+          return {ok:false,recovered:false,committed:true,rolledBack:false,
+            refreshRequired:true,transactionId:journal.transactionId,
+            reason:"The restore was committed, but journal cleanup is still required: " + errorText(error)};
+        }
+      }
+      var rollbackErrors = await recoveryScope.withWriter(function () {
+        return restoreSnapshot(journal.snapshot);
+      });
+      if (rollbackErrors.length)
+        return {ok:false,recovered:false,committed:false,rolledBack:false,
+          refreshRequired:true,transactionId:journal.transactionId,rollbackErrors:rollbackErrors,
+          reason:"Interrupted restore rollback is incomplete. The prepared journal remains for a safe retry."};
+      try {
+        await recoveryScope.withWriter(function () { return clearTransactionJournal(); });
+      } catch (error) {
+        return {ok:false,recovered:false,committed:false,rolledBack:true,
+          refreshRequired:true,journalRetained:true,transactionId:journal.transactionId,
+          reason:"Original managed bytes were restored and verified, but the prepared journal could not be cleared: " + errorText(error)};
+      }
+      return {ok:true,recovered:true,committed:false,rolledBack:true,
+        refreshRequired:true,transactionId:journal.transactionId,
+        reason:"Interrupted restore was rolled back to its exact pre-restore managed bytes."};
+    }
+
+    function recoverInterruptedRestore() {
+      if (!writerElection || typeof writerElection.withRecoveryTransaction !== "function")
+        return Promise.resolve({ok:false,recovered:false,
+          reason:"Shared Design A recovery writer scope is unavailable; interrupted recovery is read-only."});
+      return runRecoveryAsWriter(async function (recoveryScope) {
+        return recoverInterruptedRestoreAsWriter(recoveryScope);
+      }).catch(function (error) {
+        return {ok:false,recovered:false,reason:String(error && error.message || error)};
+      });
     }
 
     function prepareRestore(bundle) {
@@ -510,6 +759,28 @@
     }
 
     function commitRestore(ownerConfirmed) {
+      if (!writerElection || typeof writerElection.withRecoveryTransaction !== "function")
+        return Promise.resolve({ok:false,reason:"Shared Design A writer election is unavailable; recovery writes are disabled."});
+      return runRecoveryAsWriter(async function (recoveryScope) {
+        var transactionRaw;
+        try { transactionRaw = storage.getItem(TRANSACTION_KEY); }
+        catch (error) {
+          return {ok:false,reason:"Recovery transaction journal cannot be inspected; no restore was attempted."};
+        }
+        if (transactionRaw !== null && transactionRaw !== undefined) {
+          var reconciled = await recoverInterruptedRestoreAsWriter(recoveryScope);
+          if (!reconciled.ok) return reconciled;
+          pendingRestore = null;
+          return {ok:false,recoveredInterruptedRestore:true,refreshRequired:true,
+            reason:"An interrupted owner recovery transaction was reconciled. Reload this page to refresh every browser-local module, review the current profile, then prepare a fresh restore if one is still required."};
+        }
+        return commitRestoreAsWriter(ownerConfirmed,recoveryScope);
+      }).catch(function (error) {
+        return {ok:false,reason:String(error && error.message || error)};
+      });
+    }
+
+    async function commitRestoreAsWriter(ownerConfirmed,recoveryScope) {
       if (!pendingRestore)
         return {ok:false, reason:"No prepared restore exists. Select and validate a recovery package first."};
       if (ownerConfirmed !== true)
@@ -525,6 +796,18 @@
         pendingRestore = null;
         return {ok:false, reason:"Local records changed after the safety copy was prepared. Prepare a new safety copy; nothing was restored."};
       }
+      /* Quiesce same-tab async modules after restore. They may have started
+         before the journal and must not write stale state after it closes.
+         The owner explicitly reloads to refresh every module's view. */
+      recoveryScope.requireReloadBeforeWrites();
+      var transactionJournal;
+      try {
+        transactionJournal = await recoveryScope.withWriter(function () {
+          return writeTransactionJournal(createTransactionJournal(pending.snapshot));
+        });
+      } catch (journalError) {
+        return {ok:false,refreshRequired:true,reason:"The before-image transaction journal could not be durably written and verified; no managed restore writes were started: " + errorText(journalError)};
+      }
       var c = pending.bundle.components;
       var result = {
         vault:null, experienceIndex:null, experienceBridge:null,
@@ -532,26 +815,47 @@
         intelligenceSignals:null, scannerHistory:null,
         nativeStore:null, manualNativeStore:false
       };
+      async function acknowledgeParticipant(participantId) {
+        transactionJournal = await recoveryScope.withWriter(function () {
+          return transactionWal.acknowledge(transactionJournal, participantId);
+        });
+      }
       try {
-        result.vault = oddityLearning.importState(c.vault);
+        assertSynchronousRecoveryMethod("Vault import",oddityLearning.importState);
+        result.vault = await recoveryScope.withWriter(function () {
+          return oddityLearning.importState(c.vault);
+        });
         if (!result.vault || result.vault.ok === false)
           throw new Error("Vault/ACI import refused: " +
             String(result.vault && result.vault.reason || "validator refused"));
+        await acknowledgeParticipant("vault");
 
-        result.experienceIndex = kernel.importState(c.experienceIndex);
+        assertSynchronousRecoveryMethod("Learning Kernel import",kernel.importState);
+        result.experienceIndex = await recoveryScope.withWriter(function () {
+          return kernel.importState(c.experienceIndex);
+        });
         if (!result.experienceIndex || result.experienceIndex.ok !== true)
           throw new Error("Learning Kernel import refused: " +
             String(result.experienceIndex && result.experienceIndex.reason || "validator refused"));
+        await acknowledgeParticipant("experienceIndex");
 
-        result.experienceBridge = bridge.importState(c.experienceBridge);
+        assertSynchronousRecoveryMethod("Experience Bridge import",bridge.importState);
+        result.experienceBridge = await recoveryScope.withWriter(function () {
+          return bridge.importState(c.experienceBridge);
+        });
         if (!result.experienceBridge || result.experienceBridge.ok !== true)
           throw new Error("Experience Bridge import refused: " +
             String(result.experienceBridge && result.experienceBridge.reason || "validator refused"));
+        await acknowledgeParticipant("experienceBridge");
 
-        result.lessonGovernance = governance.importState(c.lessonGovernance);
+        assertSynchronousRecoveryMethod("Lesson Governance import",governance.importState);
+        result.lessonGovernance = await recoveryScope.withWriter(function () {
+          return governance.importState(c.lessonGovernance);
+        });
         if (!result.lessonGovernance || result.lessonGovernance.ok !== true)
           throw new Error("Lesson Governance import refused: " +
             String(result.lessonGovernance && result.lessonGovernance.reason || "validator refused"));
+        await acknowledgeParticipant("lessonGovernance");
 
         var nativePlan = prepareNativeBrowsingImport(
           storage.getItem(NATIVE_BROWSING_KEY), c.nativeBrowsing);
@@ -560,22 +864,31 @@
             String(nativePlan && nativePlan.reason || "validator refused"));
         /* Invalidate any lease held by this browser profile. The logical
            imported state is paused; a stale separate lease must not revive it. */
-        storage.removeItem(NATIVE_BROWSING_KEY + "-lease");
-        storage.setItem(NATIVE_BROWSING_KEY, json(nativePlan.state));
-        if (storage.getItem(NATIVE_BROWSING_KEY) !== json(nativePlan.state))
-          throw new Error("Native Browsing imported state did not verify after storage write");
+        await recoveryScope.withWriter(function () {
+          storage.removeItem(NATIVE_BROWSING_KEY + "-lease");
+          storage.setItem(NATIVE_BROWSING_KEY, json(nativePlan.state));
+          if (storage.getItem(NATIVE_BROWSING_KEY) !== json(nativePlan.state))
+            throw new Error("Native Browsing imported state did not verify after storage write");
+        });
         result.nativeBrowsing = {
           ok:true, importedEntries:nativePlan.importedEntries,
           totalEntries:nativePlan.totalEntries, autoInitiate:false
         };
+        await acknowledgeParticipant("nativeBrowsing");
 
-        result.intelligenceSignals = signalsTransfer.importState(c.intelligenceSignals);
+        result.intelligenceSignals = await signalsTransfer.importState(
+          c.intelligenceSignals,recoveryScope);
         if (!result.intelligenceSignals || result.intelligenceSignals.ok !== true)
           throw new Error("Intelligence signals import refused");
+        await acknowledgeParticipant("intelligenceSignals");
 
-        result.scannerHistory = scannerTransfer.importState(storage, c.scannerHistory);
+        assertSynchronousRecoveryMethod("Scanner history import",scannerTransfer.importState);
+        result.scannerHistory = await recoveryScope.withWriter(function () {
+          return scannerTransfer.importState(storage,c.scannerHistory);
+        });
         if (!result.scannerHistory || result.scannerHistory.ok !== true)
           throw new Error("Scanner history import refused");
+        await acknowledgeParticipant("scannerHistory");
 
         var storeNeedsManual = c.nativeStore.mode !== "healthy";
         try {
@@ -589,23 +902,86 @@
           result.manualNativeStore = true;
         } else {
           var records = nativeStoreAdapter.importJson(json(c.nativeStore.healthyBackup));
-          result.nativeStore = nativeStoreAdapter.merge(records);
+          if (typeof nativeStoreAdapter.mergeForRecovery !== "function")
+            throw new Error("Native Store adapter lacks the explicit owner-recovery merge API.");
+          assertSynchronousRecoveryMethod("Native Store recovery merge",nativeStoreAdapter.mergeForRecovery);
+          result.nativeStore = await recoveryScope.withWriter(function () {
+            return nativeStoreAdapter.mergeForRecovery(records);
+          });
           result.nativeStore.ok = true;
+        }
+        await acknowledgeParticipant("nativeStore");
+        /* The complete after-image is captured only after every component
+           import and each store's own verification has succeeded. The
+           committed marker is never written without a checksummed after-image. */
+        transactionJournal = await recoveryScope.withWriter(function () {
+          return transactionWal.commit(transactionJournal, captureSnapshot(true));
+        });
+        var journalCleanupPending = false, journalCleanupReason = null;
+        try { await recoveryScope.withWriter(function () { return clearTransactionJournal(); }); }
+        catch (cleanupError) {
+          journalCleanupPending = true;
+          journalCleanupReason = errorText(cleanupError);
         }
         pendingRestore = null;
         return {ok:true, results:result,
           note:"Existing append-only histories were retained. Imported Native Browsing is disabled until the owner explicitly reviews and restarts it.",
           nativeStorePreservationAvailable:true,
+          journalCleanupPending:journalCleanupPending,
+          journalCleanupReason:journalCleanupReason,
           refreshRequired:true};
       } catch (error) {
-        var rollbackErrors = restoreSnapshot(pending.snapshot);
+        /* A storage acknowledgement can fail after the committed journal
+           bytes have actually landed. Never roll a durable commit marker
+           backwards: the next elected writer must reconcile its after-images. */
+        var durableJournal = null;
+        try { durableJournal = validateTransactionJournal(storage.getItem(TRANSACTION_KEY)); }
+        catch (journalReadError) { durableJournal = null; }
+        if (durableJournal && durableJournal.state === "committed" &&
+            transactionJournal &&
+            durableJournal.transactionId === transactionJournal.transactionId) {
+          var durableReplay = await recoveryScope.withWriter(function () {
+            return rollForwardCommittedAfterImage(durableJournal);
+          });
+          pendingRestore = null;
+          if (!durableReplay.ok)
+            return {ok:false,refreshRequired:true,reason:errorText(error),
+              committed:true,rolledBack:false,journalRetained:true,
+              recoveryAdvice:"A committed journal is durable but its after-images could not yet be reconciled. Do not write to this profile; the next elected writer must retry recovery.",
+              recoveryFailure:durableReplay};
+          var durableCleanupPending = false, durableCleanupReason = null;
+          try { await recoveryScope.withWriter(function () { return clearTransactionJournal(); }); }
+          catch (cleanupError) {
+            durableCleanupPending = true;
+            durableCleanupReason = errorText(cleanupError);
+          }
+          return {ok:true,results:result,
+            committed:true,rolledBack:false,
+            journalCleanupPending:durableCleanupPending,
+            journalCleanupReason:durableCleanupReason,
+            note:"The committed recovery journal was verified and its after-images reconciled. Imported Native Browsing remains disabled pending owner review.",
+            nativeStorePreservationAvailable:true,
+            refreshRequired:true};
+        }
+        var rollbackErrors = await recoveryScope.withWriter(function () {
+          return restoreSnapshot(pending.snapshot);
+        });
+        var journalCleanupError = null;
+        if (!rollbackErrors.length) {
+          try { await recoveryScope.withWriter(function () { return clearTransactionJournal(); }); }
+          catch (cleanupError) { journalCleanupError = errorText(cleanupError); }
+        }
         pendingRestore = null;
-        return {ok:false, reason:errorText(error),
+        return {ok:false,refreshRequired:true, reason:errorText(error),
           rolledBack:rollbackErrors.length === 0,
           rollbackErrors:rollbackErrors,
+          journalRetained:rollbackErrors.length > 0 || !!journalCleanupError,
+          journalCleanupError:journalCleanupError,
           recoveryAdvice:rollbackErrors.length
-            ? "Rollback was incomplete. Use the pre-restore safety package and component-specific recovery controls; do not continue writing to this browser profile."
-            : "The exact pre-restore bytes were restored and verified. Existing data remains unchanged."};
+            ? "Rollback was incomplete. The prepared transaction journal remains for a writer-authorized recovery retry; do not continue writing to this browser profile."
+            : journalCleanupError
+              ? "The exact pre-restore bytes were restored and verified, but the recovery journal remains and must be cleared by recoverInterruptedRestore before continuing."
+              : "The exact pre-restore bytes were restored and verified. Existing data remains unchanged."};
       }
     }
 
@@ -625,6 +1001,10 @@
       VERSION: VERSION, FORMAT: FORMAT, MAX_BYTES: MAX_BYTES,
       exportBundle: exportBundle, validateBundle: validateBundle,
       prepareRestore: prepareRestore, commitRestore: commitRestore,
+      recoverInterruptedRestore: recoverInterruptedRestore,
+      hasInterruptedRestore: function () {
+        return storage.getItem(TRANSACTION_KEY) !== null;
+      },
       exportRawPreservation: exportRawPreservation,
       validateRawPreservation: validateRawPreservationPackage,
       rawPreservation: extractRawPreservation,
@@ -658,9 +1038,25 @@
     var selectedBundle = null;
     var selectedRawPreservation = null;
     var safetyPrepared = false;
+    var writerElection = root.ApexVoidXWriterElectionInstance;
+
+    function updateCommitAvailability() {
+      if (commitButton)
+        commitButton.disabled = !(safetyPrepared && confirmInput && confirmInput.checked &&
+          writerElection && writerElection.snapshot().state === "writer");
+    }
 
     function report(message) {
       status.textContent = String(message || "");
+    }
+    function requireOwnerReload(message) {
+      [exportButton,exportRawButton,importInput,prepareButton,
+        confirmInput,commitButton,nativeStoreButton,rawDownloadButton].forEach(function (control) {
+        if (control) control.disabled = true;
+      });
+      if (reloadButton) reloadButton.hidden = false;
+      report(String(message || "Recovery reconciled.") +
+        " This tab is read-only until you reload and refresh every browser-local module.");
     }
     function downloadJson(filename, value) {
       var content = JSON.stringify(value, null, 2);
@@ -696,12 +1092,13 @@
             }) : null;
       return api.createManager({
         storage:root.localStorage, hode:root.ApexHODE,
+        writerElection:root.ApexVoidXWriterElectionInstance,
         oddityLearning:root.OddityLearning, kernel:kernel,
         governance:bridge && bridge.learningGovernance,
         bridge:bridge, nativeBrowsing:root.ApexNativeBrowsing,
         nativeStoreAdapter:root.ApexNativeStore &&
           typeof root.ApexNativeStore.storageAdapter === "function"
-            ? root.ApexNativeStore.storageAdapter(root.localStorage) : null,
+            ? root.ApexNativeStore.createWriterAdapter(root.localStorage, root.ApexVoidXWriterElectionInstance) : null,
         signalsTransfer:root.ApexVoidXSignalsTransfer,
         scannerTransfer:root.ApexVoidXScannerHistoryTransfer
       });
@@ -738,6 +1135,56 @@
     }
     try {
       manager = makeManager();
+      if (manager.hasInterruptedRestore()) {
+        if (exportButton) exportButton.disabled = true;
+        if (exportRawButton) exportRawButton.disabled = true;
+        if (importInput) importInput.disabled = true;
+        if (prepareButton) prepareButton.disabled = true;
+        if (confirmInput) confirmInput.disabled = true;
+        if (commitButton) commitButton.disabled = true;
+        report("Interrupted owner recovery transaction detected. Managed exports and new restores are disabled while the elected writer verifies the journal and restores the pre-transaction bytes.");
+        var recoveryAttemptStarted = false;
+        var unsubscribeRecoveryWait = null;
+        function attemptInterruptedRecovery(writerState) {
+          if (recoveryAttemptStarted || !writerState || writerState.state !== "writer") return;
+          recoveryAttemptStarted = true;
+          if (unsubscribeRecoveryWait) unsubscribeRecoveryWait();
+          manager.recoverInterruptedRestore().then(function (recovery) {
+            if (recovery && recovery.ok) {
+              if (confirmInput) {
+                confirmInput.checked = false;
+                confirmInput.disabled = true;
+              }
+              if (recovery.refreshRequired) {
+                requireOwnerReload(String(recovery.reason || "Interrupted recovery reconciled.") +
+                  " Review the current profile after reload, then prepare a fresh recovery package if one is still required.");
+              } else {
+                if (exportButton) exportButton.disabled = false;
+                if (exportRawButton) exportRawButton.disabled = false;
+                if (importInput) importInput.disabled = false;
+                if (prepareButton) prepareButton.disabled = !selectedBundle;
+                report(String(recovery.reason || "Interrupted recovery reconciled.") +
+                  " Review the current profile, then prepare a fresh recovery package if one is still required.");
+              }
+            } else if (recovery && recovery.refreshRequired) {
+              requireOwnerReload("Interrupted recovery remains blocked: " +
+                String(recovery.reason || "writer-authorized recovery could not be verified") +
+                ". Preserve the external safety file and review the profile after reload.");
+            } else {
+              report("Interrupted recovery remains blocked: " +
+                String(recovery && recovery.reason || "writer-authorized recovery could not be verified") +
+                ". Keep this browser profile unchanged and preserve the external safety file.");
+            }
+          });
+        }
+        if (writerElection && typeof writerElection.subscribe === "function") {
+          unsubscribeRecoveryWait = writerElection.subscribe(attemptInterruptedRecovery);
+          if (recoveryAttemptStarted && unsubscribeRecoveryWait) unsubscribeRecoveryWait();
+        } else {
+          attemptInterruptedRecovery(writerElection && writerElection.snapshot
+            ? writerElection.snapshot() : null);
+        }
+      }
     } catch (error) {
       report("Portable recovery unavailable: " + errorText(error) +
         ". Check that browser storage and HODE SHA-256 are available.");
@@ -864,21 +1311,21 @@
           confirmInput.disabled = false;
           confirmInput.checked = false;
         }
-        if (commitButton) commitButton.disabled = true;
+        updateCommitAvailability();
         report("Pre-restore safety-copy download requested. Verify the file exists outside this browser. Only then check the confirmation and commit the merge. No imported records have been written yet.");
       } catch (error) {
         safetyPrepared = false;
         if (confirmInput) confirmInput.disabled = true;
-        if (commitButton) commitButton.disabled = true;
+        updateCommitAvailability();
         report("Restore preparation refused: " + errorText(error) +
           ". Nothing was imported.");
       }
     });
 
-    if (confirmInput) confirmInput.addEventListener("change", function () {
-      if (commitButton)
-        commitButton.disabled = !(safetyPrepared && confirmInput.checked);
-    });
+    if (confirmInput) confirmInput.addEventListener("change", updateCommitAvailability);
+    if (writerElection && typeof writerElection.subscribe === "function")
+      writerElection.subscribe(updateCommitAvailability);
+    if (commitButton) commitButton.disabled = true;
 
     if (rawDownloadButton) rawDownloadButton.addEventListener("click", function () {
       try {
@@ -906,32 +1353,47 @@
       }
     });
 
-    if (commitButton) commitButton.addEventListener("click", function () {
+    if (commitButton) commitButton.addEventListener("click", async function () {
+      if (!writerElection || writerElection.snapshot().state !== "writer") {
+        report("Recovery commit refused: this tab is not the elected Native Store writer.");
+        updateCommitAvailability();
+        return;
+      }
       if (!safetyPrepared || !confirmInput || !confirmInput.checked) {
         report("Save the pre-restore safety file and confirm before merging.");
         return;
       }
       commitButton.disabled = true;
       try {
-        var result = manager.commitRestore(true);
+        var result = await manager.commitRestore(true);
         if (!result.ok) {
           var rollbackText = result.rolledBack
             ? " All managed records were restored to their pre-import bytes."
             : " ROLLBACK INCOMPLETE: " + JSON.stringify(result.rollbackErrors || []);
-          report("Recovery merge refused: " + result.reason + rollbackText +
-            " " + String(result.recoveryAdvice || ""));
-          if (reloadButton) reloadButton.hidden = !result.rolledBack;
+          if (result.refreshRequired) {
+            requireOwnerReload("Recovery merge refused: " + result.reason + rollbackText +
+              " " + String(result.recoveryAdvice || ""));
+          } else {
+            report("Recovery merge refused: " + result.reason + rollbackText +
+              " " + String(result.recoveryAdvice || ""));
+            if (reloadButton) reloadButton.hidden = !result.rolledBack;
+          }
           return;
         }
         var nativeNote = result.results.manualNativeStore
           ? " Native Store remains in its dedicated manual recovery flow; its raw bytes are preserved in the included subfile."
           : " Native Store healthy records merged without replacing local records.";
-        report("Recovery merge completed. Existing histories were retained; Native Browsing auto-initiate is OFF and the imported session is paused." +
-          nativeNote + " Reload the page to refresh all component views.");
-        if (reloadButton) reloadButton.hidden = false;
+        var journalNote = result.journalCleanupPending
+          ? " COMMITTED, BUT JOURNAL FINALIZATION IS PENDING: " +
+            String(result.journalCleanupReason || "journal cleanup did not verify") +
+            ". Ordinary browser-local writes remain fenced until the next elected writer reloads and verifies this committed after-image."
+          : "";
+        requireOwnerReload("Recovery merge completed. Existing histories were retained; Native Browsing auto-initiate is OFF and the imported session is paused." +
+          nativeNote + journalNote + " The current page remains read-only until reload.");
         panel.dataset.restored = "true";
         if (confirmInput) { confirmInput.checked = false; confirmInput.disabled = true; }
         safetyPrepared = false;
+        updateCommitAvailability();
       } catch (error) {
         report("Recovery merge failed: " + errorText(error) +
           ". Check the pre-restore safety package before further writes.");

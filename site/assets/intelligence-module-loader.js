@@ -8,6 +8,7 @@
       "github-ci-import.js",
       "scanner-history-transfer.js",
       "native-store.js",
+      "transaction-wal.js",
       "recovery-package.js"
     ],
     experimental: [

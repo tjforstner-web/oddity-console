@@ -56,10 +56,32 @@
     var requireKernel = options.requireKernel === true;
     var attached = false;
 
+    function assertMutationAllowed() {
+      if (root && root.document) {
+        var election = root.ApexVoidXWriterElectionInstance;
+        if (!election || typeof election.assertCanMutate !== "function")
+          throw new Error("Shared Design A writer election is unavailable; experience bridge writes are disabled.");
+        election.assertCanMutate();
+      }
+    }
+    function setStored(key, value) {
+      assertMutationAllowed();
+      var serialized = String(value);
+      storage.setItem(key, serialized);
+      if (storage.getItem(key) !== serialized)
+        throw new Error("experience bridge write did not verify for " + key);
+    }
+    function removeStored(key) {
+      assertMutationAllowed();
+      storage.removeItem(key);
+      if (storage.getItem(key) !== null)
+        throw new Error("experience bridge removal did not verify for " + key);
+    }
+
     function quarantine(raw) {
       try {
         if (storage && !storage.getItem(QUARANTINE))
-          storage.setItem(QUARANTINE, raw);
+          setStored(QUARANTINE, raw);
       } catch (e) { /* preserve original; never overwrite on failure */ }
     }
 
@@ -86,23 +108,23 @@
       catch (e) {
         try {
           if (!storage.getItem(PENDING_QUARANTINE))
-            storage.setItem(PENDING_QUARANTINE, pendingRaw);
+            setStored(PENDING_QUARANTINE, pendingRaw);
         } catch (ignored) {}
         return { ok: false, reason: "pending CLR transaction unreadable; preserved" };
       }
       if (!pending || !validState(pending.state, pending.pin)) {
         try {
           if (!storage.getItem(PENDING_QUARANTINE))
-            storage.setItem(PENDING_QUARANTINE, pendingRaw);
+            setStored(PENDING_QUARANTINE, pendingRaw);
         } catch (ignored) {}
         return { ok: false, reason: "pending CLR transaction invalid; preserved" };
       }
       /* Pending is written before either live key. If a previous write
          stopped halfway, replaying this verified transaction is safe. */
       try {
-        storage.setItem(KEY, JSON.stringify(pending.state));
-        storage.setItem(PIN, JSON.stringify(pending.pin));
-        storage.removeItem(PENDING);
+        setStored(KEY, JSON.stringify(pending.state));
+        setStored(PIN, JSON.stringify(pending.pin));
+        removeStored(PENDING);
         return { ok: true, recovered: true };
       } catch (e) {
         return { ok: false, reason: "CLR transaction recovery deferred: " +
@@ -147,7 +169,7 @@
       } catch (e) {
         try {
           if (!storage.getItem(QUEUE_QUARANTINE))
-            storage.setItem(QUEUE_QUARANTINE, raw);
+            setStored(QUEUE_QUARANTINE, raw);
         } catch (ignored) {}
         return { ok: false, reason: "experience queue invalid; original preserved in quarantine", events: [] };
       }
@@ -157,8 +179,8 @@
       if (!storage || !Array.isArray(events) || events.length > MAX_QUEUE_EVENTS)
         return false;
       try {
-        if (!events.length) storage.removeItem(QUEUE_KEY);
-        else storage.setItem(QUEUE_KEY, JSON.stringify({
+        if (!events.length) removeStored(QUEUE_KEY);
+        else setStored(QUEUE_KEY, JSON.stringify({
           version: QUEUE_VERSION, events: events
         }));
         return true;
@@ -270,10 +292,10 @@
         var transaction = JSON.stringify({ state: exported, pin: pin });
         /* The pending envelope is the commit record. It makes interrupted
            two-key writes recoverable without weakening the integrity pin. */
-        storage.setItem(PENDING, transaction);
-        storage.setItem(KEY, JSON.stringify(exported));
-        storage.setItem(PIN, JSON.stringify(pin));
-        storage.removeItem(PENDING);
+        setStored(PENDING, transaction);
+        setStored(KEY, JSON.stringify(exported));
+        setStored(PIN, JSON.stringify(pin));
+        removeStored(PENDING);
         return { ok: true, length: exported.length, head: exported.head };
       } catch (e) {
         return { ok: false, reason: "CLR persistence deferred; recoverable transaction retained: " +

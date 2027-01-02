@@ -199,7 +199,7 @@ test("resource messages reject external and dynamic URLs and cap the cache at 15
   assert.ok(h.data.size <= 150);
 });
 
-test("service-worker install precache includes only the root and Intelligence route paths", async () => {
+test("service-worker install precaches only navigation documents and identity assets", async () => {
   const h = harness(async url => new MockResponse(url));
   const installHandlers = h.handlers.install;
   assert.strictEqual(installHandlers.length, 2,
@@ -210,16 +210,51 @@ test("service-worker install precache includes only the root and Intelligence ro
   assert.ok(h.data.has(SCOPE));
   assert.ok(h.data.has(SCOPE + "intelligence/"));
   assert.ok(h.data.has(SCOPE + "scanner/"));
-  assert.ok(h.data.has(SCOPE + "assets/learning-kernel.js"));
-  assert.ok(h.data.has(SCOPE + "assets/intelligence.js"));
-  assert.ok(h.data.size <= 150);
+  assert.ok(h.data.has(SCOPE + "favicon.svg"));
+  assert.ok(h.data.has(SCOPE + "media/mark.svg"));
+  assert.ok(!h.data.has(SCOPE + "assets/learning-kernel.js"));
+  assert.ok(!h.data.has(SCOPE + "assets/console.js"));
+  assert.ok(h.data.size <= 10,
+    "first activation does not download the full specialist module catalogue");
+});
+
+test("page resource messages cache route-owned engines after that route requests them", async () => {
+  const h = harness(async url => new MockResponse("cached:" + String(url)));
+  const install = h.handlers.install[h.handlers.install.length - 1];
+  let installed;
+  install({waitUntil(promise) { installed = promise; }});
+  await installed;
+
+  const routeAssets = [
+    SCOPE + "assets/learning.js",
+    SCOPE + "assets/aci.js",
+    SCOPE + "assets/resilience.js",
+    SCOPE + "assets/learning-kernel.js",
+    SCOPE + "assets/learning-governance.js",
+    SCOPE + "assets/experience-bridge.js",
+    SCOPE + "assets/intelligence.js"
+  ];
+  assert.ok(routeAssets.every(url => !h.data.has(url)),
+    "route-specific modules are not part of the first-activation download");
+
+  let completion;
+  h.handlers.message[0]({
+    data:{type:"APEXVOIDX_CACHE_STATIC_RESOURCES",urls:routeAssets},
+    waitUntil(promise) { completion = promise; },
+    ports:[{postMessage() {}}]
+  });
+  await completion;
+  assert.ok(routeAssets.every(url => h.data.has(url)),
+    "opening a route makes its own static engines available offline");
+  assert.ok(h.requests.every(item => item.options.cache === "default"),
+    "cache hydration respects the browser HTTP cache instead of forcing duplicate reloads");
 });
 
 
 test("service-worker install completes when one static asset fetch stalls", async () => {
   const h = harness(async url => {
     const value = typeof url === "string" ? url : url.url;
-    if (value.includes("assets/merged-preview.css"))
+    if (value.endsWith("/intelligence/"))
       return new Promise(() => {});
     return new MockResponse("ok");
   }, {
@@ -231,12 +266,11 @@ test("service-worker install completes when one static asset fetch stalls", asyn
   install({waitUntil(promise) { completion = promise; }});
   await completion;
   assert.ok(h.data.has(SCOPE));
-  assert.ok(h.data.has(SCOPE + "intelligence/"));
-  assert.ok(h.data.has(SCOPE + "assets/learning-kernel.js"));
-  assert.strictEqual(h.data.has(SCOPE + "assets/merged-preview.css"), false,
-    "a stalled static resource is skipped rather than blocking activation");
-  assert.ok(h.data.size > 10,
-    "the remaining static shell resources are still cached");
+  assert.strictEqual(h.data.has(SCOPE + "intelligence/"), false,
+    "a stalled route document is skipped rather than blocking activation");
+  assert.ok(h.data.has(SCOPE + "scanner/"));
+  assert.ok(h.data.size > 3,
+    "the remaining navigation and identity resources are still cached");
 });
 
 test("service-worker refuses to cache responses redirected outside its app scope", async () => {

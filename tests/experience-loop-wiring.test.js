@@ -8,27 +8,38 @@ const root = path.join(__dirname, "..");
 function read(p) { return fs.readFileSync(path.join(root, p), "utf8"); }
 function scriptIndex(html, src) { return html.indexOf('src="' + src + '"'); }
 
-test("experience loop wiring: homepage loads resilience and bridge before Scanner", () => {
+test("experience loop wiring: homepage hydrates optional memory engines on Scanner use", () => {
   const html = read("site/index.html");
   assert.ok(scriptIndex(html, "assets/hode.js") >= 0);
   assert.ok(scriptIndex(html, "assets/vault-event-store.js") >
     scriptIndex(html, "assets/hode.js"));
   assert.ok(scriptIndex(html, "assets/bayesian-evidence.js") >
     scriptIndex(html, "assets/vault-event-store.js"));
-  assert.ok(scriptIndex(html, "assets/learning-kernel.js") >
-    scriptIndex(html, "assets/hode.js"));
-  assert.ok(scriptIndex(html, "assets/resilience.js") >= 0);
-  assert.ok(scriptIndex(html, "assets/learning-kernel.js") >
-    scriptIndex(html, "assets/resilience.js"));
-  assert.ok(scriptIndex(html, "assets/learning-governance.js") >
-    scriptIndex(html, "assets/learning-kernel.js"));
-  assert.ok(scriptIndex(html, "assets/experience-bridge.js") >
-    scriptIndex(html, "assets/learning-kernel.js"));
   assert.ok(scriptIndex(html, "assets/bayesian-evidence.js") >
     scriptIndex(html, "assets/scanner-evidence-capture.js"));
   assert.ok(scriptIndex(html, "assets/console.js") >
     scriptIndex(html, "assets/bayesian-evidence.js"));
+  [
+    "assets/learning.js", "assets/aci.js", "assets/resilience.js",
+    "assets/learning-kernel.js", "assets/learning-governance.js",
+    "assets/experience-bridge.js"
+  ].forEach(asset => assert.equal(scriptIndex(html, asset), -1,
+    asset + " must not be on the initial homepage path"));
+
   const scanner = read("site/assets/console.js");
+  const lazy = scanner.match(/var SCANNER_RUNTIME_SCRIPTS = Object\.freeze\(\[([\s\S]*?)\]\);/);
+  assert.ok(lazy, "Scanner exposes a deterministic on-demand module list");
+  const assets = Array.from(lazy[1].matchAll(/["']([^"']+\.js)["']/g),
+    match => match[1]);
+  assert.deepStrictEqual(assets, [
+    "assets/learning.js", "assets/aci.js", "assets/resilience.js",
+    "assets/learning-kernel.js", "assets/learning-governance.js",
+    "assets/experience-bridge.js"
+  ], "memory engines load sequentially in dependency order when requested");
+  assert.match(scanner, /function ensureScannerRuntime\(\)/);
+  assert.match(scanner, /var scannerRuntime = await ensureScannerRuntime\(\)/);
+  assert.match(scanner, /scannerExperienceBridge = bridgeApi\.createBridge/);
+  assert.match(scanner, /scannerExperienceBridge\.attach\(\)/);
   assert.match(scanner, /apexvoidx-scanner-operation-recorded/);
   assert.match(scanner, /historySaved:\s*true/);
   assert.match(scanner, /scannerExperienceBridge\.beginOperation/);

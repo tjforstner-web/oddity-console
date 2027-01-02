@@ -72,9 +72,36 @@
   function createMemory(storage, key) {
     var storeKey = key || "apexvoidx-acs-memory-v1";
     var records = [];
-    function persist() { if (storage) try { storage.setItem(storeKey, JSON.stringify(records)); } catch (e) {} }
+    var loadBlocked = false;
+    var storageLoaded = !storage;
+    function persist() {
+      if (!storage) return true;
+      var before;
+      try { before = storage.getItem(storeKey); } catch (e) { return false; }
+      if (!storageLoaded && before !== null && before !== "") return false;
+      var serialized;
+      try { serialized = JSON.stringify(records); storage.setItem(storeKey, serialized); }
+      catch (e) { return false; }
+      try {
+        if (storage.getItem(storeKey) === serialized) {
+          storageLoaded = true;
+          return true;
+        }
+      } catch (e) {}
+      try {
+        if (before === null || before === undefined) storage.removeItem(storeKey);
+        else storage.setItem(storeKey, before);
+        storage.getItem(storeKey);
+      } catch (e) {}
+      return false;
+    }
+    function assertMemoryWritable() {
+      if (loadBlocked)
+        throw new Error("ACS memory mutation refused; stored memory is unreadable. Original bytes remain preserved; recover or reload before writing.");
+    }
     var mem = {
       append: function (partition, kind, payload, lineage) {
+        assertMemoryWritable();
         if (SPEC.memoryPartitions.indexOf(partition) < 0)
           throw new Error("unknown memory partition: " + partition);
         if (records.length >= SPEC.maxMemoryRecords) throw new Error("memory capacity reached");
@@ -85,7 +112,13 @@
           prev: records.length ? records[records.length - 1].hash : "genesis" };
         rec.hash = hash(stable({ seq: rec.seq, partition: rec.partition, kind: rec.kind,
           payload: rec.payload, lineage: rec.lineage, prev: rec.prev }));
-        records.push(rec); persist(); return clone(rec);
+        var saved = records.slice();
+        records.push(rec);
+        if (!persist()) {
+          records.length = 0; saved.forEach(function (r) { records.push(r); });
+          throw new Error("ACS memory write failed; new record is not durable and in-memory state was restored.");
+        }
+        return clone(rec);
       },
       byPartition: function (p) { return clone(records.filter(function (r) { return r.partition === p; })); },
       all: function () { return clone(records); },
@@ -99,17 +132,28 @@
         return { ok: true, count: records.length };
       },
       load: function () {
-        if (!storage) return { loaded: 0 };
-        try { var parsed = JSON.parse(storage.getItem(storeKey) || "[]");
-          if (!Array.isArray(parsed)) { records.length = 0; return { loaded: 0, error: "invalid shape" }; }
+        if (!storage) { loadBlocked = false; storageLoaded = true; return { loaded: 0 }; }
+        var saved = records.slice();
+        try {
+          var raw = storage.getItem(storeKey);
+          var parsed = raw ? JSON.parse(raw) : [];
+          if (!Array.isArray(parsed)) throw new Error("invalid shape");
           records.length = 0; parsed.forEach(function (r) { records.push(r); });
           var v = mem.verify();
-          if (!v.ok) { records.length = 0; return { loaded: 0, error: "chain broken at " + v.atSeq }; }
+          if (!v.ok) throw new Error("chain broken at " + v.atSeq);
+          loadBlocked = false;
+          storageLoaded = true;
           return { loaded: records.length };
-        } catch (e) { records.length = 0; return { loaded: 0, error: String(e && e.message || e) }; }
+        } catch (e) {
+          records.length = 0; saved.forEach(function (r) { records.push(r); });
+          loadBlocked = true;
+          storageLoaded = false;
+          return { loaded: 0, error: String(e && e.message || e) };
+        }
       },
       exportState: function () { return JSON.stringify({ kind: "apexvoidx-acs", version: SPEC.version, records: records }); },
       importState: function (text) {
+        assertMemoryWritable();
         var d = JSON.parse(text);
         if (!d || d.kind !== "apexvoidx-acs" || !Array.isArray(d.records)) throw new Error("not an ACS export");
         if (!d.records.length) throw new Error("empty ACS import refused");
@@ -123,7 +167,11 @@
         if (!mem.verify().ok) { records.length = 0;
           saved.forEach(function (r) { records.push(r); });
           throw new Error("ACS import hash chain broken; nothing adopted"); }
-        persist(); return { imported: records.length };
+        if (!persist()) {
+          records.length = 0; saved.forEach(function (r) { records.push(r); });
+          throw new Error("ACS import write failed; prior in-memory state was restored.");
+        }
+        return { imported: records.length };
       }
     };
     return mem;

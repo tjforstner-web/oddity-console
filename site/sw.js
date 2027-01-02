@@ -19,6 +19,11 @@ self.addEventListener("periodicsync", function (e) {
   var CACHE_PREFIX = "apexvoidx-static-shell-";
   var CACHE_NAME = CACHE_PREFIX + "v1";
   var MAX_CACHE_ENTRIES = 150;
+  /* Install only navigation documents and small identity assets. Page-owned
+     scripts/styles/images are cached after that page requests them: the
+     offline-shell client sends its current DOM resource list, and the fetch
+     handler caches any later same-origin static request. This prevents first
+     visit to Home from downloading every Advanced/Experimental engine. */
   var SHELL_PATHS = [
     "./",
     "intelligence/",
@@ -26,41 +31,7 @@ self.addEventListener("periodicsync", function (e) {
     "favicon.svg",
     "media/mark.svg",
     "cover-gem.jpg",
-    "word-only.png",
-    "assets/offline-shell.js",
-    "assets/console.css",
-    "assets/merged-preview.css",
-    "assets/intelligence.css",
-    "assets/console.js",
-    "assets/merged-preview.js",
-    "assets/grader.js",
-    "assets/evidence-foundation.js",
-    "assets/learning.js",
-    "assets/aci.js",
-    "assets/hode.js",
-    "assets/resilience.js",
-    "assets/learning-kernel.js",
-    "assets/learning-governance.js",
-    "assets/experience-bridge.js",
-    "assets/github-ci-import.js",
-    "assets/native-browsing.js",
-    "assets/intelligence.js",
-    "assets/competitive-engine.js",
-    "assets/unknowns-register.js",
-    "assets/competitive-engine-ui.js",
-    "assets/prediction-ledger.js",
-    "assets/prediction-ledger-ui.js",
-    "assets/native-intelligence.js",
-    "assets/native-intelligence-ui.js",
-    "assets/native-store.js",
-    "assets/native-store-ui.js",
-    "assets/stewardship.js",
-    "assets/stewardship-ui.js",
-    "assets/beyond-frontier.js",
-    "assets/superstructure.js",
-    "assets/multiplication.js",
-    "assets/possibility.js",
-    "assets/runtime.js"
+    "word-only.png"
   ];
   var STATIC_EXTENSION =
     /\.(?:css|js|mjs|html|svg|png|jpe?g|webp|gif|woff2?|ttf|otf|ico)$/i;
@@ -119,7 +90,7 @@ self.addEventListener("periodicsync", function (e) {
       request = self.fetch(url.href, {
         method: "GET",
         credentials: "same-origin",
-        cache: "reload",
+        cache: "default",
         redirect: "follow",
         signal: controller ? controller.signal : undefined
       });

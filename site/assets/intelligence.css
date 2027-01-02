@@ -246,3 +246,31 @@ main#content:focus{outline:none}
 }
 .intelligence-noscript a { color: var(--gold); text-decoration: underline; }
 #vault-count:focus { outline: 3px solid #f2d38a; outline-offset: 3px; border-radius: .25rem; }
+
+
+.workspace-writer-status {
+  margin: .9rem 0 1.2rem;
+  padding: .65rem .85rem;
+  border: 1px solid var(--line, #34302a);
+  border-radius: .45rem;
+  color: var(--muted, #b9b2a5);
+  background: rgba(7,7,5,.72);
+  font-size: .875rem;
+  line-height: 1.45;
+}
+.workspace-writer-status[data-writer-state="writer"] {
+  border-color: rgba(212,176,106,.45);
+  color: var(--text, #eee7d8);
+}
+.workspace-writer-status[data-writer-state="reader"],
+.workspace-writer-status[data-writer-state="refreshing"],
+.workspace-writer-status[data-writer-state="unsupported"] {
+  border-color: rgba(196,122,90,.7);
+  color: #e8b9a4;
+}
+
+label.writer-disabled {
+  opacity: .45;
+  cursor: not-allowed;
+  pointer-events: none;
+}

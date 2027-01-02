@@ -14,6 +14,84 @@
   var results = document.getElementById("published-results");
   var drafts = document.getElementById("draft-results");
   var status = document.getElementById("intelligence-status");
+  var writerStatusElement = document.getElementById("workspace-writer-status");
+  var workspaceWritable = false;
+
+  function applyWorkspaceWriterState(state) {
+    var current = state && state.state || "unsupported";
+    var writable = current === "writer";
+    workspaceWritable = writable;
+    var messages = {
+      writer:"This tab is the active browser-local writer. Other same-origin tabs are read-only.",
+      reader:"This tab is read-only. Another tab is the active writer; edits and imports are disabled.",
+      refreshing:"Writer ownership changed. This tab is reloading to refresh saved state before editing is enabled.",
+      unsupported:"Safe writer election is unavailable. This workspace is read-only.",
+      pending:"Writer election is pending. Browser-local edits are disabled.",
+      stopped:"Writer election is stopped. Browser-local edits are disabled."
+    };
+    if (writerStatusElement) {
+      writerStatusElement.textContent = messages[current] || messages.unsupported;
+      writerStatusElement.setAttribute("data-writer-state",current);
+    }
+    document.body.setAttribute("data-avx-writer-state",current);
+    [
+      "vault-export-button","signals-export-button",
+      "native-lesson-export","learning-kernel-export",
+      "unknowns-export","pl-export",
+      "native-store-export","native-store-recovery-export"
+    ].forEach(function (id) {
+      var control = document.getElementById(id);
+      if (control) control.disabled = current === "refreshing";
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("button.signal-promote"),function (button) {
+      button.disabled = !writable;
+      if (!writable) button.setAttribute("aria-disabled","true");
+      else button.removeAttribute("aria-disabled");
+    });
+    Array.prototype.forEach.call(document.querySelectorAll(
+      "#signal-form input, #signal-form textarea, #signal-form select, #signal-form button," +
+      "#development-operation-form input, #development-operation-form textarea, #development-operation-form select, #development-operation-form button," +
+      "#clr-lesson-proposal-form input, #clr-lesson-proposal-form textarea, #clr-lesson-proposal-form select, #clr-lesson-proposal-form button," +
+      "#clr-lesson-validation-form input, #clr-lesson-validation-form textarea, #clr-lesson-validation-form select, #clr-lesson-validation-form button," +
+      "#clr-lesson-approval-form input, #clr-lesson-approval-form textarea, #clr-lesson-approval-form select, #clr-lesson-approval-form button," +
+      "#clr-lesson-retraction-form input, #clr-lesson-retraction-form textarea, #clr-lesson-retraction-form select, #clr-lesson-retraction-form button," +
+      "#clr-lesson-application-correction-form input, #clr-lesson-application-correction-form textarea, #clr-lesson-application-correction-form select, #clr-lesson-application-correction-form button," +
+      "#ur-controls input, #ur-controls select, #ur-controls button," +
+      "#nb-session-toggle, #nb-auto-initiate, #nb-minutes, #nb-interval," +
+      "#ce-run, #ce-claim, #ce-support, #ce-contra, #unknowns-resolve, #unknowns-evidence," +
+      ".pl-grid input, #pl-counter, #pl-evidence, #pl-not-resolved, #pl-lock, #pl-import," +
+      "#native-store-save, #native-title-input, #native-claim-input, #native-source-input," +
+      "#native-store-recovery-run, #native-store-recovery-start-empty, #native-store-recovery-prepare"
+    ),function (control) {
+      control.disabled = !writable;
+    });
+    [
+      "signals-import-button","signals-import-file",
+      "vault-import-button","vault-import-file",
+      "native-lesson-import","learning-kernel-import",
+      "github-actions-import","owner-recovery-import"
+    ].forEach(function (id) {
+      var control = document.getElementById(id);
+      if (control) control.disabled = !writable;
+    });
+    ["native-lesson-import","learning-kernel-import","pl-import"].forEach(function (id) {
+      var label = document.querySelector('label[for="' + id + '"]');
+      if (!label) return;
+      label.setAttribute("aria-disabled",String(!writable));
+      label.tabIndex = writable ? 0 : -1;
+      label.classList.toggle("writer-disabled",!writable);
+    });
+  }
+
+  var workspaceWriterElection = window.ApexVoidXWriterElectionInstance;
+  if (workspaceWriterElection && typeof workspaceWriterElection.subscribe === "function") {
+    workspaceWriterElection.subscribe(applyWorkspaceWriterState);
+    workspaceWriterElection.whenReady().then(applyWorkspaceWriterState).catch(function () {
+      applyWorkspaceWriterState({state:"unsupported"});
+    });
+  } else {
+    applyWorkspaceWriterState({state:"unsupported"});
+  }
   var count = document.getElementById("signal-count");
   var publishedCount = document.getElementById("published-count");
   var draftCount = document.getElementById("draft-count");
@@ -189,6 +267,8 @@
       var promote = document.createElement("button");
       promote.type = "button";
       promote.className = "button button-secondary signal-promote";
+      promote.disabled = !workspaceWritable;
+      if (!workspaceWritable) promote.setAttribute("aria-disabled","true");
       promote.textContent = "Promote to Published (owner approval, local only)";
       promote.addEventListener("click", function () { promoteSignal(signal.id); });
       card.appendChild(promote);
@@ -228,9 +308,24 @@
     status.textContent = "Intelligence data could not be loaded: " + message;
   }
 
-  function persistLocal(nextSignals) {
+  async function persistLocal(nextSignals, recoveryScope) {
+    var election = window.ApexVoidXWriterElectionInstance;
+    if ((!recoveryScope || typeof recoveryScope.withWriter !== "function") &&
+        (!election || typeof election.withWriter !== "function")) {
+      storageNote.textContent = "Could not save signals: shared Design A writer election is unavailable.";
+      return false;
+    }
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextSignals));
+      var write = function () {
+        var serialized = JSON.stringify(nextSignals);
+        localStorage.setItem(STORAGE_KEY, serialized);
+        if (localStorage.getItem(STORAGE_KEY) !== serialized)
+          throw new Error("Intelligence signals did not verify after write.");
+      };
+      if (recoveryScope && typeof recoveryScope.withWriter === "function")
+        await recoveryScope.withWriter(write);
+      else
+        await election.withWriter(write);
       localSignals = nextSignals;
       render();
       return true;
@@ -240,7 +335,7 @@
     }
   }
 
-  function promoteSignal(id) {
+  async function promoteSignal(id) {
     var target = allSignals().find(function (signal) { return signal.id === id; });
     if (!target || target.published) return;
     /* Owner approval gate: promotion requires an explicit owner
@@ -266,7 +361,7 @@
       return promoted;
     });
     if (!replaced) nextSignals = [promoted].concat(nextSignals);
-    if (persistLocal(nextSignals)) {
+    if (await persistLocal(nextSignals)) {
       storageNote.textContent = "Promoted locally with owner approval record (" +
         approval.at + "). Export JSON and update the published data file to make it public.";
     }
@@ -277,7 +372,7 @@
     return Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
   }
 
-  function saveDraft(event) {
+  async function saveDraft(event) {
     event.preventDefault();
     var formData = new FormData(form);
     var sourceUrl = String(formData.get("sourceUrl") || "").trim();
@@ -323,7 +418,7 @@
       storageNote.textContent = "Check the topic, observation, source URL, and signal strength.";
       return;
     }
-    if (persistLocal([entry].concat(localSignals))) {
+    if (await persistLocal([entry].concat(localSignals))) {
       form.reset();
       document.getElementById("signal-strength").value = "50";
       storageNote.textContent = "Draft saved in this browser. Export JSON to keep or publish it elsewhere.";
@@ -399,7 +494,7 @@
       throw new Error("Expected an Oddity Intelligence JSON file (schema v1 or v2) with at most 1000 valid, bounded signals.");
     }
     var result = mergeImportedSignals(localSignals, publishedSignals, payload.signals);
-    if (persistLocal(result.local)) {
+    if (await persistLocal(result.local)) {
       storageNote.textContent = "Imported " + result.imported + " draft signal(s) into this browser" +
         (result.skippedPublished ? "; skipped " + result.skippedPublished +
           " record(s) whose id matches a published signal (import never shadows published records)" : "") +
@@ -494,7 +589,7 @@
       });
       return true;
     },
-    importState: function (payload) {
+    importState: async function (payload, recoveryScope) {
       if (!signalsReady) throw new Error("Published signals have not finished loading; restore was not attempted.");
       signalsTransfer.validateState(payload);
       var publishedIds = new Set(publishedSignals.map(function (signal) { return signal.id; }));
@@ -518,10 +613,8 @@
       var next = Array.from(byId.values());
       if (next.length > 1000)
         throw new Error("Merged Intelligence drafts exceed the 1000-record limit; no records were changed.");
-      if (!persistLocal(next))
+      if (!await persistLocal(next,recoveryScope))
         throw new Error("Intelligence draft merge could not be persisted.");
-      localSignals = next;
-      render();
       return { ok: true, added: added, duplicates: duplicates,
         skippedPublished: skippedPublished, total: next.length };
     }
@@ -859,6 +952,8 @@
         var btn = document.createElement("button");
         btn.type = "button";
         btn.className = "button button-secondary signal-promote";
+        btn.disabled = !workspaceWritable;
+        if (!workspaceWritable) btn.setAttribute("aria-disabled","true");
         btn.textContent = pair[0];
         btn.dataset.outcome = pair[1] === null ? "reset" : (pair[1] ? "held" : "failed");
         btn.setAttribute("aria-label",
@@ -866,20 +961,36 @@
           (pair[1] ? "Record owner-reported outcome: held true" :
             "Record owner-reported outcome: failed"));
         btn.setAttribute("aria-pressed", String(entry.outcome === pair[1]));
-        btn.addEventListener("click", function () {
-          var marked = window.OddityLearning.recordOutcome(entry.id, pair[1]);
-          /* Outcome synchronization is owned by OddityLearning so
-             every caller follows the same capture/retract contract.
-             The UI only starts the advisory ACI validation cycle after
-             a successfully saved, non-null owner outcome. */
+        btn.addEventListener("click", async function () {
+          var election = window.ApexVoidXWriterElectionInstance;
+          if (!election || typeof election.withWriter !== "function") {
+            var unavailable = document.getElementById("vault-calibration");
+            if (unavailable) unavailable.textContent =
+              "Outcome not saved: shared Design A writer election is unavailable.";
+            return;
+          }
+          var marked;
           try {
-            if (marked && pair[1] !== null && window.ApexACI) {
-              var aciStore = window.ApexACI.createStore(localStorage); aciStore.load();
-              window.ApexACI.runCycle(aciStore);
-            }
+            marked = await election.withWriter(function () {
+              var saved = window.OddityLearning.recordOutcome(entry.id, pair[1]);
+              /* Outcome synchronization is owned by OddityLearning so
+                 every caller follows the same capture/retract contract.
+                 The advisory ACI cycle stays inside the elected write scope. */
+              try {
+                if (saved && pair[1] !== null && window.ApexACI) {
+                  var aciStore = window.ApexACI.createStore(localStorage); aciStore.load();
+                  window.ApexACI.runCycle(aciStore);
+                }
+              } catch (error) {
+                if (window.console && console.warn)
+                  console.warn("ACI validation cycle failed; saved vault outcome remains available.", error);
+              }
+              return saved;
+            });
           } catch (error) {
-            if (window.console && console.warn)
-              console.warn("ACI validation cycle failed; saved vault outcome remains available.", error);
+            var failure = document.getElementById("vault-calibration");
+            if (failure) failure.textContent = "Outcome not saved: " + String(error.message || error);
+            return;
           }
           renderVault();
           /* renderVault replaces its card DOM. Move focus to the live
@@ -1389,7 +1500,7 @@
         urSession.finishProcessing();
       }
     });
-    document.getElementById("ur-convert").addEventListener("click", function () {
+    document.getElementById("ur-convert").addEventListener("click", async function () {
       if (!urLastTranscript) {
         urStatus("No transcript yet; push to talk first.");
         return;
@@ -1415,7 +1526,7 @@
         verdict: "Pending review — spoken draft, not verified.",
         tags: ["apexvoice", "draft-investigation"]
       };
-      if (isValidSignal(entry) && persistLocal([entry].concat(localSignals))) {
+      if (isValidSignal(entry) && await persistLocal([entry].concat(localSignals))) {
         urStatus("Saved as Draft signal in this browser (not published). " +
           "Structured record: " + JSON.stringify(record));
       } else {
@@ -1463,7 +1574,13 @@
       if (!file) return;
       try {
         if (file.size > 5242880) throw new Error("Import file exceeds 5 MB limit.");
-        var result = window.OddityLearning.importState(JSON.parse(await file.text()));
+        var payload = JSON.parse(await file.text());
+        var election = window.ApexVoidXWriterElectionInstance;
+        if (!election || typeof election.withWriter !== "function")
+          throw new Error("Shared Design A writer election is unavailable; Vault import is disabled.");
+        var result = await election.withWriter(function () {
+          return window.OddityLearning.importState(payload);
+        });
         note.textContent = "Imported " + result.added + " new verdict(s); vault now holds " +
           result.total + " (no silent truncation at 500)." + (result.adoptedLearning
             ? " Click calibration adopted from imported records; learned weights not transferred (scoring frozen)." : "")

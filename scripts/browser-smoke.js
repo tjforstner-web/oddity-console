@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
+const os = require("node:os");
 const { chromium } = require("playwright");
 
 const SITE = path.resolve(__dirname, "..", "site");
@@ -92,6 +93,1130 @@ async function openAdvancedModules(page) {
       window.ApexVoidXRecoveryPackage &&
       typeof window.ApexVoidXRecoveryPackage.createManager === "function";
   });
+}
+
+
+
+
+async function verifyScannerHistoryImportFailure(browser, origin) {
+  const context = await browser.newContext({ acceptDownloads: true });
+  try {
+    const page = await context.newPage();
+    const prior = {
+      id: "wp03-history-before",
+      scannedAt: "2026-12-31T12:00:00.000Z",
+      mode: "log_lookup",
+      query: "existing synthetic history",
+      summary: "Pre-existing record must remain the only export after failed import.",
+      resultCount: 1
+    };
+    const incoming = {
+      id: "wp03-history-import",
+      scannedAt: "2026-12-31T12:01:00.000Z",
+      mode: "log_lookup",
+      query: "incoming synthetic history",
+      summary: "This record must not appear in export when persistence fails.",
+      resultCount: 1
+    };
+    await page.addInitScript(seed => {
+      const key = "oddity-console-scanner-history-v1";
+      const nativeSetItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (name, value) {
+        if (String(name) === key)
+          throw new DOMException("synthetic scanner history quota failure", "QuotaExceededError");
+        return nativeSetItem.call(this, name, value);
+      };
+      nativeSetItem.call(localStorage, key, JSON.stringify(seed));
+    }, [prior]);
+    await page.goto(origin + "/", { waitUntil: "networkidle" });
+    await page.waitForFunction(() => {
+      const status = document.getElementById("writer-status");
+      return status && status.getAttribute("data-writer-state") === "writer";
+    });
+    const before = await page.evaluate(() =>
+      localStorage.getItem("oddity-console-scanner-history-v1"));
+    assert.deepStrictEqual(JSON.parse(before), [prior],
+      "fixture starts with exactly the original durable history");
+    await page.locator("#history-import-file").setInputFiles({
+      name: "wp03-failed-history-import.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify({ schemaVersion: 1, history: [incoming] }))
+    });
+    await page.waitForFunction(() =>
+      document.getElementById("scanner-terminal").textContent.includes(
+        "Import was validated but could not be saved to localStorage"));
+    const after = await page.evaluate(() =>
+      localStorage.getItem("oddity-console-scanner-history-v1"));
+    assert.equal(after, before,
+      "failed elected persistence must leave the exact durable history bytes unchanged");
+    await page.locator("#hero-scanner-button").click({ force: true });
+    await page.waitForFunction(() => {
+      const drawer = document.getElementById("oddity-scanner-drawer");
+      return drawer && drawer.hidden === false;
+    });
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.locator("#history-export-button").click()
+    ]);
+    const exportPath = path.join(os.tmpdir(), "wp03-failed-history-import-export.json");
+    await download.saveAs(exportPath);
+    const exported = JSON.parse(fs.readFileSync(exportPath, "utf8"));
+    assert.deepStrictEqual(exported.history.map(entry => entry.id), [prior.id],
+      "failed import must not leak an unpersisted record into the in-memory export");
+    fs.rmSync(exportPath, { force: true });
+    await page.close();
+  } finally {
+    await context.close();
+  }
+}
+
+async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
+  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), "apexvoidx-wp03-design-a-"));
+  let persistent;
+  const key = "apexvoidx.native-store.v1";
+  try {
+    persistent = await chromium.launchPersistentContext(profileDir, {
+      headless: true,
+      acceptDownloads: true,
+      args: ["--site-per-process"]
+    });
+    const writerPage = await persistent.newPage();
+    await writerPage.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    await openExperimentalModules(writerPage);
+    await openAdvancedModules(writerPage);
+    await writerPage.waitForFunction(() =>
+      window.ApexVoidXWriterElectionInstance &&
+      window.ApexVoidXWriterElectionInstance.snapshot().state === "writer");
+
+    const readerPage = await persistent.newPage();
+    await readerPage.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    await openExperimentalModules(readerPage);
+    await openAdvancedModules(readerPage);
+    await readerPage.waitForFunction(() =>
+      window.ApexVoidXWriterElectionInstance &&
+      window.ApexVoidXWriterElectionInstance.snapshot().state === "reader");
+    const intelligenceReaderUi = await readerPage.evaluate(() => ({
+      state:document.getElementById("workspace-writer-status").getAttribute("data-writer-state"),
+      message:document.getElementById("workspace-writer-status").textContent,
+      signalFormDisabled:Array.from(document.querySelectorAll("#signal-form input, #signal-form textarea, #signal-form select, #signal-form button")).every(el => el.disabled),
+      developmentFormDisabled:Array.from(document.querySelectorAll("#development-operation-form input, #development-operation-form button")).every(el => el.disabled),
+      governanceFormDisabled:Array.from(document.querySelectorAll("#clr-lesson-proposal-form input, #clr-lesson-proposal-form button, #clr-lesson-validation-form textarea, #clr-lesson-validation-form button")).every(el => el.disabled),
+      signalImportDisabled:document.getElementById("signals-import-button").disabled &&
+        document.getElementById("signals-import-file").disabled,
+      vaultImportDisabled:document.getElementById("vault-import-button").disabled &&
+        document.getElementById("vault-import-file").disabled,
+      otherBackupImportsDisabled:document.getElementById("native-lesson-import").disabled &&
+        document.getElementById("learning-kernel-import").disabled &&
+        document.querySelector('label[for="native-lesson-import"]').getAttribute("aria-disabled") === "true" &&
+        document.querySelector('label[for="learning-kernel-import"]').getAttribute("aria-disabled") === "true",
+      runtimeControlsDisabled:Array.from(document.querySelectorAll("#ur-controls input, #ur-controls select, #ur-controls button")).every(el => el.disabled),
+      experimentalControlsDisabled:
+        document.getElementById("nb-session-toggle").disabled &&
+        document.getElementById("nb-auto-initiate").disabled &&
+        document.getElementById("ce-run").disabled &&
+        document.getElementById("unknowns-resolve").disabled &&
+        document.getElementById("pl-lock").disabled &&
+        document.getElementById("pl-import").disabled &&
+        document.querySelector('label[for="pl-import"]').getAttribute("aria-disabled") === "true" &&
+        document.getElementById("native-store-save").disabled &&
+        document.getElementById("native-store-recovery-run").disabled &&
+        document.getElementById("native-store-recovery-prepare").disabled &&
+        document.getElementById("native-store-recovery-start-empty").disabled &&
+        document.getElementById("github-actions-import").disabled,
+      ownerRecoveryCommitDisabled:document.getElementById("owner-recovery-commit").disabled,
+      exportButtonsRemainEnabled:!document.getElementById("vault-export-button").disabled &&
+        !document.getElementById("signals-export-button").disabled
+    }));
+    assert.equal(intelligenceReaderUi.state,"reader");
+    assert.match(intelligenceReaderUi.message,/read-only/i);
+    assert.equal(intelligenceReaderUi.signalFormDisabled,true);
+    assert.equal(intelligenceReaderUi.developmentFormDisabled,true);
+    assert.equal(intelligenceReaderUi.governanceFormDisabled,true);
+    assert.equal(intelligenceReaderUi.signalImportDisabled,true);
+    assert.equal(intelligenceReaderUi.vaultImportDisabled,true);
+    assert.equal(intelligenceReaderUi.otherBackupImportsDisabled,true);
+    assert.equal(intelligenceReaderUi.runtimeControlsDisabled,true);
+    assert.equal(intelligenceReaderUi.experimentalControlsDisabled,true,
+      "reader tabs cannot run, import, lock, resolve or recover records through any Experimental writer UI");
+    assert.equal(intelligenceReaderUi.ownerRecoveryCommitDisabled,true,
+      "a reader cannot commit an Owner Recovery restore");
+    assert.equal(intelligenceReaderUi.exportButtonsRemainEnabled,true,
+      "reader tabs retain non-mutating export controls");
+
+    await writerPage.locator("#signal-topic").fill("WP-03 reader control smoke");
+    await writerPage.locator("#signal-observation").fill("Synthetic UI-only draft used to test cross-tab reader control gating.");
+    await writerPage.locator("#signal-source-url").fill("https://example.com/apexvoidx-wp03-reader-control");
+    await writerPage.locator("#signal-form button[type='submit']").click();
+    await writerPage.waitForFunction(() => {
+      const raw = localStorage.getItem("oddity-intelligence-signals-v1");
+      return raw && JSON.parse(raw).some(signal => signal.topic === "WP-03 reader control smoke");
+    });
+    await readerPage.reload({waitUntil:"networkidle"});
+    await openExperimentalModules(readerPage);
+    await openAdvancedModules(readerPage);
+    await readerPage.waitForFunction(() =>
+      window.ApexVoidXWriterElectionInstance &&
+      window.ApexVoidXWriterElectionInstance.snapshot().state === "reader" &&
+      document.querySelector("#draft-results button.signal-promote"));
+    const dynamicDraftReader = await readerPage.locator("#draft-results button.signal-promote").first().evaluate(button => ({
+      disabled:button.disabled,
+      ariaDisabled:button.getAttribute("aria-disabled")
+    }));
+    assert.equal(dynamicDraftReader.disabled,true,
+      "a draft promotion button created after cross-tab state refresh is disabled for a reader");
+    assert.equal(dynamicDraftReader.ariaDisabled,"true");
+
+    const homeReaderPage = await persistent.newPage();
+    await homeReaderPage.goto(origin + "/", { waitUntil:"networkidle" });
+    await homeReaderPage.waitForFunction(() =>
+      window.ApexVoidXWriterElectionInstance &&
+      window.ApexVoidXWriterElectionInstance.snapshot().state === "reader");
+    const homeReaderUi = await homeReaderPage.evaluate(() => ({
+      status:document.getElementById("writer-status").textContent,
+      state:document.getElementById("writer-status").getAttribute("data-writer-state"),
+      runDisabled:document.getElementById("scanner-run-button").disabled,
+      importDisabled:document.getElementById("history-import-button").disabled,
+      clearDisabled:document.getElementById("history-clear-button").disabled,
+      exportDisabled:document.getElementById("history-export-button").disabled
+    }));
+    assert.equal(homeReaderUi.state,"reader");
+    assert.match(homeReaderUi.status,/read-only/i);
+    assert.equal(homeReaderUi.runDisabled,true);
+    assert.equal(homeReaderUi.importDisabled,true);
+    assert.equal(homeReaderUi.clearDisabled,true);
+    assert.equal(homeReaderUi.exportDisabled,false,
+      "a reader keeps non-mutating export available");
+    await homeReaderPage.close();
+
+    const researchReaderPage = await persistent.newPage();
+    await researchReaderPage.goto(origin + "/research/#/milestones", { waitUntil:"networkidle" });
+    await researchReaderPage.waitForFunction(() =>
+      window.ApexVoidXWriterElectionInstance &&
+      window.ApexVoidXWriterElectionInstance.snapshot().state === "reader");
+    await researchReaderPage.waitForFunction(() =>
+      document.getElementById("writer-status") &&
+      document.getElementById("writer-status").getAttribute("data-writer-state") === "reader");
+    const researchMutationUi = await researchReaderPage.evaluate(() => ({
+      state:document.getElementById("writer-status").getAttribute("data-writer-state"),
+      disabledActions:Array.from(document.querySelectorAll("#content button.avx-btn")).every(el => el.disabled),
+      disabledInputs:Array.from(document.querySelectorAll("#content input, #content textarea, #content select")).every(el => el.disabled)
+    }));
+    assert.equal(researchMutationUi.state,"reader");
+    assert.equal(researchMutationUi.disabledActions,true);
+    assert.equal(researchMutationUi.disabledInputs,true);
+
+    await researchReaderPage.evaluate(() => { location.hash = "#/data"; });
+    await researchReaderPage.waitForFunction(() => document.getElementById("btn-export") &&
+      document.getElementById("btn-copy-export") && document.getElementById("btn-import-text"));
+    const researchBackupUi = await researchReaderPage.evaluate(() => ({
+      exportEnabled:!document.getElementById("btn-export").disabled,
+      copyEnabled:!document.getElementById("btn-copy-export").disabled,
+      importFileDisabled:document.getElementById("imp-file").disabled,
+      importTextDisabled:document.getElementById("imp-text").disabled,
+      importButtonDisabled:document.getElementById("btn-import-text").disabled,
+      destructiveDisabled:Array.from(document.querySelectorAll("#content button.avx-btn")).filter(el =>
+        el.id !== "btn-export" && el.id !== "btn-copy-export").every(el => el.disabled)
+    }));
+    assert.equal(researchBackupUi.exportEnabled,true);
+    assert.equal(researchBackupUi.copyEnabled,true);
+    assert.equal(researchBackupUi.importFileDisabled,true);
+    assert.equal(researchBackupUi.importTextDisabled,true);
+    assert.equal(researchBackupUi.importButtonDisabled,true);
+    assert.equal(researchBackupUi.destructiveDisabled,true,
+      "read-only Research tabs retain export/copy but cannot import or clear local entries");
+    const researchReaderWrite = await researchReaderPage.evaluate(async () => {
+      const key = "avx-workspace-v1";
+      const before = localStorage.getItem(key);
+      let blocked = false, errorName = "";
+      try { await window.AVX.store.addListItem("mismatches",
+        "WP-03 read-only research mutation must be refused", null); }
+      catch (error) { blocked = true; errorName = error && error.name || ""; }
+      return { blocked, errorName, before, after:localStorage.getItem(key) };
+    });
+    assert.equal(researchReaderWrite.blocked,true,
+      "Research public mutation API must refuse a same-profile reader, not just disable its UI");
+    assert.equal(researchReaderWrite.after,researchReaderWrite.before,
+      "Research reader mutation must leave canonical bytes unchanged");
+    await researchReaderPage.close();
+
+    // Exercise the three previously missing paired-profile write paths:
+    // CLR legacy bridge, Prediction Ledger UI, and Native Browsing session/lease.
+    const clrWriterResult = await writerPage.evaluate(() => {
+      const bridge = window.ApexExperienceBridge.createBridge({
+        storage:localStorage, eventTarget:window,
+        resilience:window.ApexResilience, hode:window.ApexHODE,
+        requireKernel:true
+      });
+      const result = bridge.capture({
+        id:"wp03-profile-clr-writer",
+        category:"operation",
+        title:"WP-03 paired-profile CLR writer event",
+        detail:"Synthetic browser acceptance proves the elected writer can persist a CLR legacy bridge event.",
+        component:"wp03-profile",
+        tags:["wp03","clr","writer"],
+        outcome:"neutral"
+      });
+      const keys = [
+        bridge.keys.ledger,bridge.keys.pin,bridge.keys.pending,
+        bridge.keys.queue,bridge.keys.quarantine,bridge.keys.pendingQuarantine,
+        "apexvoidx-learning-kernel-v2"
+      ];
+      return {
+        result, keys,
+        bytes:keys.map(key => [key,localStorage.getItem(key)])
+      };
+    });
+    assert.equal(clrWriterResult.result.ok,true,
+      "CLR legacy bridge capture must succeed in the elected writer tab");
+    assert.equal(clrWriterResult.result.committed,true,
+      "CLR legacy bridge event must drain and commit in the elected writer tab");
+    assert.ok(clrWriterResult.bytes.some(([key,raw]) =>
+      key === "apexvoidx-clr-ledger-v1" && raw !== null),
+      "CLR ledger must persist for the elected writer");
+
+    const clrReaderResult = await readerPage.evaluate(keys => {
+      const before = keys.map(key => [key,localStorage.getItem(key)]);
+      const bridge = window.ApexExperienceBridge.createBridge({
+        storage:localStorage, eventTarget:window,
+        resilience:window.ApexResilience, hode:window.ApexHODE,
+        requireKernel:true
+      });
+      const result = bridge.capture({
+        id:"wp03-profile-clr-reader",
+        category:"operation",
+        title:"WP-03 paired-profile CLR reader attempt",
+        detail:"This synthetic reader event must not reach the shared CLR or experience index.",
+        component:"wp03-profile",
+        tags:["wp03","clr","reader"],
+        outcome:"neutral"
+      });
+      const after = keys.map(key => [key,localStorage.getItem(key)]);
+      return {result,before,after,unchanged:JSON.stringify(before)===JSON.stringify(after)};
+    },clrWriterResult.keys);
+    assert.equal(clrReaderResult.result.ok,false,
+      "CLR legacy bridge actual capture API must refuse a same-profile reader");
+    assert.equal(clrReaderResult.unchanged,true,
+      "CLR reader capture must preserve every captured canonical byte");
+
+    const predictionWriter = await writerPage.evaluate(() => {
+      const now = Date.now();
+      const fieldValues = {
+        "pl-id":"wp03-profile-prediction",
+        "pl-subject":"software_test",
+        "pl-proposition":"The isolated browser acceptance will preserve this synthetic local fixture.",
+        "pl-resolution":"Confirm the synthetic prediction record remains in the isolated local ledger.",
+        "pl-source":"APEXVOIDX isolated browser smoke fixture",
+        "pl-deadline":new Date(now + 14 * 86400000).toISOString().slice(0,16),
+        "pl-timezone":"America/Toronto",
+        "pl-probability":"50",
+        "pl-comparator":"50",
+        "pl-tie":"Exact parity is recorded as a tie.",
+        "pl-void":"Void only if fixture setup fails before locking.",
+        "pl-counter":"Checked the existing ledger for duplicate fixture IDs and counter-cases.",
+        "pl-roots":"isolated-browser-smoke"
+      };
+      Object.keys(fieldValues).forEach(id => {
+        document.getElementById(id).value = fieldValues[id];
+      });
+      document.getElementById("pl-evidence").value =
+        "The synthetic fixture is written only to validate local Prediction Ledger writer and reader controls. || source=APEXVOIDX isolated browser smoke fixture || url=https://example.com/apexvoidx-wp03-prediction-fixture || retrievedAt=" +
+        new Date(now - 60000).toISOString() + " || locator=synthetic-test-record-001";
+      document.getElementById("pl-not-resolved").checked = true;
+      document.getElementById("pl-lock").click();
+      const raw = localStorage.getItem("apexvoidx-prediction-ledger-v1");
+      return {raw,status:document.getElementById("pl-output").textContent};
+    });
+    const predictionRecords = JSON.parse(predictionWriter.raw || "null");
+    assert.equal(Array.isArray(predictionRecords),true,
+      "the Prediction Ledger writer UI must persist an array");
+    assert.equal(predictionRecords.length,1,
+      "the Prediction Ledger lock control must create exactly one synthetic record");
+    assert.match(predictionWriter.status,/Locked prediction wp03-profile-prediction/);
+    const predictionJson = JSON.stringify({records:predictionRecords});
+    const predictionImportPath = path.join(profileDir,"wp03-prediction-import.json");
+    fs.writeFileSync(predictionImportPath,predictionJson,"utf8");
+    await writerPage.locator("#pl-import").setInputFiles(predictionImportPath);
+    await writerPage.waitForFunction(() =>
+      document.getElementById("pl-output").textContent.includes("Imported and verified 1 locked record"));
+    const predictionBeforeReader = await writerPage.evaluate(() =>
+      localStorage.getItem("apexvoidx-prediction-ledger-v1"));
+    const predictionReaderResult = await readerPage.evaluate(json => {
+      const before = localStorage.getItem("apexvoidx-prediction-ledger-v1");
+      document.getElementById("pl-lock").dispatchEvent(
+        new MouseEvent("click",{bubbles:true,cancelable:true}));
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([json],"wp03-prediction-import.json",
+        {type:"application/json"}));
+      const input = document.getElementById("pl-import");
+      input.files = transfer.files;
+      input.dispatchEvent(new Event("change",{bubbles:true}));
+      return {before,disabled:input.disabled,lockDisabled:document.getElementById("pl-lock").disabled};
+    },predictionJson);
+    await readerPage.waitForFunction(() =>
+      document.getElementById("pl-output").textContent.includes("Import refused:"));
+    const predictionAfterReader = await readerPage.evaluate(() =>
+      localStorage.getItem("apexvoidx-prediction-ledger-v1"));
+    assert.equal(predictionReaderResult.lockDisabled,true,
+      "Prediction Ledger lock UI must be disabled for a reader");
+    assert.equal(predictionReaderResult.disabled,true,
+      "Prediction Ledger import UI must be disabled for a reader");
+    assert.match(await readerPage.locator("#pl-output").innerText(),/Import refused:/,
+      "a programmatically dispatched reader import must reach the explicit fail-closed handler");
+    assert.equal(predictionAfterReader,predictionBeforeReader,
+      "Prediction Ledger reader lock/import attempts must preserve exact shared bytes");
+
+    // Install a non-networking pending fetch in the elected writer tab. It
+    // remains pending until the owner stops the session and aborts the request.
+    await writerPage.evaluate(() => {
+      window.__wp03NativeBrowsingFetchCalls = 0;
+      window.fetch = function (_url, options) {
+        window.__wp03NativeBrowsingFetchCalls += 1;
+        return new Promise((resolve,reject) => {
+          if (options && options.signal) {
+            if (options.signal.aborted) {
+              reject(new DOMException("Synthetic Native Browsing stop","AbortError"));
+              return;
+            }
+            options.signal.addEventListener("abort",() => {
+              reject(new DOMException("Synthetic Native Browsing stop","AbortError"));
+            },{once:true});
+          }
+        });
+      };
+    });
+    await writerPage.locator("#ur-mode").selectOption("native");
+    await writerPage.locator("#nb-minutes").fill("60");
+    await writerPage.locator("#nb-interval").fill("5");
+    await writerPage.locator("#nb-session-toggle").click();
+    await writerPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-native-browsing-v2") || "null");
+      return state && state.enabled === true &&
+        !!localStorage.getItem("apexvoidx-native-browsing-v2-lease") &&
+        window.__wp03NativeBrowsingFetchCalls > 0;
+    },null,{timeout:10000});
+    const nativeBrowsingReaderBefore = await readerPage.evaluate(() => ({
+      stateRaw:localStorage.getItem("apexvoidx-native-browsing-v2"),
+      leaseRaw:localStorage.getItem("apexvoidx-native-browsing-v2-lease"),
+      buttonDisabled:document.getElementById("nb-session-toggle").disabled,
+      fetchCalls:window.__wp03NativeBrowsingFetchCalls || 0
+    }));
+    const nativeBrowsingReaderAttempt = await readerPage.evaluate(() => {
+      document.getElementById("nb-session-toggle").dispatchEvent(
+        new MouseEvent("click",{bubbles:true,cancelable:true}));
+      const sessionMessage = document.getElementById("nb-panel").textContent;
+      const autoToggle = document.getElementById("nb-auto-initiate");
+      autoToggle.checked = true;
+      autoToggle.dispatchEvent(new Event("change",{bubbles:true}));
+      return {
+        stateRaw:localStorage.getItem("apexvoidx-native-browsing-v2"),
+        leaseRaw:localStorage.getItem("apexvoidx-native-browsing-v2-lease"),
+        message:sessionMessage,
+        autoMessage:document.getElementById("nb-panel").textContent,
+        autoChecked:autoToggle.checked,
+        fetchCalls:window.__wp03NativeBrowsingFetchCalls || 0
+      };
+    });
+    const forgedStopMessage = await readerPage.evaluate(async () => {
+      const channel = new BroadcastChannel("apexvoidx-native-browsing");
+      channel.postMessage({
+        type:"apexvoidx-native-browsing-stop",
+        tabId:"forged-reader-notification"
+      });
+      await new Promise(resolve => setTimeout(resolve,250));
+      channel.close();
+      return document.getElementById("nb-panel").textContent;
+    });
+    assert.match(forgedStopMessage,/unverified cross-tab stop notification ignored/i,
+      "a reader-forged BroadcastChannel stop message is rejected unless saved state verifies owner shutdown");
+    assert.equal(nativeBrowsingReaderBefore.buttonDisabled,true,
+      "Native Browsing session control must be disabled in a read-only tab");
+    assert.equal(nativeBrowsingReaderAttempt.stateRaw,nativeBrowsingReaderBefore.stateRaw,
+      "a programmatically dispatched reader stop attempt must not change shared session state");
+    assert.equal(nativeBrowsingReaderAttempt.leaseRaw,nativeBrowsingReaderBefore.leaseRaw,
+      "a reader stop attempt must not remove or alter the active writer lease");
+    assert.equal(nativeBrowsingReaderAttempt.fetchCalls,0,
+      "the read-only tab must never initiate a Native Browsing fetch");
+    assert.match(nativeBrowsingReaderAttempt.message,/control refused.*read-only/i,
+      "the reader receives an explicit refusal instead of broadcasting a stop");
+    assert.equal(nativeBrowsingReaderAttempt.autoChecked,false,
+      "the reader cannot change the persisted Native Browsing auto-initiate setting");
+    assert.match(nativeBrowsingReaderAttempt.autoMessage,/auto-initiate change refused.*read-only/i,
+      "read-only auto-initiate changes are explicitly refused");
+    const nativeBrowsingWriterStillActive = await writerPage.evaluate(() => ({
+      state:JSON.parse(localStorage.getItem("apexvoidx-native-browsing-v2") || "null"),
+      lease:JSON.parse(localStorage.getItem("apexvoidx-native-browsing-v2-lease") || "null"),
+      fetchCalls:window.__wp03NativeBrowsingFetchCalls
+    }));
+    assert.equal(nativeBrowsingWriterStillActive.state.enabled,true,
+      "a reader cannot broadcast a stop that disables the active writer's session");
+    assert.ok(nativeBrowsingWriterStillActive.lease &&
+      nativeBrowsingWriterStillActive.lease.leaseOwnerInstanceId,
+      "the elected writer retains its live Native Browsing lease");
+    assert.ok(nativeBrowsingWriterStillActive.fetchCalls>0,
+      "the writer's synthetic in-flight fetch remains active after the reader attempt");
+    await writerPage.locator("#nb-session-toggle").click();
+    await writerPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-native-browsing-v2") || "null");
+      return state && state.enabled === false &&
+        localStorage.getItem("apexvoidx-native-browsing-v2-lease") === null;
+    },null,{timeout:10000});
+    await readerPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-native-browsing-v2") || "null");
+      return state && state.enabled === false;
+    },null,{timeout:5000});
+
+    // Directly challenge the recovery API from the reader tab, not only its
+    // disabled controls. Preparation is read-only; commit must fail closed.
+    const recoveryBundle = await writerPage.evaluate(() => {
+      const storage = localStorage;
+      const election = window.ApexVoidXWriterElectionInstance;
+      const kernel = window.ApexLearningKernel.createKernel({
+        storage, resilience:window.ApexResilience, hode:window.ApexHODE
+      });
+      const bridge = window.ApexExperienceBridge.createBridge({
+        storage, eventTarget:window, resilience:window.ApexResilience,
+        hode:window.ApexHODE, nativeBrowsing:window.ApexNativeBrowsing,
+        aci:window.ApexACI, learningKernel:kernel, requireKernel:true
+      });
+      const manager = window.ApexVoidXRecoveryPackage.createManager({
+        storage, hode:window.ApexHODE, oddityLearning:window.OddityLearning,
+        kernel, governance:bridge.learningGovernance, bridge,
+        nativeBrowsing:window.ApexNativeBrowsing,
+        nativeStoreAdapter:window.ApexNativeStore.createWriterAdapter(storage,election),
+        writerElection:election, signalsTransfer:window.ApexVoidXSignalsTransfer,
+        scannerTransfer:window.ApexVoidXScannerHistoryTransfer
+      });
+      return manager.exportBundle();
+    });
+    const recoveryReaderResult = await readerPage.evaluate(async bundle => {
+      const storage = localStorage;
+      const election = window.ApexVoidXWriterElectionInstance;
+      const before = Object.keys(storage).sort().map(key => [key,storage.getItem(key)]);
+      const kernel = window.ApexLearningKernel.createKernel({
+        storage, resilience:window.ApexResilience, hode:window.ApexHODE
+      });
+      const bridge = window.ApexExperienceBridge.createBridge({
+        storage, eventTarget:window, resilience:window.ApexResilience,
+        hode:window.ApexHODE, nativeBrowsing:window.ApexNativeBrowsing,
+        aci:window.ApexACI, learningKernel:kernel, requireKernel:true
+      });
+      const manager = window.ApexVoidXRecoveryPackage.createManager({
+        storage, hode:window.ApexHODE, oddityLearning:window.OddityLearning,
+        kernel, governance:bridge.learningGovernance, bridge,
+        nativeBrowsing:window.ApexNativeBrowsing,
+        nativeStoreAdapter:window.ApexNativeStore.createWriterAdapter(storage,election),
+        writerElection:election, signalsTransfer:window.ApexVoidXSignalsTransfer,
+        scannerTransfer:window.ApexVoidXScannerHistoryTransfer
+      });
+      const prepared = manager.prepareRestore(bundle);
+      const result = await manager.commitRestore(true);
+      const after = Object.keys(storage).sort().map(key => [key,storage.getItem(key)]);
+      return {prepared, result,
+        byteForByteUnchanged:JSON.stringify(before)===JSON.stringify(after),
+        electionState:election.snapshot().state};
+    },recoveryBundle);
+    assert.equal(recoveryReaderResult.electionState,"reader");
+    assert.equal(recoveryReaderResult.prepared.ok,true,
+      "same-profile Recovery Package preview should be available to the reader without writing");
+    assert.equal(recoveryReaderResult.result.ok,false,
+      "a direct Recovery Package commit call must be denied to the read-only tab even with ownerConfirmed=true");
+    assert.match(recoveryReaderResult.result.reason,/writer|read-only|recovery/i,
+      "the direct recovery API returns an explicit writer-authority refusal");
+    assert.equal(recoveryReaderResult.byteForByteUnchanged,true,
+      "a reader's prepare/commit attempt leaves every localStorage key byte-for-byte unchanged");
+
+    await writerPage.locator("#native-title-input").fill("Design A persistent writer record");
+    await writerPage.locator("#native-claim-input").fill(
+      "The elected writer stores one verified record in the shared browser profile");
+    await writerPage.locator("#native-source-input").fill("browser-smoke");
+    await writerPage.locator("#native-store-save").click();
+    await writerPage.waitForFunction(k => {
+      const raw = localStorage.getItem(k);
+      return raw && JSON.parse(raw).length === 1;
+    }, key);
+
+    const readerResult = await readerPage.evaluate(async k => {
+      const election = window.ApexVoidXWriterElectionInstance;
+      const adapter = window.ApexNativeStore.createWriterAdapter(localStorage, election);
+      const before = localStorage.getItem(k);
+      const existing = adapter.load()[0];
+      let refused = 0;
+      for (let i = 0; i < 100; i++) {
+        try { await adapter.append(existing); }
+        catch (error) { if (error && error.name === "ReadOnlyWriterError") refused++; else throw error; }
+      }
+      for (let i = 0; i < 100; i++) {
+        const record = window.ApexNativeStore.createRecord({
+          title: "Reader attempted record " + i,
+          claim: "A non-writer tab must never append this independent record " + i,
+          source: "browser-smoke-reader"
+        });
+        try { await adapter.append(record); }
+        catch (error) { if (error && error.name === "ReadOnlyWriterError") refused++; else throw error; }
+      }
+      let directAdapterDenied = false;
+      try { window.ApexNativeStore.storageAdapter(localStorage); }
+      catch (_) { directAdapterDenied = true; }
+
+      /* Probe every named same-origin canonical store through both the
+         normal Storage methods and direct prototype invocation. The fence
+         is the last-resort boundary for the legacy synchronous callsites. */
+      // Probe the managed localStorage records; static site scan found no IndexedDB writer.
+      const keys = [
+        "oddity-intelligence-vault-v1",
+        "apexvoidx-vault-event-log-v1",
+        "oddity-learning-v1",
+        "apexvoidx.aci.v1",
+        "apexvoidx-learning-kernel-v2",
+        "apexvoidx-learning-kernel-v1",
+        "apexvoidx-learning-governance-v2",
+        "apexvoidx-learning-governance-v1",
+        "apexvoidx-clr-ledger-v1",
+        "apexvoidx-clr-pin-v1",
+        "apexvoidx-clr-ledger-v1-pending",
+        "apexvoidx-experience-bridge-v1",
+        "apexvoidx-native-browsing-v2",
+        "apexvoidx-native-browsing-v2-lease",
+        "oddity-intelligence-signals-v1",
+        "oddity-console-scanner-history-v1",
+        "apexvoidx.native-store.v1",
+        "avx-workspace-v1",
+        "apexvoidx-ime-memory-v1",
+        "apexvoidx-pel-memory-v1",
+        "apexvoidx-acs-memory-v1",
+        "apexvoidx.odi.v1",
+        "apexvoidx-owner-recovery-transaction-v1",
+        "apexvoidx.aci.v1.corrupt-backup",
+        "apexvoidx-learning-kernel-v2-quarantine",
+        "apexvoidx-learning-governance-v1-quarantine",
+        "apexvoidx-learning-governance-v2-quarantine",
+        "apexvoidx-clr-ledger-v1-quarantine",
+        "apexvoidx-clr-ledger-v1-pending-quarantine",
+        "apexvoidx-experience-bridge-v1-quarantine",
+        "apexvoidx.native-store.v1.quarantine.v1",
+        "apexvoidx.native-store.v1.quarantine.v1.1",
+        "apexvoidx.native-store.v1.quarantine-lock.v1",
+        "apexvoidx-unknowns-register-v1",
+        "apexvoidx-prediction-ledger-v1",
+        "oddity-intelligence-vault-v1.quarantine.20270101210000",
+        "apexvoidx-vault-event-log-v1.projection-quarantine.20270101210000"
+      ];
+      const beforeAll = keys.map(key => [key, localStorage.getItem(key)]);
+      let directWriteRefusals = 0, directRemoveRefusals = 0;
+      let prototypeWriteRefusals = 0, prototypeRemoveRefusals = 0;
+      const refusalNames = [];
+      keys.forEach((key, index) => {
+        try { localStorage.setItem(key, "reader-write-" + index); }
+        catch (error) {
+          directWriteRefusals++;
+          refusalNames.push(error && error.name);
+        }
+        try { localStorage.removeItem(key); }
+        catch (error) {
+          directRemoveRefusals++;
+          refusalNames.push(error && error.name);
+        }
+        try { Storage.prototype.setItem.call(localStorage, key, "prototype-reader-write-" + index); }
+        catch (error) {
+          prototypeWriteRefusals++;
+          refusalNames.push(error && error.name);
+        }
+        try { Storage.prototype.removeItem.call(localStorage, key); }
+        catch (error) {
+          prototypeRemoveRefusals++;
+          refusalNames.push(error && error.name);
+        }
+      });
+      const afterAll = keys.map(key => [key, localStorage.getItem(key)]);
+      let clearRefused = false;
+      try { localStorage.clear(); }
+      catch (error) { clearRefused = error && error.name === "StorageClearForbiddenError"; }
+      sessionStorage.setItem("apexvoidx-reader-session-only","tab-local");
+      return {
+        refused,
+        directAdapterDenied,
+        before,
+        after: localStorage.getItem(k),
+        directWriteRefusals, directRemoveRefusals,
+        prototypeWriteRefusals, prototypeRemoveRefusals,
+        allCanonicalBytesUnchanged: JSON.stringify(beforeAll) === JSON.stringify(afterAll),
+        // Return the count with the result; the keys array is page-context local.
+        canonicalProbeCount: keys.length,
+        clearRefused,
+        sessionStorageUnaffected: sessionStorage.getItem("apexvoidx-reader-session-only") === "tab-local",
+        refusalNames: Array.from(new Set(refusalNames)),
+        saveButtonDisabled: document.getElementById("native-store-save").disabled
+      };
+    }, key);
+    assert.equal(readerResult.refused, 200,
+      "all same-record and distinct-record reader mutations must be refused");
+    assert.equal(readerResult.directAdapterDenied, true,
+      "the browser legacy synchronous adapter must not be exposed as a write bypass");
+    assert.equal(readerResult.after, readerResult.before,
+      "reader attempts must leave canonical bytes byte-for-byte unchanged");
+    const canonicalProbeCount = readerResult.canonicalProbeCount;
+    assert.equal(readerResult.directWriteRefusals,canonicalProbeCount,
+      "every direct legacy localStorage setItem call must be refused in the reader");
+    assert.equal(readerResult.directRemoveRefusals,canonicalProbeCount,
+      "every direct legacy localStorage removeItem call must be refused in the reader");
+    assert.equal(readerResult.prototypeWriteRefusals,canonicalProbeCount,
+      "direct Storage.prototype.setItem invocation must not bypass the fence");
+    assert.equal(readerResult.prototypeRemoveRefusals,canonicalProbeCount,
+      "direct Storage.prototype.removeItem invocation must not bypass the fence");
+    assert.equal(readerResult.allCanonicalBytesUnchanged,true,
+      "every named canonical store and recovery key must remain byte-for-byte unchanged");
+    assert.equal(readerResult.clearRefused,true,
+      "localStorage.clear is never permitted, including from the elected writer");
+    assert.equal(readerResult.sessionStorageUnaffected,true,
+      "tab-local sessionStorage is not part of cross-tab canonical storage");
+    assert.equal(readerResult.saveButtonDisabled, true,
+      "read-only UI must disable the canonical save control");
+
+    // The Intelligence route lazy-loads the grader; load the canonical asset for this synthetic verdict fixture.
+    await writerPage.addScriptTag({url:origin + "/assets/grader.js"});
+    // Exercise actual specialist module writer APIs in the elected writer tab.
+    const moduleWriterResult = await writerPage.evaluate(() => {
+      const aci = window.ApexACI.createStore(localStorage);
+      aci.load();
+      const aciEvent = aci.captureInvestigation({
+        id:"wp03-profile-aci-writer",
+        context:{ claim:"Synthetic profile-only ACI writer check" }
+      });
+      const kernel = window.ApexLearningKernel.createKernel({
+        storage:localStorage, hode:window.ApexHODE
+      });
+      const alkEvent = kernel.capture({
+        id:"wp03-profile-alk-writer", category:"failure",
+        title:"WP-03 profile writer event",
+        detail:"Synthetic failure observation proving elected-writer memory persistence.",
+        component:"wp03-profile", tags:["wp03","profile"], outcome:"failure"
+      });
+      if (!alkEvent.ok) throw new Error("ALK writer capture failed: " + alkEvent.reason);
+      const governance = window.ApexLearningGovernance.createGovernance({
+        storage:localStorage, hode:window.ApexHODE, learningKernel:kernel
+      });
+      const lesson = governance.propose({
+        id:"wp03-profile-lesson",
+        title:"WP-03 persistent-profile writer lesson",
+        component:"wp03-profile",
+        rootCause:"Synthetic test-only cause for the two-context writer check.",
+        correction:"Use the elected writer for canonical module persistence.",
+        prevention:"Exercise the same module API from both elected and reader tabs.",
+        tags:["wp03","profile"],
+        sourceEventIds:[alkEvent.id]
+      });
+      const unknowns = window.ApexUnknownsRegister.storageAdapter(localStorage);
+      const priorUnknowns = unknowns.load();
+      const entry = window.ApexUnknownsRegister.openUnknown({
+        unknown:"WP-03 profile-only unknown register writer acceptance",
+        resolutionTest:"Confirm the actual Unknowns Register writer saves this test entry.",
+        owner:"browser-smoke", source:"browser-smoke"
+      }, priorUnknowns, {now:"2027-01-02T00:00:00.000Z"});
+      unknowns.save(priorUnknowns.concat([entry]));
+      const vault = window.ApexVaultEventStore.createStore(localStorage);
+      const ready = vault.ensure();
+      if (!ready.ok) throw new Error("Vault writer precondition failed: " + ready.reason);
+      // A Vault event must contain a fully valid, grader-shaped verdict.
+      // A partial metadata stub can be persisted as a projection but must
+      // never be treated as a restorable claim record.
+      const vaultClaim = "Synthetic WP-03 profile writer acceptance claim.";
+      const vaultClaimRecord = window.ApexVoidXScannerEvidenceCapture.capture({
+        recordId:"wp03-profile-vault-record",
+        claim:vaultClaim,
+        sourceUrl:"https://wp03-profile.example/report",
+        sourceRole:"primary",
+        sourceStance:"supporting",
+        sourcePassage:"The synthetic acceptance source reports the test fixture value.",
+        sourceInspected:true,
+        sourceSearchQuery:"",
+        assertedCorroboration:0,
+        counterSearched:false,
+        counterQuery:""
+      });
+      const vaultGrade = window.OddityGrader.grade({
+        claim:vaultClaim, subject:"science", source:"primary",
+        corroboration:0, extraordinary:"ordinary", flags:[]
+      }, null);
+      const vaultEntry = {
+        id:"wp03-profile-vault-record",
+        claim:vaultClaim, subject:"science",
+        score:vaultGrade.score, originalScore:vaultGrade.score,
+        band:vaultGrade.band, checks:vaultGrade.checks,
+        filedAt:"2027-01-02T00:00:00.000Z", outcome:null,
+        history:[{type:"filed",at:"2027-01-02T00:00:00.000Z",
+          score:vaultGrade.score,system:"claim"}],
+        claimRecord:vaultClaimRecord
+      };
+      const vaultWrite = vault.append({
+        type:"record-snapshot-upserted",
+        recordId:"wp03-profile-vault-record",
+        idempotencyKey:"wp03-profile-vault-record",
+        payload:{record:vaultEntry}
+      });
+      if (!vaultWrite.ok || !vaultWrite.persisted)
+        throw new Error("Vault writer append failed: " + vaultWrite.reason);
+      const moduleKeys = [
+        "apexvoidx.aci.v1", "apexvoidx-learning-kernel-v2",
+        "apexvoidx-learning-governance-v2", "apexvoidx-unknowns-register-v1",
+        "apexvoidx-vault-event-log-v1", "oddity-intelligence-vault-v1"
+      ];
+      return {
+        aciPersisted:aciEvent.persisted === true,
+        alkPersisted:alkEvent.ok === true,
+        governancePersisted:lesson.ok === true && lesson.persisted === true,
+        unknownsPersisted:localStorage.getItem("apexvoidx-unknowns-register-v1") !== null,
+        vaultPersisted:vaultWrite.persisted === true,
+        keys:moduleKeys,
+        bytes:moduleKeys.map(key => [key,localStorage.getItem(key)])
+      };
+    });
+    assert.equal(moduleWriterResult.aciPersisted,true,
+      "ACI actual writer API must persist from the elected tab");
+    assert.equal(moduleWriterResult.alkPersisted,true,
+      "ALK actual writer API must persist from the elected tab");
+    assert.equal(moduleWriterResult.governancePersisted,true,
+      "Learning Governance actual proposal API must persist from the elected tab");
+    assert.equal(moduleWriterResult.unknownsPersisted,true,
+      "Unknowns Register actual adapter must persist from the elected tab");
+    assert.equal(moduleWriterResult.vaultPersisted,true,
+      "Vault actual event append API must persist from the elected tab");
+
+    const moduleReaderResult = await readerPage.evaluate(keys => {
+      const before = keys.map(key => [key,localStorage.getItem(key)]);
+      const aci = window.ApexACI.createStore(localStorage);
+      aci.load();
+      const aciEvent = aci.captureInvestigation({
+        id:"wp03-profile-aci-reader",
+        context:{ claim:"Synthetic reader attempt against ACI actual API" }
+      });
+      const kernel = window.ApexLearningKernel.createKernel({
+        storage:localStorage, hode:window.ApexHODE
+      });
+      const alkEvent = kernel.capture({
+        id:"wp03-profile-alk-reader", category:"failure",
+        title:"WP-03 reader attempt",
+        detail:"This reader memory event must not reach canonical storage.",
+        component:"wp03-profile", tags:["wp03","reader"], outcome:"failure"
+      });
+      const governance = window.ApexLearningGovernance.createGovernance({
+        storage:localStorage, hode:window.ApexHODE, learningKernel:kernel
+      });
+      const lesson = governance.propose({
+        id:"wp03-profile-reader-lesson",
+        title:"WP-03 reader lesson attempt",
+        component:"wp03-profile",
+        rootCause:"Synthetic test reader attempt.",
+        correction:"Use the elected writer.",
+        prevention:"Retain the single-writer invariant.",
+        tags:["wp03","reader"], sourceEventIds:["wp03-profile-alk-writer"]
+      });
+      const unknowns = window.ApexUnknownsRegister.storageAdapter(localStorage);
+      const existing = unknowns.load();
+      const entry = window.ApexUnknownsRegister.openUnknown({
+        unknown:"WP-03 reader must not save Unknowns Register",
+        resolutionTest:"Prove the same-profile reader is blocked.",
+        owner:"browser-smoke", source:"browser-smoke"
+      }, existing, {now:"2027-01-02T00:00:01.000Z"});
+      let unknownBlocked = false;
+      try { unknowns.save(existing.concat([entry])); }
+      catch (_) { unknownBlocked = true; }
+      const vault = window.ApexVaultEventStore.createStore(localStorage);
+      const vaultWrite = vault.append({
+        type:"record-snapshot-upserted",
+        recordId:"wp03-profile-reader-vault-record",
+        idempotencyKey:"wp03-profile-reader-vault-record",
+        payload:{record:{id:"wp03-profile-reader-vault-record"}}
+      });
+      const after = keys.map(key => [key,localStorage.getItem(key)]);
+      return {
+        aciBlocked:aciEvent.persisted === false,
+        alkBlocked:alkEvent.ok === false,
+        governanceBlocked:lesson.ok === false,
+        unknownBlocked,
+        vaultBlocked:vaultWrite.ok === false,
+        before, after, unchanged:JSON.stringify(before) === JSON.stringify(after)
+      };
+    }, moduleWriterResult.keys);
+    assert.equal(moduleReaderResult.aciBlocked,true,
+      "ACI actual mutator must fail closed in a reader tab");
+    assert.equal(moduleReaderResult.alkBlocked,true,
+      "ALK actual capture API must fail closed in a reader tab");
+    assert.equal(moduleReaderResult.governanceBlocked,true,
+      "Learning Governance actual proposal API must fail closed in a reader tab");
+    assert.equal(moduleReaderResult.unknownBlocked,true,
+      "Unknowns Register actual adapter must fail closed in a reader tab");
+    assert.equal(moduleReaderResult.vaultBlocked,true,
+      "Vault actual event append API must fail closed in a reader tab");
+    assert.equal(moduleReaderResult.unchanged,true,
+      "all module canonical bytes must remain exactly unchanged after actual reader mutator attempts");
+
+    // Preserve a real v1 Native Store record, deny migration to the reader,
+    // then apply and roll it back only through the elected writer adapter.
+    const migrationSeed = await writerPage.evaluate(async k => {
+      const election = window.ApexVoidXWriterElectionInstance;
+      const adapter = window.ApexNativeStore.createWriterAdapter(localStorage,election);
+      const record = window.ApexNativeStore.createRecord({
+        title:"WP-03 Legacy Migration Profile Record",
+        claim:"This synthetic v1 record exists only to exercise writer-gated migration.",
+        source:"browser-smoke", locator:"wp03-profile-migration"
+      }, {now:"2027-01-02T00:01:00.000Z"});
+      delete record.integrityVersion;
+      delete record.integrityAlgorithm;
+      const canonical = [
+        record.id,record.title,record.claim,record.createdAt,record.origin,
+        record.provenance.source,record.provenance.locator,
+        record.provenance.capturedAt
+      ].join("|");
+      let digest = 0x811c9dc5;
+      for (let i = 0; i < canonical.length; i++) {
+        digest ^= canonical.charCodeAt(i);
+        digest = Math.imul(digest,0x01000193) >>> 0;
+      }
+      record.integrity = ("0000000" + digest.toString(16)).slice(-8);
+      await adapter.append(record);
+      return { originalRaw:localStorage.getItem(k), legacyId:record.id };
+    }, key);
+    const migrationReaderResult = await readerPage.evaluate(async k => {
+      const adapter = window.ApexNativeStore.createWriterAdapter(
+        localStorage,window.ApexVoidXWriterElectionInstance);
+      const preview = adapter.previewIntegrityMigration();
+      let denied = false, errorName = "";
+      try {
+        await adapter.applyIntegrityMigration({
+          ownerConfirmed:true, reviewedLegacyFields:true,
+          reviewNote:"A reader must not migrate the shared Native Store."
+        });
+      } catch (error) {
+        denied = true;
+        errorName = error && error.name || "";
+      }
+      return {
+        migratableCount:preview.migratableCount,
+        requiresLegacyOwnerReview:preview.requiresLegacyOwnerReview,
+        denied, errorName, raw:localStorage.getItem(k)
+      };
+    }, key);
+    assert.equal(migrationReaderResult.migratableCount,1);
+    assert.equal(migrationReaderResult.requiresLegacyOwnerReview,true);
+    assert.equal(migrationReaderResult.denied,true,
+      "Native Store migration apply must be refused by a same-profile reader");
+    assert.equal(migrationReaderResult.raw,migrationSeed.originalRaw,
+      "reader migration attempts must preserve exact original Native Store bytes");
+    const migrationWriterResult = await writerPage.evaluate(async k => {
+      const adapter = window.ApexNativeStore.createWriterAdapter(
+        localStorage,window.ApexVoidXWriterElectionInstance);
+      const applied = await adapter.applyIntegrityMigration({
+        ownerConfirmed:true, reviewedLegacyFields:true,
+        reviewNote:"Synthetic browser acceptance: inspect and approve every unprotected legacy field before applying the reversible v2 format.",
+        now:"2027-01-02T00:02:00.000Z"
+      });
+      const migrated = adapter.load();
+      const backupRaw = localStorage.getItem(applied.backupKey);
+      const backup = JSON.parse(backupRaw);
+      const rollback = await adapter.rollbackIntegrityMigration(applied.migrationId);
+      return {
+        applied:applied.applied,
+        v2Records:migrated.filter(record => record.integrityVersion === 2).length,
+        backupOriginalMatches:backup.originalRaw === k.originalRaw,
+        rollbackOk:rollback.rolledBack,
+        restoredRaw:localStorage.getItem(k.key)
+      };
+    }, {key:key,originalRaw:migrationSeed.originalRaw});
+    assert.equal(migrationWriterResult.applied,true);
+    assert.equal(migrationWriterResult.v2Records,2);
+    assert.equal(migrationWriterResult.backupOriginalMatches,true,
+      "migration backup must contain exact pre-migration bytes");
+    assert.equal(migrationWriterResult.rollbackOk,true);
+    assert.equal(migrationWriterResult.restoredRaw,migrationSeed.originalRaw,
+      "writer rollback must restore the exact pre-migration serialized value");
+
+    await writerPage.close();
+    await readerPage.waitForFunction(() =>
+      window.ApexVoidXWriterElectionInstance.snapshot().state === "writer",
+      null, { timeout: 12000 });
+    /* Reader promotion forces a full reload to refresh in-memory stores;
+       reopen the lazy Experimental layer in the newly hydrated document. */
+    await openExperimentalModules(readerPage);
+    await readerPage.locator("#native-title-input").fill("Design A re-elected writer record");
+    await readerPage.locator("#native-claim-input").fill(
+      "A reader may write only after it acquires the exclusive lifetime lock");
+    await readerPage.locator("#native-source-input").fill("browser-smoke-re-election");
+    await readerPage.locator("#native-store-save").click();
+    await readerPage.waitForFunction(k => {
+      const raw = localStorage.getItem(k);
+      return raw && JSON.parse(raw).length === 3;
+    }, key);
+
+    await readerPage.goto(origin + "/research/#/milestones", {waitUntil:"networkidle"});
+    await readerPage.waitForFunction(() => window.AVX && window.AVX.store &&
+      window.ApexVoidXWriterElectionInstance &&
+      window.ApexVoidXWriterElectionInstance.snapshot().state === "writer");
+    const researchWriterResult = await readerPage.evaluate(async () => {
+      const saved = await window.AVX.store.addListItem(
+        "mismatches","WP-03 re-elected Research writer mutation",null);
+      return {saved:saved === true, raw:localStorage.getItem("avx-workspace-v1")};
+    });
+    assert.equal(researchWriterResult.saved,true,
+      "Research actual mutator must persist after the second tab is elected writer");
+    assert.ok(researchWriterResult.raw.includes("WP-03 re-elected Research writer mutation"));
+    await persistent.close();
+    persistent = null;
+
+    persistent = await chromium.launchPersistentContext(profileDir, {
+      headless: true,
+      acceptDownloads: true,
+      args: ["--site-per-process"]
+    });
+    const reopenedPage = await persistent.newPage();
+    await reopenedPage.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    await openExperimentalModules(reopenedPage);
+    await reopenedPage.waitForFunction(() =>
+      window.ApexVoidXWriterElectionInstance.snapshot().state === "writer");
+    const reopened = await reopenedPage.evaluate(k => {
+      const records = window.ApexNativeStore.createWriterAdapter(
+        localStorage, window.ApexVoidXWriterElectionInstance).load();
+      return { count: records.length, titles: records.map(record => record.title) };
+    }, key);
+    assert.equal(reopened.count, 3, "all elected-writer records must survive profile close/reopen");
+    assert.deepEqual(reopened.titles, [
+      "Design A persistent writer record",
+      "WP-03 Legacy Migration Profile Record",
+      "Design A re-elected writer record"
+    ]);
+    // Recovery fixture uses the canonical grader API, which is not a Core Intelligence-route dependency.
+    await reopenedPage.addScriptTag({url:origin + "/assets/grader.js"});
+    // After closing/reopening the persistent profile, exercise the actual
+    // elected-writer Recovery Package commit while a second same-profile tab
+    // remains read-only. This is a synthetic profile-only round trip: no
+    // owner data, external backup or production profile is involved.
+    await openAdvancedModules(reopenedPage);
+    const recoveryWriterBundle = await reopenedPage.evaluate(() => {
+      const storage = localStorage;
+      const election = window.ApexVoidXWriterElectionInstance;
+      const kernel = window.ApexLearningKernel.createKernel({
+        storage, resilience:window.ApexResilience, hode:window.ApexHODE
+      });
+      const bridge = window.ApexExperienceBridge.createBridge({
+        storage, eventTarget:window, resilience:window.ApexResilience,
+        hode:window.ApexHODE, nativeBrowsing:window.ApexNativeBrowsing,
+        aci:window.ApexACI, learningKernel:kernel, requireKernel:true
+      });
+      const manager = window.ApexVoidXRecoveryPackage.createManager({
+        storage, hode:window.ApexHODE, oddityLearning:window.OddityLearning,
+        kernel, governance:bridge.learningGovernance, bridge,
+        nativeBrowsing:window.ApexNativeBrowsing,
+        nativeStoreAdapter:window.ApexNativeStore.createWriterAdapter(storage,election),
+        writerElection:election, signalsTransfer:window.ApexVoidXSignalsTransfer,
+        scannerTransfer:window.ApexVoidXScannerHistoryTransfer
+      });
+      return manager.exportBundle();
+    });
+
+    const recoveryReaderPage = await persistent.newPage();
+    await recoveryReaderPage.goto(origin + "/intelligence/", {waitUntil:"networkidle"});
+    await openExperimentalModules(recoveryReaderPage);
+    await openAdvancedModules(recoveryReaderPage);
+    await recoveryReaderPage.waitForFunction(() =>
+      window.ApexVoidXWriterElectionInstance &&
+      window.ApexVoidXWriterElectionInstance.snapshot().state === "reader");
+    const recoveryReaderRoundTripResult = await recoveryReaderPage.evaluate(async bundle => {
+      const before = Object.keys(localStorage).sort().map(key =>
+        [key,localStorage.getItem(key)]);
+      const storage = localStorage;
+      const election = window.ApexVoidXWriterElectionInstance;
+      const kernel = window.ApexLearningKernel.createKernel({
+        storage, resilience:window.ApexResilience, hode:window.ApexHODE
+      });
+      const bridge = window.ApexExperienceBridge.createBridge({
+        storage, eventTarget:window, resilience:window.ApexResilience,
+        hode:window.ApexHODE, nativeBrowsing:window.ApexNativeBrowsing,
+        aci:window.ApexACI, learningKernel:kernel, requireKernel:true
+      });
+      const manager = window.ApexVoidXRecoveryPackage.createManager({
+        storage, hode:window.ApexHODE, oddityLearning:window.OddityLearning,
+        kernel, governance:bridge.learningGovernance, bridge,
+        nativeBrowsing:window.ApexNativeBrowsing,
+        nativeStoreAdapter:window.ApexNativeStore.createWriterAdapter(storage,election),
+        writerElection:election, signalsTransfer:window.ApexVoidXSignalsTransfer,
+        scannerTransfer:window.ApexVoidXScannerHistoryTransfer
+      });
+      const preview = manager.prepareRestore(bundle);
+      const commit = await manager.commitRestore(true);
+      const after = Object.keys(localStorage).sort().map(key =>
+        [key,localStorage.getItem(key)]);
+      return {
+        state:election.snapshot().state, previewOk:preview.ok,
+        commitOk:commit.ok, reason:commit.reason,
+        byteForByteUnchanged:JSON.stringify(before)===JSON.stringify(after)
+      };
+    },recoveryWriterBundle);
+    assert.equal(recoveryReaderRoundTripResult.state,"reader");
+    assert.equal(recoveryReaderRoundTripResult.previewOk,true,
+      "a read-only tab can inspect a valid recovery bundle without mutation");
+    assert.equal(recoveryReaderRoundTripResult.commitOk,false,
+      "a read-only tab cannot commit a recovery bundle through the production manager");
+    assert.equal(recoveryReaderRoundTripResult.byteForByteUnchanged,true,
+      "reader recovery preview/commit refusal preserves every same-profile key exactly");
+
+    const recoveryWriterResult = await reopenedPage.evaluate(async bundle => {
+      const storage = localStorage;
+      const election = window.ApexVoidXWriterElectionInstance;
+      const kernel = window.ApexLearningKernel.createKernel({
+        storage, resilience:window.ApexResilience, hode:window.ApexHODE
+      });
+      const bridge = window.ApexExperienceBridge.createBridge({
+        storage, eventTarget:window, resilience:window.ApexResilience,
+        hode:window.ApexHODE, nativeBrowsing:window.ApexNativeBrowsing,
+        aci:window.ApexACI, learningKernel:kernel, requireKernel:true
+      });
+      const manager = window.ApexVoidXRecoveryPackage.createManager({
+        storage, hode:window.ApexHODE, oddityLearning:window.OddityLearning,
+        kernel, governance:bridge.learningGovernance, bridge,
+        nativeBrowsing:window.ApexNativeBrowsing,
+        nativeStoreAdapter:window.ApexNativeStore.createWriterAdapter(storage,election),
+        writerElection:election, signalsTransfer:window.ApexVoidXSignalsTransfer,
+        scannerTransfer:window.ApexVoidXScannerHistoryTransfer
+      });
+      const prepared = manager.prepareRestore(bundle);
+      if (!prepared.ok) throw new Error("Synthetic writer recovery preview failed: " + prepared.reason);
+      const committed = await manager.commitRestore(true);
+      return {
+        state:election.snapshot().state, prepared:prepared.ok,
+        ok:committed.ok, refreshRequired:committed.refreshRequired,
+        journalCleanupPending:committed.journalCleanupPending === true,
+        journalPresent:storage.getItem("apexvoidx-owner-recovery-transaction-v1") !== null,
+        reason:committed.reason || null
+      };
+    },recoveryWriterBundle);
+    assert.equal(recoveryWriterResult.prepared,true);
+    assert.equal(recoveryWriterResult.ok,true,
+      "the elected writer must complete the same-profile Recovery Package import: " + JSON.stringify(recoveryWriterResult));
+    assert.equal(recoveryWriterResult.refreshRequired,true,
+      "a successful restore must require a full reload before further ordinary writes");
+    assert.equal(recoveryWriterResult.journalCleanupPending,false,
+      "successful same-profile recovery must finalize and clear its transaction journal");
+    assert.equal(recoveryWriterResult.journalPresent,false,
+      "successful same-profile recovery leaves no committed journal behind");
+    console.log("Design A same-profile recovery acceptance:", JSON.stringify({
+      readerPreview:true, readerCommitDenied:true,
+      readerBytesUnchanged:recoveryReaderRoundTripResult.byteForByteUnchanged,
+      electedWriterCommit:recoveryWriterResult.ok,
+      reloadRequired:recoveryWriterResult.refreshRequired,
+      journalCleared:!recoveryWriterResult.journalPresent
+    }));
+    await recoveryReaderPage.close();
+
+    console.log("Design A persistent-profile acceptance:", JSON.stringify({
+      readerRefusals: readerResult.refused,
+      directAdapterDenied: readerResult.directAdapterDenied,
+      byteForByteUnchanged: readerResult.before === readerResult.after,
+      writerCloseReelection: true,
+      reopenedRecords: reopened.count
+    }));
+  } finally {
+    if (persistent) await persistent.close();
+    fs.rmSync(profileDir, { recursive: true, force: true });
+  }
 }
 
 async function main() {
@@ -600,6 +1725,92 @@ async function main() {
       "Native Browsing initializes visibly only after its Experimental layer opens");
     assert.ok(await lazyPage.locator("#vault-results").count() === 1,
       "Core Vault stays mounted while optional modules load");
+
+    // Fault-inject Native Browsing state and lease writes in the real browser.
+    // No external requests are issued: the fetch stub remains pending until the
+    // injected heartbeat failure aborts it.
+    const nativeBrowsingStateFailure = await lazyPage.evaluate(() => {
+      const stateKey = "apexvoidx-native-browsing-v2";
+      const originalSet = Storage.prototype.setItem;
+      try {
+        Storage.prototype.setItem = function (key, value) {
+          if (key === stateKey)
+            throw new DOMException("Synthetic Native Browsing quota failure", "QuotaExceededError");
+          return originalSet.call(this, key, value);
+        };
+        document.querySelector("#nb-session-toggle").click();
+        return document.querySelector("#nb-panel").textContent;
+      } finally {
+        Storage.prototype.setItem = originalSet;
+      }
+    });
+    assert.match(nativeBrowsingStateFailure,
+      /state persistence failed; browsing not started/i,
+      "failed Native Browsing state writes are visible and stop before browsing");
+
+    const nativeBrowsingHeartbeatSetup = await lazyPage.evaluate(() => {
+      const api = window.ApexNativeBrowsing;
+      if (!api) throw new Error("Native Browsing API missing for heartbeat fault injection.");
+      window.__nbOriginalFetch = window.fetch;
+      window.__nbOriginalSetInterval = window.setInterval;
+      window.__nbSyntheticFetches = 0;
+      window.fetch = function (_url, options) {
+        window.__nbSyntheticFetches += 1;
+        return new Promise((resolve, reject) => {
+          const signal = options && options.signal;
+          if (signal) {
+            const abort = () => reject(new DOMException("Synthetic fetch aborted", "AbortError"));
+            if (signal.aborted) abort();
+            else signal.addEventListener("abort", abort, { once:true });
+          }
+        });
+      };
+      window.setInterval = function (callback, delay, ...args) {
+        const timerDelay = delay === api.POLICY.leaseHeartbeatMs ? 60000 : delay;
+        const id = window.__nbOriginalSetInterval.call(window, callback, timerDelay, ...args);
+        if (delay === api.POLICY.leaseHeartbeatMs)
+          window.__nbHeartbeatFaultTick = callback;
+        return id;
+      };
+      document.querySelector("#nb-session-toggle").click();
+      return {
+        stateKey:"apexvoidx-native-browsing-v2",
+        leaseKey:"apexvoidx-native-browsing-v2-lease"
+      };
+    });
+    await lazyPage.waitForFunction(keys =>
+      !!localStorage.getItem(keys.leaseKey) &&
+      typeof window.__nbHeartbeatFaultTick === "function" &&
+      window.__nbSyntheticFetches > 0, nativeBrowsingHeartbeatSetup, { timeout:10000 });
+    const nativeBrowsingHeartbeatFailure = await lazyPage.evaluate(keys => {
+      const originalSet = Storage.prototype.setItem;
+      try {
+        Storage.prototype.setItem = function (key, value) {
+          if (key === keys.leaseKey)
+            throw new DOMException("Synthetic lease heartbeat quota failure", "QuotaExceededError");
+          return originalSet.call(this, key, value);
+        };
+        window.__nbHeartbeatFaultTick();
+        return document.querySelector("#nb-panel").textContent;
+      } finally {
+        Storage.prototype.setItem = originalSet;
+      }
+    }, nativeBrowsingHeartbeatSetup);
+    assert.match(nativeBrowsingHeartbeatFailure,
+      /paused fail-closed: lease heartbeat was not verified/i,
+      "lease heartbeat storage failure is surfaced and stops Native Browsing");
+    await lazyPage.waitForFunction(key => {
+      const state = JSON.parse(localStorage.getItem(key) || "null");
+      return state && state.enabled === false;
+    }, nativeBrowsingHeartbeatSetup.stateKey, { timeout:5000 });
+    await lazyPage.evaluate(() => {
+      window.fetch = window.__nbOriginalFetch;
+      window.setInterval = window.__nbOriginalSetInterval;
+      delete window.__nbOriginalFetch;
+      delete window.__nbOriginalSetInterval;
+      delete window.__nbHeartbeatFaultTick;
+      delete window.__nbSyntheticFetches;
+    });
     await lazyContext.close();
 
     // A deliberately missing Experimental asset must not break the Core Vault.
@@ -1136,9 +2347,14 @@ async function main() {
       "secondary CLR projection remains queued for recovery");
 
 
-    // Native Store recovery UI: a damaged record remains exportable while
-    // locked; recovery is blocked until the browser download and an explicit
-    // owner confirmation, then restores only from a separately selected backup.
+    // The main Intelligence page is no longer needed. Close it to release
+    // its origin-wide writer lock so the dedicated recovery page can exercise
+    // the elected-writer quarantine path rather than correctly behaving as a reader.
+    await page.close();
+
+    // Native Store recovery UI: a damaged record remains exportable after the
+    // elected writer quarantines it; recovery is blocked until the browser
+    // download and explicit owner confirmation, then uses a selected backup.
     const recoveryPage = await context.newPage();
     recoveryPage.on("pageerror", error => pageErrors.push(String(error.message || error)));
     recoveryPage.on("request", request => {
@@ -1148,6 +2364,9 @@ async function main() {
     });
     await recoveryPage.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
     await openExperimentalModules(recoveryPage);
+    await recoveryPage.waitForFunction(() =>
+      window.ApexVoidXWriterElectionInstance &&
+      window.ApexVoidXWriterElectionInstance.snapshot().state === "writer");
     const damagedNativeStore = await recoveryPage.evaluate(() => {
       const record = window.ApexNativeStore.createRecord({
         title: "Browser recovery source",
@@ -1241,8 +2460,9 @@ async function main() {
     assert.strictEqual(restoredNativeStore.records.length, 1);
     assert.strictEqual(restoredNativeStore.records[0].claim, damagedNativeStore.originalClaim);
     assert.strictEqual(restoredNativeStore.records[0].recoveryReview.method,
-      "owner-reviewed-preservation-restore-v1",
-      "a record corrected back to its original valid content is reviewed and retained without an unnecessary v1 re-stamp");
+      "owner-reviewed-preservation-restore-v2",
+      "a record corrected back to its original valid content is retained and re-sealed under the full-record v2 integrity envelope");
+    assert.strictEqual(restoredNativeStore.records[0].integrityVersion, 2);
     assert.match(restoredNativeStore.records[0].recoveryReview.reviewNote,
       /primary source captured before the deliberate corruption/);
     assert.strictEqual(restoredNativeStore.records[0].recoveryReview.integrityValidBeforePreparation,
@@ -1568,7 +2788,7 @@ async function main() {
       const recoveryBundlePath = path.join(responsiveArtifactDir,
         "apexvoidx-owner-recovery-smoke.json");
       await recoveryExport.saveAs(recoveryBundlePath);
-      const recoveryBundle = JSON.parse(fs.readFileSync(recoveryBundlePath, "utf8"));
+      let recoveryBundle = JSON.parse(fs.readFileSync(recoveryBundlePath, "utf8"));
       assert.strictEqual(recoveryBundle.format, "apexvoidx-owner-recovery-package");
       assert.strictEqual(recoveryBundle.checksumAlgorithm, "HODE-SHA-256");
       assert.ok(recoveryBundle.checksum);
@@ -1595,6 +2815,79 @@ async function main() {
         !!document.querySelector("#owner-recovery-import") &&
         !!window.ApexVoidXRecoveryPackage &&
         !!window.ApexNativeBrowsing);
+
+      // Page boot records one local ALK operational event in the target profile.
+      // A source backup must include that target prefix, or the kernel correctly
+      // refuses to roll the target append-only history backward.
+      const targetKernelBeforeRestore = await recoveryTargetPage.evaluate(() => {
+        const api = window.ApexLearningKernel;
+        if (!api || typeof api.createKernel !== "function")
+          throw new Error("Target Learning Kernel API unavailable.");
+        return api.createKernel({
+          storage: localStorage, hode: window.ApexHODE
+        }).exportState();
+      });
+      assert.strictEqual(targetKernelBeforeRestore.ok, true,
+        "target Learning Kernel must be readable before recovery import");
+      // Seed the isolated source fixture before its application scripts run.
+      // This is test setup, not a production write-path bypass: it makes the
+      // portable backup's ALK history include the target's existing prefix.
+      await recoverySourcePage.addInitScript(state => {
+        Storage.prototype.setItem.call(
+          localStorage, "apexvoidx-learning-kernel-v2", JSON.stringify(state));
+      }, targetKernelBeforeRestore.export);
+      await recoverySourcePage.reload({ waitUntil: "networkidle" });
+      await openAdvancedModules(recoverySourcePage);
+      await openExperimentalModules(recoverySourcePage);
+      const sourceKernelAlignment = await recoverySourcePage.evaluate(() => {
+        const api = window.ApexLearningKernel;
+        if (!api || typeof api.createKernel !== "function")
+          throw new Error("Source Learning Kernel API unavailable.");
+        return api.createKernel({
+          storage: localStorage, hode: window.ApexHODE
+        }).exportState();
+      });
+      assert.strictEqual(sourceKernelAlignment.ok, true,
+        "source fixture must contain a valid Learning Kernel state");
+      assert.ok(sourceKernelAlignment.export.events.length >=
+        targetKernelBeforeRestore.export.events.length,
+        "source fixture may extend but must not shorten the target's append-only kernel chain");
+      assert.ok(targetKernelBeforeRestore.export.events.every((event, index) =>
+        sourceKernelAlignment.export.events[index] &&
+        sourceKernelAlignment.export.events[index].id === event.id &&
+        sourceKernelAlignment.export.events[index].hash === event.hash),
+        "source fixture must preserve the target's exact append-only kernel prefix");
+      console.log("Owner Recovery ALK fixture prefix:",
+        JSON.stringify({
+          targetLength: targetKernelBeforeRestore.export.events.length,
+          sourceLength: sourceKernelAlignment.export.events.length,
+          prefixPreserved: true
+        }));
+      const refreshedRawExport = await Promise.all([
+        recoverySourcePage.waitForEvent("download"),
+        recoverySourcePage.locator("#owner-recovery-export-raw").click()
+      ]).then(result => result[0]);
+      await refreshedRawExport.saveAs(rawRecoveryPath);
+      const refreshedRecoveryExport = await Promise.all([
+        recoverySourcePage.waitForEvent("download"),
+        recoverySourcePage.locator("#owner-recovery-export").click()
+      ]).then(result => result[0]);
+      await refreshedRecoveryExport.saveAs(recoveryBundlePath);
+      recoveryBundle = JSON.parse(fs.readFileSync(recoveryBundlePath, "utf8"));
+      assert.deepStrictEqual(Object.keys(recoveryBundle.components).sort(), [
+        "experienceBridge", "experienceIndex", "intelligenceSignals",
+        "lessonGovernance", "nativeBrowsing", "nativeStore",
+        "scannerHistory", "vault"
+      ].sort());
+      const alignedKernel = recoveryBundle.components.experienceIndex;
+      assert.ok(alignedKernel.events.length >=
+        targetKernelBeforeRestore.export.events.length,
+        "portable recovery package may extend but must not shorten the ALK chain");
+      assert.ok(targetKernelBeforeRestore.export.events.every((event, index) =>
+        alignedKernel.events[index] &&
+        alignedKernel.events[index].id === event.id &&
+        alignedKernel.events[index].hash === event.hash),
+        "recovery package preserves the target's exact append-only ALK prefix");
       await recoveryTargetPage.evaluate(() => {
         localStorage.setItem("unrelated-private-target-key", "must-survive-restore");
         localStorage.setItem("apexvoidx-native-browsing-v2-lease",
@@ -1615,6 +2908,30 @@ async function main() {
           .includes("Package checksum and component preflight passed"));
       assert.match(await recoveryTargetPage.locator("#owner-recovery-preview").innerText(),
         /Experience Index events/);
+      const kernelAlignment = await recoveryTargetPage.evaluate(source => {
+        const api = window.ApexLearningKernel;
+        if (!api || typeof api.createKernel !== "function")
+          throw new Error("Learning Kernel API unavailable for pre-restore alignment diagnostics.");
+        const target = api.createKernel({
+          storage: localStorage, hode: window.ApexHODE
+        }).exportState();
+        return {
+          sourceOk: !!source && Array.isArray(source.events),
+          sourceLength: source && source.events && source.events.length,
+          sourceHead: source && source.head,
+          targetOk: !!target && target.ok === true,
+          targetLength: target && target.export && target.export.events.length,
+          targetHead: target && target.export && target.export.head,
+          prefixMatches: !!(target && target.ok === true && source &&
+            Array.isArray(source.events) &&
+            target.export.events.every((event, index) =>
+              source.events[index] &&
+              event.id === source.events[index].id &&
+              event.hash === source.events[index].hash))
+        };
+      }, recoveryBundle.components.experienceIndex);
+      console.log("Owner Recovery Learning Kernel source/target alignment:",
+        JSON.stringify(kernelAlignment));
       const safetyDownload = await Promise.all([
         recoveryTargetPage.waitForEvent("download"),
         recoveryTargetPage.locator("#owner-recovery-prepare").click()
@@ -1686,6 +3003,8 @@ async function main() {
       ]);
       throw error;
     }
+    await verifyScannerHistoryImportFailure(browser, origin);
+    await verifyNativeStoreDesignAPersistentProfile(chromium, origin);
 
     // Verify local operational capture remains usable without network.
     // This is done last because offline mode intentionally blocks navigation.

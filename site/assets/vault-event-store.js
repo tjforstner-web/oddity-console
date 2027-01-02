@@ -40,6 +40,15 @@
     return String(error && error.message || error || "unknown failure").slice(0, 500);
   }
 
+  function assertMutationAllowed() {
+    if (root && root.document) {
+      var election = root.ApexVoidXWriterElectionInstance;
+      if (!election || typeof election.assertCanMutate !== "function")
+        throw new Error("Shared Design A writer election is unavailable; Vault writes are disabled.");
+      election.assertCanMutate();
+    }
+  }
+
   function createStore(storage) {
     storage = storage || (typeof root.localStorage !== "undefined" ? root.localStorage : null);
 
@@ -59,6 +68,7 @@
     }
     function writeRawVerified(key, raw) {
       try {
+        assertMutationAllowed();
         storage.setItem(key, raw);
         return storage.getItem(key) === raw;
       } catch (error) {
@@ -98,6 +108,7 @@
         try {
           var current = storage.getItem(item.key);
           if (current === item.raw) return;
+          assertMutationAllowed();
           if (item.raw === null || item.raw === undefined) storage.removeItem(item.key);
           else storage.setItem(item.key, item.raw);
         } catch (error) { failures.push(item.key); }
@@ -347,7 +358,10 @@
           return { ok: false, reason: "Vault event-log migration could not be verified." };
         var projection = replayEvents(log.events);
         if (!writeRawVerified(PROJECTION_KEY, JSON.stringify(projection))) {
+          assertMutationAllowed();
           storage.removeItem(EVENT_KEY);
+          if (storage.getItem(EVENT_KEY) !== null)
+            throw new Error("Vault event-log migration rollback did not verify.");
           return { ok: false, reason: "Legacy projection migration could not be verified." };
         }
         return { ok: true, log: log, projection: projection, migrated: true };

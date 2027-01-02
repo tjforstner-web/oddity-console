@@ -56,6 +56,15 @@
   function createGovernance(options) {
     options = isObject(options) ? options : {};
     var storage = options.storage || (root && root.localStorage);
+
+    function assertMutationAllowed() {
+      if (root && root.document) {
+        var election = root.ApexVoidXWriterElectionInstance;
+        if (!election || typeof election.assertCanMutate !== "function")
+          throw new Error("Shared Design A writer election is unavailable; learning governance writes are disabled.");
+        election.assertCanMutate();
+      }
+    }
     var hode = options.hode || (root && root.ApexHODE);
     var kernel = options.learningKernel ||
       (root && root.ApexLearningKernel &&
@@ -309,8 +318,12 @@
       var quarantineKey = sourceKey === LEGACY_KEY
         ? LEGACY_QUARANTINE : QUARANTINE;
       try {
-        if (storage && !storage.getItem(quarantineKey))
+        assertMutationAllowed();
+        if (storage && !storage.getItem(quarantineKey)) {
           storage.setItem(quarantineKey, raw);
+          if (storage.getItem(quarantineKey) !== raw)
+            throw new Error("learning-governance quarantine did not verify");
+        }
       } catch (e) { /* preserve the original key */ }
     }
     function load() {
@@ -350,7 +363,11 @@
       var checked = verifyState(state);
       if (!checked.ok) return checked;
       try {
-        storage.setItem(KEY, JSON.stringify(state));
+        assertMutationAllowed();
+        var serialized = JSON.stringify(state);
+        storage.setItem(KEY, serialized);
+        if (storage.getItem(KEY) !== serialized)
+          throw new Error("learning-governance write did not verify");
         return { ok: true, head: state.head, length: state.length };
       } catch (e) {
         return refuse("learning-governance write failed; prior state retained");

@@ -10,20 +10,82 @@
   var elements = {};
   var drawerReturnFocus = null;
 
-  /* Scanner and Intelligence share the same local CLR operational ledger.
-     Only redacted operation metadata crosses this boundary. */
-  try {
-    if (window.ApexExperienceBridge) {
-      var scannerExperienceBridge = window.ApexExperienceBridge.createBridge({
+  /* Large advisory learning/reliability engines are loaded only when the
+     Scanner is opened. The frozen grader, evidence foundation, Vault event
+     store and writer election remain on the initial page path. */
+  var scannerExperienceBridge = null;
+  var scannerRuntimePromise = null;
+  var scannerRuntimeLoaded = Object.create(null);
+  var SCANNER_RUNTIME_SCRIPTS = Object.freeze([
+    "assets/learning.js",
+    "assets/aci.js",
+    "assets/resilience.js",
+    "assets/learning-kernel.js",
+    "assets/learning-governance.js",
+    "assets/experience-bridge.js"
+  ]);
+
+  function loadScannerRuntimeScript(asset) {
+    if (scannerRuntimeLoaded[asset]) return Promise.resolve();
+    return new Promise(function (resolve, reject) {
+      var script = document.createElement("script");
+      script.async = false;
+      script.src = new URL(asset, document.baseURI).href;
+      script.onload = function () {
+        scannerRuntimeLoaded[asset] = true;
+        resolve();
+      };
+      script.onerror = function () {
+        script.remove();
+        reject(new Error("Could not load local Scanner module: " + asset));
+      };
+      document.head.appendChild(script);
+    });
+  }
+
+  function ensureScannerRuntime() {
+    if (scannerExperienceBridge) return Promise.resolve({ ok: true });
+    if (scannerRuntimePromise) return scannerRuntimePromise;
+
+    var chain = Promise.resolve();
+    SCANNER_RUNTIME_SCRIPTS.forEach(function (asset) {
+      chain = chain.then(function () { return loadScannerRuntimeScript(asset); });
+    });
+
+    scannerRuntimePromise = chain.then(function () {
+      var bridgeApi = window.ApexExperienceBridge;
+      if (!bridgeApi || typeof bridgeApi.createBridge !== "function" ||
+          !window.ApexResilience || !window.ApexLearningKernel ||
+          !window.ApexLearningGovernance || !window.ApexACI ||
+          !window.OddityLearning) {
+        throw new Error("One or more local Scanner intelligence modules did not initialize.");
+      }
+      scannerExperienceBridge = bridgeApi.createBridge({
         storage: localStorage, eventTarget: window,
         resilience: window.ApexResilience,
         hode: window.ApexHODE,
         requireKernel: true
       });
-      scannerExperienceBridge.attach();
-    }
-  } catch (bridgeError) {
-    /* The Scanner remains usable if the optional operational ledger fails. */
+      if (!scannerExperienceBridge ||
+          typeof scannerExperienceBridge.attach !== "function") {
+        scannerExperienceBridge = null;
+        throw new Error("The local Scanner experience bridge is unavailable.");
+      }
+      var attached = scannerExperienceBridge.attach();
+      if (!attached || attached.attached !== true) {
+        scannerExperienceBridge = null;
+        throw new Error("The local Scanner experience bridge could not attach.");
+      }
+      return { ok: true };
+    }).catch(function (error) {
+      scannerRuntimePromise = null;
+      recordComponentFailure("scanner-runtime", "lazy-load", "module-unavailable");
+      terminal("Some optional local learning/reliability modules are unavailable. The Scanner can continue with its frozen core path, but missing memory or guidance will not be assumed. " +
+        String(error && error.message || error).slice(0, 180), "MODULE-WARN");
+      return { ok: false, reason: String(error && error.message || error) };
+    });
+
+    return scannerRuntimePromise;
   }
 
   function recordComponentFailure(component, phase, failureClass, mode) {
@@ -123,9 +185,21 @@
       typeof entry.summary === "string";
   }
 
-  function saveHistory() {
+  async function saveHistory(nextHistory) {
+    var entries = Array.isArray(nextHistory) ? nextHistory : history;
+    var election = window.ApexVoidXWriterElectionInstance;
+    if (!election || typeof election.withWriter !== "function") {
+      terminal("Could not save local history: shared Design A writer election is unavailable.", "ERROR");
+      return false;
+    }
     try {
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+      await election.withWriter(function () {
+        var serialized = JSON.stringify(entries);
+        localStorage.setItem(HISTORY_KEY, serialized);
+        if (localStorage.getItem(HISTORY_KEY) !== serialized)
+          throw new Error("Scanner history did not verify after write.");
+      });
+      history = entries;
       renderHistory();
       updateTelemetry();
       return true;
@@ -622,7 +696,7 @@
     };
   }
 
-  function recordScan(mode, query, summary, results) {
+  async function recordScan(mode, query, summary, results) {
     var item = {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
       scannedAt: new Date().toISOString(),
@@ -633,7 +707,7 @@
     };
     history.unshift(item);
     history = history.slice(0, HISTORY_LIMIT);
-    var saved = saveHistory();
+    var saved = await saveHistory();
     if (!saved) recordComponentFailure("oddity-scanner", "history-save",
       "storage-write", mode);
     if (saved && window.dispatchEvent && window.CustomEvent) {
@@ -658,12 +732,19 @@
     showFieldError(elements.profile, elements.profileError, "");
   }
 
-  function executeScan() {
+  async function executeScan() {
     var mode = elements.mode.value;
     var query = elements.query.value.trim();
     var profile = elements.profile.value;
     clearFieldErrors();
     try {
+      /* Load advisory memory/reliability code before taking the writer lock.
+         A slow network must never extend the elected mutation window. */
+      var scannerRuntime = await ensureScannerRuntime();
+      var election = window.ApexVoidXWriterElectionInstance;
+      if (!election || typeof election.withWriter !== "function")
+        throw new Error("Shared Design A writer election is unavailable; Scanner mutations are disabled.");
+      await election.withWriter(async function () {
       if ((mode === "log_lookup" || mode === "copycat_check") && !statusLogReady) {
         throw new Error("Status data has not loaded. Wait for the log source or reload the page.");
       }
@@ -724,8 +805,12 @@
       renderResults(outcome.results, mode === "copycat_check"
         ? "No likely phrase overlap in the local status log."
         : "No matching records.");
-      recordScan(mode, query, outcome.summary, outcome.results);
+      await recordScan(mode, query, outcome.summary, outcome.results);
       terminal(mode + ": " + outcome.summary, "OK");
+      if (!scannerRuntime.ok) {
+        terminal("Core scan completed without optional native memory/reliability modules. No unavailable guidance was used.", "MODULE-WARN");
+      }
+      });
     } catch (error) {
       var failureClass = /Status data has not loaded/.test(error.message)
         ? "dependency-unavailable"
@@ -808,6 +893,10 @@
       button.setAttribute("aria-expanded", open ? "true" : "false");
     });
     if (open) {
+      if (!scannerExperienceBridge && !scannerRuntimePromise) {
+        terminal("Loading local Scanner intelligence modules…", "LOAD");
+        ensureScannerRuntime();
+      }
       if (focusSearch) setMode("log_lookup");
       var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       elements.drawer.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
@@ -866,8 +955,7 @@
     if (!transfer || typeof transfer.merge !== "function")
       throw new Error("Shared Scanner history validator is unavailable.");
     var merged = transfer.merge(history, payload);
-    history = merged.history;
-    if (!saveHistory()) throw new Error("Import was validated but could not be saved to localStorage.");
+    if (!await saveHistory(merged.history)) throw new Error("Import was validated but could not be saved to localStorage.");
     terminal("Imported " + merged.added + " new history record(s); " +
       merged.duplicates + " exact duplicate(s) retained once.", "OK");
   }
@@ -897,12 +985,21 @@
         elements.importFile.value = "";
       }
     });
-    elements.clearButton.addEventListener("click", function () {
+    elements.clearButton.addEventListener("click", async function () {
       if (!history.length) { terminal("History is already empty."); return; }
       if (!window.confirm("Clear all local scan history? This cannot be undone.")) return;
-      history = [];
+      var election = window.ApexVoidXWriterElectionInstance;
+      if (!election || typeof election.withWriter !== "function") {
+        terminal("Could not clear local history: shared Design A writer election is unavailable.", "ERROR");
+        return;
+      }
       try {
-        localStorage.removeItem(HISTORY_KEY);
+        await election.withWriter(function () {
+          localStorage.removeItem(HISTORY_KEY);
+          if (localStorage.getItem(HISTORY_KEY) !== null)
+            throw new Error("Scanner history removal did not verify.");
+        });
+        history = [];
         renderHistory();
         updateTelemetry();
         renderResults([], "History cleared.");
@@ -939,6 +1036,8 @@
   function boot() {
     elements = {
       drawer: byId("oddity-scanner-drawer"),
+      writerStatus: byId("writer-status"),
+      runButton: byId("scanner-run-button"),
       scannerButton: byId("scanner-nav-button"),
       searchButton: byId("search-nav-button"),
       heroButton: byId("hero-scanner-button"),
@@ -984,6 +1083,34 @@
     };
     if (Object.keys(elements).some(function (key) { return !elements[key]; })) {
       throw new Error("Oddity Console is missing required scanner markup.");
+    }
+    function updateWriterStatus(state) {
+      var writable = !!state && state.state === "writer";
+      var messages = {
+        writer:"This tab is the active browser-local writer. Other same-origin tabs are read-only.",
+        reader:"This tab is read-only. Another tab is the active writer; scanner writes are disabled.",
+        refreshing:"Writer ownership changed. This tab is reloading to refresh saved state before writes are enabled.",
+        unsupported:"Safe writer election is unavailable. Scanner writes are disabled.",
+        pending:"Writer election is pending. Scanner writes are disabled.",
+        stopped:"Writer election is stopped. Scanner writes are disabled."
+      };
+      var current = state && state.state || "unsupported";
+      elements.writerStatus.textContent = messages[current] || messages.unsupported;
+      elements.writerStatus.setAttribute("data-writer-state",current);
+      elements.runButton.disabled = !writable;
+      elements.importButton.disabled = !writable;
+      elements.importFile.disabled = !writable;
+      elements.clearButton.disabled = !writable;
+      elements.exportButton.disabled = current === "refreshing";
+    }
+    var writerElection = window.ApexVoidXWriterElectionInstance;
+    if (writerElection && typeof writerElection.subscribe === "function") {
+      writerElection.subscribe(updateWriterStatus);
+      writerElection.whenReady().then(updateWriterStatus).catch(function () {
+        updateWriterStatus({state:"unsupported"});
+      });
+    } else {
+      updateWriterStatus({state:"unsupported"});
     }
     var isMobileNav = window.matchMedia && window.matchMedia("(max-width: 760px)").matches;
     elements.nav.setAttribute("aria-hidden", isMobileNav ? "true" : "false");

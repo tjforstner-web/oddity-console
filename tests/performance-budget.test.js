@@ -10,9 +10,10 @@ const HOME = path.join(SITE, "index.html");
 
 /*
  * Homepage critical-path budgets (uncompressed source bytes).
- * Deliberately conservative: this is a static site, locally served, and the
- * Core page should not pull the Experimental agent catalogue into first load.
- * Raises require an explicit review of the added capability and measured cost.
+ * Deliberately conservative: the initial homepage path stays small and local.
+ * Larger advisory Scanner engines hydrate only after the Scanner is opened;
+ * they remain same-origin and pre-cached for offline use. Raises require an
+ * explicit review of the added capability and measured cost.
  */
 const BUDGET = Object.freeze({
   html: 35_000,
@@ -22,6 +23,7 @@ const BUDGET = Object.freeze({
 });
 
 const CORE_SCRIPTS = Object.freeze([
+  "assets/single-writer-election.js",
   "assets/grader.js",
   "assets/evidence-foundation.js",
   "assets/hode.js",
@@ -29,15 +31,19 @@ const CORE_SCRIPTS = Object.freeze([
   "assets/evidence-graph.js",
   "assets/scanner-evidence-capture.js",
   "assets/bayesian-evidence.js",
+  "assets/scanner-history-transfer.js",
+  "assets/console.js",
+  "assets/merged-preview.js",
+  "assets/offline-shell.js"
+]);
+
+const LAZY_SCANNER_SCRIPTS = Object.freeze([
   "assets/learning.js",
   "assets/aci.js",
   "assets/resilience.js",
   "assets/learning-kernel.js",
   "assets/learning-governance.js",
-  "assets/experience-bridge.js",
-  "assets/console.js",
-  "assets/merged-preview.js",
-  "assets/offline-shell.js"
+  "assets/experience-bridge.js"
 ]);
 
 const CORE_STYLESHEETS = Object.freeze([
@@ -46,7 +52,6 @@ const CORE_STYLESHEETS = Object.freeze([
 ]);
 
 const EXPERIMENTAL_OR_ADVANCED_ASSETS = Object.freeze([
-  "scanner-history-transfer.js",
   "intelligence-module-loader.js",
   "beyond-frontier.js",
   "superstructure.js",
@@ -91,6 +96,39 @@ test("homepage loads only the explicit Core / Scanner JavaScript allowlist", () 
     assert.ok(!scripts.some(ref => ref.endsWith("/" + name)),
       name + " must not enter the homepage critical path");
   });
+});
+
+test("large Scanner intelligence engines stay off first load and cache on route use", () => {
+  const html = fs.readFileSync(HOME, "utf8");
+  const initialScripts = references(html, /<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>\s*<\/script>/gi);
+  const consoleSource = fs.readFileSync(path.join(SITE, "assets/console.js"), "utf8");
+  const intelligenceHtml = fs.readFileSync(path.join(SITE, "intelligence/index.html"), "utf8");
+  const offlineShell = fs.readFileSync(path.join(SITE, "assets/offline-shell.js"), "utf8");
+  const loader = consoleSource.match(/var SCANNER_RUNTIME_SCRIPTS = Object\.freeze\(\[([\s\S]*?)\]\);/);
+  assert.ok(loader, "console exposes an explicit on-demand Scanner module list");
+  const lazyScripts = Array.from(loader[1].matchAll(/["']([^"']+\.js)["']/g), match => match[1]);
+  assert.deepStrictEqual(lazyScripts, LAZY_SCANNER_SCRIPTS,
+    "on-demand modules load in their dependency order");
+  const worker = fs.readFileSync(path.join(SITE, "sw.js"), "utf8");
+  const shell = worker.match(/var SHELL_PATHS = \[([\s\S]*?)\];/);
+  assert.ok(shell, "service worker exposes a small navigation precache");
+  LAZY_SCANNER_SCRIPTS.forEach(ref => {
+    assert.ok(!initialScripts.includes(ref), ref + " must stay off the initial homepage path");
+    assert.ok(fs.existsSync(path.resolve(SITE, ref)), "lazy asset exists: " + ref);
+    assert.ok(intelligenceHtml.includes('src="../' + ref + '"'),
+      ref + " is loaded by the Intelligence route when visited");
+    assert.ok(!shell[1].includes('"' + ref + '"'),
+      ref + " must not be downloaded during first homepage service-worker installation");
+  });
+  assert.ok(offlineShell.includes('"script[src]"'),
+    "the current route resource collector includes script elements");
+  assert.match(offlineShell, /urls: staticResources\(\)/,
+    "the active page asks the service worker to cache its own local scripts and styles");
+  assert.match(worker, /APEXVOIDX_CACHE_STATIC_RESOURCES/);
+  assert.match(consoleSource, /await ensureScannerRuntime\(\)/,
+    "the scan waits for optional modules before taking the writer lock");
+  assert.match(consoleSource, /ensureScannerRuntime\(\);/,
+    "opening the Scanner begins on-demand loading");
 });
 
 test("homepage stylesheet list is explicit and local", () => {

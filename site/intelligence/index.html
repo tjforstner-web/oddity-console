@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="../assets/console.css">
   <link rel="stylesheet" href="../assets/intelligence.css">
   <!-- Core-only startup: the evidence/Vault/learning kernel is available immediately. -->
+  <script defer src="../assets/single-writer-election.js"></script>
   <script defer src="../assets/evidence-foundation.js"></script>
   <script defer src="../assets/hode.js"></script>
   <script defer src="../assets/vault-event-store.js"></script>
@@ -57,6 +58,7 @@
       <h1 id="intelligence-title">Oddity Intelligence <span>(Beta)</span></h1>
       <p>Structures claim assessments, preserves evidence and uncertainty, and records owner-entered outcomes for later review.</p>
       <p class="intelligence-disclaimer"><strong>Research workspace, not a verified-truth service.</strong> Signal strength is an editorial attention rating; an evidence grade is a fixed 2–98 probability-style estimate, not a verified truth label or demonstrated calibration result. Source inspection, source independence and outcomes are owner-reported unless explicitly stated otherwise. These records are not endorsements or investment recommendations; verify sources independently.</p>
+      <p id="workspace-writer-status" class="workspace-writer-status" role="status" aria-live="polite" data-writer-state="pending">Writer election pending. Browser-local edits are disabled until ownership is established.</p>
     </section>
 
     <section class="core-loop-overview" id="core-loop-overview" aria-labelledby="core-loop-title">
@@ -579,7 +581,8 @@
   <p class="ce-actions"><button type="button" class="button button-secondary" id="native-store-recovery-prepare">Validate and prepare recovery records</button></p>
 </div>
 <label for="native-search-input">Retrieve</label><input id="native-search-input" type="search" maxlength="120" placeholder="Search stored investigations">
-<pre id="native-store-output" role="status" aria-live="polite">No native investigations stored yet.</pre>
+<p id="native-store-writer-status" class="signal-storage-note" role="status" aria-live="polite">Writer election is pending. Canonical writes are disabled.</p>
+      <pre id="native-store-output" role="status" aria-live="polite">No native investigations stored yet.</pre>
 <h3>Stewardship safeguards (AVX-ASC-01)</h3><span class="maturity-tag maturity-beta">BETA</span>
 <p>Autonomy expands only with demonstrated reliability: verified backups with tested restore, corruption detection, self-criticism that can only downgrade, least-privilege authority, resource budgets, reversibility and incident fail-safe. Deploy, publish, spend and credentials can never be delegated.</p>
 <p class="ce-actions"><button type="button" class="button button-secondary" id="stewardship-check">Run backup + restore test</button></p>

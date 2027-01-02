@@ -38,10 +38,32 @@ jobs:
             test "$pinned" = "$actual"
           done < SHA256SUMS
 
+  # Fast feedback path for the WP-03 writer / recovery / store surface.
+  # Runs in parallel with the full matrix; intended to finish in < 8–10 min.
+  smoke:
+    name: Node.js smoke (WP-03 critical path)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          check-latest: true
+          cache: npm
+      - name: Install locked development dependencies
+        run: npm ci
+      - name: Run WP-03 critical-path smoke tests
+        run: npm run test:smoke
+
   tests:
     name: Node.js ${{ matrix.node-version }} regression suite
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Raised from 15 → 30 after WP-03 coverage growth (writer election,
+    # recovery WAL, persistent-profile probes) caused consistent timeouts.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:

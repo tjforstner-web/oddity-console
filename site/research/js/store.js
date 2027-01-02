@@ -55,19 +55,101 @@
   }
   function seedHas(n) { return SEED.milestones.some(function (m) { return m.n === n; }); }
 
+  function assertWorkspaceWriter() {
+    if (store && store.persisted === false && store.error) {
+      var blocked = new Error("Research workspace persistence is blocked: " + store.error +
+        " Original stored bytes are preserved; export or recover before further edits.");
+      blocked.name = "WorkspacePersistenceBlockedError";
+      AVX.toast(blocked.message);
+      throw blocked;
+    }
+    var election = window.ApexVoidXWriterElectionInstance;
+    if (!election || typeof election.assertCanMutate !== "function") {
+      var unavailable = new Error("Shared Design A writer election is unavailable; this workspace is read-only.");
+      unavailable.name = "WriterUnavailableError";
+      AVX.toast(unavailable.message);
+      throw unavailable;
+    }
+    try {
+      election.assertCanMutate();
+    } catch (error) {
+      AVX.toast(String(error && error.message ||
+        "This Research Workspace tab is read-only; local changes were not saved."));
+      throw error;
+    }
+  }
+
   var store = AVX.store = { KEY: KEY, KINDS: KINDS, FIELD_KEYS: FIELD_KEYS, state: def(), error: "", persisted: true };
   store.load = function () {
     try {
       var raw = window.localStorage.getItem(KEY);
-      if (raw) store.state = sanitize(JSON.parse(raw));
-    } catch (e) { store.error = "Saved entries could not be read (" + (e && e.name) + "). Starting empty; nothing was deleted from storage until you save."; store.state = def(); store.persisted = false; }
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (!isObj(parsed))
+          throw new Error("Saved Research workspace has an invalid stored shape.");
+        store.state = sanitize(parsed);
+      }
+      store.error = "";
+      store.persisted = true;
+    } catch (e) {
+      store.error = "Saved entries could not be read (" + (e && e.name) +
+        "). Original bytes are preserved; edits remain disabled until export or recovery.";
+      store.state = def();
+      store.persisted = false;
+    }
   };
   var listeners = [];
   store.onChange = function (fn) { listeners.push(fn); };
   store.save = function () {
-    try { window.localStorage.setItem(KEY, JSON.stringify(store.state)); store.persisted = true; }
-    catch (e) { store.persisted = false; AVX.toast("Could not save in this browser (storage blocked or full). Use Export to keep your entries."); }
-    listeners.forEach(function (fn) { fn(); });
+    if (store.persisted === false && store.error) {
+      AVX.toast("Research workspace save refused; original stored bytes are preserved. Export or recover before editing.");
+      return Promise.resolve(false);
+    }
+    var election = window.ApexVoidXWriterElectionInstance;
+    if (!election || typeof election.withWriter !== "function") {
+      store.persisted = false;
+      store.error = "Shared Design A writer election is unavailable; this workspace is read-only.";
+      AVX.toast(store.error + " Use Export to keep your entries.");
+      listeners.forEach(function (fn) { fn(); });
+      return Promise.resolve(false);
+    }
+    return election.withWriter(function () {
+      var before = window.localStorage.getItem(KEY);
+      if (before === undefined) before = null;
+      var serialized = JSON.stringify(store.state);
+      try {
+        window.localStorage.setItem(KEY, serialized);
+        if (window.localStorage.getItem(KEY) !== serialized)
+          throw new Error("Research workspace save did not verify after write.");
+      } catch (writeError) {
+        var rollbackError = null;
+        try {
+          if (before === null) window.localStorage.removeItem(KEY);
+          else window.localStorage.setItem(KEY, before);
+          if (window.localStorage.getItem(KEY) !== before)
+            throw new Error("Research workspace prior bytes did not verify after rollback.");
+        } catch (error) { rollbackError = String(error && error.message || error); }
+        throw new Error("Research workspace save failed: " +
+          String(writeError && writeError.message || writeError) +
+          (rollbackError ? "; rollback incomplete: " + rollbackError
+            : "; prior bytes were restored and verified."));
+      }
+    }).then(function () {
+      store.persisted = true;
+      store.error = "";
+      return true;
+    }).catch(function (e) {
+      store.persisted = false;
+      store.error = String(e && e.message || e);
+      AVX.toast((/read-only/i.test(store.error)
+        ? "This Research Workspace tab is read-only because another tab owns browser-local writes. "
+        : "Could not save in this browser (storage blocked or full). ") +
+        "Use Export to keep your entries.");
+      return false;
+    }).then(function (saved) {
+      listeners.forEach(function (fn) { fn(); });
+      return saved;
+    });
   };
   store.bytes = function () { try { return (window.localStorage.getItem(KEY) || "").length; } catch (e) { return 0; } };
 
@@ -90,33 +172,33 @@
   store.tj = function (n) { var m = store.state.ms[String(n)]; return m || { question: "", written: "", fields: {}, tj: {}, notes: "" }; };
   store.addMilestone = function (o) {
     store.state.custom.push({ n: o.n, title: o.title, written: o.written, question: o.question, origin: "tj" });
-    store.save();
+    return store.save();
   };
   store.updateCustom = function (n, patch) {
     store.state.custom.forEach(function (c) { if (c.n === n) Object.keys(patch).forEach(function (k) { c[k] = patch[k]; }); });
-    store.save();
+    return store.save();
   };
   store.deleteCustom = function (n) {
     store.state.custom = store.state.custom.filter(function (c) { return c.n !== n; });
     delete store.state.ms[String(n)]; delete store.state.checks[String(n)];
-    store.save();
+    return store.save();
   };
   store.setField = function (n, key, val) {
     var m = store.ensure(n);
     if (val) m.fields[key] = AVX.clip(val, 2000); else delete m.fields[key];
-    store.save();
+    return store.save();
   };
-  store.setMsProp = function (n, prop, val) { store.ensure(n)[prop] = AVX.clip(val, 4000); store.save(); };
+  store.setMsProp = function (n, prop, val) { store.ensure(n)[prop] = AVX.clip(val, 4000); return store.save(); };
   store.addEntry = function (n, kind, text) {
     store.ensure(n).tj[kind].push({ id: AVX.uid(), text: AVX.clip(text, 4000), ts: AVX.nowToronto() });
-    store.save();
+    return store.save();
   };
   store.editEntry = function (n, kind, id, text) {
     store.ensure(n).tj[kind].forEach(function (e) { if (e.id === id) { e.text = AVX.clip(text, 4000); e.ts = AVX.nowToronto(); } });
-    store.save();
+    return store.save();
   };
   store.delEntry = function (n, kind, id) {
-    var m = store.ensure(n); m.tj[kind] = m.tj[kind].filter(function (e) { return e.id !== id; }); store.save();
+    var m = store.ensure(n); m.tj[kind] = m.tj[kind].filter(function (e) { return e.id !== id; }); return store.save();
   };
 
   // ---- running lists (mismatches / blocked / actions)
@@ -131,18 +213,18 @@
   };
   store.addListItem = function (ln, text, raised) {
     store.state.lists[ln].items.push({ id: AVX.uid(), text: AVX.clip(text, 2000), raised_in: raised || null, status: "open", note: "", ts: AVX.nowToronto() });
-    store.save();
+    return store.save();
   };
   store.updateListItem = function (ln, id, patch) {
     var L = store.state.lists[ln], mine = L.items.filter(function (x) { return x.id === id; })[0];
     if (mine) { Object.keys(patch).forEach(function (k) { mine[k] = patch[k]; }); }
     else { var o = L.over[id] || (L.over[id] = { status: "", text: "", note: "", ts: "" }); Object.keys(patch).forEach(function (k) { o[k] = patch[k]; }); o.ts = AVX.nowToronto(); }
-    store.save();
+    return store.save();
   };
   store.deleteListItem = function (ln, id) {
-    var L = store.state.lists[ln]; L.items = L.items.filter(function (x) { return x.id !== id; }); store.save();
+    var L = store.state.lists[ln]; L.items = L.items.filter(function (x) { return x.id !== id; }); return store.save();
   };
-  store.resetSeededListItem = function (ln, id) { delete store.state.lists[ln].over[id]; store.save(); };
+  store.resetSeededListItem = function (ln, id) { delete store.state.lists[ln].over[id]; return store.save(); };
 
   // ---- checklists
   store.checked = function (n, list, item) { var c = store.state.checks[String(n)]; return !!(c && c[list] && c[list][item]); };
@@ -150,17 +232,22 @@
     var k = String(n), c = store.state.checks;
     c[k] = c[k] || {}; c[k][list] = c[k][list] || {};
     if (v) c[k][list][item] = true; else delete c[k][list][item];
-    store.save();
+    return store.save();
   };
-  store.resetChecklist = function (n, list) { var c = store.state.checks[String(n)]; if (c) delete c[list]; store.save(); };
-  store.resetAllChecklists = function (n) { delete store.state.checks[String(n)]; store.save(); };
-  store.addCheckItem = function (list, text) { (store.state.extraChecks[list] = store.state.extraChecks[list] || []).push({ id: AVX.uid(), text: AVX.clip(text, 400), ts: AVX.nowToronto() }); store.save(); };
-  store.delCheckItem = function (list, id) { store.state.extraChecks[list] = (store.state.extraChecks[list] || []).filter(function (x) { return x.id !== id; }); store.save(); };
+  store.resetChecklist = function (n, list) { var c = store.state.checks[String(n)]; if (c) delete c[list]; return store.save(); };
+  store.resetAllChecklists = function (n) { delete store.state.checks[String(n)]; return store.save(); };
+  store.addCheckItem = function (list, text) { (store.state.extraChecks[list] = store.state.extraChecks[list] || []).push({ id: AVX.uid(), text: AVX.clip(text, 400), ts: AVX.nowToronto() }); return store.save(); };
+  store.delCheckItem = function (list, id) { store.state.extraChecks[list] = (store.state.extraChecks[list] || []).filter(function (x) { return x.id !== id; }); return store.save(); };
 
   // ---- comparison windows
-  store.addWindow = function (w) { store.state.windows.push(w); store.save(); };
-  store.updateWindow = function (id, patch) { store.state.windows.forEach(function (w) { if (w.id === id) Object.keys(patch).forEach(function (k) { w[k] = patch[k]; }); }); store.save(); };
-  store.delWindow = function (id) { store.state.windows = store.state.windows.filter(function (w) { return w.id !== id; }); store.save(); };
+  store.addWindow = function (w) { store.state.windows.push(w); return store.save(); };
+  store.updateWindow = function (id, patch) { store.state.windows.forEach(function (w) { if (w.id === id) Object.keys(patch).forEach(function (k) { w[k] = patch[k]; }); }); return store.save(); };
+  store.delWindow = function (id) { store.state.windows = store.state.windows.filter(function (w) { return w.id !== id; }); return store.save(); };
+  store.setCompareWindow = function (which, id) {
+    var key = which === "a" ? "a" : "b";
+    store.state.compare[key] = String(id || "");
+    return store.save();
+  };
   store.allWindows = function () { return SEED.compare.windows.map(function (w) { return { id: w.id, label: w.label, kind: w.kind, milestone: w.milestone, metrics: w.metrics, seeded: true }; })
     .concat(store.state.windows.map(function (w) { return { id: w.id, label: w.label, kind: w.kind, milestone: w.milestone, metrics: w.metrics, seeded: false }; })); };
 
@@ -209,7 +296,7 @@
   };
   function unionById(a, b) { var seen = {}; a.forEach(function (x) { seen[x.id] = 1; }); return a.concat(b.filter(function (x) { return !seen[x.id]; })); }
   store.applyImport = function (s, mode) {
-    if (mode === "replace") { store.state = s; store.save(); return; }
+    if (mode === "replace") { store.state = s; return store.save(); return; }
     var cur = store.state, have = {};
     cur.custom.forEach(function (c) { have[c.n] = 1; });
     s.custom.forEach(function (c) { if (!have[c.n]) cur.custom.push(c); });
@@ -227,7 +314,25 @@
       cur.checks[k] = cur.checks[k] || {}; cur.checks[k][l] = cur.checks[k][l] || {}; cur.checks[k][l][it] = true; }); }); });
     Object.keys(s.extraChecks).forEach(function (l) { cur.extraChecks[l] = unionById(cur.extraChecks[l] || [], s.extraChecks[l]); });
     cur.windows = unionById(cur.windows, s.windows);
-    store.save();
+    return store.save();
   };
-  store.resetAll = function () { store.state = def(); store.save(); };
+  store.resetAll = function () { store.state = def(); return store.save(); };
+
+  /* All mutation APIs fail synchronously before changing the reader's
+     in-memory view. Persistence remains async and independently verified. */
+  [
+    "ensure", "addMilestone", "updateCustom", "deleteCustom",
+    "setField", "setMsProp", "addEntry", "editEntry", "delEntry",
+    "addListItem", "updateListItem", "deleteListItem", "resetSeededListItem",
+    "setChecked", "resetChecklist", "resetAllChecklists", "addCheckItem",
+    "delCheckItem", "addWindow", "updateWindow", "delWindow",
+    "setCompareWindow", "applyImport", "resetAll"
+  ].forEach(function (method) {
+    var original = store[method];
+    if (typeof original !== "function") return;
+    store[method] = function () {
+      assertWorkspaceWriter();
+      return original.apply(store, arguments);
+    };
+  });
 })();

@@ -323,7 +323,10 @@ test("a preservation package can be used to repair and restore without an earlie
   assert.strictEqual(prepared.records[0].claim, damaged[0].claim,
     "owner-approved displayed values are preserved; no claim text is silently discarded");
   assert.strictEqual(prepared.records[0].recoveryReview.method,
-    "owner-reviewed-native-store-v1-repair");
+    "owner-reviewed-native-store-v1-repair-v2");
+  assert.strictEqual(prepared.records[0].integrityVersion, 2);
+  assert.strictEqual(prepared.records[0].integrityAlgorithm,
+    "fnv1a-32-non-cryptographic");
   assert.strictEqual(ns.verifyRecord(prepared.records[0]), true);
   assert.strictEqual(ns.verifyRecord(prepared.records[1]), true);
 
@@ -469,4 +472,175 @@ test("Native Store portable merge is append-only and rejects divergent duplicate
   assert.throws(() => adapter.merge([divergent]), /ID conflict/);
   assert.equal(backing[ns.KEY], beforeConflict,
     "a same-ID divergent import must not overwrite or partially mutate the store");
+});
+
+test("Design A Native Store adapter refuses reader writes and keeps corrupt inspection read-only", async () => {
+  const backing = {};
+  const storage = {
+    get length() { return Object.keys(backing).length; },
+    key(i) { return Object.keys(backing)[i] || null; },
+    getItem(k) { return Object.prototype.hasOwnProperty.call(backing, k) ? backing[k] : null; },
+    setItem(k, v) { backing[k] = String(v); },
+    removeItem(k) { delete backing[k]; }
+  };
+  let role = "reader";
+  const election = {
+    snapshot() { return { state: role }; },
+    withWriter(callback) {
+      if (role !== "writer") {
+        const error = new Error("This tab is read-only. Another tab is the active writer.");
+        error.name = role === "unsupported" ? "WriterUnavailableError" : "ReadOnlyWriterError";
+        return Promise.reject(error);
+      }
+      return Promise.resolve().then(callback);
+    }
+  };
+  const reader = ns.createWriterAdapter(storage, election);
+  const record = ns.createRecord({
+    title: "Single writer boundary check",
+    claim: "A reader tab cannot change the Native Store record set"
+  }, { now: "2026-12-30T10:00:00Z" });
+  assert.deepStrictEqual(reader.load(), []);
+  await assert.rejects(reader.append(record), { name: "ReadOnlyWriterError" });
+  await assert.rejects(reader.save([record]), { name: "ReadOnlyWriterError" });
+  assert.strictEqual(storage.getItem(ns.KEY), null, "reader refusal must not touch canonical bytes");
+
+  role = "writer";
+  const writer = ns.createWriterAdapter(storage, election);
+  await writer.append(record);
+  assert.deepStrictEqual(writer.load(), [record]);
+
+  const damaged = "{ damaged original bytes";
+  storage.setItem(ns.KEY, damaged);
+  const keysBeforeInspection = Object.keys(backing).sort();
+  assert.throws(() => reader.load(), { name: "NativeStoreRecoveryRequiredError" });
+  assert.deepStrictEqual(Object.keys(backing).sort(), keysBeforeInspection,
+    "corrupt inspection must not create quarantine keys or alter storage");
+  assert.strictEqual(storage.getItem(ns.KEY), damaged);
+
+  role = "reader";
+  await assert.rejects(reader.quarantineStored(), { name: "ReadOnlyWriterError" });
+  assert.strictEqual(storage.getItem(ns.KEY), damaged,
+    "reader quarantine refusal must preserve exact original bytes");
+
+  role = "writer";
+  const quarantine = await writer.quarantineStored();
+  assert.strictEqual(quarantine.quarantined, true);
+  assert.strictEqual(storage.getItem(ns.KEY), damaged,
+    "writer quarantine must retain original canonical bytes");
+  assert.strictEqual(JSON.parse(storage.getItem(ns.QUARANTINE_KEY)).raw, damaged);
+});
+
+test("browser Native Store direct adapter access requires the shared election", () => {
+  const fs = require("node:fs");
+  const ui = fs.readFileSync(require("node:path").join(__dirname, "../site/assets/native-store-ui.js"), "utf8");
+  const recovery = fs.readFileSync(require("node:path").join(__dirname, "../site/assets/recovery-package.js"), "utf8");
+  assert.match(ui, /createWriterAdapter\(localStorage, election\)/);
+  assert.match(recovery, /createWriterAdapter\(root\.localStorage, root\.ApexVoidXWriterElectionInstance\)/);
+  assert.match(recovery, /nativeStoreAdapter\.mergeForRecovery\(records\)/);
+  assert.match(recovery, /writerElection\.withRecoveryTransaction/);
+});
+
+test("browser Native Store rejects a lookalike election instead of accepting a writer bypass", () => {
+  const fs = require("node:fs");
+  const vm = require("node:vm");
+  const source = fs.readFileSync(require("node:path").join(__dirname, "../site/assets/native-store.js"), "utf8");
+  const backing = {};
+  const storage = {
+    getItem(key) { return Object.prototype.hasOwnProperty.call(backing, key) ? backing[key] : null; },
+    setItem(key, value) { backing[key] = String(value); },
+    removeItem(key) { delete backing[key]; }
+  };
+  const browserWindow = { document: {}, localStorage: storage };
+  vm.runInNewContext(source, { window: browserWindow });
+  const sharedElection = {
+    snapshot() { return { state: "writer" }; },
+    withWriter(callback) { return Promise.resolve().then(callback); }
+  };
+  browserWindow.ApexVoidXWriterElectionInstance = sharedElection;
+  const lookalike = {
+    snapshot: sharedElection.snapshot,
+    withWriter: sharedElection.withWriter
+  };
+  assert.throws(
+    () => browserWindow.ApexNativeStore.createWriterAdapter(storage, lookalike),
+    /application-owned shared Design A election instance/
+  );
+  assert.ok(browserWindow.ApexNativeStore.createWriterAdapter(storage, sharedElection),
+    "the exact application-owned singleton remains accepted");
+});
+
+test("Design A blocks every Native Store mutator for non-writer tabs", async () => {
+  const backing = {};
+  const storage = {
+    get length() { return Object.keys(backing).length; },
+    key(i) { return Object.keys(backing)[i] || null; },
+    getItem(k) { return Object.prototype.hasOwnProperty.call(backing, k) ? backing[k] : null; },
+    setItem(k, v) { backing[k] = String(v); },
+    removeItem(k) { delete backing[k]; }
+  };
+  let role = "writer";
+  const election = {
+    snapshot() { return { state: role }; },
+    withWriter(callback) {
+      if (role !== "writer") {
+        const error = new Error(role === "reader"
+          ? "This tab is read-only. Another tab is the active writer."
+          : "Safe writer election is unavailable; canonical writes are disabled.");
+        error.name = role === "reader" ? "ReadOnlyWriterError" : "WriterUnavailableError";
+        return Promise.reject(error);
+      }
+      return Promise.resolve().then(callback);
+    }
+  };
+  const writer = ns.createWriterAdapter(storage, election);
+  const existing = ns.createRecord({
+    title: "Writer-owned preserved record",
+    claim: "The writer-owned canonical record remains unchanged during refusal tests"
+  }, { now: "2026-12-30T15:00:00Z" });
+  await writer.append(existing);
+  const before = storage.getItem(ns.KEY);
+
+  role = "reader";
+  const reader = ns.createWriterAdapter(storage, election);
+  const incoming = ns.createRecord({
+    title: "Reader mutation attempt",
+    claim: "A reader must not alter the canonical Native Store under any mutator"
+  }, { now: "2026-12-30T15:01:00Z" });
+  const backup = reader.exportRecoveryPackage();
+  reader.noteRecoveryExportStarted(backup.id);
+  reader.confirmRecoveryExport(backup.id);
+
+  await assert.rejects(reader.append(incoming), { name: "ReadOnlyWriterError" });
+  await assert.rejects(reader.save([incoming]), { name: "ReadOnlyWriterError" });
+  await assert.rejects(reader.merge([incoming]), { name: "ReadOnlyWriterError" });
+  await assert.rejects(reader.recover([incoming], {
+    exportConfirmationId: backup.id
+  }), { name: "ReadOnlyWriterError" });
+  await assert.rejects(reader.startEmpty({
+    exportConfirmationId: backup.id,
+    ownerConfirmedEmpty: true
+  }), { name: "ReadOnlyWriterError" });
+  await assert.rejects(reader.quarantineStored(), { name: "ReadOnlyWriterError" });
+  assert.equal(storage.getItem(ns.KEY), before,
+    "reader mutator refusals must preserve canonical bytes exactly");
+  assert.deepEqual(Object.keys(backing).sort(), [ns.KEY],
+    "reader mutator refusals must not create or remove recovery/quarantine keys");
+
+  role = "unsupported";
+  const unsupported = ns.createWriterAdapter(storage, election);
+  await assert.rejects(unsupported.append(incoming), { name: "WriterUnavailableError" });
+  await assert.rejects(unsupported.save([incoming]), { name: "WriterUnavailableError" });
+  await assert.rejects(unsupported.merge([incoming]), { name: "WriterUnavailableError" });
+  await assert.rejects(unsupported.recover([incoming], {
+    exportConfirmationId: backup.id
+  }), { name: "WriterUnavailableError" });
+  await assert.rejects(unsupported.startEmpty({
+    exportConfirmationId: backup.id, ownerConfirmedEmpty: true
+  }), { name: "WriterUnavailableError" });
+  await assert.rejects(unsupported.quarantineStored(), { name: "WriterUnavailableError" });
+  assert.equal(storage.getItem(ns.KEY), before,
+    "unsupported-browser refusals must preserve canonical bytes exactly");
+  assert.deepEqual(Object.keys(backing).sort(), [ns.KEY],
+    "unsupported-browser refusals must not create or remove recovery/quarantine keys");
 });
