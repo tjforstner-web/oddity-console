@@ -1031,6 +1031,92 @@ async function main() {
       "Native Browsing initializes visibly only after its Experimental layer opens");
     assert.ok(await lazyPage.locator("#vault-results").count() === 1,
       "Core Vault stays mounted while optional modules load");
+
+    // Fault-inject Native Browsing state and lease writes in the real browser.
+    // No external requests are issued: the fetch stub remains pending until the
+    // injected heartbeat failure aborts it.
+    const nativeBrowsingStateFailure = await lazyPage.evaluate(() => {
+      const stateKey = "apexvoidx-native-browsing-v2";
+      const originalSet = Storage.prototype.setItem;
+      try {
+        Storage.prototype.setItem = function (key, value) {
+          if (key === stateKey)
+            throw new DOMException("Synthetic Native Browsing quota failure", "QuotaExceededError");
+          return originalSet.call(this, key, value);
+        };
+        document.querySelector("#nb-session-toggle").click();
+        return document.querySelector("#nb-panel").textContent;
+      } finally {
+        Storage.prototype.setItem = originalSet;
+      }
+    });
+    assert.match(nativeBrowsingStateFailure,
+      /state persistence failed; browsing not started/i,
+      "failed Native Browsing state writes are visible and stop before browsing");
+
+    const nativeBrowsingHeartbeatSetup = await lazyPage.evaluate(() => {
+      const api = window.ApexNativeBrowsing;
+      if (!api) throw new Error("Native Browsing API missing for heartbeat fault injection.");
+      window.__nbOriginalFetch = window.fetch;
+      window.__nbOriginalSetInterval = window.setInterval;
+      window.__nbSyntheticFetches = 0;
+      window.fetch = function (_url, options) {
+        window.__nbSyntheticFetches += 1;
+        return new Promise((resolve, reject) => {
+          const signal = options && options.signal;
+          if (signal) {
+            const abort = () => reject(new DOMException("Synthetic fetch aborted", "AbortError"));
+            if (signal.aborted) abort();
+            else signal.addEventListener("abort", abort, { once:true });
+          }
+        });
+      };
+      window.setInterval = function (callback, delay, ...args) {
+        const timerDelay = delay === api.POLICY.leaseHeartbeatMs ? 60000 : delay;
+        const id = window.__nbOriginalSetInterval.call(window, callback, timerDelay, ...args);
+        if (delay === api.POLICY.leaseHeartbeatMs)
+          window.__nbHeartbeatFaultTick = callback;
+        return id;
+      };
+      document.querySelector("#nb-session-toggle").click();
+      return {
+        stateKey:"apexvoidx-native-browsing-v2",
+        leaseKey:"apexvoidx-native-browsing-v2-lease"
+      };
+    });
+    await lazyPage.waitForFunction(keys =>
+      !!localStorage.getItem(keys.leaseKey) &&
+      typeof window.__nbHeartbeatFaultTick === "function" &&
+      window.__nbSyntheticFetches > 0, nativeBrowsingHeartbeatSetup, { timeout:10000 });
+    const nativeBrowsingHeartbeatFailure = await lazyPage.evaluate(keys => {
+      const originalSet = Storage.prototype.setItem;
+      try {
+        Storage.prototype.setItem = function (key, value) {
+          if (key === keys.leaseKey)
+            throw new DOMException("Synthetic lease heartbeat quota failure", "QuotaExceededError");
+          return originalSet.call(this, key, value);
+        };
+        window.__nbHeartbeatFaultTick();
+        return document.querySelector("#nb-panel").textContent;
+      } finally {
+        Storage.prototype.setItem = originalSet;
+      }
+    }, nativeBrowsingHeartbeatSetup);
+    assert.match(nativeBrowsingHeartbeatFailure,
+      /paused fail-closed: lease heartbeat was not verified/i,
+      "lease heartbeat storage failure is surfaced and stops Native Browsing");
+    await lazyPage.waitForFunction(key => {
+      const state = JSON.parse(localStorage.getItem(key) || "null");
+      return state && state.enabled === false;
+    }, nativeBrowsingHeartbeatSetup.stateKey, { timeout:5000 });
+    await lazyPage.evaluate(() => {
+      window.fetch = window.__nbOriginalFetch;
+      window.setInterval = window.__nbOriginalSetInterval;
+      delete window.__nbOriginalFetch;
+      delete window.__nbOriginalSetInterval;
+      delete window.__nbHeartbeatFaultTick;
+      delete window.__nbSyntheticFetches;
+    });
     await lazyContext.close();
 
     // A deliberately missing Experimental asset must not break the Core Vault.

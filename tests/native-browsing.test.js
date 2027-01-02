@@ -438,8 +438,12 @@ test("Native Browsing pinned raw writes are covered by the centralized elected-w
   const source = fs.readFileSync(path.join(__dirname,"../site/assets/native-browsing.js"),"utf8");
   const election = fs.readFileSync(path.join(__dirname,"../site/assets/single-writer-election.js"),"utf8");
   const html = fs.readFileSync(path.join(__dirname,"../site/intelligence/index.html"),"utf8");
-  assert.match(source,/function save\(\)[\s\S]*?localStorage\.setItem\(KEY/,
-    "the specialist asset remains byte-pinned and retains its existing synchronous callsite");
+  assert.match(source,/function save\(\)[\s\S]*?persistVerifiedState\(localStorage, KEY, state\)\.ok/,
+    "Native Browsing state writes require exact read-back verification");
+  assert.match(source,/function heartbeatTick\(\)[\s\S]*?persistVerifiedLeaseHeartbeat\(localStorage, LEASE_KEY/,
+    "Native Browsing lease renewal requires exact read-back verification");
+  assert.match(source,/paused fail-closed: lease heartbeat was not verified/,
+    "heartbeat failure must stop the session visibly");
   assert.match(source,/function claimLease\(\)[\s\S]*?localStorage\.setItem\(LEASE_KEY/);
   assert.match(source,/function startHeartbeat\(\)[\s\S]*?localStorage\.setItem\(LEASE_KEY/);
   assert.match(election,/function installLocalStorageFence\(storage, StorageCtor, checker\)/);
@@ -448,4 +452,85 @@ test("Native Browsing pinned raw writes are covered by the centralized elected-w
   assert.ok(html.indexOf('src="../assets/single-writer-election.js"') <
     html.indexOf('src="../assets/intelligence-module-loader.js"'),
     "the fence is installed before lazy Experimental Native Browsing loads");
+});
+
+
+test("Native Browsing state writes require exact read-back", () => {
+  const state = nb.createState();
+  state.enabled = true;
+  const data = new Map();
+  const storage = {
+    setItem(key, value) { data.set(key, String(value)); },
+    getItem(key) { return data.has(key) ? data.get(key) : null; }
+  };
+  const saved = nb.persistVerifiedState(storage, "state", state);
+  assert.strictEqual(saved.ok, true);
+  assert.strictEqual(storage.getItem("state"), JSON.stringify(state));
+
+  const silent = { setItem() {}, getItem() { return null; } };
+  assert.strictEqual(nb.persistVerifiedState(silent, "state", state).ok, false);
+
+  const throwing = {
+    setItem() { throw new Error("quota"); },
+    getItem() { return null; }
+  };
+  const refused = nb.persistVerifiedState(throwing, "state", state);
+  assert.strictEqual(refused.ok, false);
+  assert.match(refused.reason, /quota/);
+});
+
+test("Native Browsing lease heartbeat requires ownership, freshness, and exact read-back", () => {
+  const key = "lease";
+  const initial = {
+    tabId:"tab-a", leaseOwnerInstanceId:"instance-a",
+    heartbeatAt:100, expiresAt:2000, marker:"preserved"
+  };
+  const data = new Map([[key, JSON.stringify(initial)]]);
+  let writes = 0;
+  const storage = {
+    getItem(name) { return data.has(name) ? data.get(name) : null; },
+    setItem(name, value) { writes += 1; data.set(name, String(value)); }
+  };
+  const advanced = nb.persistVerifiedLeaseHeartbeat(
+    storage, key, "instance-a", 1000, 5000);
+  assert.strictEqual(advanced.ok, true);
+  assert.strictEqual(advanced.lease.heartbeatAt, 1000);
+  assert.strictEqual(advanced.lease.expiresAt, 6000);
+  assert.strictEqual(advanced.lease.marker, "preserved");
+  assert.strictEqual(writes, 1);
+
+  writes = 0;
+  const wrongOwner = nb.persistVerifiedLeaseHeartbeat(
+    storage, key, "other-instance", 1100, 5000);
+  assert.strictEqual(wrongOwner.ok, false);
+  assert.match(wrongOwner.reason, /ownership lost/);
+  assert.strictEqual(writes, 0);
+
+  data.set(key, JSON.stringify({
+    tabId:"tab-a", leaseOwnerInstanceId:"instance-a",
+    heartbeatAt:100, expiresAt:1000
+  }));
+  const expired = nb.persistVerifiedLeaseHeartbeat(
+    storage, key, "instance-a", 1000, 5000);
+  assert.strictEqual(expired.ok, false);
+  assert.match(expired.reason, /expired/);
+  assert.strictEqual(writes, 0);
+
+  const silent = {
+    getItem() { return JSON.stringify(initial); },
+    setItem() {}
+  };
+  const mismatch = nb.persistVerifiedLeaseHeartbeat(
+    silent, key, "instance-a", 1000, 5000);
+  assert.strictEqual(mismatch.ok, false);
+  assert.match(mismatch.reason, /read-back mismatch/);
+
+  const quota = {
+    getItem() { return JSON.stringify(initial); },
+    setItem() { throw new Error("quota"); }
+  };
+  const failed = nb.persistVerifiedLeaseHeartbeat(
+    quota, key, "instance-a", 1000, 5000);
+  assert.strictEqual(failed.ok, false);
+  assert.match(failed.reason, /quota/);
 });
