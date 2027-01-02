@@ -339,6 +339,210 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
       "Research reader mutation must leave canonical bytes unchanged");
     await researchReaderPage.close();
 
+    // Exercise the three previously missing paired-profile write paths:
+    // CLR legacy bridge, Prediction Ledger UI, and Native Browsing session/lease.
+    const clrWriterResult = await writerPage.evaluate(() => {
+      const bridge = window.ApexExperienceBridge.createBridge({
+        storage:localStorage, eventTarget:window,
+        resilience:window.ApexResilience, hode:window.ApexHODE,
+        requireKernel:true
+      });
+      const result = bridge.capture({
+        id:"wp03-profile-clr-writer",
+        category:"operation",
+        title:"WP-03 paired-profile CLR writer event",
+        detail:"Synthetic browser acceptance proves the elected writer can persist a CLR legacy bridge event.",
+        component:"wp03-profile",
+        tags:["wp03","clr","writer"],
+        outcome:"neutral"
+      });
+      const keys = [
+        bridge.keys.ledger,bridge.keys.pin,bridge.keys.pending,
+        bridge.keys.queue,bridge.keys.quarantine,bridge.keys.pendingQuarantine,
+        "apexvoidx-learning-kernel-v2"
+      ];
+      return {
+        result, keys,
+        bytes:keys.map(key => [key,localStorage.getItem(key)])
+      };
+    });
+    assert.equal(clrWriterResult.result.ok,true,
+      "CLR legacy bridge capture must succeed in the elected writer tab");
+    assert.equal(clrWriterResult.result.committed,true,
+      "CLR legacy bridge event must drain and commit in the elected writer tab");
+    assert.ok(clrWriterResult.bytes.some(([key,raw]) =>
+      key === "apexvoidx-clr-ledger-v1" && raw !== null),
+      "CLR ledger must persist for the elected writer");
+
+    const clrReaderResult = await readerPage.evaluate(keys => {
+      const before = keys.map(key => [key,localStorage.getItem(key)]);
+      const bridge = window.ApexExperienceBridge.createBridge({
+        storage:localStorage, eventTarget:window,
+        resilience:window.ApexResilience, hode:window.ApexHODE,
+        requireKernel:true
+      });
+      const result = bridge.capture({
+        id:"wp03-profile-clr-reader",
+        category:"operation",
+        title:"WP-03 paired-profile CLR reader attempt",
+        detail:"This synthetic reader event must not reach the shared CLR or experience index.",
+        component:"wp03-profile",
+        tags:["wp03","clr","reader"],
+        outcome:"neutral"
+      });
+      const after = keys.map(key => [key,localStorage.getItem(key)]);
+      return {result,before,after,unchanged:JSON.stringify(before)===JSON.stringify(after)};
+    },clrWriterResult.keys);
+    assert.equal(clrReaderResult.result.ok,false,
+      "CLR legacy bridge actual capture API must refuse a same-profile reader");
+    assert.equal(clrReaderResult.unchanged,true,
+      "CLR reader capture must preserve every captured canonical byte");
+
+    const predictionWriter = await writerPage.evaluate(() => {
+      const now = Date.now();
+      const fieldValues = {
+        "pl-id":"wp03-profile-prediction",
+        "pl-subject":"software_test",
+        "pl-proposition":"The isolated browser acceptance will preserve this synthetic local fixture.",
+        "pl-resolution":"Confirm the synthetic prediction record remains in the isolated local ledger.",
+        "pl-source":"APEXVOIDX isolated browser smoke fixture",
+        "pl-deadline":new Date(now + 14 * 86400000).toISOString().slice(0,16),
+        "pl-timezone":"America/Toronto",
+        "pl-probability":"50",
+        "pl-comparator":"50",
+        "pl-tie":"Exact parity is recorded as a tie.",
+        "pl-void":"Void only if fixture setup fails before locking.",
+        "pl-counter":"Checked the existing ledger for duplicate fixture IDs and counter-cases.",
+        "pl-roots":"isolated-browser-smoke"
+      };
+      Object.keys(fieldValues).forEach(id => {
+        document.getElementById(id).value = fieldValues[id];
+      });
+      document.getElementById("pl-evidence").value =
+        "The synthetic fixture is written only to validate local Prediction Ledger writer and reader controls. || source=APEXVOIDX isolated browser smoke fixture || url=https://example.com/apexvoidx-wp03-prediction-fixture || retrievedAt=" +
+        new Date(now - 60000).toISOString() + " || locator=synthetic-test-record-001";
+      document.getElementById("pl-not-resolved").checked = true;
+      document.getElementById("pl-lock").click();
+      const raw = localStorage.getItem("apexvoidx-prediction-ledger-v1");
+      return {raw,status:document.getElementById("pl-output").textContent};
+    });
+    const predictionRecords = JSON.parse(predictionWriter.raw || "null");
+    assert.equal(Array.isArray(predictionRecords),true,
+      "the Prediction Ledger writer UI must persist an array");
+    assert.equal(predictionRecords.length,1,
+      "the Prediction Ledger lock control must create exactly one synthetic record");
+    assert.match(predictionWriter.status,/Locked prediction wp03-profile-prediction/);
+    const predictionJson = JSON.stringify({records:predictionRecords});
+    const predictionImportPath = path.join(profileDir,"wp03-prediction-import.json");
+    fs.writeFileSync(predictionImportPath,predictionJson,"utf8");
+    await writerPage.locator("#pl-import").setInputFiles(predictionImportPath);
+    await writerPage.waitForFunction(() =>
+      document.getElementById("pl-output").textContent.includes("Imported and verified 1 locked record"));
+    const predictionBeforeReader = await writerPage.evaluate(() =>
+      localStorage.getItem("apexvoidx-prediction-ledger-v1"));
+    const predictionReaderResult = await readerPage.evaluate(json => {
+      const before = localStorage.getItem("apexvoidx-prediction-ledger-v1");
+      document.getElementById("pl-lock").dispatchEvent(
+        new MouseEvent("click",{bubbles:true,cancelable:true}));
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([json],"wp03-prediction-import.json",
+        {type:"application/json"}));
+      const input = document.getElementById("pl-import");
+      input.files = transfer.files;
+      input.dispatchEvent(new Event("change",{bubbles:true}));
+      return {before,disabled:input.disabled,lockDisabled:document.getElementById("pl-lock").disabled};
+    },predictionJson);
+    await readerPage.waitForFunction(() =>
+      document.getElementById("pl-output").textContent.includes("Import refused:"));
+    const predictionAfterReader = await readerPage.evaluate(() =>
+      localStorage.getItem("apexvoidx-prediction-ledger-v1"));
+    assert.equal(predictionReaderResult.lockDisabled,true,
+      "Prediction Ledger lock UI must be disabled for a reader");
+    assert.equal(predictionReaderResult.disabled,true,
+      "Prediction Ledger import UI must be disabled for a reader");
+    assert.match(await readerPage.locator("#pl-output").innerText(),/Import refused:/,
+      "a programmatically dispatched reader import must reach the explicit fail-closed handler");
+    assert.equal(predictionAfterReader,predictionBeforeReader,
+      "Prediction Ledger reader lock/import attempts must preserve exact shared bytes");
+
+    // Install a non-networking pending fetch in the elected writer tab. It
+    // remains pending until the owner stops the session and aborts the request.
+    await writerPage.evaluate(() => {
+      window.__wp03NativeBrowsingFetchCalls = 0;
+      window.fetch = function (_url, options) {
+        window.__wp03NativeBrowsingFetchCalls += 1;
+        return new Promise((resolve,reject) => {
+          if (options && options.signal) {
+            if (options.signal.aborted) {
+              reject(new DOMException("Synthetic Native Browsing stop","AbortError"));
+              return;
+            }
+            options.signal.addEventListener("abort",() => {
+              reject(new DOMException("Synthetic Native Browsing stop","AbortError"));
+            },{once:true});
+          }
+        });
+      };
+    });
+    await writerPage.locator("#ur-mode").selectOption("native");
+    await writerPage.locator("#nb-minutes").fill("60");
+    await writerPage.locator("#nb-interval").fill("5");
+    await writerPage.locator("#nb-session-toggle").click();
+    await writerPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-native-browsing-v2") || "null");
+      return state && state.enabled === true &&
+        !!localStorage.getItem("apexvoidx-native-browsing-v2-lease") &&
+        window.__wp03NativeBrowsingFetchCalls > 0;
+    },null,{timeout:10000});
+    const nativeBrowsingReaderBefore = await readerPage.evaluate(() => ({
+      stateRaw:localStorage.getItem("apexvoidx-native-browsing-v2"),
+      leaseRaw:localStorage.getItem("apexvoidx-native-browsing-v2-lease"),
+      buttonDisabled:document.getElementById("nb-session-toggle").disabled,
+      fetchCalls:window.__wp03NativeBrowsingFetchCalls || 0
+    }));
+    const nativeBrowsingReaderAttempt = await readerPage.evaluate(() => {
+      document.getElementById("nb-session-toggle").dispatchEvent(
+        new MouseEvent("click",{bubbles:true,cancelable:true}));
+      return {
+        stateRaw:localStorage.getItem("apexvoidx-native-browsing-v2"),
+        leaseRaw:localStorage.getItem("apexvoidx-native-browsing-v2-lease"),
+        message:document.getElementById("nb-panel").textContent,
+        fetchCalls:window.__wp03NativeBrowsingFetchCalls || 0
+      };
+    });
+    assert.equal(nativeBrowsingReaderBefore.buttonDisabled,true,
+      "Native Browsing session control must be disabled in a read-only tab");
+    assert.equal(nativeBrowsingReaderAttempt.stateRaw,nativeBrowsingReaderBefore.stateRaw,
+      "a programmatically dispatched reader stop attempt must not change shared session state");
+    assert.equal(nativeBrowsingReaderAttempt.leaseRaw,nativeBrowsingReaderBefore.leaseRaw,
+      "a reader stop attempt must not remove or alter the active writer lease");
+    assert.equal(nativeBrowsingReaderAttempt.fetchCalls,0,
+      "the read-only tab must never initiate a Native Browsing fetch");
+    assert.match(nativeBrowsingReaderAttempt.message,/stop refused.*read-only/i,
+      "the reader receives an explicit refusal instead of broadcasting a stop");
+    const nativeBrowsingWriterStillActive = await writerPage.evaluate(() => ({
+      state:JSON.parse(localStorage.getItem("apexvoidx-native-browsing-v2") || "null"),
+      lease:JSON.parse(localStorage.getItem("apexvoidx-native-browsing-v2-lease") || "null"),
+      fetchCalls:window.__wp03NativeBrowsingFetchCalls
+    }));
+    assert.equal(nativeBrowsingWriterStillActive.state.enabled,true,
+      "a reader cannot broadcast a stop that disables the active writer's session");
+    assert.ok(nativeBrowsingWriterStillActive.lease &&
+      nativeBrowsingWriterStillActive.lease.leaseOwnerInstanceId,
+      "the elected writer retains its live Native Browsing lease");
+    assert.ok(nativeBrowsingWriterStillActive.fetchCalls>0,
+      "the writer's synthetic in-flight fetch remains active after the reader attempt");
+    await writerPage.locator("#nb-session-toggle").click();
+    await writerPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-native-browsing-v2") || "null");
+      return state && state.enabled === false &&
+        localStorage.getItem("apexvoidx-native-browsing-v2-lease") === null;
+    },null,{timeout:10000});
+    await readerPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-native-browsing-v2") || "null");
+      return state && state.enabled === false;
+    },null,{timeout:5000});
+
     await writerPage.locator("#native-title-input").fill("Design A persistent writer record");
     await writerPage.locator("#native-claim-input").fill(
       "The elected writer stores one verified record in the shared browser profile");

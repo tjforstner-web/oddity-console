@@ -1686,6 +1686,18 @@
     syncControls(); /* never let a stale checkbox resurrect auto-initiate */
   }
   var state = load(), timer = null, inFlight = false, pendingEstablish = null;
+  function assertWriterMutationAllowed() {
+    if (!root || !root.document) return true;
+    var election = root.ApexVoidXWriterElectionInstance;
+    if (!election || typeof election.assertCanMutate !== "function")
+      throw new Error("Design A writer election is unavailable; Native Browsing mutations are disabled.");
+    election.assertCanMutate();
+    return true;
+  }
+  function hasWriterAuthority() {
+    try { assertWriterMutationAllowed(); return true; }
+    catch (error) { return false; }
+  }
   var channel = (typeof BroadcastChannel !== "undefined")
     ? new BroadcastChannel("apexvoidx-native-browsing") : null;
   if (channel) channel.onmessage = function (e) {
@@ -1694,11 +1706,12 @@
       state.enabled = false; state.autoInitiate = false;
       var autoElX = document.getElementById("nb-auto-initiate");
       if (autoElX) autoElX.checked = false;
-      stop("disabled in another tab; auto-initiate off");
+      stop("disabled in another tab; auto-initiate off", false, false, true);
     } else if (!inFlight) { reloadState(); render(); }
   };
   function save() { if (state.refused) return false;
     try {
+      assertWriterMutationAllowed();
       var stored = JSON.parse(localStorage.getItem(KEY) || "null");
       if (stored && stored.enabled === false && state.enabled && !state.justEnabled) {
         state.enabled = false; return false;
@@ -1756,6 +1769,7 @@
   }
   function claimLease() {
     try {
+      assertWriterMutationAllowed();
       var cur = JSON.parse(localStorage.getItem(LEASE_KEY) || "null");
       var now = Date.now();
       var probe = { lease: cur, pendingIntent: state.pendingIntent };
@@ -1791,6 +1805,11 @@
     render(message);
   }
   function heartbeatTick() {
+    if (!hasWriterAuthority()) {
+      leaseHeartbeatFailureMessage = "Native Browsing paused fail-closed: this tab no longer holds the elected Design A writer authority.";
+      pauseBrowsingFailClosed(leaseHeartbeatFailureMessage);
+      return false;
+    }
     var result = persistVerifiedLeaseHeartbeat(localStorage, LEASE_KEY,
       instanceId, Date.now(), POLICY.leaseTtlMs);
     if (!result.ok) {
@@ -1823,6 +1842,10 @@
     else syncSessionToggle();
   }
   function runOnce() {
+    if (!hasWriterAuthority()) {
+      render("Native Browsing refused: this tab is read-only; only the elected Design A writer may run a task.");
+      return Promise.resolve({ ok:false, reason:"writer-authority-required" });
+    }
     if (inFlight) return Promise.resolve({ ok: false, reason: "already browsing" });
     reloadState();
     if (navigator.locks && navigator.locks.request) {
@@ -1905,6 +1928,10 @@
       });
   }
   function start(initiatedBy, autoInitiateOverride) {
+    if (!hasWriterAuthority()) {
+      render("Native Browsing start refused: this tab is read-only; only the elected Design A writer may establish a session.");
+      return false;
+    }
     initiatedBy = initiatedBy || "Owner button — ApexVoidX established session";
     if (inFlight) {
       if (!state.enabled) {
@@ -1946,11 +1973,16 @@
   function releaseRunLease() {
     if (heartbeatTimer) clearInterval(heartbeatTimer); heartbeatTimer = null;
     try {
+      assertWriterMutationAllowed();
       var cur = JSON.parse(localStorage.getItem(LEASE_KEY) || "null");
       if (cur && cur.leaseOwnerInstanceId === instanceId) localStorage.removeItem(LEASE_KEY);
     } catch (e) {}
   }
-  function stop(reason, keepEnabled, broadcast) {
+  function stop(reason, keepEnabled, broadcast, localOnly) {
+    if (localOnly !== true && !hasWriterAuthority()) {
+      render("Native Browsing stop refused: this tab is read-only; the elected Design A writer owns the session.");
+      return false;
+    }
     state.running = false;
     if (!keepEnabled) {
       state.enabled = false; state.autoInitiate = false;
@@ -1958,15 +1990,19 @@
       if (autoElStop) autoElStop.checked = false;
     }
     if (abortCurrent) abortCurrent();
-    if (channel && broadcast && !keepEnabled)
+    if (channel && broadcast && !keepEnabled && localOnly !== true)
       channel.postMessage({ type: "apexvoidx-native-browsing-stop", tabId: tabId });
     if (heartbeatTimer) clearInterval(heartbeatTimer); heartbeatTimer = null;
     if (!keepEnabled && timer) { clearInterval(timer); timer = null; }
-    try {
-      var cur = JSON.parse(localStorage.getItem(LEASE_KEY) || "null");
-      if (cur && cur.leaseOwnerInstanceId === instanceId) localStorage.removeItem(LEASE_KEY);
-    } catch (e) {}
-    save(); render(reason || "stopped by owner");
+    if (localOnly !== true) {
+      try {
+        var cur = JSON.parse(localStorage.getItem(LEASE_KEY) || "null");
+        if (cur && cur.leaseOwnerInstanceId === instanceId) localStorage.removeItem(LEASE_KEY);
+      } catch (e) {}
+      save();
+    }
+    render(reason || "stopped by owner");
+    return true;
   }
   document.addEventListener("DOMContentLoaded", function () {
     var minsEl0 = document.getElementById("nb-minutes"), intEl0 = document.getElementById("nb-interval");
@@ -1983,14 +2019,22 @@
     else if (state.enabled && !state.refused &&
         (!state.lastRunAt || Date.now() - Date.parse(state.lastRunAt) >= state.intervalMinutes * 60000))
       start("ApexVoidX (resuming owner-enabled session)");
-    else if (state.enabled && !state.refused) {
+    else if (state.enabled && !state.refused && hasWriterAuthority()) {
       state.running = true;
       timer = setInterval(runOnce, state.intervalMinutes * 60000);
       render("owner-enabled; next session at interval");
+    } else if (state.enabled && !state.refused) {
+      state.running = false;
+      render("owner-enabled session visible in this read-only tab; waiting for the elected writer");
     }
     var sessionToggle = document.getElementById("nb-session-toggle");
     syncSessionToggle();
     if (sessionToggle) sessionToggle.addEventListener("click", function () {
+      if (!hasWriterAuthority()) {
+        render("Native Browsing control refused: this tab is read-only; only the elected Design A writer may change the session.");
+        syncSessionToggle();
+        return;
+      }
       if (pendingEstablish && !state.enabled) {
         pendingEstablish = null;
         render("queued establish cancelled by owner");
@@ -2006,6 +2050,11 @@
       syncSessionToggle();
     });
     if (autoEl0) autoEl0.addEventListener("change", function () {
+      if (!hasWriterAuthority()) {
+        autoEl0.checked = state.autoInitiate === true;
+        render("Native Browsing auto-initiate change refused: this tab is read-only.");
+        return;
+      }
       state.autoInitiate = autoEl0.checked === true;
       if (state.autoInitiate) {
         save(); /* persist owner setting before start reloads state */
@@ -2022,7 +2071,7 @@
             state.enabled = false; state.autoInitiate = false;
             var autoElStore = document.getElementById("nb-auto-initiate");
             if (autoElStore) autoElStore.checked = false;
-            stop("disabled in another tab; auto-initiate off"); return;
+            stop("disabled in another tab; auto-initiate off", false, false, true); return;
           } } catch (err) {}
         if (!inFlight) { reloadState(); render("state reloaded from another tab"); }
       }
