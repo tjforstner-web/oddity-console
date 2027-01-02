@@ -19,6 +19,72 @@ const collapse = (subject) => ({ claim: "Repeated wire claim", subject,
    new ids is one case (content dedupe), so fixtures vary claim text. */
 const distinct = (ctx, i) => ({ ...ctx, claim: ctx.claim + " variant " + i });
 
+test("aci: unreadable canonical bytes remain intact and block later writes", () => {
+  [
+    "{malformed-aci-canonical-bytes",
+    JSON.stringify({ version: "aci-v1", events: [], strategies: [] })
+  ].forEach((original, index) => {
+    const values = new Map([[aci.ACI_KEY, original]]);
+    const storage = {
+      getItem: key => values.has(key) ? values.get(key) : null,
+      setItem: (key, value) => values.set(key, String(value))
+    };
+    const store = aci.createStore(storage);
+    store.load();
+    assert.strictEqual(store.state.quarantined, true);
+    const event = store.captureInvestigation({
+      id: "after-corrupt-load-" + index, context: collapse("news"), score: 80
+    });
+    assert.strictEqual(event.persisted, false,
+      "a mutation after an unreadable load must not claim durable success");
+    assert.strictEqual(store.persist(), false);
+    assert.strictEqual(store.quarantineAll("test"), false);
+    assert.strictEqual(store.unquarantine(), false);
+    assert.strictEqual(values.get(aci.ACI_KEY), original,
+      "the exact unreadable canonical bytes must remain untouched");
+    assert.strictEqual(values.get(aci.ACI_KEY + ".corrupt-backup"), original,
+      "a verified backup copy must be retained when storage permits it");
+  });
+});
+
+test("aci: write acknowledgements require exact read-back and expose failures", () => {
+  const values = new Map();
+  let failWrites = false;
+  const storage = {
+    getItem: key => values.has(key) ? values.get(key) : null,
+    setItem: (key, value) => {
+      if (failWrites) throw new Error("quota");
+      values.set(key, String(value));
+    }
+  };
+  const store = aci.createStore(storage);
+  store.load();
+  const investigation = store.captureInvestigation({
+    id: "persisted-investigation", context: collapse("news"), score: 80
+  });
+  assert.strictEqual(investigation.persisted, true);
+  const before = values.get(aci.ACI_KEY);
+  failWrites = true;
+  const outcome = store.captureOutcome({
+    id: "persisted-investigation", outcome: false, score: 80
+  });
+  assert.strictEqual(outcome.persisted, false);
+  assert.strictEqual(store.retractOutcome("persisted-investigation").persisted, false);
+  assert.strictEqual(store.quarantineAll("quota-test"), false);
+  assert.strictEqual(store.unquarantine(), false);
+  assert.strictEqual(values.get(aci.ACI_KEY), before,
+    "failed persistence must leave the previously committed bytes unchanged");
+
+  const silentStorage = { getItem: () => null, setItem: () => {} };
+  const silent = aci.createStore(silentStorage);
+  silent.load();
+  const unverified = silent.captureInvestigation({
+    id: "silent-write", context: collapse("news"), score: 80
+  });
+  assert.strictEqual(unverified.persisted, false,
+    "a non-throwing write without exact read-back must not be reported as persisted");
+});
+
 test("aci: fixed policy structural categories; routine needs positive structure", () => {
   assert.strictEqual(aci.fixedPolicy({ claim: "90% love it", sourceTier: "reporting",
     denominatorDefined: false }), "abstain-ungradeable");
