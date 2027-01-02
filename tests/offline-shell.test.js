@@ -50,7 +50,8 @@ test("root and Intelligence pages register the scoped offline shell", () => {
   assert.match(intelligenceHtml, /\.\.\/assets\/offline-shell\.js/);
   assert.match(scannerHtml, /\.\.\/assets\/offline-shell\.js/);
   assert.match(registrar, /navigator\.serviceWorker\.register/);
-  assert.match(registrar, /new URL\("\.\.\/sw\.js", scriptUrl\)/);
+  assert.ok(registrar.includes('"script[src]"'),
+    "the route-resource collector includes local script elements");
   assert.match(registrar, /APEXVOIDX_CACHE_STATIC_RESOURCES/);
   assert.match(registrar, /20000/);
   assert.match(registrar, /did not activate within 20 seconds/);

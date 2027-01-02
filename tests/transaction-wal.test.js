@@ -108,15 +108,20 @@ test("WAL clear verifies journal removal", () => {
   assert.equal(wal.read(),null);
 });
 
-test("browser loader orders the WAL before recovery and includes it in the offline shell", () => {
+test("browser loader orders the WAL before recovery and route-caches it for offline recovery", () => {
   const fs = require("node:fs");
   const path = require("node:path");
   const loader = fs.readFileSync(path.join(__dirname,"../site/assets/intelligence-module-loader.js"),"utf8");
   const shell = fs.readFileSync(path.join(__dirname,"../site/sw.js"),"utf8");
+  const offlineShell = fs.readFileSync(path.join(__dirname,"../site/assets/offline-shell.js"),"utf8");
   const walIndex = loader.indexOf('"transaction-wal.js"');
   const recoveryIndex = loader.indexOf('"recovery-package.js"');
   assert.ok(walIndex >= 0 && recoveryIndex > walIndex,
     "the WAL must be evaluated before Owner Recovery Package creates its journal adapter");
-  assert.match(shell,/"assets\/transaction-wal\.js"/,
-    "the shared primitive must be available to offline recovery");
+  assert.match(shell,/APEXVOIDX_CACHE_STATIC_RESOURCES/,
+    "the active route can register its locally loaded assets for offline caching");
+  assert.match(shell,/STATIC_EXTENSION/,
+    "same-origin JavaScript assets are eligible for bounded route caching");
+  assert.ok(offlineShell.includes('"script[src]"'),
+    "the current document registers script resources, including dynamically appended route modules");
 });
