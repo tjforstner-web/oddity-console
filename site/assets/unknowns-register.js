@@ -105,6 +105,7 @@
   function storageAdapter(storage, key) {
     key = key || "apexvoidx-unknowns-register-v1";
     var corruptStoredValue = false;
+    var storageLoaded = false;
     return {
       load: function () {
         var raw;
@@ -113,7 +114,7 @@
           corruptStoredValue = true;
           throw new Error("Unknowns Register storage could not be read; original bytes are preserved.");
         }
-        if (raw === null || raw === "") return [];
+        if (raw === null || raw === "") { storageLoaded = true; return []; }
         var parsed;
         try { parsed = JSON.parse(raw); }
         catch (e) {
@@ -124,11 +125,23 @@
           corruptStoredValue = true;
           throw new Error("Unknowns Register has an invalid stored shape; original bytes are preserved and writes are blocked.");
         }
+        storageLoaded = true;
         return parsed;
       },
       save: function (register) {
         if (corruptStoredValue)
           throw new Error("Unknowns Register save refused; unreadable original bytes remain preserved until explicit recovery and page reload.");
+        if (!storageLoaded) {
+          var existing;
+          try { existing = storage.getItem(key); }
+          catch (e) {
+            corruptStoredValue = true;
+            throw new Error("Unknowns Register save refused; existing storage could not be read.");
+          }
+          if (existing !== null && existing !== "")
+            throw new Error("Unknowns Register save refused until existing storage has been loaded and validated.");
+          storageLoaded = true;
+        }
         if (typeof window !== "undefined" && window.document) {
           var election = window.ApexVoidXWriterElectionInstance;
           if (!election || typeof election.assertCanMutate !== "function")
