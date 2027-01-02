@@ -9,7 +9,7 @@
 - Source reviewed for this inventory: `311f2307a3a7c7f3ca1024bd13e0b44b0d2e5411` (current code/test snapshot before this evidence-package revision). The recursive Git tree contains 59 JavaScript files under `site/`; each was scanned for browser-storage mutation calls. Direct managed-store write hits are represented in the inventory below. Cache Storage writes in `site/sw.js` / `site/assets/offline-shell.js` are offline asset caching, not managed application-record writes.
 - Canonical application source: `site/`.
 - Managed application entry pages: `site/index.html`, `site/intelligence/index.html`, and `site/research/index.html`. Each loads `single-writer-election.js` before mutable application modules. The homepage also loads `scanner-history-transfer.js` before `console.js`.
-- The recursive `site/` tree contains 59 JavaScript files. The managed localStorage write surfaces found in those files are enumerated below. Remaining route/presentation/utility bundles had no managed localStorage writes in the static scan.
+- The recursive `site/` tree contains 59 JavaScript files and 21 HTML pages. All 59 JavaScript files and all 21 HTML pages were scanned for direct `localStorage` / `sessionStorage` / injected `storage` mutation calls. The HTML scan found no inline storage mutation callsites. The managed browser-storage write surfaces found in JavaScript are enumerated below. Remaining route/presentation/utility bundles had no managed localStorage writes in the static scan.
 - `site/sw.js` and `site/assets/offline-shell.js` write Cache Storage for offline assets, not the application's managed record stores. Tab-local `sessionStorage` for the Native Browsing tab identifier is not shared managed storage.
 
 ### Evidence notation
