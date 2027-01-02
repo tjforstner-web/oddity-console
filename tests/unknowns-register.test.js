@@ -44,9 +44,9 @@ test("malformed stored Unknowns Register bytes are preserved and blocks further 
   };
   const adapter = ur.storageAdapter(store);
   assert.throws(() => adapter.load(), /JSON is unreadable/);
-  assert.throws(() => adapter.save([]), /unexpected write/);
+  assert.throws(() => adapter.save([]), /save refused.*original bytes remain preserved/i);
   assert.strictEqual(store.getItem(key), original,
     "the exact unreadable source bytes must remain available for recovery");
-  assert.strictEqual(writes, 1,
-    "only the deliberate test guard call reaches setItem; the corrupt load does not write");
+  assert.strictEqual(writes, 0,
+    "the adapter refuses every save after observing corrupt bytes");
 });
