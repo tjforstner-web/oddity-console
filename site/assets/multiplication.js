@@ -162,11 +162,32 @@
   function createMemory(storage, key) {
     var storeKey = key || "apexvoidx-ime-memory-v1";
     var records = [];
-    function persist() { if (storage) try { storage.setItem(storeKey, JSON.stringify(records)); } catch (e) {} }
+    var loadBlocked = false;
+    function persist() {
+      if (!storage) return true;
+      var before;
+      try { before = storage.getItem(storeKey); } catch (e) { return false; }
+      var serialized;
+      try { serialized = JSON.stringify(records); storage.setItem(storeKey, serialized); }
+      catch (e) { return false; }
+      try { if (storage.getItem(storeKey) === serialized) return true; } catch (e) {}
+      try {
+        if (before === null || before === undefined) storage.removeItem(storeKey);
+        else storage.setItem(storeKey, before);
+        storage.getItem(storeKey);
+      } catch (e) {}
+      return false;
+    }
+    function assertMemoryWritable() {
+      if (loadBlocked)
+        throw new Error("IME memory mutation refused; stored memory is unreadable. Original bytes remain preserved; recover or reload before writing.");
+    }
+    function loadFailure(reason) { loadBlocked = true; return { loaded: 0, error: reason }; }
     function recordHash(r) { return hash(stable({ seq: r.seq, partition: r.partition,
       kind: r.kind, payload: r.payload, lineage: r.lineage, prev: r.prev })); }
     var mem = {
       append: function (partition, kind, payload, lineage) {
+        assertMemoryWritable();
         if (SPEC.memoryPartitions.indexOf(partition) < 0)
           throw new Error("unknown memory partition: " + partition);
         if (records.length >= SPEC.maxMemoryRecords) throw new Error("memory capacity reached");
@@ -182,7 +203,13 @@
           version: SPEC.version,
           prev: records.length ? records[records.length - 1].hash : "genesis" };
         rec.hash = recordHash(rec);
-        records.push(rec); persist(); return clone(rec);
+        var saved = records.slice();
+        records.push(rec);
+        if (!persist()) {
+          records.length = 0; saved.forEach(function (r) { records.push(r); });
+          throw new Error("IME memory write failed; new record is not durable and in-memory state was restored.");
+        }
+        return clone(rec);
       },
       byPartition: function (p) { return clone(records.filter(function (r) { return r.partition === p; })); },
       all: function () { return clone(records); },
@@ -198,36 +225,38 @@
         return { ok: true, count: records.length, head: mem.head() };
       },
       load: function () {
-        if (!storage) return { loaded: 0 };
+        if (!storage) { loadBlocked = false; return { loaded: 0 }; }
         var raw;
         try { raw = storage.getItem(storeKey); } catch (e) {
-          return { loaded: 0, error: String(e && e.message || e) }; }
-        if (raw === null || raw === undefined || raw === "") return { loaded: 0 };
+          return loadFailure(String(e && e.message || e)); }
+        if (raw === null || raw === undefined || raw === "") { loadBlocked = false; return { loaded: 0 }; }
         var parsed;
         try { parsed = JSON.parse(raw); } catch (e) {
-          return { loaded: 0, error: "stored memory unparseable; nothing adopted, nothing wiped" }; }
+          return loadFailure("stored memory unparseable; nothing adopted, nothing wiped"); }
         if (!Array.isArray(parsed) || parsed.length > SPEC.maxMemoryRecords)
-          return { loaded: 0, error: "stored memory invalid shape; nothing adopted" };
+          return loadFailure("stored memory invalid shape; nothing adopted");
         if (parsed.length < records.length)
-          return { loaded: 0, error: "stored memory is a rollback of current memory; nothing adopted" };
+          return loadFailure("stored memory is a rollback of current memory; nothing adopted");
         if (parsed.length === records.length && records.length &&
             (!isObj(parsed[parsed.length - 1]) ||
              parsed[parsed.length - 1].hash !== mem.head()))
-          return { loaded: 0, error: "stored memory is a same-length fork; nothing adopted" };
+          return loadFailure("stored memory is a same-length fork; nothing adopted");
         for (var pi = 0; pi < records.length; pi++)
           if (!isObj(parsed[pi]) || parsed[pi].hash !== records[pi].hash)
-            return { loaded: 0, error: "stored memory rewrites existing history; nothing adopted" };
+            return loadFailure("stored memory rewrites existing history; nothing adopted");
         var saved = records.slice(); records.length = 0;
         parsed.forEach(function (r) { records.push(r); });
         var v = mem.verify();
         if (!v.ok) { records.length = 0;
           saved.forEach(function (r) { records.push(r); });
-          return { loaded: 0, error: "stored chain broken at " + v.atSeq + "; nothing adopted" }; }
+          return loadFailure("stored chain broken at " + v.atSeq + "; nothing adopted"); }
+        loadBlocked = false;
         return { loaded: records.length };
       },
       exportState: function () { return JSON.stringify({ kind: "apexvoidx-ime",
         version: SPEC.version, records: records }); },
       importState: function (text) {
+        assertMemoryWritable();
         var d = JSON.parse(text);
         if (!d || d.kind !== "apexvoidx-ime" || d.version !== SPEC.version ||
             !Array.isArray(d.records)) throw new Error("not an IME export");
@@ -252,7 +281,11 @@
         if (!mem.verify().ok) { records.length = 0;
           saved.forEach(function (r) { records.push(r); });
           throw new Error("IME import hash chain broken; nothing adopted"); }
-        persist(); return { imported: records.length, head: mem.head() };
+        if (!persist()) {
+          records.length = 0; saved.forEach(function (r) { records.push(r); });
+          throw new Error("IME import write failed; prior in-memory state was restored.");
+        }
+        return { imported: records.length, head: mem.head() };
       }
     };
     return mem;
