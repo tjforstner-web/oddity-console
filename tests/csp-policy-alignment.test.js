@@ -65,7 +65,10 @@ function extractCspHeaderRules(source) {
 // Netlify header path wildcards match characters within a path segment.
 // This intentionally does not let '*' span a slash.
 function matchesHeaderPath(pattern, pathname) {
-  const escaped = pattern.replace(/[.+?^${}()|[\\]\\\\]/g, "\\$&").replace(/\\*/g, "[^/]*");
+  const escaped = pattern.split("*")
+    .map(part => part.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\  const escaped = pattern.replace(/[.+?^${}()|[\\]\\\\]/g, "\\$&").replace(/\\*/g, "[^/]*");
+  return new RegExp("^" + escaped + "$").test(pathname);"))
+    .join("[^/]*");
   return new RegExp("^" + escaped + "$").test(pathname);
 }
 
