@@ -2040,16 +2040,34 @@ async function main() {
       });
       assert.strictEqual(targetKernelBeforeRestore.ok, true,
         "target Learning Kernel must be readable before recovery import");
-      const sourceKernelAlignment = await recoverySourcePage.evaluate(state => {
+      // Seed the isolated source fixture before its application scripts run.
+      // This is test setup, not a production write-path bypass: it makes the
+      // portable backup's ALK history include the target's existing prefix.
+      await recoverySourcePage.addInitScript(state => {
+        Storage.prototype.setItem.call(
+          localStorage, "apexvoidx-learning-kernel-v2", JSON.stringify(state));
+      }, targetKernelBeforeRestore.export);
+      await recoverySourcePage.reload({ waitUntil: "networkidle" });
+      await openAdvancedModules(recoverySourcePage);
+      await openExperimentalModules(recoverySourcePage);
+      const sourceKernelAlignment = await recoverySourcePage.evaluate(() => {
         const api = window.ApexLearningKernel;
         if (!api || typeof api.createKernel !== "function")
           throw new Error("Source Learning Kernel API unavailable.");
         return api.createKernel({
           storage: localStorage, hode: window.ApexHODE
-        }).importState(state);
-      }, targetKernelBeforeRestore.export);
+        }).exportState();
+      });
       assert.strictEqual(sourceKernelAlignment.ok, true,
-        "source backup must extend the target's existing append-only kernel prefix");
+        "source fixture must contain a valid Learning Kernel state");
+      assert.strictEqual(sourceKernelAlignment.export.head,
+        targetKernelBeforeRestore.export.head,
+        "source fixture must preserve the target's exact append-only kernel head");
+      const refreshedRawExport = await Promise.all([
+        recoverySourcePage.waitForEvent("download"),
+        recoverySourcePage.locator("#owner-recovery-export-raw").click()
+      ]).then(result => result[0]);
+      await refreshedRawExport.saveAs(rawRecoveryPath);
       const refreshedRecoveryExport = await Promise.all([
         recoverySourcePage.waitForEvent("download"),
         recoverySourcePage.locator("#owner-recovery-export").click()
