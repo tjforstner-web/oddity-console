@@ -380,7 +380,21 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
         "apexvoidx-pel-memory-v1",
         "apexvoidx-acs-memory-v1",
         "apexvoidx.odi.v1",
-        "apexvoidx-owner-recovery-transaction-v1"
+        "apexvoidx-owner-recovery-transaction-v1",
+        "apexvoidx.aci.v1.corrupt-backup",
+        "apexvoidx-learning-kernel-v2-quarantine",
+        "apexvoidx-learning-governance-v1-quarantine",
+        "apexvoidx-learning-governance-v2-quarantine",
+        "apexvoidx-clr-ledger-v1-quarantine",
+        "apexvoidx-clr-ledger-v1-pending-quarantine",
+        "apexvoidx-experience-bridge-v1-quarantine",
+        "apexvoidx.native-store.v1.quarantine.v1",
+        "apexvoidx.native-store.v1.quarantine.v1.1",
+        "apexvoidx.native-store.v1.quarantine-lock.v1",
+        "apexvoidx-unknowns-register-v1",
+        "apexvoidx-prediction-ledger-v1",
+        "oddity-intelligence-vault-v1.quarantine.20270101210000",
+        "apexvoidx-vault-event-log-v1.projection-quarantine.20270101210000"
       ];
       const beforeAll = keys.map(key => [key, localStorage.getItem(key)]);
       let directWriteRefusals = 0, directRemoveRefusals = 0;
@@ -433,7 +447,7 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
       "the browser legacy synchronous adapter must not be exposed as a write bypass");
     assert.equal(readerResult.after, readerResult.before,
       "reader attempts must leave canonical bytes byte-for-byte unchanged");
-    const canonicalProbeCount = 23;
+    const canonicalProbeCount = keys.length;
     assert.equal(readerResult.directWriteRefusals,canonicalProbeCount,
       "every direct legacy localStorage setItem call must be refused in the reader");
     assert.equal(readerResult.directRemoveRefusals,canonicalProbeCount,
