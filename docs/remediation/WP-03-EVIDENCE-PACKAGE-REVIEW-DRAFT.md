@@ -10,7 +10,7 @@
 - Canonical application source: `site/`.
 - Managed application entry pages: `site/index.html`, `site/intelligence/index.html`, and `site/research/index.html`. Each loads `single-writer-election.js` before mutable application modules. The homepage also loads `scanner-history-transfer.js` before `console.js`.
 - The recursive `site/` tree contains 59 JavaScript files and 21 HTML pages. All 59 JavaScript files and all 21 HTML pages were scanned for direct `localStorage` / `sessionStorage` / injected `storage` mutation calls. The HTML scan found no inline storage mutation callsites. The managed browser-storage write surfaces found in JavaScript are enumerated below. Remaining route/presentation/utility bundles had no managed localStorage writes in the static scan.
-- `site/sw.js` and `site/assets/offline-shell.js` write Cache Storage for offline assets, not the application's managed record stores. Tab-local `sessionStorage` for the Native Browsing tab identifier is not shared managed storage.
+- `site/sw.js` owns Cache Storage writes for offline static assets; `site/assets/offline-shell.js` registers the worker and sends its `APEXVOIDX_CACHE_STATIC_RESOURCES` message. These are not application-record writes. The 59 JavaScript / 21 HTML scan found no IndexedDB API write calls (the only `IndexedDB` match is a comment in `offline-shell.js`). Tab-local `sessionStorage` for the Native Browsing tab identifier is not shared managed storage.
 
 ### Evidence notation
 
