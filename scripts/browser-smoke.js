@@ -98,8 +98,8 @@ async function openAdvancedModules(page) {
 
 
 
-async function verifyScannerHistoryImportFailure(chromium, origin) {
-  const context = await chromium.newContext({ acceptDownloads: true });
+async function verifyScannerHistoryImportFailure(browser, origin) {
+  const context = await browser.newContext({ acceptDownloads: true });
   try {
     const page = await context.newPage();
     const prior = {
@@ -2214,7 +2214,7 @@ async function main() {
       ]);
       throw error;
     }
-    await verifyScannerHistoryImportFailure(chromium, origin);
+    await verifyScannerHistoryImportFailure(browser, origin);
     await verifyNativeStoreDesignAPersistentProfile(chromium, origin);
 
     // Verify local operational capture remains usable without network.
