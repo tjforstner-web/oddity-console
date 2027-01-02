@@ -1155,7 +1155,7 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
     },recoveryWriterBundle);
     assert.equal(recoveryWriterResult.prepared,true);
     assert.equal(recoveryWriterResult.ok,true,
-      "the elected writer must complete the same-profile Recovery Package import");
+      "the elected writer must complete the same-profile Recovery Package import: " + JSON.stringify(recoveryWriterResult));
     assert.equal(recoveryWriterResult.refreshRequired,true,
       "a successful restore must require a full reload before further ordinary writes");
     assert.equal(recoveryWriterResult.journalCleanupPending,false,
@@ -1164,7 +1164,7 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
       "successful same-profile recovery leaves no committed journal behind");
     console.log("Design A same-profile recovery acceptance:", JSON.stringify({
       readerPreview:true, readerCommitDenied:true,
-      readerBytesUnchanged:recoveryReaderResult.byteForByteUnchanged,
+      readerBytesUnchanged:recoveryReaderRoundTripResult.byteForByteUnchanged,
       electedWriterCommit:recoveryWriterResult.ok,
       reloadRequired:recoveryWriterResult.refreshRequired,
       journalCleared:!recoveryWriterResult.journalPresent
