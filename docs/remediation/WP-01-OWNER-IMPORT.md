@@ -42,3 +42,25 @@ Once confirmed, send exactly:
 **“WP-01 ruleset imported and visually confirmed: Active; main and gh-pages targeted; all five required checks selected; no administrator bypass. Screenshots attached.”**
 
 WP-01 remains **APPLIED BY OWNER — PENDING VERIFICATION EVIDENCE** until those screenshots are reviewed. It is not PASS.
+
+
+## Independent reviewer / Code Owner readiness
+
+**Additional pre-activation check discovered by the ApexVoidX V1 Release Assurance Agent (2027-01-02):**
+
+The candidate `.github/CODEOWNERS` currently contains only:
+
+```
+* @tjforstner-web
+```
+
+The prepared ruleset requires both one approving review and approval from a Code Owner. The current remediation pull requests, including WP-01 and WP-03, are authored by `@tjforstner-web`. GitHub does not permit pull-request authors to approve their own pull requests. A sole code owner who is also the PR author therefore cannot supply the required Code Owner approval for their own PR.
+
+Before activating this ruleset, the owner must nominate at least one additional trusted human engineer (or a team with repository write permission) and include that reviewer/team in the appropriate `CODEOWNERS` entries. Do not invent a username, grant access without owner direction, or treat an AI agent/Copilot comment as the independent human review required by G-12. The second reviewer must have repository write permission and must be able to review the final post-push diff.
+
+The reviewer topology is part of release-gate readiness and should be included in the owner's configuration screenshots / evidence. The current four visual confirmations below remain necessary; they are not sufficient until the Code Owner assignment is also viable for owner-authored pull requests.
+
+Official GitHub references:
+- [About code owners](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners)
+- [Approving a pull request with required reviews](https://docs.github.com/en/pull-requests/how-tos/review-pull-requests/approving-a-pull-request-with-required-reviews)
+
