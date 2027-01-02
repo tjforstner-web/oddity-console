@@ -213,6 +213,37 @@ test("importer enforces a hard request deadline without AbortController and rese
 });
 
 
+test("importer reports failure class to ALK without copying error details", async () => {
+  const received = [];
+  const priorDispatch = Object.getOwnPropertyDescriptor(globalThis, "dispatchEvent");
+  const priorCustomEvent = Object.getOwnPropertyDescriptor(globalThis, "CustomEvent");
+  globalThis.CustomEvent = class {
+    constructor(type, init) { this.type = type; this.detail = init && init.detail; }
+  };
+  globalThis.dispatchEvent = event => { received.push(event); return true; };
+  try {
+    const importer = importerApi.createImporter({
+      fetch: async () => { throw new Error("PRIVATE TOKEN AND RESPONSE BODY"); },
+      capture: () => ({ok: true})
+    });
+    const result = await importer.importRecent();
+    assert.strictEqual(result.ok, false);
+    assert.strictEqual(received.length, 1);
+    assert.strictEqual(received[0].type, "apexvoidx-component-failure");
+    assert.deepStrictEqual(received[0].detail, {
+      component: "github-actions-import",
+      phase: "public-api-request",
+      failureClass: "execution-error"
+    });
+    assert.doesNotMatch(JSON.stringify(received), /PRIVATE TOKEN|RESPONSE BODY/);
+  } finally {
+    if (priorDispatch) Object.defineProperty(globalThis, "dispatchEvent", priorDispatch);
+    else delete globalThis.dispatchEvent;
+    if (priorCustomEvent) Object.defineProperty(globalThis, "CustomEvent", priorCustomEvent);
+    else delete globalThis.CustomEvent;
+  }
+});
+
 test("workflow reruns create distinct immutable observations by attempt number", async () => {
   const state = new Map();
   const importer = importerApi.createImporter({
