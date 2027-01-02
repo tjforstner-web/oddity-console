@@ -1050,6 +1050,127 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
       "WP-03 Legacy Migration Profile Record",
       "Design A re-elected writer record"
     ]);
+    // After closing/reopening the persistent profile, exercise the actual
+    // elected-writer Recovery Package commit while a second same-profile tab
+    // remains read-only. This is a synthetic profile-only round trip: no
+    // owner data, external backup or production profile is involved.
+    await openAdvancedModules(reopenedPage);
+    const recoveryWriterBundle = await reopenedPage.evaluate(() => {
+      const storage = localStorage;
+      const election = window.ApexVoidXWriterElectionInstance;
+      const kernel = window.ApexLearningKernel.createKernel({
+        storage, resilience:window.ApexResilience, hode:window.ApexHODE
+      });
+      const bridge = window.ApexExperienceBridge.createBridge({
+        storage, eventTarget:window, resilience:window.ApexResilience,
+        hode:window.ApexHODE, nativeBrowsing:window.ApexNativeBrowsing,
+        aci:window.ApexACI, learningKernel:kernel, requireKernel:true
+      });
+      const manager = window.ApexVoidXRecoveryPackage.createManager({
+        storage, hode:window.ApexHODE, oddityLearning:window.OddityLearning,
+        kernel, governance:bridge.learningGovernance, bridge,
+        nativeBrowsing:window.ApexNativeBrowsing,
+        nativeStoreAdapter:window.ApexNativeStore.createWriterAdapter(storage,election),
+        writerElection:election, signalsTransfer:window.ApexVoidXSignalsTransfer,
+        scannerTransfer:window.ApexVoidXScannerHistoryTransfer
+      });
+      return manager.exportBundle();
+    });
+
+    const recoveryReaderPage = await persistent.newPage();
+    await recoveryReaderPage.goto(origin + "/intelligence/", {waitUntil:"networkidle"});
+    await openExperimentalModules(recoveryReaderPage);
+    await openAdvancedModules(recoveryReaderPage);
+    await recoveryReaderPage.waitForFunction(() =>
+      window.ApexVoidXWriterElectionInstance &&
+      window.ApexVoidXWriterElectionInstance.snapshot().state === "reader");
+    const recoveryReaderResult = await recoveryReaderPage.evaluate(async bundle => {
+      const before = Object.keys(localStorage).sort().map(key =>
+        [key,localStorage.getItem(key)]);
+      const storage = localStorage;
+      const election = window.ApexVoidXWriterElectionInstance;
+      const kernel = window.ApexLearningKernel.createKernel({
+        storage, resilience:window.ApexResilience, hode:window.ApexHODE
+      });
+      const bridge = window.ApexExperienceBridge.createBridge({
+        storage, eventTarget:window, resilience:window.ApexResilience,
+        hode:window.ApexHODE, nativeBrowsing:window.ApexNativeBrowsing,
+        aci:window.ApexACI, learningKernel:kernel, requireKernel:true
+      });
+      const manager = window.ApexVoidXRecoveryPackage.createManager({
+        storage, hode:window.ApexHODE, oddityLearning:window.OddityLearning,
+        kernel, governance:bridge.learningGovernance, bridge,
+        nativeBrowsing:window.ApexNativeBrowsing,
+        nativeStoreAdapter:window.ApexNativeStore.createWriterAdapter(storage,election),
+        writerElection:election, signalsTransfer:window.ApexVoidXSignalsTransfer,
+        scannerTransfer:window.ApexVoidXScannerHistoryTransfer
+      });
+      const preview = manager.prepareRestore(bundle);
+      const commit = await manager.commitRestore(true);
+      const after = Object.keys(localStorage).sort().map(key =>
+        [key,localStorage.getItem(key)]);
+      return {
+        state:election.snapshot().state, previewOk:preview.ok,
+        commitOk:commit.ok, reason:commit.reason,
+        byteForByteUnchanged:JSON.stringify(before)===JSON.stringify(after)
+      };
+    },recoveryWriterBundle);
+    assert.equal(recoveryReaderResult.state,"reader");
+    assert.equal(recoveryReaderResult.previewOk,true,
+      "a read-only tab can inspect a valid recovery bundle without mutation");
+    assert.equal(recoveryReaderResult.commitOk,false,
+      "a read-only tab cannot commit a recovery bundle through the production manager");
+    assert.equal(recoveryReaderResult.byteForByteUnchanged,true,
+      "reader recovery preview/commit refusal preserves every same-profile key exactly");
+
+    const recoveryWriterResult = await reopenedPage.evaluate(async bundle => {
+      const storage = localStorage;
+      const election = window.ApexVoidXWriterElectionInstance;
+      const kernel = window.ApexLearningKernel.createKernel({
+        storage, resilience:window.ApexResilience, hode:window.ApexHODE
+      });
+      const bridge = window.ApexExperienceBridge.createBridge({
+        storage, eventTarget:window, resilience:window.ApexResilience,
+        hode:window.ApexHODE, nativeBrowsing:window.ApexNativeBrowsing,
+        aci:window.ApexACI, learningKernel:kernel, requireKernel:true
+      });
+      const manager = window.ApexVoidXRecoveryPackage.createManager({
+        storage, hode:window.ApexHODE, oddityLearning:window.OddityLearning,
+        kernel, governance:bridge.learningGovernance, bridge,
+        nativeBrowsing:window.ApexNativeBrowsing,
+        nativeStoreAdapter:window.ApexNativeStore.createWriterAdapter(storage,election),
+        writerElection:election, signalsTransfer:window.ApexVoidXSignalsTransfer,
+        scannerTransfer:window.ApexVoidXScannerHistoryTransfer
+      });
+      const prepared = manager.prepareRestore(bundle);
+      if (!prepared.ok) throw new Error("Synthetic writer recovery preview failed: " + prepared.reason);
+      const committed = await manager.commitRestore(true);
+      return {
+        state:election.snapshot().state, prepared:prepared.ok,
+        ok:committed.ok, refreshRequired:committed.refreshRequired,
+        journalCleanupPending:committed.journalCleanupPending === true,
+        journalPresent:storage.getItem("apexvoidx-owner-recovery-transaction-v1") !== null,
+        reason:committed.reason || null
+      };
+    },recoveryWriterBundle);
+    assert.equal(recoveryWriterResult.prepared,true);
+    assert.equal(recoveryWriterResult.ok,true,
+      "the elected writer must complete the same-profile Recovery Package import");
+    assert.equal(recoveryWriterResult.refreshRequired,true,
+      "a successful restore must require a full reload before further ordinary writes");
+    assert.equal(recoveryWriterResult.journalCleanupPending,false,
+      "successful same-profile recovery must finalize and clear its transaction journal");
+    assert.equal(recoveryWriterResult.journalPresent,false,
+      "successful same-profile recovery leaves no committed journal behind");
+    console.log("Design A same-profile recovery acceptance:", JSON.stringify({
+      readerPreview:true, readerCommitDenied:true,
+      readerBytesUnchanged:recoveryReaderResult.byteForByteUnchanged,
+      electedWriterCommit:recoveryWriterResult.ok,
+      reloadRequired:recoveryWriterResult.refreshRequired,
+      journalCleared:!recoveryWriterResult.journalPresent
+    }));
+    await recoveryReaderPage.close();
+
     console.log("Design A persistent-profile acceptance:", JSON.stringify({
       readerRefusals: readerResult.refused,
       directAdapterDenied: readerResult.directAdapterDenied,
