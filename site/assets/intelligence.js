@@ -228,13 +228,43 @@
     status.textContent = "Intelligence data could not be loaded: " + message;
   }
 
-  function persistLocal(nextSignals) {
+  function recordIntelligenceSpecialistOperation(specialist, operation, result, recordCount, changedCount) {
+    try {
+      if (!window.dispatchEvent || !window.CustomEvent) return;
+      window.dispatchEvent(new window.CustomEvent(
+        "apexvoidx-specialist-operation-recorded", { detail: {
+          origin: "native-core", specialist: specialist,
+          operation: operation, status: result,
+          recordCount: Number.isSafeInteger(recordCount) ? Math.min(50000, Math.max(0, recordCount)) : 0,
+          changedCount: Number.isSafeInteger(changedCount) ? Math.min(50000, Math.max(0, changedCount)) : 0
+        } }));
+    } catch (_) { /* Specialist store remains authoritative. */ }
+  }
+
+  function recordSignalOperation(operation, result, recordCount, changedCount) {
+    try {
+      if (!window.dispatchEvent || !window.CustomEvent) return;
+      window.dispatchEvent(new window.CustomEvent(
+        "apexvoidx-specialist-operation-recorded", { detail: {
+          origin: "native-core", specialist: "intelligence-signals",
+          operation: operation, status: result,
+          recordCount: Number.isSafeInteger(recordCount) ? Math.min(50000, Math.max(0, recordCount)) : 0,
+          changedCount: Number.isSafeInteger(changedCount) ? Math.min(50000, Math.max(0, changedCount)) : 0
+        } }));
+    } catch (_) { /* Signal records remain authoritative. */ }
+  }
+
+  function persistLocal(nextSignals, operation, changedCount) {
+    operation = operation || "draft-save";
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(nextSignals));
       localSignals = nextSignals;
       render();
+      recordSignalOperation(operation, "success", nextSignals.length,
+        Number.isSafeInteger(changedCount) ? changedCount : 1);
       return true;
     } catch (error) {
+      recordSignalOperation(operation, "failure", 0, 0);
       storageNote.textContent = "Could not save signals in this browser: " + error.message;
       return false;
     }
@@ -252,6 +282,7 @@
         + "anything publicly; that still requires you to export JSON "
         + "and update the published data file yourself.")) {
       storageNote.textContent = "Promotion cancelled — no owner approval given, record stays Draft.";
+      recordSignalOperation("promote", "aborted", localSignals.length, 0);
       return;
     }
     var approval = { actor: "owner-local", action: "promote-local",
@@ -266,7 +297,7 @@
       return promoted;
     });
     if (!replaced) nextSignals = [promoted].concat(nextSignals);
-    if (persistLocal(nextSignals)) {
+    if (persistLocal(nextSignals, "promote", 1)) {
       storageNote.textContent = "Promoted locally with owner approval record (" +
         approval.at + "). Export JSON and update the published data file to make it public.";
     }
@@ -323,7 +354,7 @@
       storageNote.textContent = "Check the topic, observation, source URL, and signal strength.";
       return;
     }
-    if (persistLocal([entry].concat(localSignals))) {
+    if (persistLocal([entry].concat(localSignals), "draft-save", 1)) {
       form.reset();
       document.getElementById("signal-strength").value = "50";
       storageNote.textContent = "Draft saved in this browser. Export JSON to keep or publish it elsewhere.";
@@ -331,20 +362,27 @@
   }
 
   function exportSignals() {
-    /* allSignals() is already normalized (published only if trusted
-       data-file true or owner-approved), so export preserves that
-       exact state incl. approval records; re-import still forces Draft. */
-    var payload = { schemaVersion: 2, signals: allSignals().map(function (signal) { return normalizeSignal(signal, false, true); }) };
-    var blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    var objectUrl = URL.createObjectURL(blob);
-    var link = document.createElement("a");
-    link.href = objectUrl;
-    link.download = "intelligence-signals-LOCAL-EXPORT-review-before-publishing.json";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(function () { URL.revokeObjectURL(objectUrl); }, 1000);
-    storageNote.textContent = "Exported the current collection. Review it before replacing the published JSON file.";
+    try {
+      /* allSignals() is already normalized (published only if trusted
+         data-file true or owner-approved), so export preserves that
+         exact state incl. approval records; re-import still forces Draft. */
+      var signals = allSignals();
+      var payload = { schemaVersion: 2, signals: signals.map(function (signal) { return normalizeSignal(signal, false, true); }) };
+      var blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      var objectUrl = URL.createObjectURL(blob);
+      var link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = "intelligence-signals-LOCAL-EXPORT-review-before-publishing.json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(function () { URL.revokeObjectURL(objectUrl); }, 1000);
+      recordSignalOperation("export", "success", signals.length, 0);
+      storageNote.textContent = "Exported the current collection. Review it before replacing the published JSON file.";
+    } catch (_) {
+      recordSignalOperation("export", "failure", 0, 0);
+      storageNote.textContent = "Signal export failed. The local collection was not changed.";
+    }
   }
 
   /* Pure import merge (AVX-M45 defect fix): intra-file duplicate ids
@@ -399,7 +437,7 @@
       throw new Error("Expected an Oddity Intelligence JSON file (schema v1 or v2) with at most 1000 valid, bounded signals.");
     }
     var result = mergeImportedSignals(localSignals, publishedSignals, payload.signals);
-    if (persistLocal(result.local)) {
+    if (persistLocal(result.local, "import", result.imported)) {
       storageNote.textContent = "Imported " + result.imported + " draft signal(s) into this browser" +
         (result.skippedPublished ? "; skipped " + result.skippedPublished +
           " record(s) whose id matches a published signal (import never shadows published records)" : "") +
@@ -421,6 +459,7 @@
       try {
         await importSignals(file);
       } catch (error) {
+        recordSignalOperation("import", "failure", localSignals.length, 0);
         storageNote.textContent = error.message;
       } finally {
         importFile.value = "";
@@ -518,7 +557,7 @@
       var next = Array.from(byId.values());
       if (next.length > 1000)
         throw new Error("Merged Intelligence drafts exceed the 1000-record limit; no records were changed.");
-      if (!persistLocal(next))
+      if (!persistLocal(next, "import", added))
         throw new Error("Intelligence draft merge could not be persisted.");
       localSignals = next;
       render();
@@ -1415,7 +1454,7 @@
         verdict: "Pending review — spoken draft, not verified.",
         tags: ["apexvoice", "draft-investigation"]
       };
-      if (isValidSignal(entry) && persistLocal([entry].concat(localSignals))) {
+      if (isValidSignal(entry) && persistLocal([entry].concat(localSignals), "draft-save", 1)) {
         urStatus("Saved as Draft signal in this browser (not published). " +
           "Structured record: " + JSON.stringify(record));
       } else {
@@ -1437,6 +1476,7 @@
          is a copy and never deletes/truncates the vault. */
       var exp = window.OddityLearning.exportVerified();
       if (!exp.verified) {
+        recordIntelligenceSpecialistOperation("vault-store", "export", "failure", exp.count, 0);
         note.textContent = "Verified export failed its re-read check (" + exp.count
           + " verdicts); nothing was downloaded and the vault is unchanged. Try again.";
         return;
@@ -1450,6 +1490,7 @@
       link.click();
       link.remove();
       window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      recordIntelligenceSpecialistOperation("vault-store", "export", "success", exp.count, 0);
       note.textContent = "Verified vault export downloaded: " + exp.count
         + " verdict(s), checksum " + exp.checksum + ". Confirm the file actually saved — "
         + "a started download is not proof of saving. Nothing was deleted from this vault."
@@ -1474,7 +1515,11 @@
           + (result.total >= 450
             ? " Vault at/over 450: export a verified backup and confirm it saved." : "");
         renderVault();
+        recordIntelligenceSpecialistOperation("vault-store", "import", "success",
+          result.total, result.added);
       } catch (error) {
+        recordIntelligenceSpecialistOperation("vault-store", "import", "failure",
+          0, 0);
         note.textContent = "Vault import failed: " + error.message;
       } finally {
         importFile.value = "";
@@ -2002,10 +2047,14 @@
           throw new Error(exported && exported.reason || "lesson history verification failed");
         downloadGovernance("apexvoidx-native-learning-governance-backup.json",
           exported.export);
+        recordIntelligenceSpecialistOperation("learning-governance", "export",
+          "success", exported.export.length, 0);
         if (transferNote) transferNote.textContent =
           "Verified native lesson history exported (" +
           exported.export.length + " lifecycle records). Export the matching Experience Index separately too.";
       } catch (error) {
+        recordIntelligenceSpecialistOperation("learning-governance", "export",
+          "failure", 0, 0);
         if (transferNote) transferNote.textContent =
           "Native lesson export refused: " +
           String(error && error.message || error).slice(0, 180);
@@ -2023,11 +2072,15 @@
         var result = experienceBridge.learningGovernance.importState(payload);
         if (!result || result.ok !== true)
           throw new Error(result && result.reason || "native lesson import refused");
+        recordIntelligenceSpecialistOperation("learning-governance", "import",
+          "success", result.imported, result.imported);
         if (transferNote) transferNote.textContent =
           "Imported " + result.imported +
           " chain-verified native lesson lifecycle record(s). Existing history was preserved. Ensure the matching ALK Experience Index backup is also restored.";
         refresh();
       } catch (error) {
+        recordIntelligenceSpecialistOperation("learning-governance", "import",
+          "failure", 0, 0);
         if (transferNote) transferNote.textContent =
           "Native lesson import refused: " +
           String(error && error.message || error).slice(0, 180) +
@@ -2122,6 +2175,7 @@
         requireKernel: true
       });
       experienceBridge.attach();
+      window.ApexActiveExperienceBridge = experienceBridge;
     }
   } catch (bridgeError) {
     initErrors.push("experience bridge: " +

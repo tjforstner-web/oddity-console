@@ -425,6 +425,27 @@ async function main() {
         entry.claimRecord && entry.claimRecord.evidence &&
         entry.claimRecord.evidence.length === 1);
     }, claimText);
+    await page.waitForFunction(() => {
+      const kernel = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!kernel && kernel.events.some(event =>
+        event.component === "oddity-vault" &&
+        event.tags.includes("claim-filed") &&
+        event.outcome === "neutral");
+    }, null, { timeout: 5000 });
+    const claimIndexProjection = await page.evaluate(() => {
+      const kernel = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return kernel.events.filter(event =>
+        event.component === "oddity-vault" && event.tags.includes("claim-filed"));
+    });
+    assert.strictEqual(claimIndexProjection.length, 1,
+      "a committed Vault claim creates one idempotent ALK observation");
+    assert.strictEqual(claimIndexProjection[0].outcome, "neutral",
+      "claim filing is not treated as claim verification");
+    assert.match(claimIndexProjection[0].detail,
+      /Vault claim committed; content remains in Vault/);
+    assert.doesNotMatch(JSON.stringify(claimIndexProjection),
+      /The agency confirmed|agency\.example|threshold-2026|measured threshold was exceeded/,
+      "claim/evidence/source text is excluded from ALK/CLR metadata");
     const claimCapture = await page.evaluate(text => {
       const vault = JSON.parse(localStorage.getItem("oddity-intelligence-vault-v1") || "[]");
       const entry = vault.find(item => item.claim === text);
@@ -584,6 +605,55 @@ async function main() {
       files.filter(file => Array.from(document.scripts).some(script =>
         script.src.endsWith("/" + file))), advancedFiles);
     assert.deepStrictEqual(advancedLoaded.sort(), advancedFiles.slice().sort());
+
+    // G-07: local signal draft writes are indexed as metadata only.
+    const privateSignalFixture = "PRIVATE-INTELLIGENCE-SIGNAL-FIXTURE";
+    await lazyPage.locator("#signal-topic").fill(privateSignalFixture);
+    await lazyPage.locator("#signal-observation").fill(
+      "Synthetic local-only observation for the ALK capture test.");
+    await lazyPage.locator("#signal-source-url").fill("https://example.test/private-signal");
+    await lazyPage.locator("#signal-strength").fill("50");
+    await lazyPage.locator("#signal-form button[type=submit]").click();
+    await lazyPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!state && state.events.some(event =>
+        event.component === "intelligence-signals" &&
+        event.tags.includes("operation:draft-save") &&
+        event.outcome === "success");
+    }, null, { timeout: 5000 });
+    const signalProjection = await lazyPage.evaluate(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return state.events.filter(event => event.component === "intelligence-signals");
+    });
+    assert.doesNotMatch(JSON.stringify(signalProjection),
+      /PRIVATE-INTELLIGENCE-SIGNAL-FIXTURE|private-signal|Synthetic local-only observation/i);
+
+    // Vault and lesson-governance backup actions also leave only bounded transfer observations.
+    const [vaultBackup] = await Promise.all([
+      lazyPage.waitForEvent("download"),
+      lazyPage.locator("#vault-export-button").click()
+    ]);
+    assert.strictEqual(vaultBackup.suggestedFilename(), "oddity-verdict-vault.json");
+    await lazyPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!state && state.events.some(event =>
+        event.component === "vault-store" &&
+        event.tags.includes("operation:export") && event.outcome === "success");
+    }, null, { timeout: 5000 });
+
+    const [lessonBackup] = await Promise.all([
+      lazyPage.waitForEvent("download"),
+      lazyPage.locator("#native-lesson-export").click()
+    ]);
+    assert.strictEqual(lessonBackup.suggestedFilename(),
+      "apexvoidx-native-learning-governance-backup.json");
+    await lazyPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!state && state.events.some(event =>
+        event.component === "learning-governance" &&
+        event.tags.includes("operation:export") && event.outcome === "success");
+    }, null, { timeout: 5000 });
+
     assert.deepStrictEqual(lazyRequests.filter(file => experimentalFiles.includes(file)), [],
       "Advanced disclosure does not preload Experimental modules, including Native Browsing");
     assert.strictEqual(await lazyPage.evaluate(() =>
@@ -600,6 +670,93 @@ async function main() {
       "Native Browsing initializes visibly only after its Experimental layer opens");
     assert.ok(await lazyPage.locator("#vault-results").count() === 1,
       "Core Vault stays mounted while optional modules load");
+
+    // G-07: Advanced specialist operations project only outcome/count metadata
+    // into ALK. The private fixture content must remain in the specialist store.
+    const privateSpecialistFixture = "PRIVATE-SPECIALIST-FIXTURE-CONTENT";
+    await lazyPage.locator("#ce-claim").fill(privateSpecialistFixture);
+    await lazyPage.locator("#ce-support").fill(
+      "The synthetic official report records the example measurement || source=Test authority || url=https://example.test/report || retrievedAt=2026-12-30T12:00:00Z || locator=table-1 || quality=primary || exact=true");
+    await lazyPage.locator("#ce-run").click();
+    await lazyPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!state && state.events.some(event =>
+        event.component === "unknowns-register" &&
+        event.tags.includes("operation:assess") &&
+        event.outcome === "success");
+    }, null, { timeout: 5000 });
+    const unknownsProjection = await lazyPage.evaluate(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return state.events.filter(event => event.component === "unknowns-register");
+    });
+    assert.doesNotMatch(JSON.stringify(unknownsProjection),
+      /PRIVATE-SPECIALIST-FIXTURE-CONTENT|example\.test|synthetic official report/i);
+
+    await lazyPage.locator("#pl-id").fill("pred-g07-smoke-01");
+    await lazyPage.locator("#pl-subject").fill("science");
+    await lazyPage.locator("#pl-proposition").fill("Synthetic value exceeds threshold by 2027-03-01");
+    await lazyPage.locator("#pl-resolution").fill("Official synthetic dataset value is above 10; tie is false");
+    await lazyPage.locator("#pl-source").fill("Official synthetic dataset");
+    await lazyPage.locator("#pl-deadline").fill("2027-03-01T00:00");
+    await lazyPage.locator("#pl-timezone").fill("America/Toronto");
+    await lazyPage.locator("#pl-probability").fill("70");
+    await lazyPage.locator("#pl-comparator").fill("50");
+    await lazyPage.locator("#pl-tie").fill("Exactly equal to threshold counts false");
+    await lazyPage.locator("#pl-void").fill("Void only if the dataset is discontinued before deadline");
+    await lazyPage.locator("#pl-roots").fill("official-synthetic-dataset");
+    await lazyPage.locator("#pl-counter").fill("Searched the synthetic contradictory-results index");
+    await lazyPage.locator("#pl-evidence").fill(
+      "Synthetic dataset measurement passage || source=Official synthetic dataset || url=https://example.test/synthetic || retrievedAt=2026-12-30T12:00:00Z || locator=table-1");
+    await lazyPage.locator("#pl-not-resolved").check();
+    await lazyPage.locator("#pl-lock").click();
+    await lazyPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!state && state.events.some(event =>
+        event.component === "prediction-ledger" &&
+        event.tags.includes("operation:lock") &&
+        event.outcome === "success");
+    }, null, { timeout: 5000 });
+    const predictionProjection = await lazyPage.evaluate(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return state.events.filter(event => event.component === "prediction-ledger");
+    });
+    assert.doesNotMatch(JSON.stringify(predictionProjection),
+      /Synthetic value exceeds|Official synthetic dataset|example\.test|measurement passage/i);
+
+
+    // Four isolated strategy memories report only persistence outcomes/counts to ALK.
+    const strategyCapture = await lazyPage.evaluate(() => {
+      const secret = "PRIVATE-STRATEGY-PAYLOAD-URL-AND-CLAIM";
+      const payload = { claim: secret, evidence: secret,
+        sourceUrl: "https://strategy-private.example/record" };
+      window.ApexODI.createMemory(localStorage).append("candidate", payload, {});
+      window.ApexPEL.createMemory(localStorage).append(
+        window.ApexPEL.SPEC.memoryPartitions[0], "candidate", payload, {});
+      window.ApexACS.createMemory(localStorage).append(
+        window.ApexACS.SPEC.memoryPartitions[0], "candidate", payload, {});
+      window.ApexIME.createMemory(localStorage).append(
+        window.ApexIME.SPEC.memoryPartitions[0], "candidate", payload, {});
+      window.ApexIME.createMemory({ setItem() {
+        throw new Error("PRIVATE-STRATEGY-STORAGE-ERROR");
+      } }).append(window.ApexIME.SPEC.memoryPartitions[0], "candidate", payload, {});
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2"));
+      return {
+        events: state.events.filter(event =>
+          ["beyond-frontier", "possibility", "superstructure", "multiplication"]
+            .includes(event.component)),
+        serialized: JSON.stringify(state.events)
+      };
+    });
+    assert.strictEqual(strategyCapture.events.length, 5);
+    assert.deepStrictEqual(strategyCapture.events.filter(event =>
+      event.outcome === "success").map(event => event.component).sort(),
+      ["beyond-frontier", "multiplication", "possibility", "superstructure"]);
+    assert.strictEqual(strategyCapture.events.filter(event =>
+      event.outcome === "failure").length, 1);
+    assert.ok(strategyCapture.events.every(event =>
+      event.tags.includes("operation:save")));
+    assert.doesNotMatch(strategyCapture.serialized,
+      /PRIVATE-STRATEGY-PAYLOAD|strategy-private\.example|PRIVATE-STRATEGY-STORAGE-ERROR/);
     await lazyContext.close();
 
     // A deliberately missing Experimental asset must not break the Core Vault.
@@ -620,11 +777,79 @@ async function main() {
       "fault injection must actually block an Experimental module request");
     assert.ok(await moduleFailurePage.locator("#vault-count").isVisible(),
       "Experimental load failure never hides the Core Vault");
+    await moduleFailurePage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!state && Array.isArray(state.events) && state.events.some(event =>
+        event.component === "intelligence-experimental-loader" &&
+        event.category === "failure" && event.outcome === "failure" &&
+        event.tags.includes("class:module-load"));
+    }, null, { timeout: 5000 });
+    const loaderFailure = await moduleFailurePage.evaluate(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return state.events.find(event =>
+        event.component === "intelligence-experimental-loader" &&
+        event.tags.includes("class:module-load"));
+    });
+    assert.match(JSON.stringify(loaderFailure),
+      /phase:load-possibility\.js/,
+      "lazy-module ALK event retains only the bounded failing-asset identifier");
+    assert.match(JSON.stringify(loaderFailure), /class:module-load/);
+    assert.doesNotMatch(JSON.stringify(loaderFailure), /Error:|stack trace|PRIVATE/,
+      "lazy-module ALK observation contains no raw error details");
     await moduleFailureContext.close();
+
+    // G-10 diagnostics are on-demand, privacy-minimized and read-only.
+    // Use the main acceptance page's own browser profile after opening Intelligence.
+    await page.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
+    // Preview generation must not write storage or cause network egress.
+    const diagnosticsEgressBefore = externalRequests.length;
+    const diagnosticsGitHubBefore = githubRequests.length;
+    const diagnosticsStorageBefore = await page.evaluate(() =>
+      JSON.stringify(Array.from({ length: localStorage.length }, (_, index) => {
+        const key = localStorage.key(index);
+        return [key, localStorage.getItem(key)];
+      }).sort((a, b) => a[0].localeCompare(b[0]))));
+    await page.locator("#local-diagnostics-generate").click();
+    await page.waitForFunction(() =>
+      document.querySelector("#local-diagnostics-status").textContent
+        .includes("Preview generated locally"));
+    const diagnosticsPreview = await page.locator(
+      "#local-diagnostics-preview").innerText();
+    assert.match(diagnosticsPreview, /apexvoidx-local-diagnostics/);
+    assert.strictEqual(diagnosticsPreview.includes(claimText), false,
+      "default report never includes raw claim text");
+    assert.strictEqual(await page.locator("#local-diagnostics-export").isDisabled(), true,
+      "export stays disabled until the report preview is explicitly approved");
+    assert.strictEqual(await page.evaluate(() =>
+      document.querySelectorAll("#local-diagnostics-preview a[download]").length), 0,
+      "preview generation creates no download action");
+    const diagnosticsStorageAfter = await page.evaluate(() =>
+      JSON.stringify(Array.from({ length: localStorage.length }, (_, index) => {
+        const key = localStorage.key(index);
+        return [key, localStorage.getItem(key)];
+      }).sort((a, b) => a[0].localeCompare(b[0]))));
+    assert.strictEqual(diagnosticsStorageAfter, diagnosticsStorageBefore,
+      "diagnostics preview does not mutate browser storage");
+    assert.strictEqual(externalRequests.length, diagnosticsEgressBefore,
+      "diagnostics preview causes no external network requests");
+    assert.strictEqual(githubRequests.length, diagnosticsGitHubBefore,
+      "diagnostics preview does not call GitHub");
+
+    await page.locator("#local-diagnostics-consent").check();
+    assert.strictEqual(await page.locator("#local-diagnostics-export").isDisabled(), false);
+    const [diagnosticsDownload] = await Promise.all([
+      page.waitForEvent("download"),
+      page.locator("#local-diagnostics-export").click()
+    ]);
+    assert.strictEqual(diagnosticsDownload.suggestedFilename(),
+      "apexvoidx-local-diagnostics.json");
+    assert.match(await page.locator("#local-diagnostics-status").innerText(),
+      /handed to the browser download flow/i);
+
+
 
     // Vault display must not visually promote source-host clusters into
     // authenticated independence or conceal the owner-reported provenance.
-    await page.goto(origin + "/intelligence/", { waitUntil: "networkidle" });
     await page.waitForFunction(text => Array.from(
       document.querySelectorAll("#vault-results .signal-card")
     ).some(card => card.textContent.includes(text)), claimText);
@@ -1170,6 +1395,11 @@ async function main() {
     ]);
     assert.strictEqual(recoveryDownload.suggestedFilename(),
       "apexvoidx-native-store-recovery.json");
+    await recoveryPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!state && state.events.some(event => event.component === "native-store" &&
+        event.tags.includes("operation:raw-preservation-export") && event.outcome === "success");
+    }, null, { timeout: 5000 });
     const recoveryStream = await recoveryDownload.createReadStream();
     const recoveryChunks = [];
     for await (const chunk of recoveryStream) recoveryChunks.push(chunk);
@@ -1201,6 +1431,11 @@ async function main() {
     await recoveryPage.waitForFunction(() =>
       (document.querySelector("#native-store-recovery-preview") || {}).textContent
         .includes("1 record(s) preserved"));
+    await recoveryPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!state && state.events.some(event => event.component === "native-store" &&
+        event.tags.includes("operation:package-validation") && event.outcome === "success");
+    }, null, { timeout: 5000 });
     const packageRecordPreview = await recoveryPage.locator("#native-store-recovery-preview").innerText();
     assert.match(packageRecordPreview, /1 record\(s\) preserved/);
     assert.match(packageRecordPreview, /1 require manual review/);
@@ -1216,12 +1451,22 @@ async function main() {
     await recoveryPage.waitForFunction(() =>
       (document.querySelector("#native-store-recovery-note") || {}).textContent
         .includes("Records prepared"));
+    await recoveryPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!state && state.events.some(event => event.component === "native-store" &&
+        event.tags.includes("operation:restore-prepare") && event.outcome === "success");
+    }, null, { timeout: 5000 });
 
     recoveryPage.once("dialog", dialog => dialog.accept());
     await recoveryPage.locator("#native-store-recovery-confirm").click();
     await recoveryPage.waitForFunction(() =>
       (document.querySelector("#native-store-recovery-note") || {}).textContent
         .includes("Export confirmed"));
+    await recoveryPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!state && state.events.some(event => event.component === "native-store" &&
+        event.tags.includes("operation:recovery-confirm") && event.outcome === "success");
+    }, null, { timeout: 5000 });
     let restoreCountWarning = "";
     recoveryPage.once("dialog", dialog => {
       restoreCountWarning = dialog.message();
@@ -1231,6 +1476,11 @@ async function main() {
     await recoveryPage.waitForFunction(() =>
       (document.querySelector("#native-store-recovery-note") || {}).textContent
         .includes("Recovery completed"));
+    await recoveryPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!state && state.events.some(event => event.component === "native-store" &&
+        event.tags.includes("operation:restore-commit") && event.outcome === "success");
+    }, null, { timeout: 5000 });
     assert.match(restoreCountWarning, /Restore 1 record\(s\)/);
     assert.match(restoreCountWarning, /records added after this backup/i);
     const restoredNativeStore = await recoveryPage.evaluate(key => ({
@@ -1302,6 +1552,11 @@ async function main() {
     await emptyRecoveryPage.waitForFunction(() =>
       (document.querySelector("#native-store-recovery-note") || {}).textContent
         .includes("started empty with 0 records"));
+    await emptyRecoveryPage.waitForFunction(() => {
+      const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+      return !!state && state.events.some(event => event.component === "native-store" &&
+        event.tags.includes("operation:start-empty") && event.outcome === "success");
+    }, null, { timeout: 5000 });
     assert.match(emptyCountWarning, /0 records/);
     const emptyRecoveryResult = await emptyRecoveryPage.evaluate(key => ({
       raw: localStorage.getItem(key),
@@ -1538,6 +1793,13 @@ async function main() {
         recoverySourcePage.waitForEvent("download"),
         recoverySourcePage.locator("#owner-recovery-export-raw").click()
       ]).then(result => result[0]);
+      await recoverySourcePage.waitForFunction(() => {
+        const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+        return !!state && state.events.some(event =>
+          event.category === "recovery" &&
+          event.detail.includes("raw-preservation-export") &&
+          event.outcome === "success");
+      }, null, { timeout: 5000 });
       const rawRecoveryPath = path.join(responsiveArtifactDir,
         "apexvoidx-managed-store-preservation-smoke.json");
       await rawDownload.saveAs(rawRecoveryPath);
@@ -1569,6 +1831,13 @@ async function main() {
         "apexvoidx-owner-recovery-smoke.json");
       await recoveryExport.saveAs(recoveryBundlePath);
       const recoveryBundle = JSON.parse(fs.readFileSync(recoveryBundlePath, "utf8"));
+      await recoverySourcePage.waitForFunction(() => {
+        const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+        return !!state && state.events.some(event =>
+          event.category === "recovery" &&
+          event.detail.includes("logical-export") &&
+          event.outcome === "success");
+      }, null, { timeout: 5000 });
       assert.strictEqual(recoveryBundle.format, "apexvoidx-owner-recovery-package");
       assert.strictEqual(recoveryBundle.checksumAlgorithm, "HODE-SHA-256");
       assert.ok(recoveryBundle.checksum);
@@ -1600,11 +1869,17 @@ async function main() {
         localStorage.setItem("apexvoidx-native-browsing-v2-lease",
           JSON.stringify({tabId:"target-tab",leaseOwnerInstanceId:"target-owner"}));
       });
+      const alkBeforeRecoveryPreflight = await recoveryTargetPage.evaluate(() =>
+        localStorage.getItem("apexvoidx-learning-kernel-v2"));
       await recoveryTargetPage.locator("#owner-recovery-import")
         .setInputFiles(rawRecoveryPath);
       await recoveryTargetPage.waitForFunction(() =>
         (document.querySelector("#owner-recovery-status") || {}).textContent
           .includes("Raw preservation file validated"));
+      assert.strictEqual(await recoveryTargetPage.evaluate(() =>
+        localStorage.getItem("apexvoidx-learning-kernel-v2")),
+        alkBeforeRecoveryPreflight,
+        "raw-preservation validation is read-only and does not advance ALK");
       assert.strictEqual(await recoveryTargetPage.locator(
         "#owner-recovery-commit").isDisabled(), true,
         "raw preservation-only file can never enable automatic restore");
@@ -1613,8 +1888,14 @@ async function main() {
       await recoveryTargetPage.waitForFunction(() =>
         (document.querySelector("#owner-recovery-status") || {}).textContent
           .includes("Package checksum and component preflight passed"));
+      assert.strictEqual(await recoveryTargetPage.evaluate(() =>
+        localStorage.getItem("apexvoidx-learning-kernel-v2")),
+        alkBeforeRecoveryPreflight,
+        "logical package validation is read-only; ALK/CLR are not changed before commit");
       assert.match(await recoveryTargetPage.locator("#owner-recovery-preview").innerText(),
         /Experience Index events/);
+      const alkBeforeSafetyCopy = await recoveryTargetPage.evaluate(() =>
+        localStorage.getItem("apexvoidx-learning-kernel-v2"));
       const safetyDownload = await Promise.all([
         recoveryTargetPage.waitForEvent("download"),
         recoveryTargetPage.locator("#owner-recovery-prepare").click()
@@ -1623,6 +1904,14 @@ async function main() {
         "apexvoidx-recovery-before-restore-smoke.json");
       await safetyDownload.saveAs(safetyPath);
       const safetyPackage = JSON.parse(fs.readFileSync(safetyPath, "utf8"));
+      // The pre-restore safety snapshot includes ALK/CLR. Do not append a
+      // learning event between snapshot generation and explicit commit.
+      const preparedAlkState = await recoveryTargetPage.evaluate(() =>
+        localStorage.getItem("apexvoidx-learning-kernel-v2"));
+      assert.ok(preparedAlkState,
+        "safety snapshot prepared without mutating the current ALK state");
+      assert.strictEqual(preparedAlkState, alkBeforeSafetyCopy,
+        "safety-copy preparation does not append to or rewrite the ALK ledger");
       assert.strictEqual(safetyPackage.format, "apexvoidx-owner-recovery-package");
       const confirmation = recoveryTargetPage.locator("#owner-recovery-confirm");
       assert.strictEqual(await confirmation.isEnabled(), true);
@@ -1636,6 +1925,13 @@ async function main() {
         await recoveryTargetPage.waitForFunction(() =>
           (document.querySelector("#owner-recovery-status") || {}).textContent
             .includes("Recovery merge completed"), null, { timeout: 10000 });
+        await recoveryTargetPage.waitForFunction(() => {
+          const state = JSON.parse(localStorage.getItem("apexvoidx-learning-kernel-v2") || "null");
+          return !!state && state.events.some(event =>
+            event.category === "recovery" &&
+            event.detail.includes("restore-committed") &&
+            event.outcome === "success");
+        }, null, { timeout: 5000 });
       } catch (error) {
         const recoveryDiagnostic = await recoveryTargetPage.evaluate(() => ({
           status: (document.querySelector("#owner-recovery-status") || {}).textContent || "",

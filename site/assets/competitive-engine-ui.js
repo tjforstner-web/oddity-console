@@ -3,6 +3,19 @@
   var run = document.getElementById("ce-run");
   if (!run || !window.ApexCompetitiveEngine) return;
 
+  function recordUnknownsOperation(operation, status, recordCount, changedCount) {
+    try {
+      if (!window.dispatchEvent || !window.CustomEvent) return;
+      window.dispatchEvent(new window.CustomEvent(
+        "apexvoidx-specialist-operation-recorded", { detail: {
+          origin: "native-core", specialist: "unknowns-register",
+          operation: operation, status: status,
+          recordCount: Number.isSafeInteger(recordCount) ? Math.min(50000, Math.max(0, recordCount)) : 0,
+          changedCount: Number.isSafeInteger(changedCount) ? Math.min(50000, Math.max(0, changedCount)) : 0
+        } }));
+    } catch (_) { /* Specialist operation remains authoritative. */ }
+  }
+
   var FIELD_ALIASES = {
     source: "source", publisher: "source", organisation: "source", organization: "source",
     author: "author", title: "title", url: "url", link: "url",
@@ -81,6 +94,8 @@
         var adapter = window.ApexUnknownsRegister.storageAdapter(localStorage);
         var result = window.ApexUnknownsRegister.fromAssessment(a, adapter.load(), { owner: "owner" });
         adapter.save(result.register);
+        recordUnknownsOperation("assess", "success",
+          result.register.length, result.added.length);
         var summary = window.ApexUnknownsRegister.summarize(result.register);
         unknownsNote = "Unknowns register: +" + result.added.length + " new · open " +
           summary.open + " · investigating " + summary.investigating + " · resolved " + summary.resolved;
@@ -88,7 +103,10 @@
         if (list) list.textContent = result.register.filter(function (e) { return e.status !== "resolved"; })
           .slice(-12).map(function (e) { return "- [" + e.status + "] " + e.unknown + " (owner: " + e.owner + ")"; })
           .join("\n") || "No open unknowns.";
-      } catch (e) { unknownsNote = "Unknowns register error: " + e.message; }
+      } catch (e) {
+        recordUnknownsOperation("assess", "failure", 0, 0);
+        unknownsNote = "Unknowns register error: " + e.message;
+      }
     }
     out.textContent = [
       "State: " + a.state + (a.abstain ? " (abstain — do not treat as settled: " + a.abstainReasons.join("; ") + ")" : ""),
@@ -153,14 +171,25 @@
       if (!oldest) { render(register, "No open unknown to resolve."); return; }
       var evidence = document.getElementById("unknowns-evidence").value.trim();
       var next = window.ApexUnknownsRegister.transition(register, oldest.id, "resolved", { evidence: evidence });
-      adapter.save(next); render(next, "Resolved: " + oldest.unknown);
-    } catch (e) { render(adapter.load(), "Not resolved: " + e.message); }
+      adapter.save(next);
+      recordUnknownsOperation("resolve", "success", next.length, 1);
+      render(next, "Resolved: " + oldest.unknown);
+    } catch (e) {
+      recordUnknownsOperation("resolve", "failure", 0, 0);
+      render(adapter.load(), "Not resolved: " + e.message);
+    }
   });
   if (exportBtn) exportBtn.addEventListener("click", function () {
-    var blob = new Blob([adapter.exportJson(adapter.load())], { type: "application/json" });
-    var a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = "apexvoidx-unknowns-register.json";
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    try {
+      var register = adapter.load();
+      var blob = new Blob([adapter.exportJson(register)], { type: "application/json" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = "apexvoidx-unknowns-register.json";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      recordUnknownsOperation("export", "success", register.length, 0);
+    } catch (_) {
+      recordUnknownsOperation("export", "failure", 0, 0);
+    }
   });
 })();

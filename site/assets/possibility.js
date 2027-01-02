@@ -279,7 +279,26 @@
   function createMemory(storage, key) {
     var storeKey = key || "apexvoidx-pel-memory-v1";
     var records = [];
-    function persist() { if (storage) try { storage.setItem(storeKey, JSON.stringify(records)); } catch (e) {} }
+    function persist() {
+      var saved = false;
+      if (storage) {
+        try {
+          storage.setItem(storeKey, JSON.stringify(records));
+          saved = true;
+        } catch (e) { saved = false; }
+      }
+      /* PEL evidence and lineage stay in the PEL memory authority. */
+      try {
+        if (root && typeof root.dispatchEvent === "function" &&
+            typeof root.CustomEvent === "function")
+          root.dispatchEvent(new root.CustomEvent(
+            "apexvoidx-specialist-operation-recorded", { detail: {
+              origin: "native-core", specialist: "possibility",
+              operation: "save", status: saved ? "success" : "failure",
+              recordCount: records.length, changedCount: 1
+            } }));
+      } catch (ignored) {}
+    }
     function recordHash(r) { return hash(stable({ seq: r.seq, partition: r.partition,
       kind: r.kind, payload: r.payload, lineage: r.lineage, prev: r.prev })); }
     var mem = {
