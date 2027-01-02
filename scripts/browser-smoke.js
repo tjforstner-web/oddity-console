@@ -583,7 +583,7 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
         kernel, governance:bridge.learningGovernance, bridge,
         nativeBrowsing:window.ApexNativeBrowsing,
         nativeStoreAdapter:window.ApexNativeStore.createWriterAdapter(storage,election),
-        writerElection, signalsTransfer:window.ApexVoidXSignalsTransfer,
+        writerElection:election, signalsTransfer:window.ApexVoidXSignalsTransfer,
         scannerTransfer:window.ApexVoidXScannerHistoryTransfer
       });
       return manager.exportBundle();
