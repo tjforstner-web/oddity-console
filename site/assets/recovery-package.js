@@ -31,10 +31,17 @@
     "apexvoidx-native-browsing-v2",
     "oddity-intelligence-signals-v1",
     "oddity-console-scanner-history-v1",
-    "apexvoidx.native-store.v1"
+    "apexvoidx.native-store.v1",
+    "apexvoidx-unknowns-register-v1",
+    "apexvoidx-prediction-ledger-v1",
+    "apexvoidx.odi.v1",
+    "apexvoidx-acs-memory-v1",
+    "apexvoidx-ime-memory-v1",
+    "apexvoidx-pel-memory-v1"
   ];
   var EXCLUSIONS = [
     "Logical Native Browsing restore removes running/enabled authority, auto-initiate, leases and pending network intents. The exact-byte preservation-only section intentionally retains the original raw value of its named Native Browsing key and is never auto-restored.",
+    "Unknowns Register, Prediction Ledger, ODI, ACS, IME and PEL are included as exact raw preservation bytes only. No logical component importer or automatic restore contract exists for these stores.",
     "Published Intelligence signals; the repository data file remains authoritative and is not copied into local drafts.",
     "Service-worker cache, temporary UI state, computed views and in-memory-only values.",
     "Browser cookies, passwords, browser-profile credentials, sessionStorage and unrelated localStorage keys are not enumerated. User-entered content already present in named ApexVoidX stores may be included; treat recovery files as sensitive.",
