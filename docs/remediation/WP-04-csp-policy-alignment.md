@@ -1,36 +1,48 @@
-# WP-04 — CSP policy alignment and live response verification
+# WP-04 — CSP policy alignment and route-scoped importer permission
 
-**Findings:** AVX-04, G-03  
-**Status:** Source-level correction and committed regression tests pass on the current PR head; production response-header verification remains UNVERIFIED.  
-**Named verification owner:** ApexVoidX remediation agent for source/tests; repository owner supplies live Netlify evidence.
+**Findings:** AVX-04, G-03, AVX-11.
+**Status:** Draft source-level mitigation implemented; exact-head acceptance pending. Production response-header behavior remains UNVERIFIED.
+**Verification owner:** Remediation agent for source and CI; repository/site owner supplies live Netlify evidence.
 
-## Confirmed source-level defect
+## Defect and security finding
 
-The wildcard site-wide CSP in netlify.toml omitted https://api.github.com, while the Intelligence page meta CSP included it. The owner-triggered, credential-free GitHub Actions importer calls the GitHub API. A restrictive response-header CSP and a more permissive meta CSP intersect; the meta policy cannot loosen the response-header policy.
+The owner-triggered, credential-free GitHub Actions importer calls the pinned origin `https://api.github.com`. A restrictive response-header CSP and the Intelligence page meta CSP are both enforced; a page meta policy cannot loosen a restrictive response-header policy. The original WP-04 draft added the origin to the site-wide `for = "/*"` response policy. That corrected the importer permission but unnecessarily made the API origin available to scripts on every page covered by the wildcard. AVX-11 records this confirmed source-scope expansion and suspected S2 security impact; no exploit or unexpected request was observed.
 
-## Change submitted
+## Route-scoped correction
 
-- Added the importer's already-declared https://api.github.com origin to the site-wide connect-src list.
-- Added tests/csp-policy-alignment.test.js. It parses the Netlify response-header CSP, Intelligence meta CSP, and importer's declared endpoint and asserts that both policies permit that required origin. The two policy checks are conjunctive, so the effective intersection must allow the importer request.
-- Scope tradeoff: the wildcard response header now permits the same API origin to same-origin scripts on other pages covered by that header. This is a residual least-privilege expansion and is explicitly called out for human review.
+The current draft `netlify.toml` now has two CSP-bearing header rules:
 
-## Verification
+1. `for = "/intelligence/*"` is the more-specific rule and appears before the wildcard fallback. It includes the one additional origin required by the importer, preserves the same frame/content/referrer/permissions protections, and retains Intelligence revalidation.
+2. `for = "/*"` is the site-wide fallback. Its `connect-src` omits `https://api.github.com`.
 
-**Fail-before baseline evidence:** test-only branch `verification/wp-04-csp-red-before-20261230`, commit `ef18e8783efc86f4346c287eccd681418d537f1a`, was based directly on frozen main and added only `tests/csp-policy-alignment.test.js`. Node 22/24/26 all FAILED, as expected. Node 22 reported 382 tests, 374 pass, 2 fail, 6 TODO. The two assertions failed because the baseline site-wide response CSP did not permit the GitHub API importer origin.
+The Intelligence HTML meta CSP continues to include the pinned origin. The effective policy for that document must satisfy both the selected response CSP and the meta CSP. Other page routes select the wildcard fallback and do not receive the API allowlist.
 
-**Pass-after evidence:** draft implementation head `a7a1456147263240e539bb50fb72141a6407ffe7` passed Node.js 22/24/26, ACI specialist-asset hash verification, and Chromium browser acceptance. Netlify Header/Redirect preview checks succeeded; Pages changed was neutral. Node 22 reported 382 tests, 376 pass, 0 fail, 6 TODO.
+The route policy intentionally repeats the security header values so the page-specific rule does not rely on inheriting those values from the fallback. The route-specific cache rule was consolidated into that same block.
 
-Local npm test and npm run test:browser were not run. Live production response headers remain UNVERIFIED; no production runtime CSP verification is claimed.
+Netlify documents custom headers in `netlify.toml` and wildcards within path segments: https://docs.netlify.com/manage/routing/headers/. Netlify support guidance on overlapping rules says they are not merged and describes the selected rule as the more-specific rule or the fallback; the specific rule is therefore placed ahead of `/*`: https://answers.netlify.com/t/behavior-for-overlapping-paths-in-custom-headers/124217. The support response is informal guidance, not a substitute for checking the effective headers on a deployed preview and production response.
 
-## Live production verification — UNVERIFIED
+## Regression coverage
 
-A successful Netlify preview header-processing check and committed netlify.toml do not prove the active production response headers. The connected tools do not expose authenticated production response headers or all deploy-context settings.
+`tests/csp-policy-alignment.test.js` now parses all Netlify header rules and the Intelligence meta policy, extracts the importer's concrete endpoint and checks:
 
-**Minimum evidence:** owner supplies a redacted HAR or response-header capture for the deployed /intelligence/ document showing all active Content-Security-Policy values; alternatively provide authenticated Netlify deploy details that show the effective header configuration and deployed commit. Redact cookies, authorization headers, and unrelated user data.  
-**Verification owner:** repository/site owner supplies the capture; remediation agent compares active policies and verifies the importer path against the effective intersection.
+- the Intelligence-specific CSP is before the fallback and permits the importer origin;
+- the Intelligence response/meta policy intersection permits the import;
+- the wildcard fallback does not contain `api.github.com` and selected non-Intelligence routes (`/`, `/research/`, `/log/`, `/disclosure/`, `/scanner/`) deny it;
+- the route-specific policy differs from the fallback only by the one required `connect-src` origin; and
+- the other security-header values and Intelligence cache revalidation remain intact.
 
-No production runtime CSP verification is claimed.
+These are source/configuration assertions. They do not independently prove which header Netlify serves on a live deployment.
 
----
+## Live verification — still owner-blocked
 
-**Pull request discipline:** Draft only. No merge to main or gh-pages until WP-01 is independently verified. AI-authored; requires substantive human owner review.
+A successful repository test or Netlify configuration preview does not establish the active production response headers or the current Netlify deploy-context configuration.
+
+The owner must supply a redacted HAR or response-header capture for:
+- `/` (or another non-Intelligence document), showing that the effective CSP excludes `https://api.github.com`; and
+- `/intelligence/`, showing the effective response CSP allows the importer origin and that only one effective CSP header value is applied for this route.
+
+Alternatively, provide authenticated Netlify deploy details that expose the deployed commit and effective header configuration. Redact cookies, authorization headers, tokens and unrelated user data.
+
+## Release discipline
+
+PR #49 remains OPEN and DRAFT. AVX-11 remains visible until the route-scoped mitigation has passed exact-head CI and the effective deployed response headers are independently checked. No merge to `main` or `gh-pages`, production deploy, publication, provider activation or V1 claim is authorized by this draft. WP-01 ruleset and Netlify publishing restrictions remain separate release gates. Human owner review is required.
