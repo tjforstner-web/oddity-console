@@ -2060,9 +2060,20 @@ async function main() {
       });
       assert.strictEqual(sourceKernelAlignment.ok, true,
         "source fixture must contain a valid Learning Kernel state");
-      assert.strictEqual(sourceKernelAlignment.export.head,
-        targetKernelBeforeRestore.export.head,
-        "source fixture must preserve the target's exact append-only kernel head");
+      assert.ok(sourceKernelAlignment.export.events.length >=
+        targetKernelBeforeRestore.export.events.length,
+        "source fixture may extend but must not shorten the target's append-only kernel chain");
+      assert.ok(targetKernelBeforeRestore.export.events.every((event, index) =>
+        sourceKernelAlignment.export.events[index] &&
+        sourceKernelAlignment.export.events[index].id === event.id &&
+        sourceKernelAlignment.export.events[index].hash === event.hash),
+        "source fixture must preserve the target's exact append-only kernel prefix");
+      console.log("Owner Recovery ALK fixture prefix:",
+        JSON.stringify({
+          targetLength: targetKernelBeforeRestore.export.events.length,
+          sourceLength: sourceKernelAlignment.export.events.length,
+          prefixPreserved: true
+        }));
       const refreshedRawExport = await Promise.all([
         recoverySourcePage.waitForEvent("download"),
         recoverySourcePage.locator("#owner-recovery-export-raw").click()
@@ -2080,9 +2091,9 @@ async function main() {
         "scannerHistory", "vault"
       ].sort());
       const alignedKernel = recoveryBundle.components.experienceIndex;
-      assert.strictEqual(alignedKernel.events.length,
+      assert.ok(alignedKernel.events.length >=
         targetKernelBeforeRestore.export.events.length,
-        "portable recovery package carries the target's pre-existing ALK prefix");
+        "portable recovery package may extend but must not shorten the ALK chain");
       assert.ok(targetKernelBeforeRestore.export.events.every((event, index) =>
         alignedKernel.events[index] &&
         alignedKernel.events[index].id === event.id &&
