@@ -1084,7 +1084,7 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
     await recoveryReaderPage.waitForFunction(() =>
       window.ApexVoidXWriterElectionInstance &&
       window.ApexVoidXWriterElectionInstance.snapshot().state === "reader");
-    const recoveryReaderResult = await recoveryReaderPage.evaluate(async bundle => {
+    const recoveryReaderRoundTripResult = await recoveryReaderPage.evaluate(async bundle => {
       const before = Object.keys(localStorage).sort().map(key =>
         [key,localStorage.getItem(key)]);
       const storage = localStorage;
@@ -1115,12 +1115,12 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
         byteForByteUnchanged:JSON.stringify(before)===JSON.stringify(after)
       };
     },recoveryWriterBundle);
-    assert.equal(recoveryReaderResult.state,"reader");
-    assert.equal(recoveryReaderResult.previewOk,true,
+    assert.equal(recoveryReaderRoundTripResult.state,"reader");
+    assert.equal(recoveryReaderRoundTripResult.previewOk,true,
       "a read-only tab can inspect a valid recovery bundle without mutation");
-    assert.equal(recoveryReaderResult.commitOk,false,
+    assert.equal(recoveryReaderRoundTripResult.commitOk,false,
       "a read-only tab cannot commit a recovery bundle through the production manager");
-    assert.equal(recoveryReaderResult.byteForByteUnchanged,true,
+    assert.equal(recoveryReaderRoundTripResult.byteForByteUnchanged,true,
       "reader recovery preview/commit refusal preserves every same-profile key exactly");
 
     const recoveryWriterResult = await reopenedPage.evaluate(async bundle => {
