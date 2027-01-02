@@ -565,6 +565,66 @@ async function verifyNativeStoreDesignAPersistentProfile(chromium, origin) {
       return state && state.enabled === false;
     },null,{timeout:5000});
 
+    // Directly challenge the recovery API from the reader tab, not only its
+    // disabled controls. Preparation is read-only; commit must fail closed.
+    const recoveryBundle = await writerPage.evaluate(() => {
+      const storage = localStorage;
+      const election = window.ApexVoidXWriterElectionInstance;
+      const kernel = window.ApexLearningKernel.createKernel({
+        storage, resilience:window.ApexResilience, hode:window.ApexHODE
+      });
+      const bridge = window.ApexExperienceBridge.createBridge({
+        storage, eventTarget:window, resilience:window.ApexResilience,
+        hode:window.ApexHODE, nativeBrowsing:window.ApexNativeBrowsing,
+        aci:window.ApexACI, learningKernel:kernel, requireKernel:true
+      });
+      const manager = window.ApexVoidXRecoveryPackage.createManager({
+        storage, hode:window.ApexHODE, oddityLearning:window.OddityLearning,
+        kernel, governance:bridge.learningGovernance, bridge,
+        nativeBrowsing:window.ApexNativeBrowsing,
+        nativeStoreAdapter:window.ApexNativeStore.createWriterAdapter(storage,election),
+        writerElection, signalsTransfer:window.ApexVoidXSignalsTransfer,
+        scannerTransfer:window.ApexVoidXScannerHistoryTransfer
+      });
+      return manager.exportBundle();
+    });
+    const recoveryReaderResult = await readerPage.evaluate(async bundle => {
+      const storage = localStorage;
+      const election = window.ApexVoidXWriterElectionInstance;
+      const before = Object.keys(storage).sort().map(key => [key,storage.getItem(key)]);
+      const kernel = window.ApexLearningKernel.createKernel({
+        storage, resilience:window.ApexResilience, hode:window.ApexHODE
+      });
+      const bridge = window.ApexExperienceBridge.createBridge({
+        storage, eventTarget:window, resilience:window.ApexResilience,
+        hode:window.ApexHODE, nativeBrowsing:window.ApexNativeBrowsing,
+        aci:window.ApexACI, learningKernel:kernel, requireKernel:true
+      });
+      const manager = window.ApexVoidXRecoveryPackage.createManager({
+        storage, hode:window.ApexHODE, oddityLearning:window.OddityLearning,
+        kernel, governance:bridge.learningGovernance, bridge,
+        nativeBrowsing:window.ApexNativeBrowsing,
+        nativeStoreAdapter:window.ApexNativeStore.createWriterAdapter(storage,election),
+        writerElection:election, signalsTransfer:window.ApexVoidXSignalsTransfer,
+        scannerTransfer:window.ApexVoidXScannerHistoryTransfer
+      });
+      const prepared = manager.prepareRestore(bundle);
+      const result = await manager.commitRestore(true);
+      const after = Object.keys(storage).sort().map(key => [key,storage.getItem(key)]);
+      return {prepared, result,
+        byteForByteUnchanged:JSON.stringify(before)===JSON.stringify(after),
+        electionState:election.snapshot().state};
+    },recoveryBundle);
+    assert.equal(recoveryReaderResult.electionState,"reader");
+    assert.equal(recoveryReaderResult.prepared.ok,true,
+      "same-profile Recovery Package preview should be available to the reader without writing");
+    assert.equal(recoveryReaderResult.result.ok,false,
+      "a direct Recovery Package commit call must be denied to the read-only tab even with ownerConfirmed=true");
+    assert.match(recoveryReaderResult.result.reason,/writer|read-only|recovery/i,
+      "the direct recovery API returns an explicit writer-authority refusal");
+    assert.equal(recoveryReaderResult.byteForByteUnchanged,true,
+      "a reader's prepare/commit attempt leaves every localStorage key byte-for-byte unchanged");
+
     await writerPage.locator("#native-title-input").fill("Design A persistent writer record");
     await writerPage.locator("#native-claim-input").fill(
       "The elected writer stores one verified record in the shared browser profile");
