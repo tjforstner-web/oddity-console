@@ -193,3 +193,27 @@ test("Research workspace preserves malformed stored bytes and blocks mutation/sa
     "the rejected mutation and save must not invoke localStorage.setItem");
   assert.match(messages.join("\\n"), /preserved|blocked/i);
 });
+
+
+test("Research workspace mutators return the verified persistence result instead of dropping the async save", async () => {
+  const healthy = loadWorkspaceStore(true);
+  const pending = healthy.store.addMilestone({
+    n: 45, title: "awaitable mutation", written: "today", question: "test"
+  });
+  assert.equal(typeof pending.then, "function",
+    "a caller must be able to await the durable write result");
+  assert.equal(await pending, true);
+  assert.equal(healthy.store.persisted, true);
+  assert.ok(healthy.map.has("avx-workspace-v1"));
+
+  const failing = loadWorkspaceStore(true, true);
+  const failed = failing.store.addMilestone({
+    n: 46, title: "unacknowledged mutation", written: "today", question: "test"
+  });
+  assert.equal(typeof failed.then, "function");
+  assert.equal(await failed, false,
+    "a failed read-back must propagate false to the mutator caller");
+  assert.equal(failing.store.persisted, false);
+  assert.equal(failing.map.has("avx-workspace-v1"), false,
+    "the failed write is rolled back when no prior value existed");
+});
