@@ -234,7 +234,7 @@ test("Intelligence local draft writes use the shared election and async recovery
   assert.match(source,/async function \(\) \{[\s\S]*?await election\.withWriter\(function \(\) \{[\s\S]*?OddityLearning\.recordOutcome/);
   assert.match(source,/await election\.withWriter\(function \(\) \{[\s\S]*?OddityLearning\.importState\(payload\)/);
   assert.match(source,/async function \(\) \{[\s\S]*?await persistLocal\(\[entry\]\.concat\(localSignals\)\)/);
-  assert.match(recovery,/await signalsTransfer\.importState\(c\.intelligenceSignals\)/);
+  assert.match(recovery,/await signalsTransfer\.importState\(\s*c\.intelligenceSignals,\s*recoveryScope\s*\)/);
 });
 
 
