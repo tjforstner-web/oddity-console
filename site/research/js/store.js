@@ -172,33 +172,33 @@
   store.tj = function (n) { var m = store.state.ms[String(n)]; return m || { question: "", written: "", fields: {}, tj: {}, notes: "" }; };
   store.addMilestone = function (o) {
     store.state.custom.push({ n: o.n, title: o.title, written: o.written, question: o.question, origin: "tj" });
-    store.save();
+    return store.save();
   };
   store.updateCustom = function (n, patch) {
     store.state.custom.forEach(function (c) { if (c.n === n) Object.keys(patch).forEach(function (k) { c[k] = patch[k]; }); });
-    store.save();
+    return store.save();
   };
   store.deleteCustom = function (n) {
     store.state.custom = store.state.custom.filter(function (c) { return c.n !== n; });
     delete store.state.ms[String(n)]; delete store.state.checks[String(n)];
-    store.save();
+    return store.save();
   };
   store.setField = function (n, key, val) {
     var m = store.ensure(n);
     if (val) m.fields[key] = AVX.clip(val, 2000); else delete m.fields[key];
-    store.save();
+    return store.save();
   };
-  store.setMsProp = function (n, prop, val) { store.ensure(n)[prop] = AVX.clip(val, 4000); store.save(); };
+  store.setMsProp = function (n, prop, val) { store.ensure(n)[prop] = AVX.clip(val, 4000); return store.save(); };
   store.addEntry = function (n, kind, text) {
     store.ensure(n).tj[kind].push({ id: AVX.uid(), text: AVX.clip(text, 4000), ts: AVX.nowToronto() });
-    store.save();
+    return store.save();
   };
   store.editEntry = function (n, kind, id, text) {
     store.ensure(n).tj[kind].forEach(function (e) { if (e.id === id) { e.text = AVX.clip(text, 4000); e.ts = AVX.nowToronto(); } });
-    store.save();
+    return store.save();
   };
   store.delEntry = function (n, kind, id) {
-    var m = store.ensure(n); m.tj[kind] = m.tj[kind].filter(function (e) { return e.id !== id; }); store.save();
+    var m = store.ensure(n); m.tj[kind] = m.tj[kind].filter(function (e) { return e.id !== id; }); return store.save();
   };
 
   // ---- running lists (mismatches / blocked / actions)
@@ -213,18 +213,18 @@
   };
   store.addListItem = function (ln, text, raised) {
     store.state.lists[ln].items.push({ id: AVX.uid(), text: AVX.clip(text, 2000), raised_in: raised || null, status: "open", note: "", ts: AVX.nowToronto() });
-    store.save();
+    return store.save();
   };
   store.updateListItem = function (ln, id, patch) {
     var L = store.state.lists[ln], mine = L.items.filter(function (x) { return x.id === id; })[0];
     if (mine) { Object.keys(patch).forEach(function (k) { mine[k] = patch[k]; }); }
     else { var o = L.over[id] || (L.over[id] = { status: "", text: "", note: "", ts: "" }); Object.keys(patch).forEach(function (k) { o[k] = patch[k]; }); o.ts = AVX.nowToronto(); }
-    store.save();
+    return store.save();
   };
   store.deleteListItem = function (ln, id) {
-    var L = store.state.lists[ln]; L.items = L.items.filter(function (x) { return x.id !== id; }); store.save();
+    var L = store.state.lists[ln]; L.items = L.items.filter(function (x) { return x.id !== id; }); return store.save();
   };
-  store.resetSeededListItem = function (ln, id) { delete store.state.lists[ln].over[id]; store.save(); };
+  store.resetSeededListItem = function (ln, id) { delete store.state.lists[ln].over[id]; return store.save(); };
 
   // ---- checklists
   store.checked = function (n, list, item) { var c = store.state.checks[String(n)]; return !!(c && c[list] && c[list][item]); };
@@ -232,21 +232,21 @@
     var k = String(n), c = store.state.checks;
     c[k] = c[k] || {}; c[k][list] = c[k][list] || {};
     if (v) c[k][list][item] = true; else delete c[k][list][item];
-    store.save();
+    return store.save();
   };
-  store.resetChecklist = function (n, list) { var c = store.state.checks[String(n)]; if (c) delete c[list]; store.save(); };
-  store.resetAllChecklists = function (n) { delete store.state.checks[String(n)]; store.save(); };
-  store.addCheckItem = function (list, text) { (store.state.extraChecks[list] = store.state.extraChecks[list] || []).push({ id: AVX.uid(), text: AVX.clip(text, 400), ts: AVX.nowToronto() }); store.save(); };
-  store.delCheckItem = function (list, id) { store.state.extraChecks[list] = (store.state.extraChecks[list] || []).filter(function (x) { return x.id !== id; }); store.save(); };
+  store.resetChecklist = function (n, list) { var c = store.state.checks[String(n)]; if (c) delete c[list]; return store.save(); };
+  store.resetAllChecklists = function (n) { delete store.state.checks[String(n)]; return store.save(); };
+  store.addCheckItem = function (list, text) { (store.state.extraChecks[list] = store.state.extraChecks[list] || []).push({ id: AVX.uid(), text: AVX.clip(text, 400), ts: AVX.nowToronto() }); return store.save(); };
+  store.delCheckItem = function (list, id) { store.state.extraChecks[list] = (store.state.extraChecks[list] || []).filter(function (x) { return x.id !== id; }); return store.save(); };
 
   // ---- comparison windows
-  store.addWindow = function (w) { store.state.windows.push(w); store.save(); };
-  store.updateWindow = function (id, patch) { store.state.windows.forEach(function (w) { if (w.id === id) Object.keys(patch).forEach(function (k) { w[k] = patch[k]; }); }); store.save(); };
-  store.delWindow = function (id) { store.state.windows = store.state.windows.filter(function (w) { return w.id !== id; }); store.save(); };
+  store.addWindow = function (w) { store.state.windows.push(w); return store.save(); };
+  store.updateWindow = function (id, patch) { store.state.windows.forEach(function (w) { if (w.id === id) Object.keys(patch).forEach(function (k) { w[k] = patch[k]; }); }); return store.save(); };
+  store.delWindow = function (id) { store.state.windows = store.state.windows.filter(function (w) { return w.id !== id; }); return store.save(); };
   store.setCompareWindow = function (which, id) {
     var key = which === "a" ? "a" : "b";
     store.state.compare[key] = String(id || "");
-    store.save();
+    return store.save();
   };
   store.allWindows = function () { return SEED.compare.windows.map(function (w) { return { id: w.id, label: w.label, kind: w.kind, milestone: w.milestone, metrics: w.metrics, seeded: true }; })
     .concat(store.state.windows.map(function (w) { return { id: w.id, label: w.label, kind: w.kind, milestone: w.milestone, metrics: w.metrics, seeded: false }; })); };
@@ -296,7 +296,7 @@
   };
   function unionById(a, b) { var seen = {}; a.forEach(function (x) { seen[x.id] = 1; }); return a.concat(b.filter(function (x) { return !seen[x.id]; })); }
   store.applyImport = function (s, mode) {
-    if (mode === "replace") { store.state = s; store.save(); return; }
+    if (mode === "replace") { store.state = s; return store.save(); return; }
     var cur = store.state, have = {};
     cur.custom.forEach(function (c) { have[c.n] = 1; });
     s.custom.forEach(function (c) { if (!have[c.n]) cur.custom.push(c); });
@@ -314,9 +314,9 @@
       cur.checks[k] = cur.checks[k] || {}; cur.checks[k][l] = cur.checks[k][l] || {}; cur.checks[k][l][it] = true; }); }); });
     Object.keys(s.extraChecks).forEach(function (l) { cur.extraChecks[l] = unionById(cur.extraChecks[l] || [], s.extraChecks[l]); });
     cur.windows = unionById(cur.windows, s.windows);
-    store.save();
+    return store.save();
   };
-  store.resetAll = function () { store.state = def(); store.save(); };
+  store.resetAll = function () { store.state = def(); return store.save(); };
 
   /* All mutation APIs fail synchronously before changing the reader's
      in-memory view. Persistence remains async and independently verified. */
