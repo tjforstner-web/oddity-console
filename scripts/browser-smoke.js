@@ -1999,7 +1999,7 @@ async function main() {
       const recoveryBundlePath = path.join(responsiveArtifactDir,
         "apexvoidx-owner-recovery-smoke.json");
       await recoveryExport.saveAs(recoveryBundlePath);
-      const recoveryBundle = JSON.parse(fs.readFileSync(recoveryBundlePath, "utf8"));
+      let recoveryBundle = JSON.parse(fs.readFileSync(recoveryBundlePath, "utf8"));
       assert.strictEqual(recoveryBundle.format, "apexvoidx-owner-recovery-package");
       assert.strictEqual(recoveryBundle.checksumAlgorithm, "HODE-SHA-256");
       assert.ok(recoveryBundle.checksum);
@@ -2026,6 +2026,50 @@ async function main() {
         !!document.querySelector("#owner-recovery-import") &&
         !!window.ApexVoidXRecoveryPackage &&
         !!window.ApexNativeBrowsing);
+
+      // Page boot records one local ALK operational event in the target profile.
+      // A source backup must include that target prefix, or the kernel correctly
+      // refuses to roll the target append-only history backward.
+      const targetKernelBeforeRestore = await recoveryTargetPage.evaluate(() => {
+        const api = window.ApexLearningKernel;
+        if (!api || typeof api.createKernel !== "function")
+          throw new Error("Target Learning Kernel API unavailable.");
+        return api.createKernel({
+          storage: localStorage, hode: window.ApexHODE
+        }).exportState();
+      });
+      assert.strictEqual(targetKernelBeforeRestore.ok, true,
+        "target Learning Kernel must be readable before recovery import");
+      const sourceKernelAlignment = await recoverySourcePage.evaluate(state => {
+        const api = window.ApexLearningKernel;
+        if (!api || typeof api.createKernel !== "function")
+          throw new Error("Source Learning Kernel API unavailable.");
+        return api.createKernel({
+          storage: localStorage, hode: window.ApexHODE
+        }).importState(state);
+      }, targetKernelBeforeRestore.export);
+      assert.strictEqual(sourceKernelAlignment.ok, true,
+        "source backup must extend the target's existing append-only kernel prefix");
+      const refreshedRecoveryExport = await Promise.all([
+        recoverySourcePage.waitForEvent("download"),
+        recoverySourcePage.locator("#owner-recovery-export").click()
+      ]).then(result => result[0]);
+      await refreshedRecoveryExport.saveAs(recoveryBundlePath);
+      recoveryBundle = JSON.parse(fs.readFileSync(recoveryBundlePath, "utf8"));
+      assert.deepStrictEqual(Object.keys(recoveryBundle.components).sort(), [
+        "experienceBridge", "experienceIndex", "intelligenceSignals",
+        "lessonGovernance", "nativeBrowsing", "nativeStore",
+        "scannerHistory", "vault"
+      ].sort());
+      const alignedKernel = recoveryBundle.components.experienceIndex;
+      assert.strictEqual(alignedKernel.events.length,
+        targetKernelBeforeRestore.export.events.length,
+        "portable recovery package carries the target's pre-existing ALK prefix");
+      assert.ok(targetKernelBeforeRestore.export.events.every((event, index) =>
+        alignedKernel.events[index] &&
+        alignedKernel.events[index].id === event.id &&
+        alignedKernel.events[index].hash === event.hash),
+        "recovery package preserves the target's exact append-only ALK prefix");
       await recoveryTargetPage.evaluate(() => {
         localStorage.setItem("unrelated-private-target-key", "must-survive-restore");
         localStorage.setItem("apexvoidx-native-browsing-v2-lease",
